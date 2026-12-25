@@ -127,3 +127,27 @@ shifted ADD. A build failure does not count.
 The theorem covers this integer generator under the A64 model.
 Hardware agreement is sampled. The comparison does not establish the
 correctness of Rattle's MIR lowering, the system linker, or the processor.
+
+## Read back the Mac error table (#459)
+
+Given a Rattle ARM64 Mach-O and the address of its `write` stub, check the
+linked bytes without running the executable. On a Mac with Xcode tools,
+follow the `bl` from the call to `std::raw_write` in `otool -tvV ./app`.
+Use its target (the frame save, before ASLR), which varies with the build.
+
+```sh
+# From arm64-model, substituting your call target for this example.
+python3 -I oracle/map_errno.py ./app 0x10000c7dc
+python3 -I oracle/test_functions.py TestMapErrno
+```
+
+The reader checks the two X27-relative calls against the import slots for
+`_write` and `___error` reported by `xcrun dyld_info -fixups`. It checks the
+instructions around the table and all 108 bytes from `map_errno` in the
+Mac backend's `runtime.rt`. For example, byte 60 is 110. The unsigned
+branch after `cmp x0, #107` skips the load for 108, so the following
+instruction cannot supply an extra byte. The stub negates the result.
+
+This checks one linked stub at the supplied address. It neither runs the
+load in the model nor checks what libSystem returns. The portable tests use
+a captured stub in a small synthetic Mach-O layout.
