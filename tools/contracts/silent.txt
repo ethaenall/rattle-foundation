@@ -826,6 +826,7 @@ std::os::unix::process::ExitStatusExt::into_raw: result
 std::os::unix::process::ExitStatusExt::signal: result
 std::os::unix::process::ExitStatusExt::stopped_signal: result
 std::os::unproved::execve: result
+std::os::unproved::exit_group_at_once: result  # answers only if the call fails, and no proof covers this module
 std::os::unproved::fork: result
 std::os::unproved::kill: result
 std::os::unproved::set_signal_action: result
