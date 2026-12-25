@@ -3,17 +3,104 @@
 // Modified by the Open Rattle contributors, 2026.
 
 //! The process-level system calls that std does not offer safely: an exit status in place of an abort where memory runs out
-//! ([`exit_where_memory_ran_out`]), no huge pages ([`no_huge_pages`]), an exit that runs nothing more ([`exit_now`]), two
+//! ([`exit_where_memory_ran_out`]), no huge pages ([`no_huge_pages`]), an exit that runs nothing more ([`exit_now`]), an abort that says why, with an alarm on Unix to end a wait for a full pipe, within the limits stated there ([`say_and_abort`]), two
 //! questions about processes, on Windows what a process and the machine hold of memory (`working_set_bytes`, `committed_bytes`, `machine_memory`), who an open file or folder is (`file_id`) and how many names it has (`link_count`), and on macOS the resident and physical memory sizes (`resident_bytes`, `physical_memory`)
 //! and the load commands of the image that the caller is in and of the main program (`own_load_commands`). Each unsafe block carries its safety argument; nothing here touches antt's own data.
 #![allow(unsafe_code)]
 #![deny(unsafe_op_in_unsafe_fn, clippy::undocumented_unsafe_blocks)]
+
+#[cfg(unix)]
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// End this process NOW with `code`: no destructors, no atexit handlers, no flushing beyond what
 /// the caller did. For a thread that must end the whole process (the watcher of what the process holds).
 pub fn exit_now(code: u8) -> ! {
     // SAFETY: _exit never returns and touches no Rust state.
     unsafe { libc::_exit(i32::from(code)) }
+}
+
+/// Write what `says` gives to standard error, then abort. For a caller that may only return or abort: nothing here
+/// exits, and on Unix what is said can hold up the abort for about a second, but for the cases below.
+///
+/// On Unix a write can wait without end: a pipe is full and its reader doesn't read, or a terminal is paused. To ask
+/// `poll` first would not do, since another writer may take the room in between. So `alarm` is set before anything
+/// else. If the process still lives a second later, the signal's handler aborts it, from whichever thread it runs on.
+/// That needs no new thread, takes no lock of std's (another thread may wait in a write while it holds the one of
+/// standard error), and leaves the descriptor's flags alone, which other processes may share. `says` is under the
+/// alarm too: if it can't have its memory, Rust writes a line of its own and aborts.
+///
+/// The second counts from a call of `alarm`, not from when a thread comes here. No thread writes before one has been
+/// made. Once a thread has made it and noted that, those that come later make no other, so they can't put off the
+/// abort, however many follow. Threads that came before it was noted may each make one more, and the second then counts
+/// from the last of these.
+///
+/// What no alarm can end is a write that the kernel lets no signal interrupt, such as one to a file on a device or a
+/// network share that hangs. No abort ends such a process either, before that write is over.
+/// Nor does the alarm help while the process is stopped from outside. This also takes for granted that no other code in
+/// the process sets the alarm or SIGALRM's action in that second, and that the system lets through `alarm` and the calls
+/// that set up the signals, `signal` and `pthread_sigmask` (a seccomp filter may not). If the alarm was not set, each
+/// thread still aborts after its own write, unless that write waits.
+///
+/// All this is about when the abort begins. The process ends once the system is done with it, a core dump included.
+///
+/// `says` must not panic: that would leave this function with the alarm set. Its one caller only formats text.
+///
+/// Elsewhere than on Unix there is no alarm: the line goes through std's standard error, and the abort waits for it.
+pub fn say_and_abort(says: impl FnOnce() -> String) -> ! {
+    #[cfg(unix)]
+    {
+        abort_soon();
+        let line = says();
+        // SAFETY: the pointer and the length are those of `line`, which lives past the call. One call, whose result
+        // doesn't matter: the line is lost if it can't be written.
+        unsafe { libc::write(libc::STDERR_FILENO, line.as_ptr().cast(), line.len()) };
+    }
+    #[cfg(not(unix))]
+    {
+        use std::io::Write as _;
+        _ = std::io::stderr().write_all(says().as_bytes());
+    }
+    std::process::abort()
+}
+
+/// How long standard error has to take the line. It is the least that `alarm` can wait, and ample for a reader that
+/// still reads. The cost: a reader that pauses for longer while its pipe is full loses the line.
+#[cfg(unix)]
+const SECONDS_TO_SAY: libc::c_uint = 1;
+
+/// Has the process begin to abort [`SECONDS_TO_SAY`] after the last call of `alarm`, within the limits and assumptions that [`say_and_abort`] states.
+#[cfg(unix)]
+fn abort_soon() {
+    // (a forked child would have the flag but not the alarm; antt doesn't fork)
+    static IS_ALARM_SET: AtomicBool = AtomicBool::new(false);
+    extern "C" fn on_alarm(_: libc::c_int) {
+        // SAFETY: abort is async-signal-safe and never returns.
+        unsafe { libc::abort() }
+    }
+    let on_alarm = on_alarm as extern "C" fn(libc::c_int) as libc::sighandler_t;
+    let mut alarm = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
+    // SAFETY: the signals and what is to be done at each are valid. `sigemptyset` fills the set before it is read, and
+    // a null pointer is where pthread_sigmask puts no old mask. (An ignored SIGALRM would not end the process, and one
+    // without a handler would not end process 1 of a container.)
+    unsafe {
+        libc::signal(libc::SIGALRM, on_alarm);
+        // (`exit_where_memory_ran_out` may have a handler that exits)
+        libc::signal(libc::SIGABRT, libc::SIG_DFL);
+        // (the write would otherwise kill the process if the reader has gone, and may stop it in the background)
+        libc::signal(libc::SIGPIPE, libc::SIG_IGN);
+        libc::signal(libc::SIGTTOU, libc::SIG_IGN);
+        libc::sigemptyset(alarm.as_mut_ptr());
+        libc::sigaddset(alarm.as_mut_ptr(), libc::SIGALRM);
+        libc::pthread_sigmask(libc::SIG_UNBLOCK, alarm.as_ptr(), std::ptr::null_mut());
+    }
+    // Each thread does all of the above, so that none writes before the signals are set. But `alarm` would replace the time
+    // that is left, so it isn't called again once the flag says that it was. The flag is set after the call: were it set
+    // before, a thread held up in between would leave the others without an alarm.
+    if !IS_ALARM_SET.load(Ordering::SeqCst) {
+        // SAFETY: alarm has no preconditions, and SIGALRM has its handler by now.
+        unsafe { libc::alarm(SECONDS_TO_SAY) };
+        IS_ALARM_SET.store(true, Ordering::SeqCst);
+    }
 }
 
 /// This process's id, for the names of the temporary files it makes. WebAssembly (WASI) has no
@@ -835,6 +922,12 @@ mod tests_unix {
     // These tests run only on Unix. On Windows, `pid_alive` uses a different implementation
     // (`OpenProcess` / `GetExitCodeProcess`) and is not covered by these Unix tests.
 
+    use std::io::Write as _;
+    use std::os::fd::AsRawFd as _;
+    use std::os::unix::process::ExitStatusExt as _;
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
     /// The current process exists.
     #[test]
     fn the_current_process_is_alive() {
@@ -851,6 +944,74 @@ mod tests_unix {
     #[test]
     fn a_pid_too_large_is_refused() {
         assert!(!super::pid_alive(u32::MAX));
+    }
+
+    /// Set in the run of `later_threads_do_not_put_off_the_abort` that aborts.
+    const ABORTS: &str = "ANTT_PROCESS_SYS_ABORTS";
+
+    /// Threads come to `say_and_abort` 0.9 s apart, with a full pipe that nobody reads as standard error. The abort
+    /// begins a second after the first, where an alarm set anew by each of the five would come after 4.6 s.
+    #[test]
+    fn later_threads_do_not_put_off_the_abort() {
+        if std::env::var_os(ABORTS).is_some() {
+            come_one_after_another();
+        }
+
+        let (reader, writer) = std::io::pipe().unwrap();
+        fill(&writer);
+        let name = "tests_unix::later_threads_do_not_put_off_the_abort";
+        let mut again = Command::new(std::env::current_exe().unwrap());
+        again
+            .args(["--exact", name, "--nocapture"])
+            .env(ABORTS, "1");
+        let output = again.stderr(writer).output().unwrap();
+        drop(reader);
+
+        assert_eq!(output.status.signal(), Some(libc::SIGABRT));
+        // The last beat shows when the abort began. The process may end later, once its core is dumped. An abort that
+        // came at once would mean that no write waited, and would show nothing.
+        let said = String::from_utf8_lossy(&output.stdout);
+        let mut beats = said.lines().filter_map(|it| it.strip_prefix("beat "));
+        let last: u64 = beats.next_back().expect("a beat").parse().unwrap();
+        assert!(
+            (500..2500).contains(&last),
+            "the last beat came after {last} ms"
+        );
+    }
+
+    /// Prints the milliseconds since the first thread came, until the process ends.
+    fn come_one_after_another() -> ! {
+        let begun = Instant::now();
+        for k in 0..5 {
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(900 * k));
+                super::say_and_abort(|| "nobody reads this\n".into())
+            });
+        }
+        while begun.elapsed() < Duration::from_secs(20) {
+            println!("beat {}", begun.elapsed().as_millis());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::process::exit(0)
+    }
+
+    /// Writes to the pipe until it takes no more.
+    fn fill(mut pipe: &std::io::PipeWriter) {
+        let set_flags = |flags: libc::c_int| {
+            // SAFETY: fcntl with F_SETFL on an open descriptor touches no memory.
+            let result = unsafe { libc::fcntl(pipe.as_raw_fd(), libc::F_SETFL, flags) };
+            assert_eq!(result, 0);
+        };
+        set_flags(libc::O_NONBLOCK);
+        for size in [4096, 1] {
+            let why = loop {
+                if let Err(why) = pipe.write(&[b'.'; 4096][..size]) {
+                    break why;
+                }
+            };
+            assert_eq!(why.kind(), std::io::ErrorKind::WouldBlock);
+        }
+        set_flags(0);
     }
 }
 

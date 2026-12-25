@@ -823,6 +823,29 @@ fn every_file_has_its_line_however_many_there_are() {
     }
 }
 
+/// A thread that the system refuses costs no file its line. (Threads of the default size are refused here: no process has room for a stack of 2^60 bytes.)
+#[test]
+#[cfg(target_os = "linux")]
+fn a_refused_thread_costs_no_file_its_line() {
+    let p = Project::new("refused-thread");
+    let (nat, uses) = (p.file("Nat"), p.file("Uses"));
+    let files = [&nat, &uses, &nat, "no-such.oantt", &uses];
+    let run = |jobs: &str, refused: bool| {
+        let mut antt = Command::new(common::antt_program());
+        if refused {
+            antt.env("RUST_MIN_STACK", (1u64 << 60).to_string());
+        }
+        let args = ["print", "--json", "-j", jobs];
+        let out = antt.current_dir(&p.0).args(args).args(files).output();
+        let out = out.expect("antt runs");
+        let said = common::said(&out.stderr);
+        (out.status.code(), common::said(&out.stdout), said)
+    };
+    let expected = run("1", false);
+    assert_eq!((expected.0, expected.1.lines().count()), (Some(2), 5));
+    assert_eq!(run("4", true), expected);
+}
+
 /// A reader that goes away has what it wanted: no panic and no failure. Where standard output cannot be written for another reason, that is said in one
 /// line, with exit status 2.
 #[test]

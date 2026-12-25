@@ -68,6 +68,7 @@ use crate::report::NO_LOCATION;
 use crate::report::Paths;
 use crate::report::Report;
 use crate::report::errors_in;
+use crate::stacks::refusal;
 
 /// The root of antt's own modules. It checks them again unless a cache may hold this one.
 pub(crate) const BUILT_IN: &str = "Prim";
@@ -116,7 +117,8 @@ pub(crate) fn report_of(
     });
 
     crate::stacks::end_parsers();
-    antt_terms::with_large_stack(move |stack| Report(work(stack)))
+    let report = antt_terms::try_with_large_stack(move |stack| Report(work(stack)));
+    report.unwrap_or_else(|why| Report(Err(vec![Error::without_location(refusal(&why))])))
 }
 
 /// Has antt's kernel hold some of the folders' modules, which it finds as a check would.
