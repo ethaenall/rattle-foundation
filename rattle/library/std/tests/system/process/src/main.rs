@@ -27,17 +27,23 @@ fn has_proc() -> bool {
     std::path::Path::new("/proc/self/fd").exists()
 }
 
-/// The descriptors that a child has, as `ls /proc/self/fd` lists them: `ls` itself opens one more, which is 3. On a Mac
-/// the shell asks for each number up to 63 without opening any, and the 3 is added to 0, 1 and 2 to give the same line.
+/// On Linux `ls /proc/self/fd` opens fd 3 itself. Only add that 3 to a Mac result if the child had exactly
+/// 0, 1 and 2. A real fd 3 in the child must still fail the comparison with expected.txt.
+fn mac_descriptors(line: &str) -> String {
+    let (found, _) = line.split_once(',').unwrap();
+    if found == "descriptors 0 1 2" { String::from("0 1 2 3 ") } else { format!("the child has {found}") }
+}
+
 fn child_descriptors() -> String {
     if has_proc() {
         let output = Command::new("ls").arg("/proc/self/fd").output().unwrap();
         return text(&output.stdout).replace('\n', " ");
     }
-    let script = "i=0; while [ $i -lt 64 ]; do [ -e /dev/fd/$i ] && printf '%s ' $i; i=$((i+1)); done";
-    let found = text(&sh(script).output().unwrap().stdout);
-    // Said in words, so that a 3 that reached the child can't pass for the one of `ls`.
-    if found == "0 1 2 " { String::from("0 1 2 3 ") } else { format!("the child has {found}") }
+    // On macOS `test -e /dev/fd/2` can miss a writable stderr. Use the child helper's fcntl(F_GETFD) scan.
+    let helper = std::env::args().nth(1).unwrap();
+    let output = Command::new(&helper).output().unwrap();
+    assert!(output.status.success());
+    mac_descriptors(&text(&output.stdout))
 }
 
 /// The signals that the child has blocked, and whether it ignores `SIGPIPE`. A Mac tells neither, so there the child
@@ -198,6 +204,9 @@ fn main() {
     println!("no zombie: {}", gone(id));
 
     // Only 0, 1 and 2 reach the child, though the parent has more open, also in threads.
+    if !has_proc() {
+        assert!(mac_descriptors("descriptors 0 1 2 3, blocked 0, SIGPIPE default") != "0 1 2 3 ");
+    }
     let _kept = std::fs::File::open("/dev/null").unwrap();
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let mut openers = Vec::new();

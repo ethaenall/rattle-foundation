@@ -431,6 +431,12 @@ def run_program(executable, test, scratch):
             shutil.copy(file, place)
     find = lambda it: path_of(absolute(it, package)) if it else Path("/dev/null")
     quoted = " ".join(f"'{it}'" for it in given.get("arguments", [])) or '"$TEST_TMPDIR"'
+    if test.label == "//library/std/tests/system/process:process":
+        # Like check_native.py, pass the child that lists its open descriptors with fcntl.
+        child = run_limited(["cc", "-O1", "-o", temporary / "child", MACOS / "tests/process/child.c"], SECONDS)
+        if child.returncode:
+            raise Failure(f"building child.c failed: {shown(child.stderr)}")
+        quoted = '"$TEST_TMPDIR/child"'
     limits = "".join(f"ulimit {it} || exit 99\n" for it in given.get("ulimits", ["-s 8192"]))
     variables = "".join(f"{name}='{value}' " for name, value in given.get("variables", {}).items())
     script = f"{limits}{variables}{program.relative_to(here)} {quoted} < {find(given.get('input'))} > \"$TEST_TMPDIR/output\""
