@@ -32,7 +32,7 @@ def check(compiler, folder, suite, args, expected, stdout):
     core = TESTS.parents[2] / 'library/core/src'
     if suite != 'smoke':
         # These two suites call operations that only `core` may declare, so a copy of `core` gets their declarations.
-        copy = folder / f'core-{suite}'
+        copy = folder / f'core-{suite}{args[0]}'
         shutil.copytree(core, copy)
         with (copy / 'lib.rt').open('a') as file:
             file.write((lib / 'core_additions.rt').read_text())
