@@ -18,6 +18,7 @@
 # For each crate, in the order of test.sh: its library, then its tests, then each test in a process of its
 # own (the harness of rattle/bazel/harness, as the Bazel rule rattle_test runs it), and the programs
 # (src/main.rs) of the crates that have one. notes is also started and asked for /health.
+# HTTP tests also read the proved texts outside src/. See http/test_root.rs.
 #
 # What does not pass yet is listed below, each with its reason. The list has to stay true in both directions:
 # a crate or a test that fails and is not listed is an error, and one that is listed and passes is an error,
@@ -186,13 +187,14 @@ done
 # ---- one crate's tests: build with --tests, list, build the harness, run each test -----------------------
 run_crate() {
   local folder=$1 name=$2 deps=$3 id test expected text status reason passed=0 failed=0
-  local log=$out/log/$name
+  local log=$out/log/$name root=$here/$folder/src/lib.rs
+  [ "$folder" != http ] || root=$here/http/test_root.rs
   [ "$(cat "$out/log/$name.lib")" = ok ] || { echo "no library" > "$log.tests"; return; }
-  if ! build_crate "$name" "$here/$folder/src/lib.rs" "$out/tests" --tests > "$log.tests.log" 2>&1; then
+  if ! build_crate "$name" "$root" "$out/tests" --tests > "$log.tests.log" 2>&1; then
     echo "failed to build" > "$log.tests"; first_error "$log.tests.log" >> "$log.tests"; return
   fi
   local opts=(); mapfile -t opts < <(interfaces "$name" "$out/lib")
-  if ! "$rattle" test-list --library-crates "$libraries" --crate-name "$name" --tests --output "$log.list" "${opts[@]}" "$here/$folder/src/lib.rs" > "$log.list.log" 2>&1; then
+  if ! "$rattle" test-list --library-crates "$libraries" --crate-name "$name" --tests --output "$log.list" "${opts[@]}" "$root" > "$log.list.log" 2>&1; then
     echo "failed to list" > "$log.tests"; first_error "$log.list.log" >> "$log.tests"; return
   fi
   if ! link_program "${name}_tests" "$out/harness/plain.rt" "$name" "$name" > "$log.harness.log" 2>&1; then

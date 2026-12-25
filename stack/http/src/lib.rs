@@ -11,6 +11,8 @@
 
 pub mod chunked;
 pub mod negotiate;
+// `head.rt` beside it is the same text with contracts, and Rattle refuses a module that has two files.
+#[path = "head.rs"]
 mod head;
 pub mod request;
 pub mod response;

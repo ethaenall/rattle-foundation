@@ -22,6 +22,15 @@ ROOT = Path(__file__).resolve().parents[2]
 LIST = "FORK-CHANGES.yaml"
 
 
+def cut_off(upstream):
+    """True when a shallow clone ends before the commit that HEAD and upstream share."""
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
+    # merge-base exits with 1 for "no common commit" and 128 for an error, such as an unknown revision.
+    return git("merge-base", upstream, "HEAD").returncode == 1 and \
+        git("rev-parse", "--is-shallow-repository").stdout.strip() == "true"
+
+
 def changed_files(upstream, cwd=ROOT):
     """Upstream paths the fork changed, each with M, T or D."""
     out = subprocess.run(
@@ -67,6 +76,10 @@ def main(argv):
     if len(argv) != 1:
         print(__doc__, file=sys.stderr)
         return 2
+    if cut_off(argv[0]):
+        print("fork-changes: this clone is shallow, so it has no history in common with upstream: "
+              "run `git fetch --unshallow` and try again")
+        return 1
     changed = changed_files(argv[0])
     listed = rows((ROOT / LIST).read_text(encoding="utf-8"))
     found = problems(changed, listed)

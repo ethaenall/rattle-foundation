@@ -114,6 +114,8 @@ stack/test.sh http
 python3 stack/http/heads.py --write    # then: antt check examples/http/grammar/src, from rattle/
 ```
 
+`stack/rattle.sh` runs the same tests with the Rattle compiler, from the root [`test_root.rs`](test_root.rs). Rattle's `include_str!` reads nothing outside the folder of the crate's root, and the texts in `chunked/` and `framing/` are outside `src/`. So a new module goes in both `src/lib.rs` and `test_root.rs`; the test `the_two_roots_have_the_same_modules` fails if they differ.
+
 ## Request framing
 
 `Request::framing` has a proof of its own, in [`framing/`](framing/src/framing.rt): `cd stack/http && bazel build //framing`. Its text in `request.rs` is the proved one (the tests in `request::proved` compare the text between two marks, and the types with what they derive). For every request, also one made by hand, its contract gives the class of the answer, in the order of the checks:
