@@ -11,7 +11,7 @@ use std::process::{Command, ExitCode};
 const ENOSYS: isize = -38;
 
 unsafe extern "C" {
-    safe fn putchar(byte: i32) -> i32;
+    safe fn write_byte(byte: i32) -> i32;
     safe fn block_signals(mask: u32);
     safe fn blocked_signals() -> u32;
 }
@@ -148,7 +148,7 @@ fn main() -> ExitCode {
     for at_once in [true, false] {
         let child = unsafe { unproved::fork() };
         if child == 0 {
-            for byte in if at_once { b"lost\n" } else { b"kept\n" } { putchar(*byte as i32); }
+            for byte in if at_once { b"lost\n" } else { b"kept\n" } { write_byte(*byte as i32); }
             if at_once { unproved::exit_group_at_once(5); }
             return ExitCode::from(6);
         }

@@ -78,6 +78,9 @@ void allow_no_more_processes(void) {
     if (setrlimit(RLIMIT_NPROC, &one)) abort();
 }
 
+// A program that is built with this library takes every function of C from it.
+int write_byte(int byte) { return putchar(byte); }
+
 void write_buffer(void) { fflush(stdout); }
 
 int main(int count, char **arguments) {
