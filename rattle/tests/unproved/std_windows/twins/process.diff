@@ -7,13 +7,14 @@
 +//! The twin of `process.rt` for the Windows target. Only `exit` and what `ExitCode` prints differ.
 +//!
  //! How a program ends, and how it starts another. Starting one has no proof (`process/launch.rt` says why), so a build
-@@ -18,2 +21,3 @@
+@@ -18,6 +21,7 @@
  use crate::os::linux;
 +use crate::os::windows::streams;
  use core::marker::Model;
-@@ -21,3 +25,3 @@
- /// Empties standard output's buffer, ends every thread at once, and drops nothing.
--/// Linux keeps only the low 8 bits of the code.
+
+-/// Empties standard output's buffer, ends every thread, and drops nothing. Linux keeps only the low 8 bits of the code.
+-/// On macOS, and on x86-64 Linux with foreign code, the handlers of C's `atexit` run first, while other threads go on.
++/// Empties standard output's buffer, ends every thread at once, and drops nothing.
 +/// Windows keeps the whole code, so a program can end with the code of a child that it waited for.
  #[partial]
 @@ -28,3 +32,3 @@
