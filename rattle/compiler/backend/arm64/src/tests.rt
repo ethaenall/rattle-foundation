@@ -10,7 +10,8 @@ use crate::data::{Interner, only_function};
 use crate::emit::{Home, atomic_width, compile_function, place_homes, read_variant, refuse_missing};
 use crate::arm64::{
     BASE_REG, Cond, FP, LIMIT_REG, LR, NOP, SP, X0, X1, X2, X4, X6, X9, X10, X11, X12, X15, X16, X17, add_reg, adr,
-    b_cond, b_rel, blr, br, cmn_imm, cmp_imm, cmp_reg, csel, ldr_uoff, ldur, mov_sp, movk, movz, str_uoff, stp_pre, sub_imm, sub_sp_reg,
+    b_cond, b_rel, blr, br, cmn_imm, cmp_imm, cmp_reg, csel, ldr_uoff, ldur, lsr_imm, mov_sp, movk, movz, str_uoff, stp_pre, sub_imm,
+    sub_sp_reg,
     sxt, uxt,
 };
 use crate::buf::{CodeBuf, FixupKind, IMPORT_POINTER, ItemKey, KIND_FOREIGN_ADAPTER, KIND_RUNTIME, MARKER_IMPORTS_START};
@@ -232,6 +233,17 @@ fn kill_translates_the_signal_and_not_the_process() {
     assert!(has_word(&b, cmp_imm(X1, 10))); // USR1
     assert!(has_word(&b, movz(X1, 30, 0)));
     assert!(!has_word(&b, cmp_imm(X0, 10)));
+}
+
+#[test]
+fn a_signal_mask_is_translated_on_the_way_in_and_on_the_way_out() {
+    let b = emit_syscall("rt_sigprocmask");
+    assert!(b.failure().is_none());
+    // Linux's USR1 is bit 9, which goes to Darwin's bit 29, and Darwin's bit 29 comes back as bit 9.
+    assert!(has_word(&b, lsr_imm(X11, X9, 9)));
+    assert!(has_word(&b, movz(X12, 29, 0)));
+    assert!(has_word(&b, lsr_imm(X11, X9, 29)));
+    assert!(has_word(&b, movz(X12, 9, 0)));
 }
 
 #[test]

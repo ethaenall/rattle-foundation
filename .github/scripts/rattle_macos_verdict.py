@@ -25,8 +25,6 @@ KNOWN_NATIVE = set()
 # check_programs.py: (why, how many at most, the names of the checks).
 KNOWN_PROGRAMS = (
     ("deque_edits does not compile with the run-time checks", 2, ("//library/std/tests/deque_edits:*",)),
-    ("set_signal_mask gives ENOSYS on Darwin when the old mask is asked for, which this test does", 4,
-     ("//tests/unproved/outside_calls:*",)),
 )
 INCREMENTAL_LAST = "ALL arm64-macos ARM64 INCREMENTAL TESTS PASSED!"
 SUMMARY = re.compile(r"^test result: (\w+)\. (\d+) passed; (\d+) failed;", re.M)

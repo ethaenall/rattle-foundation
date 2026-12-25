@@ -70,7 +70,7 @@ class Programs(unittest.TestCase):
     def test_known_names_up_to_their_number(self):
         fine = result("//a:b", "ok")
         new, known, _ = self.judge([fine, result("//library/std/tests/deque_edits:deque_edits_test"),
-                                    result("//tests/unproved/outside_calls:outside_calls_test")])
+                                    result("//library/std/tests/deque_edits:deque_edits.baseline_test")])
         self.assertEqual((new, len(known)), ([], 2))
         three = [result("//library/std/tests/deque_edits:%d" % i) for i in range(3)]
         self.assertEqual(len(self.judge([fine] + three)[0]), 1)

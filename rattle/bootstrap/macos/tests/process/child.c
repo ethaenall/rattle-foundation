@@ -39,6 +39,12 @@ void block_usr1(void) {
     if (pthread_sigmask(SIG_SETMASK, &set, NULL)) abort();
 }
 
+// Darwin's mask as it is: bit n - 1 is Darwin's signal n.
+void block_signals(unsigned mask) {
+    sigset_t set = mask;
+    if (pthread_sigmask(SIG_SETMASK, &set, NULL)) abort();
+}
+
 unsigned blocked_signals(void) {
     sigset_t set;
     if (pthread_sigmask(SIG_SETMASK, NULL, &set)) abort();

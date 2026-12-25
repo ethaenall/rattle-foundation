@@ -892,6 +892,28 @@ pub fn translate_number(b: &mut CodeBuf, reg: u32, table: Translated, last: u32,
     b.bind(done);
 }
 
+/// The register `to` gets the signal mask in `from` (bit n - 1 is signal n), with each signal at the number that
+/// `darwin_value` gives for it from `table`: `Signal` for Linux's mask into Darwin's, `WaitSignal` for the way back.
+/// A signal that the other system lacks is dropped: Linux's STKFLT, PWR and real-time ones, and Darwin's EMT and
+/// INFO. A mask of 31 signals is all that either has in common. It uses X11 and X12.
+#[partial]
+pub fn translate_mask(b: &mut CodeBuf, to: u32, from: u32, table: Translated) {
+    b.emit(movz(to, 0, 0));
+    let mut n: u32 = 1;
+    while n < 32 {
+        let value = darwin_value(table, n);
+        if value < 32 {
+            b.emit(lsr_imm(X11, from, n - 1));
+            b.emit(movz(X12, 1, 0));
+            b.emit(and_reg(X11, X11, X12));
+            b.emit(movz(X12, value - 1, 0));
+            b.emit(lslv(X11, X11, X12));
+            b.emit(orr_reg(to, to, X11));
+        }
+        n += 1;
+    }
+}
+
 /// Cuts a number of bytes to what one call may move. It uses X9.
 fn cap_count(b: &mut CodeBuf, count: u32) {
     b.load_imm(X9, MOST_BYTES);
@@ -1448,33 +1470,56 @@ pub fn emit_syscall(name: &str) -> CodeBuf {
             answer_enosys(&mut b);
         }
         CallKind::Sigprocmask => {
-            // Only SIG_SETMASK (2, and 3 on Darwin) with an empty set, and without the old one. Another set would
-            // need each of its signals translated. Darwin's `sigprocmask` sets the mask of every thread.
-            // With neither set, Linux does nothing and doesn't look at the first argument.
+            // Linux's (how, set, old, size). SIG_BLOCK 0, SIG_UNBLOCK 1 and SIG_SETMASK 2 are 1, 2 and 3 on Darwin,
+            // whose set is 32 bits with Darwin's numbers. `pthread_sigmask` changes the mask of this thread only, as
+            // Linux's call does, and Darwin's `sigprocmask` that of every thread. With no set, `how` is not looked at.
+            // The frame has the caller's X19 at 16, then the new set at 24 and the old one at 28.
+            let invalid = b.new_label();
             let refused = b.new_label();
-            let nothing = b.new_label();
-            b.cbnz(X2, refused);
-            b.cbz(X1, nothing);
-            b.emit(uxt(Width::B32, X0, X0));
-            b.emit(cmp_imm(X0, 2));
-            b.b_cond(Cond::Ne, refused);
-            b.emit(ldr_uoff(Width::B64, X9, X1, 0));
-            b.cbnz(X9, refused);
-            b.emit(stp_pre(FP, LR, SP, -2));
+            let keeps = b.new_label();
+            let failed = b.new_label();
+            let done = b.new_label();
+            b.emit(cmp_imm(X3, 8));
+            b.b_cond(Cond::Ne, invalid);
+            b.emit(stp_pre(FP, LR, SP, -4));
             b.emit(mov_sp(FP, SP));
-            b.emit(movz(X0, 3, 0));
+            b.emit(str_uoff(Width::B64, X19, SP, 2));
+            b.emit(mov_reg(X19, X2));
+            b.emit(uxt(Width::B32, X0, X0));
+            b.emit(add_imm(X13, X0, 1));
+            b.emit(movz(X0, 1, 0));
+            b.cbz(X1, keeps);
+            b.emit(cmp_imm(X13, 3));
+            b.b_cond(Cond::Hi, refused);
+            b.emit(mov_reg(X0, X13));
+            b.emit(ldr_uoff(Width::B64, X9, X1, 0));
+            translate_mask(&mut b, X10, X9, Translated::Signal);
+            b.emit(str_uoff(Width::B32, X10, SP, 6));
+            b.emit(add_imm(X1, SP, 24));
+            b.bind(keeps);
+            b.emit(add_imm(X2, SP, 28));
             b.call_import(IMP_PTHREAD_SIGMASK);
             // It gives the number of the error itself.
             b.emit(uxt(Width::B32, X0, X0));
+            b.cbnz(X0, failed);
+            b.cbz(X19, done);
+            b.emit(ldr_uoff(Width::B32, X9, SP, 7));
+            translate_mask(&mut b, X10, X9, Translated::WaitSignal);
+            b.emit(str_uoff(Width::B64, X10, X19, 0));
+            b.b(done);
+            b.bind(refused);
+            b.emit(movn(X0, 21, 0)); // -22 (-EINVAL)
+            b.b(done);
+            b.bind(failed);
             map_errno(&mut b);
             b.emit(neg_reg(X0, X0));
-            b.emit(ldp_post(FP, LR, SP, 2));
+            b.bind(done);
+            b.emit(ldr_uoff(Width::B64, X19, SP, 2));
+            b.emit(ldp_post(FP, LR, SP, 4));
             b.emit(RET);
-            b.bind(nothing);
-            b.emit(movz(X0, 0, 0));
+            b.bind(invalid);
+            b.emit(movn(X0, 21, 0)); // -22 (-EINVAL)
             b.emit(RET);
-            b.bind(refused);
-            answer_enosys(&mut b);
         }
         CallKind::CloseRange => {
             // Darwin has no such call. The kernel lists the descriptors that are open, so the cost doesn't depend

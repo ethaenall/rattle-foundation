@@ -12,6 +12,59 @@ const ENOSYS: isize = -38;
 
 unsafe extern "C" {
     safe fn putchar(byte: i32) -> i32;
+    safe fn block_signals(mask: u32);
+    safe fn blocked_signals() -> u32;
+}
+
+const EINVAL: isize = -22;
+
+/// The 8 bytes of Linux's mask with these signals, by Linux's numbers: bit n - 1 is signal n.
+fn mask_of(signals: &[u32]) -> [u8; 8] {
+    let mut mask: u64 = 0;
+    for signal in signals { mask |= 1 << (*signal - 1); }
+    mask.to_le_bytes()
+}
+
+/// Darwin's mask with these signals, by Darwin's numbers.
+fn darwin_mask_of(signals: &[u32]) -> u32 {
+    let mut mask: u32 = 0;
+    for signal in signals { mask |= 1 << (*signal - 1); }
+    mask
+}
+
+/// The mask that the thread has, by Linux's call.
+#[unconfined]
+fn mask_now() -> [u8; 8] {
+    let mut old = [0xffu8; 8];
+    if unproved::set_signal_mask(0, &[0u8; 8], Some(&mut old)) != 0 { return [0xee; 8]; }
+    old
+}
+
+/// Sets, reads back and restores a mask. C says what Darwin has, so a wrong number shows: 0, or the number of the
+/// first check that failed. SIGHUP is 1, SIGBUS 7 (10 on Darwin), SIGUSR1 10 (30), SIGUSR2 12 (31), SIGSTKFLT 16
+/// (none), SIGCHLD 17 (20), SIGPWR 30 (none), SIGSYS 31 (12), and 40 is a real-time signal (none).
+#[unconfined]
+fn check_signal_mask() -> u8 {
+    let saved = mask_now();
+    let asked = mask_of(&[1, 7, 10, 16, 17, 30, 31, 40]);
+    let mut old = [0xffu8; 8];
+    if unproved::set_signal_mask(2, &asked, Some(&mut old)) != 0 { return 50; }
+    if old != saved { return 51; }
+    if blocked_signals() != darwin_mask_of(&[1, 10, 30, 20, 12]) { return 52; }
+    if mask_now() != mask_of(&[1, 7, 10, 17, 31]) { return 53; }
+    if unproved::set_signal_mask(1, &mask_of(&[10, 31]), None) != 0 { return 54; }
+    if blocked_signals() != darwin_mask_of(&[1, 10, 20]) { return 55; }
+    if unproved::set_signal_mask(0, &mask_of(&[12]), None) != 0 { return 56; }
+    if blocked_signals() != darwin_mask_of(&[1, 10, 20, 31]) { return 57; }
+    // Darwin's EMT, 7, and INFO, 29, are not in Linux's mask.
+    block_signals(darwin_mask_of(&[7, 16, 29, 30]));
+    if mask_now() != mask_of(&[10, 23]) { return 58; }
+    // There is no fourth `how`, and it changes nothing.
+    if unproved::set_signal_mask(3, &asked, None) != EINVAL { return 59; }
+    if mask_now() != mask_of(&[10, 23]) { return 60; }
+    if unproved::set_signal_mask(2, &saved, None) != 0 { return 61; }
+    if mask_now() != saved { return 62; }
+    0
 }
 
 /// A null status, action or set, each of which Linux allows: 0, or the number of the first check that failed.
@@ -27,12 +80,12 @@ fn check_null_pointers() -> u8 {
     for (signal, answer) in [(0, -22), (1, 0), (9, 0), (64, 0), (65, -22)] {
         if unsafe { unproved::set_signal_action(signal, no_action) } != answer { return 28; }
     }
-    // It does nothing, whatever the first argument is. To ask for the old set isn't there.
+    // With no set, the mask stays, whatever the first argument is.
     let no_set = unsafe { &*(0 as *const [u8; 8]) };
     for how in [0, 2, 7] {
         if unproved::set_signal_mask(how, no_set, None) != 0 { return 29; }
     }
-    if unproved::set_signal_mask(2, no_set, Some(&mut [0u8; 8])) != ENOSYS { return 30; }
+    if unproved::set_signal_mask(7, no_set, Some(&mut [0u8; 8])) != 0 { return 30; }
     0
 }
 
@@ -57,7 +110,7 @@ fn main() -> ExitCode {
     if unproved::wait4(-1, &mut status, 0) != -10 { return ExitCode::from(7); }
     if unproved::wait4(pid, &mut status, 8) != ENOSYS { return ExitCode::from(8); }
 
-    // Only the default action, and only an empty mask, are there. SIGKILL and SIGSTOP take no action, and SIGSTOP's 19
+    // Only the default action is there. SIGKILL and SIGSTOP take no action, and SIGSTOP's 19
     // is SIGCONT on Darwin, which does.
     let mut action = [0u8; 32];
     if unsafe { unproved::set_signal_action(10, &action) } != 0 { return ExitCode::from(9); }
@@ -65,12 +118,8 @@ fn main() -> ExitCode {
     if unsafe { unproved::set_signal_action(19, &action) } != -22 { return ExitCode::from(24); }
     action[0] = 1;
     if unsafe { unproved::set_signal_action(10, &action) } != ENOSYS { return ExitCode::from(11); }
-    let (mut set, mut old) = ([0u8; 8], [0u8; 8]);
-    if unproved::set_signal_mask(2, &set, None) != 0 { return ExitCode::from(12); }
-    if unproved::set_signal_mask(0, &set, None) != ENOSYS { return ExitCode::from(13); }
-    if unproved::set_signal_mask(2, &set, Some(&mut old)) != ENOSYS { return ExitCode::from(14); }
-    set[1] = 2;
-    if unproved::set_signal_mask(2, &set, None) != ENOSYS { return ExitCode::from(15); }
+    let failed = check_signal_mask();
+    if failed != 0 { return ExitCode::from(failed); }
 
     // Both ends of a range are in it, and what isn't open is no error.
     for fd in [40, 41, 42, 44] {

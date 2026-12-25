@@ -270,16 +270,10 @@ def check_process(compiler, folder, args):
     sp.run(['cc', '-O1', '-o', helper, tests / 'child.c'], check=True, timeout=60)
     sp.run(['cc', '-O1', '-dynamiclib', '-install_name', library, '-o', library, tests / 'child.c'],
            check=True, timeout=60)
-    # Linux's test up to where it reads /proc.
-    code = (linux / 'src/main.rs').read_text()
-    shared = folder / 'shared.rs'
-    shared.write_text(code[:code.index('    // Only 0, 1 and 2 reach the child')] + '}\n')
-    lines = (linux / 'expected.txt').read_text()
-    lines = lines[:lines.index('descriptors in the child')]
     for name, main, options, expected, stdout in (
-            ('shared', shared, [], 0, lines),
+            ('shared', linux / 'src/main.rs', [], 0, (linux / 'expected.txt').read_text()),
             ('mac', tests / 'src/main.rs', ['--image', library], 0, (tests / 'expected.txt').read_text()),
-            ('calls', tests / 'src/calls.rt', [], 42, 'kept\n')):
+            ('calls', tests / 'src/calls.rt', ['--image', library], 42, 'kept\n')):
         binary = folder / f'process_{name}'
         sp.run([compiler, 'build', '--unproved', '--target', 'arm64-macos', *args, *options,
                 '--crate-name', 'app', '--output', binary, '--library-crates', ','.join(crates),
