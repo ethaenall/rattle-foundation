@@ -20,18 +20,18 @@ import hashlib
 import mmap
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import IO
 
 MACOS_DIR = Path(__file__).resolve().parent
 RATTLE_DIR = MACOS_DIR.parents[1]
 REPO_DIR = RATTLE_DIR.parent
 sys.path.insert(0, str(MACOS_DIR))
-from prove_macos import ensure_checked_logic  # noqa: E402
+from prove_macos import alone_with, checked_logic, start_step  # noqa: E402
 
 # What changes a proof, and what doesn't. Any other attribute is an error, so none is dropped without a word.
 USED_ATTRIBUTES = {"name", "const_eval", "deps", "needs_type_depth", "sliced", "unproved", "uses_core"}
@@ -123,14 +123,12 @@ def antt_files(package: Package, folder: str) -> list[str]:
 
 
 class Prover:
-    def __init__(self, rattle: Path, work: Path, logic_cache: Path, threads: int) -> None:
+    def __init__(self, rattle: Path, work: Path, logic: list[str], locks: list[IO[str]], threads: int) -> None:
         self.rattle, self.work, self.threads = rattle, work, threads
         self.packages: dict[str, Package] = {}
         self.with_contracts: dict[str, bool] = {}
         self.written: list[Path] = []
-        hashes, checked, libraries = ensure_checked_logic(rattle, logic_cache, threads)
-        self.logic = ["--checked-logic", str(checked), "--logic-hashes", str(hashes)]
-        self.logic += [word for name, folder in libraries for word in ("--logic", f"{name}={folder}")]
+        self.logic, self.locks = logic, locks
 
     def package(self, path: str) -> Package:
         if path not in self.packages:
@@ -163,11 +161,12 @@ class Prover:
         output = self.output(package, extension)
         output.parent.mkdir(parents=True, exist_ok=True)
         # antt trusts the cache beside a step's output.
-        shutil.rmtree(output.with_name(output.name + ".cache"), ignore_errors=True)
+        start_step(output)
 
         command = [str(self.rattle), step, "--crate-name", package.name, "--threads", str(self.threads)]
         started = time.monotonic()
-        process = subprocess.Popen(command + ["--output", str(output)] + words, cwd=RATTLE_DIR)
+        command += ["--output", str(output), *words]
+        process = subprocess.Popen(command, cwd=RATTLE_DIR, pass_fds=[lock.fileno() for lock in self.locks])
         _, status, usage = os.wait4(process.pid, 0)
         process.returncode = os.waitstatus_to_exitcode(status)
 
@@ -277,13 +276,23 @@ def main() -> None:
     args = parser.parse_args()
 
     paths = list(dict.fromkeys(package_path(label) for label in args.packages))
-    prover = Prover(args.rattle.resolve(), args.work.resolve(), args.logic_cache.resolve(), args.threads)
-    # Reading them all first finds a package that can't be proved before the slow steps start.
-    packages = [prover.package(path) for path in paths]
-    for package in packages:
-        for it in prover.below(package) + [package]:
-            prover.forget(it)
-    proved = {package.path: prover.prove(package) for package in packages}
+    rattle, work = args.rattle.resolve(), args.work.resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    # No other run may empty the folder of checked logic, or write to this work folder, before the last package is done.
+    with (
+        checked_logic(rattle, args.logic_cache.resolve(), args.threads) as (hashes, checked, libraries, *locks),
+        alone_with(work / "packages") as work_lock,
+    ):
+        logic = ["--checked-logic", str(checked), "--logic-hashes", str(hashes)]
+        logic += [word for name, folder in libraries for word in ("--logic", f"{name}={folder}")]
+        prover = Prover(rattle, work, logic, [*locks, work_lock], args.threads)
+        # Reading them all first finds a package that can't be proved before the slow steps start.
+        packages = [prover.package(path) for path in paths]
+        for package in packages:
+            for it in prover.below(package) + [package]:
+                prover.forget(it)
+        proved = {package.path: prover.prove(package) for package in packages}
+        records = "".join(prover.records()) if args.records else ""
 
     print()
     for package in packages:
@@ -294,7 +303,7 @@ def main() -> None:
         if assumed:
             print(f"  relies on contracts whose proofs didn't run or pass here: {', '.join(assumed)}")
     if args.records:
-        args.records.write_text("".join(prover.records()), encoding="utf-8")
+        args.records.write_text(records, encoding="utf-8")
     sys.exit(0 if all(proved.values()) else 1)
 
 
