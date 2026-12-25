@@ -9,7 +9,7 @@ use crate::arm64::Width;
 use crate::data::{Interner, only_function};
 use crate::emit::{Home, atomic_width, compile_function, place_homes, read_variant, refuse_missing};
 use crate::arm64::{
-    BASE_REG, Cond, FP, LIMIT_REG, LR, NOP, SP, X0, X1, X2, X4, X6, X9, X10, X11, X12, X15, X16, X17, add_reg, adr,
+    BASE_REG, Cond, FP, LIMIT_REG, LR, NOP, SP, X0, X1, X2, X4, X6, X9, X10, X11, X12, X15, X16, X17, X19, add_reg, adr,
     b_cond, b_rel, blr, br, cmn_imm, cmp_imm, cmp_reg, csel, ldr_uoff, ldur, lsr_imm, mov_sp, movk, movz, str_uoff, stp_pre, sub_imm,
     sub_sp_reg,
     sxt, uxt,
@@ -19,7 +19,8 @@ use crate::darwin::{
     darwin_value, lookup_syscall, CallKind, Translated, IMP_EXIT, IMP_EXIT_AT_ONCE, LIBSYSTEM_IMPORTS, MOST_BUFFERS, MOST_BYTES,
     NO_SUCH_NUMBER,
 };
-use crate::runtime::{emit_foreign_adapter, emit_import_pointer, emit_syscall};
+use crate::linux_runtime::emit_spawn_dynamic;
+use crate::runtime::{emit_create_locals_key, emit_foreign_adapter, emit_forget_locals, emit_import_pointer, emit_syscall};
 use crate::incremental::{encode_plain_stub, encode_runtime_buf};
 use crate::{called_by_runtime, thread_end_callee};
 use base::{IdVec, ItemId, Name};
@@ -153,6 +154,24 @@ fn has_word(b: &CodeBuf, word: u32) -> bool {
         i += 1;
     }
     false
+}
+
+/// How many results of imports are zero-extended into `to` right after the call, before the branch that tests `to`.
+fn narrowed_results(b: &CodeBuf, to: u32) -> usize {
+    let mut count: usize = 0;
+    for at in 1..b.words.len() {
+        if b.words[at] == uxt(Width::B32, to, X0) && b.words[at - 1] == blr(X16) {
+            let mut next = at + 1;
+            // `cbz` and `cbnz` of 64 bits
+            while next < b.words.len() && b.words[next] & 0xFE00_0000 != 0xB400_0000 {
+                next += 1;
+            }
+            if next < b.words.len() && b.words[next] & 31 == to {
+                count += 1;
+            }
+        }
+    }
+    count
 }
 
 #[test]
@@ -304,6 +323,26 @@ fn a_call_that_returns_an_id_is_zero_extended() {
         assert!(b.failure().is_none());
         assert!(has_word(&b, uxt(Width::B32, X0, X0)));
         assert!(!has_word(&b, sxt(Width::B32, X0, X0)));
+    }
+}
+
+/// AAPCS64, which Linux follows, leaves the upper half of an `int` result open too. Each result of libc's that the
+/// runtime tests is zero-extended first: two in X0 and `pthread_create`'s in X19, then those of the thread key.
+#[test]
+fn an_int_of_libc_is_tested_by_its_low_half_on_linux_too() {
+    let spawn = emit_spawn_dynamic(false);
+    assert!(spawn.failure().is_none());
+    assert_eq!(narrowed_results(&spawn, X0), 2);
+    assert_eq!(narrowed_results(&spawn, X19), 1);
+    for is_linux in [false, true] {
+        let mut create = CodeBuf::new();
+        emit_create_locals_key(&mut create, is_linux); // sets the key as well
+        create.resolve_labels();
+        assert_eq!(narrowed_results(&create, X0), 2);
+        let mut forget = CodeBuf::new();
+        emit_forget_locals(&mut forget, is_linux);
+        forget.resolve_labels();
+        assert_eq!(narrowed_results(&forget, X0), 1);
     }
 }
 

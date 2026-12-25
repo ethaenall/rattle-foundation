@@ -3001,10 +3001,8 @@ fn emit_set_locals(b: &mut CodeBuf, is_linux: bool) {
     b.load_item_addr(X9, rt_key(RT_LOCALS_KEY), 0);
     b.emit(ldr_uoff(Width::B64, X0, X9, 0));
     b.call_import(if is_linux { LINUX_IMP_PTHREAD_SETSPECIFIC } else { IMP_PTHREAD_SETSPECIFIC });
-    // An `int`: Darwin's ABI leaves the upper half of X0 open.
-    if !is_linux {
-        b.emit(uxt(Width::B32, X0, X0));
-    }
+    // An `int`: the ABI leaves the upper half of X0 open.
+    b.emit(uxt(Width::B32, X0, X0));
     b.cbz(X0, ok);
     b.emit(brk(2));
     b.bind(ok);
@@ -3029,10 +3027,8 @@ pub fn emit_create_locals_key(b: &mut CodeBuf, is_linux: bool) {
     b.load_item_addr(X0, rt_key(RT_LOCALS_KEY), 0);
     b.load_item_addr(X1, rt_key(RT_THREAD_END), 0);
     b.call_import(if is_linux { LINUX_IMP_PTHREAD_KEY_CREATE } else { IMP_PTHREAD_KEY_CREATE });
-    // An `int`: Darwin's ABI leaves the upper half of X0 open.
-    if !is_linux {
-        b.emit(uxt(Width::B32, X0, X0));
-    }
+    // An `int`: the ABI leaves the upper half of X0 open.
+    b.emit(uxt(Width::B32, X0, X0));
     b.cbz(X0, ok);
     b.emit(brk(2));
     b.bind(ok);

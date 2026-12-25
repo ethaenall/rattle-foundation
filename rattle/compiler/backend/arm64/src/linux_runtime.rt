@@ -1466,12 +1466,14 @@ pub fn emit_spawn_dynamic(has_callbacks: bool) -> CodeBuf {
     // pthread_attr_init(&attr at [SP+80])
     b.emit(add_imm(X0, SP, 80));
     b.call_import(LINUX_IMP_PTHREAD_ATTR_INIT);
+    b.emit(uxt(Width::B32, X0, X0));
     b.cbnz(X0, create_fail);
 
     // pthread_attr_setstacksize(&attr, stack_size)
     b.emit(add_imm(X0, SP, 80));
     b.emit(mov_reg(X1, X21));
     b.call_import(LINUX_IMP_PTHREAD_ATTR_SETSTACKSIZE);
+    b.emit(uxt(Width::B32, X0, X0));
     b.cbnz(X0, attr_fail);
 
     // pthread_create(&tid at [SP+64], &attr at [SP+80], trampoline, launch_block)
@@ -1480,7 +1482,7 @@ pub fn emit_spawn_dynamic(has_callbacks: bool) -> CodeBuf {
     b.adr_label(X2, trampoline);
     b.emit(mov_reg(X3, X22));
     b.call_import(LINUX_IMP_PTHREAD_CREATE);
-    b.emit(mov_reg(X19, X0));
+    b.emit(uxt(Width::B32, X19, X0));
 
     // pthread_attr_destroy(&attr)
     b.emit(add_imm(X0, SP, 80));
