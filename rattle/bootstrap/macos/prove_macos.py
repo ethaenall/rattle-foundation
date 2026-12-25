@@ -30,8 +30,8 @@ REPO_DIR = RATTLE_DIR.parent
 sys.path.insert(0, str(MACOS_DIR))
 import generate_sources as gs  # noqa: E402
 
-# The checker is in this library, which `rattle` loads from its own folder.
-LIBRARY = "libantt_facade.dylib"
+# The checker is in this library, which `rattle` loads from its own folder. On Linux it may be part of `rattle` itself.
+LIBRARY = "libantt_facade.dylib" if sys.platform == "darwin" else "libantt_facade.so"
 
 
 def collect_logic_libraries() -> list[tuple[str, Path]]:
@@ -80,7 +80,8 @@ def compiler_identity(rattle: Path) -> str:
     """The SHA-256 of `rattle` and of the library beside it. Sizes and times don't tell builds apart: `cp -p` keeps them.
     What this can't see, antt's own build id does: a library that the loader takes from elsewhere, or one that is replaced
     between two steps."""
-    files = (rattle, rattle.with_name(LIBRARY))
+    library = rattle.with_name(LIBRARY)
+    files = (rattle, library) if sys.platform == "darwin" or library.exists() else (rattle,)
     return "".join(f"{file.name} {hashlib.sha256(file.read_bytes()).hexdigest()}\n" for file in files)
 
 
