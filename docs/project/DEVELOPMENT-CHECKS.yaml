@@ -28,7 +28,7 @@ scripts:
   prove_package.py: Takes the newest published Linux package and runs `cargo-rattle prove` on a true package, a false one and one with an open hole (prove-package.yml).
   rattle_macos_cross.sh: Builds the compiler for macOS on Linux, with no Mac (rattle-macos-ci.yml).
   rattle_macos_package.py: Lays out the parts of the macOS compiler package and checks the Mach-O.
-  rattle_macos_verdict.py: Judges what the checks on a Mac said: a failure that is not in its lists is red.
+  rattle_macos_verdict.py: Judges what the checks on a Mac said; a failure that is not in its lists is red.
   redtest_checklist.py: Writes or checks REDTEST-CHECKLIST.yaml.
   repo_layout.py: Fails when an unlisted root entry or stack/ crate is tracked, or when LAYOUT.yaml has a stale entry.
   skill_models.py: Checks that the shipped skills keep their specialist step.
