@@ -185,6 +185,32 @@ class Hostile(unittest.TestCase):
         self.assertNotIn("<b>", out)
         self.assertNotIn("`", out)
 
+    def test_a_link_to_another_site_is_defused(self):
+        for text in ("[log in](https://example.com/x)", "![x](https://example.com/x.png)", "see https://example.com/x",
+                     "HTTP://example.com", "www.example.com", "[a][b]"):
+            out = rules.defang(text)
+            for live in ("](", "][", "://", "www."):
+                self.assertNotIn(live, out.lower(), text)
+
+    def test_other_spellings_of_a_link_or_a_mention_are_defused(self):
+        self.assertNotIn("www.", rules.defang("_www.example.com"))
+        for text in ("GH-12", "see gh-12", "_GH-12_", "GH\\-12"):
+            self.assertNotRegex(rules.defang(text).upper(), r"H\\?-12")
+        for length in (7, 40):
+            self.assertNotRegex(rules.defang("see " + ("a123456789bcdef0" * 3)[:length]), "[0-9a-f]{7}")
+        self.assertNotRegex(rules.defang("fix it aa " + "0123456789abcdef" * 2 + "01234567zz", 50), "[0-9a-f]{7}")
+        for path in ("docs/20261222-notes.md", "a/1a2b3c4d5e.txt", "a/@x&y.md"):
+            self.assertEqual(rules.parse_files("Files: " + rules.defang(path, 600)), rules.parse_files("Files: " + path), path)
+            self.assertTrue(rules.parse_files("Files: " + path))
+        for path in ("docs/a&copy.md", "src/&notes.md", "a?x=1&reg=2"):  # as a person writes it
+            self.assertEqual(rules.parse_files("Files: " + path), [path])
+            self.assertEqual(rules.parse_files("Files: " + rules.defang(path, 600)), [path])
+        for text in ("see 1234567", "see deadbeef", "\u017fa1b2c3d4"):
+            self.assertNotRegex(rules.defang(text), "[0-9a-f]{7}")
+        self.assertEqual(rules.defang("Q&A <b>", markdown=False), "Q&A <b>")
+        for text in ("&#x40;octocat", "&commat;octocat", "&#64;octocat", "&num;12"):
+            self.assertTrue(rules.defang(text).startswith("&amp;"), text)
+
     def test_line_breaks_cannot_start_a_new_line_of_markup(self):
         self.assertNotIn("\n", rules.defang("a\n\n# heading\n- x"))
 

@@ -25,7 +25,7 @@ pub enum Error {
     LetGuardOnAlternatives,
     /// Under a guard, two separate `|`s may each match twice, and one binds a variable.
     UnorderedAlternatives,
-    /// A constant in a pattern has no derived `PartialEq`.
+    /// A constant in a pattern has a part with no derived `PartialEq`, or a NaN or a function pointer.
     UnmatchableConstant,
     /// `core` lacks a function that a pattern or an empty slice calls.
     MissingFromCore,

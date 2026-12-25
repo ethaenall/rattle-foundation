@@ -42,9 +42,12 @@ pub const MAX_REF_DEPTH: usize = 32;
 /// The most issues `validate` reports.
 pub const MAX_ERRORS: usize = 64;
 /// The most work `validate` performs, counted in schema checks, object key
-/// scans and equality steps: combinator branches are otherwise re-checked
-/// against the whole instance without bound.
+/// scans and equality steps, and one more for every `BYTES_PER_WORK` bytes of
+/// a path, key or string that a step copies, compares or counts: combinator
+/// branches are otherwise re-checked against the whole instance without bound.
 pub const MAX_WORK: usize = 100_000;
+/// The bytes of text that count as one unit of work.
+const BYTES_PER_WORK: usize = 1024;
 
 /// Why a schema is refused, and the JSON Pointer into the schema document
 /// where that was found.
@@ -372,14 +375,28 @@ impl Validator<'_> {
         self.push(errors, path, via, why);
     }
 
-    /// One unit of the work budget; false once `MAX_WORK` units are spent.
-    fn spend(&self) -> bool {
-        let work = self.work.get();
-        if work == 0 {
-            return false;
+    /// One unit of the work budget, and those for `bytes` of text; false once
+    /// `MAX_WORK` units are spent.
+    fn spend(&self, bytes: usize) -> bool {
+        let left = self.work.get().checked_sub(1 + bytes / BYTES_PER_WORK);
+        self.work.set(left.unwrap_or(0));
+        left.is_some()
+    }
+
+    /// Whether two keys or strings are equal, or `None` when there is no work
+    /// left to tell. Only texts of one length are compared.
+    fn same_text(&self, a: &str, b: &str) -> Option<bool> {
+        let bytes = if a.len() == b.len() { a.len() } else { 0 };
+        self.spend(bytes).then(|| a == b)
+    }
+
+    /// How many characters `text` has, or `None` when there is no work left to
+    /// count them. A short text costs nothing beyond its schema check.
+    fn characters(&self, text: &str) -> Option<usize> {
+        if text.len() >= BYTES_PER_WORK && !self.spend(text.len()) {
+            return None;
         }
-        self.work.set(work - 1);
-        true
+        Some(text.chars().count())
     }
 
     /// JSON equality for `enum` and `const`: objects ignore key order, numbers
@@ -389,7 +406,7 @@ impl Validator<'_> {
     fn json_equal(&self, a: &Value, b: &Value) -> bool {
         let mut stack = vec![(a, b)];
         while let Some((x, y)) = stack.pop() {
-            if !self.spend() {
+            if !self.spend(0) {
                 self.hits.set(self.hits.get() + 1);
                 return false;
             }
@@ -397,7 +414,14 @@ impl Validator<'_> {
                 (Value::Null, Value::Null) => {}
                 (Value::Bool(p), Value::Bool(q)) if p == q => {}
                 (Value::Number(p), Value::Number(q)) if p == q => {}
-                (Value::String(p), Value::String(q)) if p == q => {}
+                (Value::String(p), Value::String(q)) => match self.same_text(p, q) {
+                    Some(true) => {}
+                    Some(false) => return false,
+                    None => {
+                        self.hits.set(self.hits.get() + 1);
+                        return false;
+                    }
+                },
                 (Value::Array(p), Value::Array(q)) if p.len() == q.len() => {
                     stack.extend(p.iter().zip(q.iter()));
                 }
@@ -405,11 +429,11 @@ impl Validator<'_> {
                     for (k, v) in p {
                         let mut found = None;
                         for (qk, w) in q {
-                            if !self.spend() {
+                            let Some(same) = self.same_text(qk, k) else {
                                 self.hits.set(self.hits.get() + 1);
                                 return false;
-                            }
-                            if qk == k {
+                            };
+                            if same {
                                 found = Some(w);
                                 break;
                             }
@@ -433,7 +457,8 @@ impl Validator<'_> {
             self.limit(errors, path, via, "validation depth limit reached");
             return;
         }
-        if !self.spend() {
+        // The path was copied for this check.
+        if !self.spend(path.len()) {
             self.limit(errors, path, via, "validation work limit reached");
             return;
         }
@@ -509,11 +534,11 @@ impl Validator<'_> {
                             }
                             let mut found = None;
                             for (pk, sub) in schema_props {
-                                if !self.spend() {
+                                let Some(same) = self.same_text(pk, k) else {
                                     self.limit(errors, path, "properties", "validation work limit reached");
                                     break;
-                                }
-                                if pk.as_str() == k.as_str() {
+                                };
+                                if same {
                                     found = Some(sub);
                                     break;
                                 }
@@ -531,12 +556,12 @@ impl Validator<'_> {
                             let mut present = false;
                             let mut exhausted = false;
                             for (k, _) in inst {
-                                if !self.spend() {
+                                let Some(same) = self.same_text(k, s) else {
                                     self.limit(errors, path, "required", "validation work limit reached");
                                     exhausted = true;
                                     break;
-                                }
-                                if k.as_str() == s.as_str() {
+                                };
+                                if same {
                                     present = true;
                                     break;
                                 }
@@ -560,12 +585,12 @@ impl Validator<'_> {
                             let mut exhausted = false;
                             if let Some(p) = props {
                                 for (pk, _) in p {
-                                    if !self.spend() {
+                                    let Some(same) = self.same_text(pk, k) else {
                                         self.limit(errors, path, "additionalProperties", "validation work limit reached");
                                         exhausted = true;
                                         break;
-                                    }
-                                    if pk.as_str() == k.as_str() {
+                                    };
+                                    if same {
                                         known = true;
                                         break;
                                     }
@@ -617,7 +642,10 @@ impl Validator<'_> {
                 }
                 "minLength" => {
                     if let (Value::Number(min), Value::String(s)) = (kw, instance) {
-                        let len = s.chars().count();
+                        let Some(len) = self.characters(s) else {
+                            self.limit(errors, path, "minLength", "validation work limit reached");
+                            continue;
+                        };
                         if (len as f64) < *min {
                             self.push(errors, path, "minLength", format!("string length {len} is less than minLength {min}"));
                         }
@@ -625,7 +653,10 @@ impl Validator<'_> {
                 }
                 "maxLength" => {
                     if let (Value::Number(max), Value::String(s)) = (kw, instance) {
-                        let len = s.chars().count();
+                        let Some(len) = self.characters(s) else {
+                            self.limit(errors, path, "maxLength", "validation work limit reached");
+                            continue;
+                        };
                         if (len as f64) > *max {
                             self.push(errors, path, "maxLength", format!("string length {len} is greater than maxLength {max}"));
                         }

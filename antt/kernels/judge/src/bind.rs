@@ -10,7 +10,7 @@ use crate::machine::Machine;
 use crate::native::{gives, operation, takes};
 use crate::term::{Node, Tm};
 use crate::value::{Lenv, Val};
-use std::sync::atomic::Ordering::{Relaxed, Release};
+use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 
 #[derive(PartialEq)]
 enum Shape {
@@ -68,9 +68,15 @@ fn computes_everywhere(g: &Globals, ty: Tm) -> bool {
     true
 }
 
+/// What a binding asks of its host: no other door has a frame in progress (`wire.md`).
+const IN_USE: &str = "a door is in use while an extension is bound";
+
 /// The declaration has the extension's shape, and its witness opens all the way down.
 pub fn bind_sort(m: &mut Machine, x: Extension, d: DataId) -> Res {
     let (g, data) = (m.g, m.g.data(d));
+    assert!(g.busy.load(Acquire) <= 1, "{IN_USE}");
+    // (a binding and a gift move the epoch one after the other, and two bindings do not both find a place free)
+    let _alone = g.gifts.lock().unwrap_or_else(|e| e.into_inner());
     let taken = g.sort_of(x).is_some() || ALL.iter().any(|&y| g.sort_of(y) == Some(d));
     want(!taken, MISUSE)?;
     // (a numeral's node has no flag)
@@ -96,7 +102,7 @@ pub fn bind_sort(m: &mut Machine, x: Extension, d: DataId) -> Res {
             }
         }
     }
-    g.bound[x as usize].get_or_init(|| d);
+    want(g.bound[x as usize].set(d).is_ok(), MISUSE)?;
     g.bindings.fetch_add(1, Release);
     g.epoch.fetch_add(1, Release);
     Ok(())
@@ -104,6 +110,8 @@ pub fn bind_sort(m: &mut Machine, x: Extension, d: DataId) -> Res {
 
 /// The definition has a term, and its type is written `S₁ → … → Sₖ → R` with the operation's own sorts.
 pub fn bind_op(g: &Globals, x: Extension, k: u64, d: DefId) -> Res {
+    assert!(g.busy.load(Acquire) <= 1, "{IN_USE}");
+    let _alone = g.gifts.lock().unwrap_or_else(|e| e.into_inner());
     let (def, op) = (g.def(d), operation(x, k).ok_or(No(MISUSE))?);
     let free = def.native.load(Relaxed) == 0 && g.operations.load(Relaxed) >> op & 1 == 0;
     want(free && g.sort_of(x).is_some(), MISUSE)?;
@@ -124,9 +132,23 @@ pub fn bind_op(g: &Globals, x: Extension, k: u64, d: DefId) -> Res {
         (gives, _) => gives.is_some() && gives == extension_of(g, ty),
     };
     want(fits, SHAPE)?;
-    def.native.store(op, Relaxed);
-    g.operations.fetch_or(1 << op, Relaxed);
+    def.native.store(op, Release);
+    g.operations.fetch_or(1 << op, Release);
     g.bindings.fetch_add(1, Release);
     g.epoch.fetch_add(1, Release);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A binding while another frame is in progress is the host's mistake, and the kernel says so in every build.
+    #[test]
+    #[should_panic(expected = "a door is in use while an extension is bound")]
+    fn a_binding_with_another_frame_in_progress_is_refused() {
+        let g = Globals::new(1 << 16);
+        g.busy.store(2, Release);
+        let _ = bind_op(&g, Extension::Nat, 0, DefId(0));
+    }
 }

@@ -1,4 +1,5 @@
 // Copyright 2026 Anthropic PBC
+// Modified by the Open Rattle contributors, 2026.
 // SPDX-License-Identifier: Apache-2.0
 
 fn as_ref(item: &Result<u8, u8>) -> u8
@@ -24,6 +25,57 @@ fn unwrap_or_else(item: Result<u8, u8>) -> u8
             ensures { result ≡ n / 2 }
         { n / 2 },
     )
+}
+
+fn or_else(item: Result<u8, u8>) -> Result<u8, u8>
+    ensures { result ≡ elim item [ Ok n ↦ Ok n | Err n ↦ Ok (n / 2) ] }
+{
+    item.or_else(
+        |n: u8| -> Result<u8, u8>
+            ensures { result ≡ Ok (n / 2) }
+        { Ok(n / 2) },
+    )
+}
+
+fn map_or_else(item: Result<u8, u8>) -> u8
+    ensures { result ≡ elim item [ Ok n ↦ n / 2 | Err n ↦ n / 4 ] }
+{
+    item.map_or_else(
+        |n: u8| -> u8
+            ensures { result ≡ n / 4 }
+        { n / 4 },
+        |n: u8| -> u8
+            ensures { result ≡ n / 2 }
+        { n / 2 },
+    )
+}
+
+fn or_else_keeps_ok(item: Result<u8, u8>) -> Result<u8, u8>
+    ensures { (value : ℕ) → item ≡ Ok value → result ≡ Ok value }
+{
+    item.or_else(|e: u8| -> Result<u8, u8> { Err(e) })
+}
+
+fn or_else_changes_err(item: Result<u8, u8>) -> Result<u8, u8>
+    ensures { (error : ℕ) → item ≡ Err error → result ≡ Err error }
+{
+    item.or_else(
+        |e: u8| -> Result<u8, u8>
+            ensures { result ≡ Err e }
+        { Err(e) },
+    )
+}
+
+fn map_or_else_ok_arm(item: Result<u8, u8>) -> u8
+    ensures { (value : ℕ) → item ≡ Ok value → result ≡ 100 }
+{
+    item.map_or_else(|_e: u8| -> u8 { 7 }, |_v: u8| -> u8 { 100 })
+}
+
+fn map_or_else_err_arm(item: Result<u8, u8>) -> u8
+    ensures { (error : ℕ) → item ≡ Err error → result ≡ 7 }
+{
+    item.map_or_else(|_e: u8| -> u8 { 7 }, |_v: u8| -> u8 { 100 })
 }
 
 fn unwrap_or_default(n: u8) -> u8

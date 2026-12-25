@@ -101,6 +101,32 @@ pub struct Definitions {
     pub(crate) header_reads: KeyFilter,
 }
 
+/// Which modules see an impl of the library's. A second version's members hide those of the first.
+#[derive(Clone, Copy)]
+pub(crate) enum Version {
+    First,
+    /// It panics or gives a NaN where the first has a precondition.
+    Checked,
+    /// It compares with no laws.
+    Loose,
+}
+
+impl Version {
+    pub(crate) fn is_second(self) -> bool {
+        !matches!(self, Version::First)
+    }
+
+    /// Whether it is a second version that a module with these settings sees. An unproved build of plain
+    /// Rattle checks its operations, but its comparisons keep their laws.
+    pub(crate) fn is_second_for(self, settings: Settings) -> bool {
+        match self {
+            Version::First => false,
+            Version::Checked => settings.checked_operations,
+            Version::Loose => settings.loose_comparisons,
+        }
+    }
+}
+
 /// Where one of the crate's own items is.
 #[derive(Clone, Copy)]
 pub(crate) struct Home {
@@ -546,7 +572,7 @@ impl Definitions {
             if other != owner
                 && self.is_local(other.child(name))
                 && self.member(other, name).is_some()
-                && self.has_checked_versions(other) == self.has_checked_versions(owner)
+                && self.version_at(other).is_second() == self.version_at(owner).is_second()
                 && may_overlap(
                     item,
                     ty,
@@ -560,27 +586,31 @@ impl Definitions {
         false
     }
 
-    /// Whether this impl of the library's is seen only where operations are checked.
-    pub(crate) fn has_checked_versions(&self, impl_id: ItemId) -> bool {
-        self.items
-            .find(impl_id)
-            .is_some_and(|it| self.is_checked_version(it))
+    pub(crate) fn version_at(&self, impl_id: ItemId) -> Version {
+        match self.items.find(impl_id) {
+            Some(item) => self.version_of(item),
+            None => Version::First,
+        }
     }
 
-    pub(crate) fn is_checked_version(&self, item: &Item) -> bool {
-        // So does an inherent impl in `lang::rust` for a type from outside it.
+    pub(crate) fn version_of(&self, item: &Item) -> Version {
+        // An impl in `lang::rust` for a type of its own is that type's only one.
         if is_loose_item(item)
             && let ItemKind::Impl(it) = item.kind()
         {
-            return !matches!(
-                item.own_table().head_at(it.self_ty()),
-                Head::Named(id) if self.items.find(id).is_some_and(|ty| is_loose_item(ty))
-            );
+            return match item.own_table().head_at(it.self_ty()) {
+                Head::Named(id) if self.items.find(id).is_some_and(|ty| is_loose_item(ty)) => {
+                    Version::First
+                }
+                _ => Version::Loose,
+            };
         }
-        matches!(
-            item.lang(),
-            Some(LangItem::RustF64 | LangItem::RustRefSlice | LangItem::RustMutSlice)
-        )
+        match item.lang() {
+            Some(LangItem::RustF64 | LangItem::RustRefSlice | LangItem::RustMutSlice) => {
+                Version::Checked
+            }
+            _ => Version::First,
+        }
     }
 
     /// A trait's impls for this head, or with `None` its inherent ones.

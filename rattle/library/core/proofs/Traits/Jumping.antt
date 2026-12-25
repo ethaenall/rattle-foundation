@@ -144,6 +144,31 @@ iter-ending-impl-Iterator-for-Fuse-I-nth-returns g known =
             (skips_nothing (Fuses steps) none known.args.index none none (record { lower = (refl, refl) }) omega)
     ]
 
+pub iter-ending-impl-DoubleEndedIterator-for-Fuse-I-nth_back-returns-in-Some :
+    needs.iter-ending-impl-DoubleEndedIterator-for-Fuse-I-nth_back-returns-in-Some-goal
+iter-ending-impl-DoubleEndedIterator-for-Fuse-I-nth_back-returns-in-Some g known =
+    let steps = g.I-DoubleEndedIterator.next_back_gives in
+    skips_same (Fuses steps) known.args.index (known.fields_of-self.is ∙ known.in-Some.is) known.in-Some-nth_back.is
+      (known.end-self ∙ known.end-value)
+      (skips_alike steps (Fuses steps) some (fused steps) _ _ _ _ _
+        (λ _ step. (_, step, rw known.in-Some-nth_back.is refl)) known.nth_back.ensures.value)
+
+pub iter-ending-impl-DoubleEndedIterator-for-Fuse-I-nth_back-returns :
+    needs.iter-ending-impl-DoubleEndedIterator-for-Fuse-I-nth_back-returns-goal
+iter-ending-impl-DoubleEndedIterator-for-Fuse-I-nth_back-returns g known =
+    let steps = g.I-DoubleEndedIterator.next_back_gives in
+    elim known.after-match-iter.branch [
+      | inl w ↦
+          skips_same (Fuses steps) known.args.index (known.fields_of-self.is ∙ w.in-Some.is) w.in-None-nth_back.is
+            known.end-self
+            (skips_alike steps (Fuses steps) some (fused steps) _ _ _ _ none
+              (λ _ step. (_, step, rw w.in-None-nth_back.is refl)) w.nth_back.ensures.value)
+      | inr w ↦
+          skips_same (Fuses steps) known.args.index {found = none} (known.fields_of-self.is ∙ w.in-None.is) refl
+            known.end-self
+            (skips_nothing (Fuses steps) none known.args.index none none (record { lower = (refl, refl) }) omega)
+    ]
+
 pub iter-ending-impl-Iterator-for-Fuse-I-count-returns-in-Some :
     needs.iter-ending-impl-Iterator-for-Fuse-I-count-returns-in-Some-goal
 iter-ending-impl-Iterator-for-Fuse-I-count-returns-in-Some g known =
@@ -162,6 +187,13 @@ pub iter-ending-impl-Iterator-for-Fuse-I-last-returns-in-Some :
 iter-ending-impl-Iterator-for-Fuse-I-last-returns-in-Some g known =
     subst (λ it. IsLast (Fuses g.I-Iterator.next_gives) it known.last.result)
       (sym (known.fields_of-self.is ∙ known.in-Some.is)) (fuse_lasts g.I-Iterator.next_gives _ _ known.last.ensures.value)
+
+pub iter-order-impl-Iterator-for-Peeking-I-T-nth-returns-in-None :
+    needs.iter-order-impl-Iterator-for-Peeking-I-T-nth-returns-in-None-goal
+iter-order-impl-Iterator-for-Peeking-I-T-nth-returns-in-None g known =
+    skips_same (Peeks g.I-Iterator.next_gives) known.args.index (rw known.in-None.is at known.fields_of-self.is) refl
+      (rw known.in-None.is at known.end-self)
+      (peek_skips g.I-Iterator.next_gives _ _ _ _ known.nth.ensures.value)
 
 pub iter-order-impl-Iterator-for-Peeking-I-T-nth-returns-then-index-eq0 :
     needs.iter-order-impl-Iterator-for-Peeking-I-T-nth-returns-then-index-eq0-goal
@@ -184,13 +216,13 @@ pub iter-order-impl-Iterator-for-Peeking-I-T-nth-returns :
     needs.iter-order-impl-Iterator-for-Peeking-I-T-nth-returns-goal
 iter-order-impl-Iterator-for-Peeking-I-T-nth-returns g known =
     let steps = Peeks g.I-Iterator.next_gives in
-    let clear : known.fields_of-self.peeked ≡ none =
-      sym (ap (λ it. it.peeked) known.fields_of-self.is) ∙ known.next-first.ensures.value.1 in
+    let clear : known.fields_of-self-2.peeked ≡ none =
+      sym (ap (λ it. it.peeked) known.fields_of-self-2.is) ∙ known.next-first.ensures.value.1 in
     skips_later steps known.args.self.old known.in_ok-first.field-0 known.borrow-next.new known.later.result
-      known.args.index known.nth.result known.args.self.new
+      known.args.index known.nth-2.result known.args.self.new
       (subst (λ it. steps known.args.self.old it known.borrow-next.new) known.in_ok-first.is known.next-first.ensures.value)
-      (skips_same steps known.later.result (rw clear at known.fields_of-self.is) refl (rw clear at known.end-self)
-        (peek_skips g.I-Iterator.next_gives _ _ _ _ known.nth.ensures.value))
+      (skips_same steps known.later.result (rw clear at known.fields_of-self-2.is) refl (rw clear at known.end-self)
+        (peek_skips g.I-Iterator.next_gives _ _ _ _ known.nth-2.ensures.value))
       (omega only (known.later.is, known.if-index-eq0.is))
 
 pub iter-sources-impl-Iterator-for-Repeat-T-nth-returns :

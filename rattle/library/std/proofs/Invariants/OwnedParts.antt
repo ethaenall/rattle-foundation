@@ -1,0 +1,96 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- For `concat` and `join` of parts that own their elements, as `Vec` has it for vectors, slices and arrays.
+from RattleGenerated.Prelude use ThisTarget
+mod OwnedParts {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.alloc.contracts use boxed-slice-BoxSlice-read-Hidden
+from Rattle.alloc.specs.Lists use concat, joined
+from Rattle.core.specs.Lemmas.Traits.Clone use HasCloned
+from Rattle.core.specs.Traits.Clone use Relation
+use Rattle.std.crate.given {𝓁} as asked_for
+from Rattle.std.specs.Borrow use contents, itself
+from native.List use length
+from std.List use List, ◌++◌
+
+mod _ {A B : Type 0} (is_clone : Relation B) (view : A → List B) where
+  abbrev Joins : (all : List B) (rest parts : List A) → Type 0
+  Joins all rest parts = HasCloned is_clone (concat view parts) (concat view rest) all
+
+  abbrev JoinsWith : (separator all : List B) (rest parts : List A) → Type 0
+  JoinsWith separator all rest parts =
+      HasCloned is_clone (joined view separator parts) (concat (λ it. separator ++ view it) rest) all
+
+abbrev pub slice-owned_parts-impl-Concat-for-a-CowSlice-T-concat :
+    (g : _) → asked_for.slice-owned_parts-impl-Concat-for-a-CowSlice-T-concat-given g
+slice-owned_parts-impl-Concat-for-a-CowSlice-T-concat g = record {
+  loop-part! = λ now.
+      Joins g.T-Clone.is_clone contents now.all! now.part!-iterator now.args.self!.now;
+  loop-part!-measure = λ now. length now.part!-iterator;
+}
+
+abbrev pub slice-owned_parts-impl-JoinSlices-S-for-a-CowSlice-T-join :
+    (g : _) → asked_for.slice-owned_parts-impl-JoinSlices-S-for-a-CowSlice-T-join-given g
+slice-owned_parts-impl-JoinSlices-S-for-a-CowSlice-T-join g = record {
+  loop-part! = λ now.
+      JoinsWith g.T-Clone.is_clone contents (g.S-Separator.elements now.separator!)
+        now.all! now.part!-iterator now.args.self!.now;
+  loop-part!-measure = λ now. length now.part!-iterator;
+}
+
+abbrev pub slice-owned_parts-impl-Concat-for-a-BoxSlice-T-concat :
+    ⦃the-boxed-slice-BoxSlice-read : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ → (g : _)
+    → asked_for.slice-owned_parts-impl-Concat-for-a-BoxSlice-T-concat-given g
+slice-owned_parts-impl-Concat-for-a-BoxSlice-T-concat g = record {
+  loop-part! = λ now.
+      Joins g.T-Clone.is_clone itself now.all! now.part!-iterator now.args.self!.now;
+  loop-part!-measure = λ now. length now.part!-iterator;
+}
+
+abbrev pub slice-owned_parts-impl-JoinSlices-S-for-a-BoxSlice-T-join :
+    ⦃the-boxed-slice-BoxSlice-read : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ → (g : _)
+    → asked_for.slice-owned_parts-impl-JoinSlices-S-for-a-BoxSlice-T-join-given g
+slice-owned_parts-impl-JoinSlices-S-for-a-BoxSlice-T-join g = record {
+  loop-part! = λ now.
+      JoinsWith g.T-Clone.is_clone itself (g.S-Separator.elements now.separator!)
+        now.all! now.part!-iterator now.args.self!.now;
+  loop-part!-measure = λ now. length now.part!-iterator;
+}
+
+abbrev pub slice-owned_parts-impl-Concat-for-a-RcSlice-T-concat :
+    ⦃the-boxed-slice-BoxSlice-read : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ → (g : _)
+    → asked_for.slice-owned_parts-impl-Concat-for-a-RcSlice-T-concat-given g
+slice-owned_parts-impl-Concat-for-a-RcSlice-T-concat g = record {
+  loop-part! = λ now.
+      Joins g.T-Clone.is_clone itself now.all! now.part!-iterator now.args.self!.now;
+  loop-part!-measure = λ now. length now.part!-iterator;
+}
+
+abbrev pub slice-owned_parts-impl-JoinSlices-S-for-a-RcSlice-T-join :
+    ⦃the-boxed-slice-BoxSlice-read : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ → (g : _)
+    → asked_for.slice-owned_parts-impl-JoinSlices-S-for-a-RcSlice-T-join-given g
+slice-owned_parts-impl-JoinSlices-S-for-a-RcSlice-T-join g = record {
+  loop-part! = λ now.
+      JoinsWith g.T-Clone.is_clone itself (g.S-Separator.elements now.separator!)
+        now.all! now.part!-iterator now.args.self!.now;
+  loop-part!-measure = λ now. length now.part!-iterator;
+}
+
+abbrev pub slice-owned_parts-impl-Concat-for-a-ArcSlice-T-concat :
+    ⦃the-boxed-slice-BoxSlice-read : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ → (g : _)
+    → asked_for.slice-owned_parts-impl-Concat-for-a-ArcSlice-T-concat-given g
+slice-owned_parts-impl-Concat-for-a-ArcSlice-T-concat g = record {
+  loop-part! = λ now.
+      Joins g.T-Clone.is_clone itself now.all! now.part!-iterator now.args.self!.now;
+  loop-part!-measure = λ now. length now.part!-iterator;
+}
+
+abbrev pub slice-owned_parts-impl-JoinSlices-S-for-a-ArcSlice-T-join :
+    ⦃the-boxed-slice-BoxSlice-read : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ → (g : _)
+    → asked_for.slice-owned_parts-impl-JoinSlices-S-for-a-ArcSlice-T-join-given g
+slice-owned_parts-impl-JoinSlices-S-for-a-ArcSlice-T-join g = record {
+  loop-part! = λ now.
+      JoinsWith g.T-Clone.is_clone itself (g.S-Separator.elements now.separator!)
+        now.all! now.part!-iterator now.args.self!.now;
+  loop-part!-measure = λ now. length now.part!-iterator;
+}

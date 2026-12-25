@@ -1,0 +1,60 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+// The same algorithm as ../programs/binary_trees.rs, as plain Rattle: no run-time checks, and prove shows that none is needed.
+// Allocate and free many small trees (the Benchmarks Game's binary-trees); the input file holds the depth.
+#![targets("x86_64-linux")]
+
+#[derive(Drop)]
+struct Node {
+    left: Option<Box<Node>>,
+    right: Option<Box<Node>>,
+}
+
+fn make(depth: u32) -> Option<Box<Node>> {
+    if depth == 0 {
+        Some(Box::new(Node { left: None, right: None }))
+    } else {
+        Some(Box::new(Node { left: make(depth - 1), right: make(depth - 1) }))
+    }
+}
+
+fn check(n: &Option<Box<Node>>) -> u32 {
+    match n {
+        None => 0,
+        Some(b) => 1u32.wrapping_add(check(&b.left)).wrapping_add(check(&b.right)),
+    }
+}
+
+#[unconfined]
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 2 {
+        std::process::exit(2);
+    }
+    let Ok(text) = std::fs::read_to_string(&args[1]) else {
+        std::process::exit(2);
+    };
+    let Ok(max) = text.trim().parse::<u32>() else {
+        std::process::exit(2);
+    };
+    if max > 24 {
+        std::process::exit(2);
+    }
+    let min = 4;
+    let stretch = make(max + 1);
+    println!("stretch {}", check(&stretch));
+    drop(stretch);
+    let long = make(max);
+    let mut d = min;
+    while d <= max {
+        let iters = 1u32 << (max - d + min);
+        let mut total = 0u32;
+        for _ in 0..iters {
+            let t = make(d);
+            total = total.wrapping_add(check(&t));
+        }
+        println!("{} trees of depth {} check {}", iters, d, total);
+        d += 4;
+    }
+    println!("long lived {}", check(&long));
+}

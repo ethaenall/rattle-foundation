@@ -23,6 +23,7 @@ load(":dev.bzl", "dev_script")
 load(":foreign.bzl", "FOREIGN_ATTRIBUTES", "ForeignInfo", "compile_shims", "foreign_info", "image_library", "link_image")
 load(":limits.bzl", "LIMIT_ATTRIBUTES", "limit_words")
 load(":malloc.bzl", "MALLOC_TUNING")
+load(":words.bzl", "named")
 load(":proofs.bzl", "PROOF_ATTRIBUTES", "ProofInfo", "crate_name", "crate_words", "if_io_tests", "is_io_harness", "is_library", "prove_and_compile", "prove_crate")
 
 CrateInfo = provider(
@@ -228,7 +229,7 @@ def _library_impl(ctx):
 def _build_whole(ctx, crate):
     """Compiles every crate's bodies in one step, as a verdict would."""
     crates = crate.named_interfaces.to_list()
-    words = _level_options(ctx) + _runtime_options(ctx) + ["%s=%s" % (name, interface.path) for name, interface in crates]
+    words = _level_options(ctx) + _runtime_options(ctx) + [named(name, interface.path) for name, interface in crates]
     inputs = depset([interface for _, interface in crates] + _profile(ctx), transitive = [crate.bodies])
     return _run_step(ctx, "build", "unproved", ctx.actions.args().add_all(words), inputs)
 

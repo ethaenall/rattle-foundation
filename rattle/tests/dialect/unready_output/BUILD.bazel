@@ -1,0 +1,13 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "program_test")
+
+program_test(
+    name = "unready_output",
+    interpret = False,
+    output = "expected.txt",
+    # It starts child programs, which no theorem covers.
+    proved = False,
+    deps = ["//library/std"],
+)

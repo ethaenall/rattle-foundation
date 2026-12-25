@@ -1,0 +1,504 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Finds an `#[expect(..)]` that nothing fulfills.
+//!
+//! The other lints miss some of what rustc's find. So this one also asks whether rustc might find something
+//! there, and is silent unless it surely can't.
+
+use super::crate_items::{CrateItems, Found, Want};
+use super::imports::{globs_in, names_in};
+use super::levels::{Expectation, Lint, after_attributes, level_of, token_from};
+use super::mutable::{assigns, binds};
+use super::page::{Entry, Page, Place, end_of, start_of};
+use super::tokens::{Tokens, bare, is_name, only_reads};
+use super::unreachable::{Code, known_macro, panics};
+use super::{Finding, may_be_variable, span_of};
+use base::{ItemId, Span};
+use std::collections::{HashMap, HashSet};
+use syntax::{AnyNode, Form, ItemKind, Visibility};
+
+/// What the functions of a file have that a lint may miss.
+#[derive(Drop)]
+pub struct Seen {
+    /// Each name that a pattern binds, with the span of its function.
+    pub bound: Vec<(Span, Span)>,
+    /// Where each statement starts whose value may have to be used.
+    pub loose: Vec<usize>,
+}
+
+#[never_panics]
+pub fn unfulfilled(it: &Expectation) -> Finding {
+    Finding {
+        lint: Lint::UnfulfilledLintExpectations,
+        span: it.span,
+        message: format!(
+            "nothing here gives the warning `{}`, so take it out of the `#[expect(..)]`",
+            it.lint.name()
+        ),
+    }
+}
+
+/// Whether rustc might find something there for that lint, though the lint here found nothing.
+#[never_panics]
+pub fn may_be_missed<'a>(
+    it: &Expectation,
+    page: &Page<'a>,
+    seen: &Seen,
+    items: &CrateItems<'a>,
+    live: &HashSet<ItemId>,
+) -> bool {
+    // Another setting there, closer to the code, decides in its place.
+    let is_decided = |at: usize| level_of(it.lint, &page.settings_at(at)).1 == Some(it.span);
+    if !is_decided(it.start) {
+        return false;
+    }
+    let Some(tokens) = Tokens::within(page.text, it.start, it.end) else {
+        return true;
+    };
+    for index in 0..tokens.len() {
+        let (name, next) = (tokens.text(index), index.saturating_add(1));
+        // Such a macro may write anything, and such a module is in another file.
+        let is_call = tokens.text(next) == "!" && is_name(name);
+        if (is_call && (items.names.contains(&name) || !(panics(name) || only_reads(name))))
+            || (name == "mod" && tokens.text(next.saturating_add(1)) == ";")
+        {
+            return true;
+        }
+    }
+
+    let is_inside = |at: usize| it.start <= at && at < it.end;
+    match it.lint {
+        Lint::UnusedVariables => seen.bound.iter().any(
+            |&(name, function)| {
+                is_inside(start_of(name))
+                    && is_decided(start_of(name))
+                    && !is_surely_read(page, items, seen, name, function)
+            },
+        ),
+        Lint::UnusedMut => (0..tokens.len()).any(|index| binds(&tokens, index)),
+        Lint::UnusedMustUse => seen.loose.iter().any(|&at| is_inside(at)),
+        Lint::UnusedImports => {
+            let mut imports = 0usize;
+            for &entry in &page.items {
+                let is_import = matches!(entry.item.kind(), ItemKind::Use(_));
+                if is_import && is_inside(start_of(entry.item.span())) {
+                    imports = imports.saturating_add(1);
+                    if !is_surely_named(page, items, entry) {
+                        return true;
+                    }
+                }
+            }
+            // Any other is inside a body.
+            imports != (0..tokens.len()).filter(|&index| tokens.text(index) == "use").count()
+        }
+        Lint::DeadCode => match only_function(page, &tokens, it) {
+            Some(id) => !live.contains(&id),
+            None => true,
+        },
+        Lint::UnreachableCode => {
+            (0..tokens.len()).any(|index| may_leave(page, &tokens, items, it, index))
+        }
+        Lint::Deprecated => {
+            let mut bound = HashSet::new();
+            for &(name, _) in &seen.bound {
+                bound.extend(page.text.get(start_of(name)..end_of(name)));
+            }
+            (0..tokens.len()).any(
+                |index| {
+                    let name = bare(tokens.text(index));
+                    is_name(name)
+                        && !is_plain_word(name)
+                        && !bound.contains(&name)
+                        && (!items.names.contains(&name) || items.is_old(name))
+                },
+            )
+        }
+        Lint::UnfulfilledLintExpectations => true,
+    }
+}
+
+/// Whether that name is the only one like it, and something reads it.
+#[never_panics]
+fn is_surely_read(
+    page: &Page<'_>,
+    items: &CrateItems<'_>,
+    seen: &Seen,
+    name: Span,
+    function: Span,
+) -> bool {
+    let word = word_at(page, name);
+    // A pattern may name a constant or a variant, and a name with `_` never warns.
+    if !may_be_variable(word) {
+        return true;
+    }
+    let mut alike = 0usize;
+    for &(other, its_function) in &seen.bound {
+        if its_function == function && word_at(page, other) == word {
+            alike = alike.saturating_add(1);
+        }
+    }
+    if alike != 1 {
+        return false;
+    }
+    let Some(tokens) = Tokens::within(page.text, start_of(function), end_of(function)) else {
+        return false;
+    };
+    let (shown, shown_with) = (format!("{{{word}}}"), format!("{{{word}:"));
+    for at in 0..tokens.len() {
+        let text = tokens.text(at);
+        if tokens.get(at).is_none_or(|it| it.start <= start_of(name)) || tokens.is_in_text(at) {
+            continue;
+        }
+        let is_read = if text.starts_with('"') {
+            tokens.is_in_print(at)
+                && (text.contains(shown.as_str()) || text.contains(shown_with.as_str()))
+        } else {
+            let may_be_function =
+                items.names.contains(&word) && tokens.text(at.saturating_add(1)) == "(";
+            bare(text) == word
+                && tokens.before(at, 1) != "."
+                && !may_be_function
+                && !is_written(&tokens, at)
+        };
+        if is_read {
+            return true;
+        }
+    }
+    false
+}
+
+#[never_panics]
+fn word_at<'a>(page: &Page<'a>, span: Span) -> &'a str {
+    bare(page.text.get(start_of(span)..end_of(span)).unwrap_or(""))
+}
+
+/// Whether the name there is a field's, or the place that starts with it is only written.
+#[never_panics]
+fn is_written(tokens: &Tokens<'_>, at: usize) -> bool {
+    let mut end = at.saturating_add(1);
+    if tokens.text(end) == ":" {
+        return true;
+    }
+    loop {
+        let after = end.saturating_add(1);
+        if tokens.text(end) == "[" {
+            end = tokens.get(end).map_or(after, |it| it.close.saturating_add(1));
+        } else if tokens.text(end) == "." && tokens.text(after.saturating_add(1)) != "(" {
+            end = after.saturating_add(1);
+        } else {
+            return assigns(tokens.text(end));
+        }
+    }
+}
+
+/// Whether other code in the same module surely means each name that the `use` brings in.
+#[never_panics]
+fn is_surely_named(page: &Page<'_>, items: &CrateItems<'_>, entry: Entry<'_>) -> bool {
+    let ItemKind::Use(import) = entry.item.kind() else {
+        return false;
+    };
+    if !matches!(entry.item.visibility(), Visibility::Private) || !globs_in(import).is_empty() {
+        return false;
+    }
+    for (_, name, _, _) in names_in(import) {
+        let mut is_named = false;
+        for it in &page.items {
+            let is_code = !matches!(it.item.kind(), ItemKind::Use(_) | ItemKind::Module { .. });
+            is_named |= is_code && it.module == entry.module && names(page, it, name);
+        }
+        if !is_named || items.names.contains(&name) {
+            return false;
+        }
+    }
+    true
+}
+
+#[never_panics]
+fn names(page: &Page<'_>, entry: &Entry<'_>, name: &str) -> bool {
+    let span = entry.item.span();
+    let Some(tokens) = Tokens::within(page.text, start_of(span), end_of(span)) else {
+        return false;
+    };
+    let is_type = !may_be_variable(name);
+    tokens.named(page, name).iter().any(
+        |&at| {
+            !tokens.path_at(at).is_empty()
+                && !tokens.is_in_text(at)
+                && (is_type || matches!(tokens.text(at.saturating_add(1)), "(" | "::"))
+        },
+    )
+}
+
+/// The function that the expectation is about, if it is just that, with nothing inside that may be dead.
+#[never_panics]
+fn only_function(page: &Page<'_>, tokens: &Tokens<'_>, it: &Expectation) -> Option<ItemId> {
+    let entry = page.items.iter().find(
+        |entry| {
+            after_attributes(page.text, start_of(entry.item.span())) == it.start
+                && end_of(entry.item.span()) == it.end
+                && entry.place == Place::Module
+        },
+    )?;
+    let ItemKind::Function(function) = entry.item.kind() else {
+        return None;
+    };
+    let mut functions = 0usize;
+    for index in 0..tokens.len() {
+        match tokens.text(index) {
+            "enum" | "impl" | "macro_rules" | "static" | "struct" | "trait" | "type" => return None,
+            "const" if functions > 0 => return None,
+            "fn" => functions = functions.saturating_add(1),
+            _ => {}
+        }
+    }
+    if functions == 1 {
+        Some(entry.module.child(function.name().bare()))
+    } else {
+        None
+    }
+}
+
+/// The functions that surely run or that others may call: `main`, the public ones, and what they call.
+#[never_panics]
+pub fn live_functions<'a>(pages: &[Page<'a>], items: &CrateItems<'a>) -> HashSet<ItemId> {
+    let (mut open, mut live) = (HashSet::new(), HashSet::new());
+    let (mut functions, mut pending) = (HashMap::<ItemId, (usize, Entry<'a>)>::new(), Vec::new());
+    let root = pages.first().map(|it| it.module.id());
+    open.extend(root);
+    for (index, page) in pages.iter().enumerate() {
+        for &entry in &page.items {
+            let is_public = matches!(entry.item.visibility(), Visibility::Public)
+                && open.contains(&entry.module);
+            match entry.item.kind() {
+                ItemKind::Module { name, .. } if is_public => {
+                    open.insert(entry.module.child(name.bare()));
+                }
+                ItemKind::Function(it) if entry.place == Place::Module => {
+                    let name = it.name().bare();
+                    let id = entry.module.child(name);
+                    functions.insert(id, (index, entry));
+                    if is_public || (name == "main" && Some(entry.module) == root) {
+                        pending.push(id);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    while let Some(id) = pending.pop() {
+        if live.insert(id)
+            && let Some(&(index, entry)) = functions.get(&id)
+            && let Some(page) = pages.get(index)
+        {
+            add_calls(page, entry, items, &mut pending);
+        }
+    }
+    live
+}
+
+/// Adds the functions that the entry's calls surely mean.
+#[never_panics]
+fn add_calls<'a>(
+    page: &Page<'a>,
+    entry: Entry<'a>,
+    items: &CrateItems<'a>,
+    pending: &mut Vec<ItemId>,
+) {
+    let span = entry.item.span();
+    let Some(tokens) = Tokens::within(page.text, start_of(span), end_of(span)) else {
+        return;
+    };
+    let mut bound = Vec::new();
+    for index in 0..tokens.len() {
+        // A name after any of these may be a variable's.
+        if matches!(tokens.before(index, 1), "let" | "mut" | "ref" | "|" | "," | "(" | "for")
+            && !matches!(tokens.text(index.saturating_add(1)), "(" | "::")
+        {
+            bound.push(bare(tokens.text(index)));
+        }
+    }
+    let local = tokens.local_names(bound);
+    for index in 0..tokens.len() {
+        let mut path = Vec::new();
+        let Some(&last) = tokens.path_at(index).last() else {
+            continue;
+        };
+        for at in tokens.path_at(index) {
+            path.push(bare(tokens.text(at)));
+        }
+        let is_local = path.first().is_none_or(|it| local.contains(it));
+        let is_kept = tokens.get(index).is_some_and(|it| page.is_kept(span_of(it.start, it.text)));
+        if tokens.text(last.saturating_add(1)) == "("
+            && !is_local
+            && is_kept
+            && !tokens.is_in_macro(index)
+            && !tokens.is_in_text(index)
+            && let Found::Here(id) = items.find(entry.module, &path, Want::Function)
+        {
+            pending.push(id);
+        }
+    }
+}
+
+/// Whether what starts there may never go on to what comes after it.
+#[never_panics]
+fn may_leave<'a>(
+    page: &Page<'a>,
+    tokens: &Tokens<'a>,
+    items: &CrateItems<'a>,
+    it: &Expectation,
+    index: usize,
+) -> bool {
+    let (name, next) = (bare(tokens.text(index)), tokens.text(index.saturating_add(1)));
+    if matches!(name, "break" | "continue" | "loop" | "match" | "return")
+        || (panics(name) && next == "!")
+        || items.never_returns(name)
+        || matches!(
+            name,
+            "abort"
+                | "exit"
+                | "handle_alloc_error"
+                | "panic_any"
+                | "resume_unwind"
+                | "unreachable_unchecked"
+        )
+    {
+        return true;
+    }
+    let mut path = Vec::new();
+    let Some(&last) = tokens.path_at(index).last() else {
+        return false;
+    };
+    for at in tokens.path_at(index) {
+        path.push(bare(tokens.text(at)));
+    }
+    let Some(entry) = page.items.iter().rfind(|entry| start_of(entry.item.span()) <= it.start) else {
+        return true;
+    };
+    // Nothing is known of another crate's function.
+    match items.find(entry.module, &path, Want::Function) {
+        Found::Outside(whole) => {
+            tokens.text(last.saturating_add(1)) == "("
+                && whole.len() > 1
+                && !matches!(whole.first(), Some(&("alloc" | "core" | "std" | "Self")))
+        }
+        _ => false,
+    }
+}
+
+/// Adds the place of each `value;` whose value may have to be used.
+#[never_panics]
+pub fn add_loose(code: &Code<'_, '_>, root: AnyNode<'_>, loose: &mut Vec<usize>) {
+    let mut pending = vec![root];
+    while let Some(node) = pending.pop() {
+        let children = node.children();
+        if node.form() == Form::Statement
+            && let Some(value) = children.get(0)
+            && may_have_to_be_used(code, value)
+        {
+            loose.push(code.start_of(value));
+        }
+        for index in 0..children.len() {
+            pending.extend(children.get(index));
+        }
+    }
+}
+
+#[never_panics]
+fn may_have_to_be_used(code: &Code<'_, '_>, value: AnyNode<'_>) -> bool {
+    match value.form() {
+        Form::Break | Form::Continue | Form::For | Form::GhostMacro | Form::Return | Form::While => false,
+        Form::Binary => {
+            let start = value.children().get(1).map_or(0, |it| code.start_of(it));
+            !assigns(token_from(code.page.text, start).1)
+        }
+        Form::Macro => match known_macro(code, value) {
+            Some(name) => matches!(name, "format" | "matches" | "vec"),
+            None => true,
+        },
+        Form::Call => {
+            let path = match value.children().get(0) {
+                Some(callee) => code.path_of(callee),
+                None => Vec::new(),
+            };
+            let Some(first) = path.first() else {
+                return true;
+            };
+            if code.local.contains(first) {
+                return true;
+            }
+            if let Found::Outside(whole) = code.items.find(code.module, &path, Want::Function) {
+                return whole != ["drop"];
+            }
+            let all = code.items.functions_at(code.module, &path);
+            all.is_empty() || !all.iter().all(|it| it.gives_nothing())
+        }
+        _ => true,
+    }
+}
+
+/// A keyword, or the name of a type that every program has.
+#[never_panics]
+fn is_plain_word(word: &str) -> bool {
+    let is_type = matches!(
+        word,
+        "bool"
+            | "char"
+            | "f32"
+            | "f64"
+            | "i128"
+            | "i16"
+            | "i32"
+            | "i64"
+            | "i8"
+            | "isize"
+            | "str"
+            | "u128"
+            | "u16"
+            | "u32"
+            | "u64"
+            | "u8"
+            | "usize"
+    );
+    is_type
+        || matches!(
+            word,
+            "_" | "Self"
+                | "as"
+                | "async"
+                | "await"
+                | "break"
+                | "const"
+                | "continue"
+                | "crate"
+                | "else"
+                | "enum"
+                | "false"
+                | "fn"
+                | "for"
+                | "if"
+                | "impl"
+                | "in"
+                | "let"
+                | "loop"
+                | "match"
+                | "mod"
+                | "move"
+                | "mut"
+                | "pub"
+                | "ref"
+                | "return"
+                | "self"
+                | "static"
+                | "struct"
+                | "super"
+                | "trait"
+                | "true"
+                | "type"
+                | "unsafe"
+                | "use"
+                | "where"
+                | "while"
+        )
+}

@@ -1,0 +1,12 @@
+{
+  "name": "matmul",
+  "version": "0.1.0",
+  "crates": {
+    "matmul": {
+      "path": ".",
+      "deps": [
+        "std"
+      ]
+    }
+  }
+}

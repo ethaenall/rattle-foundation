@@ -15,6 +15,7 @@ mod ending;
 pub mod local_key;
 mod orphans;
 mod parallelism;
+mod renamed;
 mod scoped;
 mod sleeping;
 
@@ -23,6 +24,7 @@ pub use current::{Thread, ThreadId, current, park, park_timeout};
 pub(crate) use ending::Ending;
 pub use local_key::{AccessError, LocalKey};
 pub use parallelism::available_parallelism;
+pub use renamed::{park_timeout_ms, sleep_ms};
 pub use scoped::{Deferred, Scope, ScopedJoinHandle, scope};
 pub(crate) use scoped::wait_for_all;
 pub use sleeping::{sleep, try_sleep};

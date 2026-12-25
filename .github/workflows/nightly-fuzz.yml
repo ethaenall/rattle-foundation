@@ -1,0 +1,206 @@
+# Random programs against rustc, once a night, on GitHub's free runners (public repositories pay nothing for them, 4 CPUs and
+# 16 GB each): 12 jobs on Linux and 3 on Windows, each with a range of seeds that follows from the date, so that every night
+# tries programs that no night tried before. The newest published release builds them (`tools/fuzz/run.py`, one build in four
+# with -O3). A difference makes the run red and the summary names its seeds; the program is not kept or shown
+# (a difference in a build with proofs may be a fault of the proof checker: docs/ci.md, SECURITY.md).
+#
+# It gives way: if 4 or more runs of other workflows wait for a runner when it starts (and again while it runs), it stops with a
+# note in the summary and no red. A pull request never starts the fuzz itself; it only runs `selftest` when these files change.
+# The summary says how many programs were compared. Same date and shard, same programs (`tools/ci/free_night.py seeds`).
+name: nightly-fuzz
+
+on:
+  schedule:
+    # 01:23 UTC: 02:23 in Berlin in winter, 03:23 in summer, both between 01:00 and 05:00. Not on the hour: GitHub drops runs there.
+    - cron: "23 1 * * *"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "A date (YYYY-MM-DD) whose programs to build again; empty for today"
+        required: false
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/nightly-fuzz.yml
+      - tools/ci/free_night.py
+      - tools/ci/test_free_night.py
+
+permissions: {}
+
+# its own group, apart from ci.yml's and nightly.yml's; a hand start must not cancel the night
+concurrency:
+  group: nightly-fuzz-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The only job that a pull request starts: one job, a few minutes.
+  selftest:
+    name: the night's own script
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            tools/ci
+            tools/fuzz
+            .github/workflows
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s tools/ci -p 'test_free_night.py'
+      - run: python3 -B tools/ci/free_night.py seeds
+
+  gate:
+    name: the queue and the release
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      go: ${{ steps.queue.outputs.go }}
+      said: ${{ steps.queue.outputs.said }}
+      tag: ${{ steps.release.outputs.tag }}
+      linux_url: ${{ steps.release.outputs.linux_url }}
+      linux_sha256: ${{ steps.release.outputs.linux_sha256 }}
+      windows_url: ${{ steps.release.outputs.windows_url }}
+      windows_sha256: ${{ steps.release.outputs.windows_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tools/ci
+          persist-credentials: false
+      - id: queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 -B tools/ci/free_night.py queue --repo "$REPO" --own nightly-fuzz.yml nightly-packages.yml --limit 4 --github-output "$GITHUB_OUTPUT"
+      - id: release
+        if: ${{ steps.queue.outputs.go == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 -B tools/ci/free_night.py release --repo "$REPO" --github-output "$GITHUB_OUTPUT"
+
+  fuzz-linux:
+    name: fuzz, Linux, shard ${{ matrix.index }}
+    needs: gate
+    if: ${{ github.event_name != 'pull_request' && needs.gate.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        index: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            tools/ci
+            tools/fuzz
+          persist-credentials: false
+      - id: package
+        env:
+          URL: ${{ needs.gate.outputs.linux_url }}
+          SHA256: ${{ needs.gate.outputs.linux_sha256 }}
+        run: python3 -B tools/ci/free_night.py install --url "$URL" --sha256 "$SHA256" --out "$RUNNER_TEMP/rattle" --github-output "$GITHUB_OUTPUT"
+      - name: Build random programs with rustc and with the release, and compare
+        env:
+          BUILD: ${{ steps.package.outputs.build }}
+          INDEX: ${{ matrix.index }}
+          DATE: ${{ inputs.date }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          rustc --version
+          python3 -B tools/ci/free_night.py fuzz-shard --rattle "$BUILD" --index "$INDEX" --date "$DATE" --minutes 50 --out "$RUNNER_TEMP/out" \
+            --repo "$REPO" --own nightly-fuzz.yml nightly-packages.yml --limit 4
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-result-${{ matrix.index }}
+          path: ${{ runner.temp }}/out/result.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+  fuzz-windows:
+    name: fuzz, Windows, shard ${{ matrix.index }}
+    needs: gate
+    if: ${{ github.event_name != 'pull_request' && needs.gate.outputs.go == 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        index: [12, 13, 14]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            tools/ci
+            tools/fuzz
+          persist-credentials: false
+      - id: package
+        env:
+          URL: ${{ needs.gate.outputs.windows_url }}
+          SHA256: ${{ needs.gate.outputs.windows_sha256 }}
+        run: python tools/ci/free_night.py install --url "$URL" --sha256 "$SHA256" --out "$RUNNER_TEMP/rattle" --github-output "$GITHUB_OUTPUT"
+      - name: Build random programs with rustc and with the release, and compare
+        env:
+          BUILD: ${{ steps.package.outputs.build }}
+          INDEX: ${{ matrix.index }}
+          DATE: ${{ inputs.date }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          rustc --version
+          python tools/ci/free_night.py fuzz-shard --rattle "$BUILD" --index "$INDEX" --date "$DATE" --minutes 50 --out "$RUNNER_TEMP/out" \
+            --repo "$REPO" --own nightly-fuzz.yml nightly-packages.yml --limit 4
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-result-${{ matrix.index }}
+          path: ${{ runner.temp }}/out/result.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # The summary of the night, and the colour: red if a shard failed or any program differed.
+  summary:
+    name: the night in numbers
+    needs: [gate, fuzz-linux, fuzz-windows]
+    if: ${{ always() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tools/ci
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: fuzz-result-*
+          path: ${{ runner.temp }}/results
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          TAG: ${{ needs.gate.outputs.tag }}
+          SAID: ${{ needs.gate.outputs.said }}
+        shell: bash    # with pipefail: what fuzz-sum answers is not hidden by tee
+        run: |
+          mkdir -p "$RUNNER_TEMP/results"
+          [ -n "$SAID" ] && echo "$SAID" >> "$GITHUB_STEP_SUMMARY"
+          python3 -B tools/ci/free_night.py fuzz-sum "$RUNNER_TEMP/results" --release "$TAG" --results "$RESULTS" | tee -a "$GITHUB_STEP_SUMMARY"

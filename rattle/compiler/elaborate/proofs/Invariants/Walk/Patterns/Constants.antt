@@ -7,7 +7,8 @@ from Prim.Native.Nat use ◌-◌
 from Prim.Native.Nat use ◌≤◌
 from Rattle.elaborate.crate.given {𝓁} use
     walk-patterns-constants-impl-Walk-a-has_written_impl-given,
-    walk-patterns-constants-impl-Walk-a-has_written_part-given
+    walk-patterns-constants-impl-Walk-a-has_written_part-given,
+    walk-patterns-constants-impl-Walk-a-nodes_left-given
 from Rattle.elaborate.specs.Internal.Typing use HasTys
 from Rattle.elaborate.specs.Internal.Walking use HasTy, IsReady, Keeps
 use Rattle.goal_lemmas.specs.Loops as loops
@@ -29,4 +30,10 @@ walk-patterns-constants-impl-Walk-a-has_written_part = record {
         now.variant λ variant-at.
           Keeps now.self-initial.old now.self.old × IsReady now.self.old × HasTy now.self.old now.part
           × All (HasTy now.self.old) now.walk;
+}
+
+abbrev pub walk-patterns-constants-impl-Walk-a-nodes_left :
+    walk-patterns-constants-impl-Walk-a-nodes_left-given {0}
+walk-patterns-constants-impl-Walk-a-nodes_left = record {
+  loop-walk = λ now. HasTys now.self.now.cx.types now.walk;
 }

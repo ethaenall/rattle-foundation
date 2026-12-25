@@ -62,6 +62,14 @@ if [ -z "${COMMIT:-}" ] && [ -n "$(git -C "$here" status --porcelain --untracked
   fail "the tree has changes that are not committed, so the commit would not say what was built (set COMMIT to say it anyway)"
 fi
 compiler=$(realpath "$compiler")
+# BUILD-INFO.md says which commit the compiler is of. The compiler knows it from its own build (bootstrap/steps.sh), so the two have to agree.
+said=$("$compiler" --version) || fail "$compiler --version failed"
+case $said in
+  *"(commit $commit, target "*) ;;
+  *) fail "the compiler is not one that was built from commit $commit. It says: $said" ;;
+esac
+patch="with no patch"
+[ -z "${COMMIT:-}" ] || patch="as the variable COMMIT named it: whether the tree had changes that are not committed was not checked"
 [ -z "$dll" ] || dll=$(realpath "$dll")
 mkdir -p "$out"
 out=$(realpath "$out")
@@ -95,7 +103,7 @@ write_info() {
   {
     printf '# Build information\n\n| | |\n|---|---|\n'
     printf '| Package | %s |\n' "$title"
-    printf '| Source | commit `%s` of rattle-foundation/rattle (the folder `rattle/` and what it needs), with no patch |\n' "$commit"
+    printf '| Source | commit `%s` of rattle-foundation/rattle (the folder `rattle/` and what it needs), %s |\n' "$commit" "$patch"
     printf '| Compiler that built it | `build/rattle` of that tree, sha256 `%s` (the compiler of the Linux package) |\n' "$compiler_sha"
     [ -z "$dll_sha" ] || printf '| rattle_host.dll | built on Windows with `bootstrap/image/windows/build.ps1`, sha256 `%s` |\n' "$dll_sha"
     printf '| Made by | `rattle/bootstrap/release.sh`, which made it %s time(s) from nothing and checked that the archives are the same bytes |\n\n' "$rounds"
@@ -122,7 +130,7 @@ linux_package() {
   RATTLE=$compiler bash bootstrap/release/make-std.sh "$here" "$pkg/std" 2> "$work/round$round/make-std.log" ||
     { cat "$work/round$round/make-std.log" >&2; fail "make-std.sh failed"; }
   copy_licenses "$pkg/licenses"
-  write_info "$pkg" "Rattle compiler for Linux x86-64" "bash rattle/bootstrap/bootstrap.sh              # the compiler, build/rattle
+  write_info "$pkg" "Rattle compiler for Linux x86-64" "bash rattle/bootstrap.sh                        # the compiler, build/rattle
 bash rattle/bootstrap/notices.sh                  # build/notices
 bash rattle/bootstrap/release.sh                  # this package: make-std.sh with that compiler, then pack.py"
   python3 bootstrap/release/pack.py tar.gz "$pkg" "$work/round$round/rattle-x86_64-linux.tar.gz" "$epoch"
@@ -150,7 +158,7 @@ windows_package() {
   cp "$pkg/licenses/LICENSE" "$pkg/licenses/NOTICE" "$pkg/"
   find "$pkg" -type f -exec chmod 644 {} +
   chmod 755 "$pkg/rattle.exe" "$pkg/rattle_host.dll"
-  write_info "$pkg" "Rattle compiler for Windows x86-64 (nothing is proved)" "bash rattle/bootstrap/bootstrap.sh              # the compiler, build/rattle
+  write_info "$pkg" "Rattle compiler for Windows x86-64 (nothing is proved)" "bash rattle/bootstrap.sh                        # the compiler, build/rattle
 bootstrap/image/windows/build.ps1 -Shims antt.shims   # on Windows: rattle_host.dll (shims from bootstrap/image/windows/write-shims.sh)
 bash rattle/bootstrap/windows.sh rattle_host.dll  # rattle.exe, and std\\ for Windows
 bash rattle/bootstrap/release.sh --windows rattle_host.dll   # this package: pack.py"

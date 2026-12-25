@@ -36,7 +36,7 @@ load("@rules_rust//rust:defs.bzl", "rust_library")
 """
 
 def _call(rule, data, **attributes):
-    common = 'srcs = glob(["**/*.rs"]), %s = glob(["**"]), rustc_flags = %r' % (data, RUSTC_FLAGS + ["--cap-lints=allow", "-Copt-level=3"])
+    common = 'srcs = glob(["**/*.rs"]), %s = glob(["**"]), rustc_flags = %r' % (data, RUSTC_FLAGS + ["--cap-lints=allow", "-Copt-level=3", "-Coverflow-checks=on"])
     return "%s(%s, %s)\n" % (rule, common, ", ".join(["%s = %r" % it for it in attributes.items()]))
 
 def _build_file(name, version):

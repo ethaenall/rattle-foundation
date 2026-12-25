@@ -8,7 +8,7 @@ For a small fix, read "How a change lands", "The rules" and "Checks to run befor
 
 | You want to | Go to |
 |---|---|
-| Something small | Issues labeled [good first issue](https://github.com/rattle-foundation/rattle/labels/good%20first%20issue) |
+| Something small | Issues labeled [good first issue](https://github.com/rattle-foundation/rattle/labels/good%20first%20issue), or `python3 tools/tasks/free.py --newcomer`, which lists the small free ones |
 | A big goal: new platforms, GPUs, research | [ROADMAP.md](ROADMAP.md) and the [tracking issues](https://github.com/rattle-foundation/rattle/labels/tracking) |
 | To propose a big design | [An RFC](rfcs/README.md), as in Rust |
 | To ask a question or say what you're working on | [Discord](https://discord.gg/AAUDYuWYb2), or comment on the issue |
@@ -30,7 +30,7 @@ For a small fix, read "How a change lands", "The rules" and "Checks to run befor
    gh pr create
    ```
 
-3. **CI runs.** GitHub holds a first-time contributor's run until a maintainer approves it. The check is `ci` ([.github/workflows/ci.yml](.github/workflows/ci.yml)); run `python3 tools/check.py` first to see what it will say.
+3. **CI runs.** GitHub holds a first-time contributor's run until a maintainer approves it. The check is `ci` ([.github/workflows/ci.yml](.github/workflows/ci.yml)); run `python3 tools/check.py` first to see what it will say ([what you can run without the compiler](#without-building-the-compiler)).
 4. **A member of the core team reads and merges.** We try to give a first answer within a day, even if it is only that somebody will read it. It is an aim, not a promise. Your change is read whole first. Members merge their own once every check is green. A change to [the trusted base](#the-trusted-base), a member's too, needs a `## Soundness` section and the approval of a member who did not write it (see [GOVERNANCE.md](GOVERNANCE.md)). Answer review comments by changing the code or by saying why not. You stay the author.
 
 Nobody pushes to `main` directly, maintainers included.
@@ -122,6 +122,17 @@ A pull request has one required check, `ci-ok`, and the description check. `ci-o
 | AnTT proofs or the standard library | `antt check` on the library you changed |
 | Rattle compiler (built on x86-64 Linux; takes hours) | see [rattle/README.md](rattle/README.md#building-from-source) |
 | Docs | Every command and output you show must come from a real run |
+
+### Without building the compiler
+
+Building the Rattle compiler takes hours, and most first changes don't need it. This is what you can run with less, and what each needs. I ran each of these.
+
+| You change | Run | You need |
+|---|---|---|
+| Docs, Python scripts, CI files | `python3 tools/check.py --quick` | Git and Python 3.10 or newer (on 3.9, such as the `python3` of a Mac, 15 tests fail for a reason that has nothing to do with your change). Use a full clone: in one made with `--depth 1` the `fork-changes` step can't find the history it compares with (`git fetch --unshallow` mends that). Windows has no `python3`: write `py -3`. It takes several minutes: 5 min 47 s on 2 CPUs of a busy Linux machine |
+| A crate in `stack/` | `stack/test.sh CRATE`, or `stack\test.ps1 CRATE` on Windows | `rustc` alone, with no Cargo and no network. `toml`, `uuid` and `datetime` took 57 seconds together on a Windows PC, with their builds. If PowerShell says that scripts are disabled, run `bash stack/test.sh CRATE` in Git Bash |
+| A program or a test under `rattle/tests` | `build.sh src/main.rt out`, then `./out` and compare with the `output` or `expected.txt` beside it (`rattle/tests/programs` has the first, `rattle/tests/dialect` the second) | The release for Linux x86-64 (the install line is in the README), which has `build.sh` in its folder. It builds with no proofs, so it shows what the program prints and not what is proved |
+| A contract of a library function | Copy the function into a package of your own (`cargo-rattle new`), and run `cargo-rattle prove` | The same release, and Python 3.11 or newer for `cargo-rattle`. A copy of `Result::map_or_else` proves in 6 seconds. It is not the library itself, so say in the pull request that the library was not built, and a maintainer runs that build |
 
 ## The trusted base
 

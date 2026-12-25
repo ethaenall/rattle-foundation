@@ -32,6 +32,7 @@ pub struct HmacSha256 {
 
 impl HmacSha256 {
     /// Starts an HMAC under `key`, which may have any length (RFC 2104, section 2).
+    #[total]
     pub fn new(key: &[u8]) -> Self
         ensures {
             specs.Holds result.inner.state result.inner.buf result.inner.len result.outer_pad key.now []
@@ -63,6 +64,10 @@ impl HmacSha256 {
             → specs.Holds self.new.inner.state self.new.inner.buf self.new.inner.len self.new.outer_pad key
                 (m ++ data.now)
         }
+        total_if { ⊤ }
+        panics_only_if {
+            (64 < length self.old.inner.buf) ⊎ (2 ^ 128 ≤ self.old.inner.len + length data.now)
+        }
     {
         self.inner.update(data);
     }
@@ -73,6 +78,8 @@ impl HmacSha256 {
             (key m : List ℕ) → specs.Holds self.inner.state self.inner.buf self.inner.len self.outer_pad key m
             → result ≡ specs.hmac key m
         }
+        total_if { ⊤ }
+        panics_only_if { 2 ^ 125 ≤ self.inner.len }
     {
         let inner_hash = self.inner.finish();
         let mut outer = Sha256::new();
@@ -83,6 +90,7 @@ impl HmacSha256 {
 }
 
 /// HMAC-SHA-256 of `msg` under `key` (RFC 2104).
+#[total]
 pub fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; TAG_LEN]
     ensures { result ≡ specs.hmac key.now msg.now }
 {

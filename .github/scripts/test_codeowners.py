@@ -82,8 +82,8 @@ class Policy(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             human = Path(work) / "MAINTAINERS"
             enforced = Path(work) / "CODEOWNERS"
-            human.write_text(HUMAN.replace("@bob", "@eve"))
-            enforced.write_text(ENFORCED)
+            human.write_bytes(HUMAN.replace("@bob", "@eve").encode())
+            enforced.write_bytes(ENFORCED.encode())
             args = [sys.executable, "-B", C.__file__, "--maintainers", str(human),
                     "--codeowners", str(enforced)]
             initial = subprocess.run([*args, "--check"], capture_output=True, text=True)
@@ -93,7 +93,7 @@ class Policy(unittest.TestCase):
             updated = subprocess.run(args, capture_output=True, text=True, check=True).stdout
             self.assertEqual(updated, ENFORCED.replace("@bob", "@eve"))
             self.assertEqual(enforced.read_text(), ENFORCED)
-            enforced.write_text(updated)
+            enforced.write_bytes(updated.encode())
             subprocess.run([*args, "--check"], capture_output=True, text=True, check=True)
 
 

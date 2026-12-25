@@ -20,7 +20,7 @@ impl<'a, T> RefSlice<'a, T> {
         group(self, 1).first()
     }
 
-    pub fn first_chunk<const N: usize>(self) -> Option<&'a [T; N]>
+    pub const fn first_chunk<const N: usize>(self) -> Option<&'a [T; N]>
         ensures {
             specs.slice.Gets (N ≤ length self.now) (λ it. it.now ≡ take N self.now) result
         }
@@ -28,7 +28,7 @@ impl<'a, T> RefSlice<'a, T> {
         self.split_at_checked(N)?.0.as_array()
     }
 
-    pub fn last_chunk<const N: usize>(self) -> Option<&'a [T; N]>
+    pub const fn last_chunk<const N: usize>(self) -> Option<&'a [T; N]>
         ensures {
             specs.slice.Gets (N ≤ length self.now) (λ it. it.now ≡ drop (length self.now - N) self.now) result
         }
@@ -36,7 +36,7 @@ impl<'a, T> RefSlice<'a, T> {
         Some(self.split_last_chunk::<N>()?.1)
     }
 
-    pub fn split_first_chunk<const N: usize>(self) -> Option<(&'a [T; N], &'a [T])>
+    pub const fn split_first_chunk<const N: usize>(self) -> Option<(&'a [T; N], &'a [T])>
         ensures {
             specs.slice.Gets (N ≤ length self.now)
                 (λ it. (it.0.now ≡ take N self.now) × (it.1.now ≡ drop N self.now)) result
@@ -46,7 +46,7 @@ impl<'a, T> RefSlice<'a, T> {
         Some((front.as_array()?, rest))
     }
 
-    pub fn split_last_chunk<const N: usize>(self) -> Option<(&'a [T], &'a [T; N])>
+    pub const fn split_last_chunk<const N: usize>(self) -> Option<(&'a [T], &'a [T; N])>
         ensures {
             let middle = length self.now - N in
             specs.slice.Gets (N ≤ length self.now)
@@ -71,7 +71,7 @@ impl<'a, T> MutSlice<'a, T> {
         Some(to_mut_array(self))
     }
 
-    pub fn first_chunk_mut<const N: usize>(self) -> Option<&'a mut [T; N]>
+    pub const fn first_chunk_mut<const N: usize>(self) -> Option<&'a mut [T; N]>
         ensures {
             specs.slice.GetsOr (N ≤ length self.old) (λ it. it.old ≡ take N self.old)
                 (specs.slice.IsKept self) result
@@ -81,7 +81,7 @@ impl<'a, T> MutSlice<'a, T> {
         Some(front)
     }
 
-    pub fn last_chunk_mut<const N: usize>(self) -> Option<&'a mut [T; N]>
+    pub const fn last_chunk_mut<const N: usize>(self) -> Option<&'a mut [T; N]>
         ensures {
             specs.slice.GetsOr (N ≤ length self.old) (λ it. it.old ≡ drop (length self.old - N) self.old)
                 (specs.slice.IsKept self) result
@@ -91,7 +91,7 @@ impl<'a, T> MutSlice<'a, T> {
         Some(back)
     }
 
-    pub fn split_first_chunk_mut<const N: usize>(self) -> Option<(&'a mut [T; N], &'a mut [T])>
+    pub const fn split_first_chunk_mut<const N: usize>(self) -> Option<(&'a mut [T; N], &'a mut [T])>
         ensures {
             specs.slice.GetsOr (N ≤ length self.old)
                 (λ it. (it.0.old ≡ take N self.old) × (it.1.old ≡ drop N self.old)) (specs.slice.IsKept self) result
@@ -101,7 +101,7 @@ impl<'a, T> MutSlice<'a, T> {
         Some((to_mut_array(front), rest))
     }
 
-    pub fn split_last_chunk_mut<const N: usize>(self) -> Option<(&'a mut [T], &'a mut [T; N])>
+    pub const fn split_last_chunk_mut<const N: usize>(self) -> Option<(&'a mut [T], &'a mut [T; N])>
         ensures {
             let middle = length self.old - N in
             specs.slice.GetsOr (N ≤ length self.old)

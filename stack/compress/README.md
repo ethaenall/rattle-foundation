@@ -7,7 +7,8 @@ DEFLATE (RFC 1951), gzip (RFC 1952) and zlib (RFC 1950) in plain Rust, for the g
 | `crc32` | `crc32(bytes)`, `update(crc, bytes)` | The CRC of gzip and PNG |
 | `deflate` | `deflate(bytes) -> Vec<u8>` | Raw DEFLATE: the shortest of stored blocks, one fixed-code block and one dynamic-code block |
 | `inflate` | `inflate(bytes, max) -> Result<Vec<u8>, Error>` | Stored, fixed and dynamic blocks; refuses more than `max` bytes of output |
-| `gzip` | `gzip(bytes)`, `gunzip(bytes, max)` | Writes one member, no name and no time; reads a series of members (RFC 1952 §2.2) |
+| `gzip` | `gzip(bytes)`, `gunzip(bytes, max)` | Writes one member, no name and no time, so the output depends on the input alone; reads a series of members (RFC 1952 §2.2) |
+| `zlib` | `zlib(bytes)`, `unzlib(bytes, max)`, `adler32(bytes)` | The wrapper PNG keeps its pixels in; no preset dictionary |
 
 ## Example
 
@@ -19,16 +20,11 @@ assert_eq!(restored.as_slice(), input);
 ```
 
 The `max` bound stops decompression at that many output bytes, protecting memory from a small stream expanding without bound.
-| `gzip` | `gzip(bytes)`, `gunzip(bytes, max)` | One member, no name and no time, so the output depends on the input alone |
-| `zlib` | `zlib(bytes)`, `unzlib(bytes, max)`, `adler32(bytes)` | The wrapper PNG keeps its pixels in; no preset dictionary |
 
 ## What it does not do
 
 - **Streaming.** Both directions take and give whole buffers. The middleware compresses whole bodies only.
-- **zlib's wrapper** (RFC 1950, `Content-Encoding: deflate`): not written, since browsers disagree on what `deflate` means; gzip is what they all accept.
 - **`Content-Encoding: deflate`**: the middleware never sends it, since browsers disagree on whether it means a zlib stream or raw DEFLATE; gzip is what they all accept. The zlib format itself is here, for PNG.
-- **Several gzip members** in one stream: `gunzip` reads one and refuses bytes after it.
-
 ## Limits
 
 The encoder tries at most 64 earlier places for each repeat, so its time is linear in the input. Tokens are packed in a u32 each, so the token list uses at most 4 bytes per input byte; the output buffers grow with the input. Code lengths are limited to 15 bits for the literal/length and distance codes and to 7 bits for the code length code, as RFC 1951 section 3.2.7 requires. The decoder stops at `max` bytes of output, so a small stream cannot fill the memory (a 1 KB stream can expand to more than 1 MB). With several gzip members, `max` covers all of their outputs together.

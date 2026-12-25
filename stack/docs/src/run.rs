@@ -5,7 +5,8 @@
 //! made by `source` and `page`; this module only finds the files and
 //! writes the output.
 
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use crate::links::Links;
@@ -93,7 +94,7 @@ pub fn read_crate(dir: &Path) -> Result<Vec<(Vec<String>, Module)>, String> {
 /// Writes the pages of the crate in `dir` and its search box to `out`, and
 /// returns their file names. Every module is read and every page made before the first is
 /// written, so a crate that can't be read leaves `out` as it was. `out`
-/// may not be inside the crate's `src`.
+/// may not be inside the crate's `src`, nor behind a link that came with the crate.
 pub fn generate(dir: &Path, out: &Path) -> Result<Vec<String>, String> {
     let krate = crate_name(dir)?;
     let src = dir.join("src").canonicalize().map_err(|e| format!("{}: {e}", dir.join("src").display()))?;
@@ -110,11 +111,49 @@ pub fn generate(dir: &Path, out: &Path) -> Result<Vec<String>, String> {
         modules.iter().map(|(path, module)| (page::file_name(&krate, path), page::render(&krate, path, module, &links))).collect();
     pages.push((search::INDEX_FILE.to_string(), search::index(&krate, &modules)));
     pages.push((search::SCRIPT_FILE.to_string(), search::SCRIPT.to_string()));
-    fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    no_link(dir, out).and_then(|()| fs::create_dir_all(out)).map_err(|e| format!("{}: {e}", out.display()))?;
     for (name, text) in &pages {
-        let partial = out.join(format!("{name}.partial"));
-        fs::write(&partial, text).map_err(|e| format!("{}: {e}", partial.display()))?;
-        fs::rename(&partial, out.join(name)).map_err(|e| format!("{}: {e}", out.display()))?;
+        write(&out.join(name), text).map_err(|e| format!("{}: {e}", out.join(name).display()))?;
     }
     Ok(pages.into_iter().map(|(name, _)| name).collect())
+}
+
+/// Refuses a link on the way to `out`, as far as that way lies in the crate's folder `dir` or in the
+/// current one: the pages would be written where it leads. A way outside both is the choice of whoever
+/// named it. (`stack/assets` has the same in `place`; this crate uses no other.)
+fn no_link(dir: &Path, out: &Path) -> io::Result<()> {
+    let out = std::path::absolute(out)?;
+    for base in [std::path::absolute(dir)?, fs::canonicalize(dir)?, std::env::current_dir()?] {
+        let Ok(rest) = out.strip_prefix(&base) else { continue };
+        let mut at = base.clone();
+        for part in rest.components() {
+            at.push(part);
+            // On Windows this is true for a junction too.
+            if fs::symlink_metadata(&at).is_ok_and(|about| about.file_type().is_symlink()) {
+                let why = format!("{} is a link, and writing there would change what it leads to: remove the link, or name that folder itself", at.display());
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, why));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Writes `text` beside `path`, into a file that it makes new, and moves it there: a link in the place of
+/// either is never followed.
+fn write(path: &Path, text: &str) -> io::Result<()> {
+    for number in 0..1000 {
+        let mut beside = path.as_os_str().to_owned();
+        beside.push(format!(".{}-{number}.partial", std::process::id()));
+        let beside = PathBuf::from(beside);
+        let mut file = match OpenOptions::new().write(true).create_new(true).open(&beside) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            made => made?,
+        };
+        let written = file.write_all(text.as_bytes());
+        drop(file);
+        return written.and_then(|()| fs::rename(&beside, path)).inspect_err(|_| {
+            let _ = fs::remove_file(&beside);
+        });
+    }
+    Err(io::Error::new(io::ErrorKind::AlreadyExists, "no free name beside it"))
 }

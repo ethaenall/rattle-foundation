@@ -154,6 +154,9 @@ pub(crate) type Id = *mut c_void;
 pub(crate) type Sel = *const c_void;
 pub(crate) type Class = *mut c_void;
 type Method = *const c_void;
+/// What a method answers as `BOOL`. On Intel it is a `signed char`, which may hold any value, and a Rust `bool` of
+/// anything but 0 and 1 is undefined.
+pub(crate) type Bool = i8;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -183,7 +186,7 @@ unsafe extern "C" {
     fn objc_getClass(name: *const c_char) -> Class;
     fn objc_allocateClassPair(parent: Class, name: *const c_char, extra: usize) -> Class;
     fn objc_registerClassPair(class: Class);
-    fn class_addMethod(class: Class, name: Sel, method: Method, types: *const c_char) -> bool;
+    fn class_addMethod(class: Class, name: Sel, method: Method, types: *const c_char) -> Bool;
     fn sel_registerName(name: *const c_char) -> Sel;
     pub(crate) fn objc_autoreleasePoolPush() -> *mut c_void;
     pub(crate) fn objc_autoreleasePoolPop(pool: *mut c_void);
@@ -217,7 +220,7 @@ unsafe extern "C" {
     #[link_name = "objc_msgSend"]
     fn send_id_int(to: Id, sel: Sel, a: Id, b: isize) -> Id;
     #[link_name = "objc_msgSend"]
-    fn send_sel_for_bool(to: Id, sel: Sel, a: Sel) -> bool;
+    fn send_sel_for_bool(to: Id, sel: Sel, a: Sel) -> Bool;
     #[link_name = "objc_msgSend"]
     fn send_out(to: Id, sel: Sel, into: *mut c_void, size: usize) -> Id;
     #[link_name = "objc_msgSend"]
@@ -238,11 +241,11 @@ unsafe extern "C" {
         data1: isize, data2: isize,
     ) -> Id;
     #[link_name = "objc_msgSend"]
-    fn send_id_point_id(to: Id, sel: Sel, a: Id, b: Point, c: Id) -> bool;
+    fn send_id_point_id(to: Id, sel: Sel, a: Id, b: Point, c: Id) -> Bool;
     #[link_name = "objc_msgSend"]
     fn send_for_point(to: Id, sel: Sel) -> Point;
     #[link_name = "objc_msgSend"]
-    fn send_for_bool(to: Id, sel: Sel) -> bool;
+    fn send_for_bool(to: Id, sel: Sel) -> Bool;
     #[link_name = "objc_msgSend"]
     fn send_for_int(to: Id, sel: Sel) -> isize;
     #[link_name = "objc_msgSend"]
@@ -649,7 +652,7 @@ fn perform(window: u64, act: Act) {
                 _ = send_point(shown, sel(c"setFrameTopLeftPoint:"), Point { x, y: screen_height() - y });
             }
             Act::Zoom(zoom) => {
-                if send_sel_for_bool(view, sel(c"respondsToSelector:"), sel(c"setPageZoom:")) {
+                if send_sel_for_bool(view, sel(c"respondsToSelector:"), sel(c"setPageZoom:")) != 0 {
                     send_f64(view, sel(c"setPageZoom:"), zoom);
                 }
             }
@@ -691,7 +694,7 @@ pub fn run(app: &App<'_>, program: Box<dyn Program>) -> Result<(), Error> {
         if dlopen(APP_KIT.as_ptr(), RTLD_LAZY).is_null() || dlopen(WEB_KIT.as_ptr(), RTLD_LAZY).is_null() {
             return Err(Error::NoFramework);
         }
-        if !send_for_bool(class(c"NSThread"), sel(c"isMainThread")) {
+        if send_for_bool(class(c"NSThread"), sel(c"isMainThread")) == 0 {
             return Err(Error::NotMainThread);
         }
         if RUNNING.replace(true) {

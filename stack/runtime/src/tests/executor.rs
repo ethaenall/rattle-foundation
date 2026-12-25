@@ -1,11 +1,11 @@
 use crate::executor::polls;
-use crate::{block_on, sleep, spawn, yield_now, JoinError};
+use crate::{block_on, sleep, spawn, yield_now, JoinError, JoinHandle};
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
-use std::task::{Context, Poll, Waker};
+use std::task::{Context, Poll, Wake, Waker};
 use std::time::{Duration, Instant};
 
 /// Sets its flag when dropped.
@@ -166,4 +166,32 @@ fn only_the_woken_task_is_polled() {
 fn block_on_inside_block_on_is_refused() {
     let caught = block_on(async { std::panic::catch_unwind(|| block_on(async {})).is_err() });
     assert!(caught);
+}
+
+#[test]
+fn a_waker_can_ask_the_handle_before_it_returns() {
+    thread_local! {
+        static ASKED: RefCell<Option<JoinHandle<u8>>> = const { RefCell::new(None) };
+        static TOLD: RefCell<Vec<bool>> = const { RefCell::new(Vec::new()) };
+    }
+    struct Asks;
+    impl Wake for Asks {
+        fn wake(self: Arc<Self>) {
+            let handle = ASKED.with_borrow_mut(|asked| asked.take()).expect("woken once");
+            TOLD.with_borrow_mut(|told| told.push(handle.is_finished()));
+        }
+    }
+    let ask = |mut handle: JoinHandle<u8>| {
+        let waker = Waker::from(Arc::new(Asks));
+        let mut cx = Context::from_waker(&waker);
+        assert!(Pin::new(&mut handle).poll(&mut cx).is_pending());
+        ASKED.with_borrow_mut(|asked| *asked = Some(handle));
+    };
+    block_on(async {
+        // Once for a task that ends, and once for one that is cancelled.
+        ask(spawn(async { 5 }));
+        yield_now().await;
+        ask(spawn(std::future::pending()));
+    });
+    assert_eq!(TOLD.with_borrow(|told| told.clone()), [true, true]);
 }

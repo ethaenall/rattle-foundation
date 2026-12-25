@@ -1,0 +1,47 @@
+// Copyright 2026 The Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! An adapter's own `count`, `last`, `nth` and `nth_back` say what a walk over its items gives.
+
+pub fn both(near: &[u8], far: &[u8]) -> usize
+    requires { length near.now + length far.now ≤ 1000 }
+    ensures { result ≡ length near.now + length far.now }
+{
+    near.iter().chain(far).count()
+}
+
+pub fn numbered(bytes: &[u8]) -> usize
+    ensures { result ≡ length bytes.now }
+{
+    bytes.iter().enumerate().count()
+}
+
+pub fn after(bytes: &[u8], count: usize) -> usize
+    ensures { result ≡ length bytes.now - count }
+{
+    bytes.iter().skip(count).count()
+}
+
+pub fn copies(bytes: &[u8]) -> usize
+    ensures { result ≡ length bytes.now }
+{
+    bytes.iter().copied().count()
+}
+
+pub fn last_after(bytes: &[u8], count: usize) -> Option<&u8>
+    ensures { specs.EndsWith (drop count bytes.now) (λ x. x.now) result }
+{
+    bytes.iter().skip(count).last()
+}
+
+pub fn last_copy(bytes: &[u8]) -> Option<u8>
+    ensures { specs.EndsWith bytes.now (λ x. x) result }
+{
+    bytes.iter().copied().last()
+}
+
+pub fn last_of_both<'a>(near: &'a [u8], far: &'a [u8]) -> Option<&'a u8>
+    ensures { specs.EndsWith (near.now ++ far.now) (λ x. x.now) result }
+{
+    near.iter().chain(far).last()
+}

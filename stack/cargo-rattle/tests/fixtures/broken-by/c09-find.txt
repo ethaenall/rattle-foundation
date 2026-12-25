@@ -1,0 +1,45 @@
+error: `find` has goals that its tactic doesn't prove
+ --> src/lib.rt:7:1
+  |
+7 | pub fn find(v: &[u32], key: u32) -> Option<usize>
+  | ^
+    given loop-lo : find-loop-lo → Type κ
+    given loop-lo-measure : find-loop-lo-measure → ℕ
+      -- find-loop-lo is { this-call : ThisCall; args : { v : slice-RefSlice-Value ℕ; key : ℕ; }; v : slice-RefSlice-Value ℕ; key : ℕ; lo : ℕ; lo-initial : ℕ; hi : ℕ; hi-initial : ℕ; target : Target; }
+      -- find-loop-lo-measure is { args : { v : List ℕ; key : ℕ; }; v : List ℕ; key : ℕ; lo : ℕ; hi : ℕ; }
+      this-call : ThisCall
+      args : { v : slice-RefSlice-Value ℕ; key : ℕ; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { v-length : (2 * (length args.v.now)) < (address_space target); v-items : EachItem ℕ (λ item. item < (2 ^ 32)) args.v.now; key : args.key < (2 ^ 32); }
+      len-hi : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.v, result = len-hi.result; }; range : len-hi.result < (address_space target); }
+      loop-lo : { lo : ℕ; hi : ℕ; invariant : find.loop-lo { this-call = this-call; args = args; v = args.v; key = args.key; lo = loop-lo.lo; hi = loop-lo.hi; lo-initial = 0; hi-initial = len-hi.result; target = target; }; }
+      ranges-loop-lo : { lo : loop-lo.lo < (address_space target); hi : loop-lo.hi < (address_space target); }
+      loop-lo-test : { is : loop-lo.lo < loop-lo.hi; }
+      mid : { result : ℕ; is : mid.result ≡ loop-lo.lo + ((loop-lo.hi - loop-lo.lo) / 2); range : mid.result < (address_space target); }
+      element-v : { value : ℕ; is : get_elem? args.v.now mid.result ≡ Some element-v.value; }
+      ranges-v : { value : element-v.value < (2 ^ 32); }
+      if-v-key : { is : element-v.value ≡ args.key; }
+      -- no longer known: if-v-key
+      if-v-key : { is : ¬ (element-v.value ≡ args.key); }
+      if-v-key-2 : { hi : ℕ; lo : ℕ; branch :
+      | inl way
+        if-v-key-2 : { is : element-v.value < args.key; }
+        hi-is : if-v-key-2.hi ≡ loop-lo.hi
+        lo-is : if-v-key-2.lo ≡ mid.result
+      | inr way
+        if-v-key-2 : { is : args.key ≤ element-v.value; }
+        hi-is : if-v-key-2.hi ≡ mid.result
+        lo-is : if-v-key-2.lo ≡ loop-lo.lo
+      }
+      ranges-if-v-key-2 : { hi; lo; }
+    goal loop-lo-smaller, line 12 : (find.loop-lo-measure { args = { v = args.v.now; key = args.key; }; v = args.v.now; key = args.key; lo = if-v-key-2.lo; hi = if-v-key-2.hi; }) < (find.loop-lo-measure { args = { v = args.v.now; key = args.key; }; v = args.v.now; key = args.key; lo = loop-lo.lo; hi = loop-lo.hi; })
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.c09.crate.needs use find-loop-lo-smaller-goal
+      pub find-loop-lo-smaller {𝓁} : find-loop-lo-smaller-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      find-loop-lo-smaller known = grind_qf

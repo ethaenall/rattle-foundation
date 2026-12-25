@@ -7,13 +7,14 @@ pub mod ImplWalkAHasWrittenImpl
 from Prim.Native.Nat use ◌-◌
 from Rattle.elaborate.crate.needs {𝓁} use
     walk-patterns-constants-impl-Walk-a-has_written_part-loop-variant-preserved-goal,
+    walk-patterns-constants-impl-Walk-a-nodes_left-loop-walk-preserved-goal,
     walk-patterns-constants-impl-Walk-a-call_equals-push_call-requires-clause-values-goal,
     walk-patterns-constants-impl-Walk-a-forget_constant-call_into_temporary-requires-clause-arguments-goal
 from Prim.Native.Nat use ◌+◌
 from Rattle.elaborate.specs.Lemmas.Bounds use bounds
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Proofs.Rules use common_steps
+from RattleLemmas.Proofs.Rules use common_steps, elements
 
 pub walk-patterns-constants-impl-Walk-a-call_equals-push_call-requires-clause-values :
     walk-patterns-constants-impl-Walk-a-call_equals-push_call-requires-clause-values-goal
@@ -31,3 +32,8 @@ pub walk-patterns-constants-impl-Walk-a-has_written_part-loop-variant-preserved 
 walk-patterns-constants-impl-Walk-a-has_written_part-loop-variant-preserved known =
     loops.ranged_at (known.loop-variant.variant + 1) (grind usual)
       (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
+
+pub walk-patterns-constants-impl-Walk-a-nodes_left-loop-walk-preserved :
+    walk-patterns-constants-impl-Walk-a-nodes_left-loop-walk-preserved-goal
+walk-patterns-constants-impl-Walk-a-nodes_left-loop-walk-preserved known =
+    first_of (grind usual, grind (usual, common_steps), grind (usual, elements))

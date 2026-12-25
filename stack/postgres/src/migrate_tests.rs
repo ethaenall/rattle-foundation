@@ -171,6 +171,38 @@ mod tests {
             out.extend(ready(status));
             self.send(&out);
         }
+
+        /// Reads the question who holds the table `asked`, and answers with its full name and `fault`.
+        fn looks_at_its_table(&mut self, asked: &str, fault: Option<&str>, status: u8) {
+            let (sql, values) = self.query();
+            assert!(sql.starts_with("WITH trusted AS ("), "{sql}");
+            assert_eq!(values, vec![Some(asked.as_bytes().to_vec())]);
+            let row = vec![Some(&b"public.schema_migrations"[..]), fault.map(str::as_bytes)];
+            self.answer(&[("format", 25), ("case", 25)], &[row], "SELECT 1", status);
+        }
+
+        /// The table is one to trust.
+        fn finds_its_table(&mut self, asked: &str, status: u8) {
+            self.looks_at_its_table(asked, None, status);
+        }
+
+        /// What comes before a record is written.
+        fn locks_its_table(&mut self) {
+            self.finds_its_table("public.schema_migrations", b'T');
+            assert_eq!(self.query().0, "LOCK TABLE public.schema_migrations IN ROW EXCLUSIVE MODE");
+            self.answer(&[], &[], "LOCK TABLE", b'T');
+            self.finds_its_table("public.schema_migrations", b'T');
+        }
+
+        fn takes_the_advisory_lock(&mut self) {
+            assert_eq!(self.query().0, "SELECT pg_catalog.pg_advisory_lock($1::pg_catalog.int8)");
+            self.answer(&[("pg_advisory_lock", 25)], &[vec![Some(&b""[..])]], "SELECT 1", b'I');
+        }
+
+        fn gives_the_advisory_lock_back(&mut self) {
+            assert_eq!(self.query().0, "SELECT pg_catalog.pg_advisory_unlock($1::pg_catalog.int8)");
+            self.answer(&[("pg_advisory_unlock", 25)], &[vec![Some(&b"t"[..])]], "SELECT 1", b'I');
+        }
     }
 
     struct Fake {
@@ -317,7 +349,7 @@ mod tests {
             p.trust_login();
             // The advisory lock.
             let (sql, values) = p.query();
-            assert_eq!(sql, "SELECT pg_advisory_lock($1)");
+            assert_eq!(sql, "SELECT pg_catalog.pg_advisory_lock($1::pg_catalog.int8)");
             assert_eq!(values, vec![Some(LOCK_KEY.to_string().into_bytes())]);
             p.answer(&[("pg_advisory_lock", 25)], &[vec![Some(&b""[..])]], "SELECT 1", b'I');
             // The bookkeeping table.
@@ -325,9 +357,10 @@ mod tests {
             assert!(sql.starts_with("CREATE TABLE IF NOT EXISTS schema_migrations"), "{sql}");
             assert!(values.is_empty());
             p.answer(&[], &[], "CREATE TABLE", b'I');
+            p.finds_its_table("schema_migrations", b'I');
             // What is already applied: nothing.
             let (sql, values) = p.query();
-            assert_eq!(sql, "SELECT version, name, sql_sha256 FROM schema_migrations ORDER BY version");
+            assert_eq!(sql, "SELECT version, name, sql_sha256 FROM public.schema_migrations ORDER BY version");
             assert!(values.is_empty());
             p.answer(&[("version", 20), ("name", 25), ("sql_sha256", 25)], &[], "SELECT 0", b'I');
             // Migration 1, each statement in one transaction with its record.
@@ -337,8 +370,9 @@ mod tests {
             assert_eq!(sql, sql1);
             assert!(values.is_empty());
             p.answer(&[], &[], "CREATE TABLE", b'T');
+            p.locks_its_table();
             let (sql, values) = p.query();
-            assert_eq!(sql, "INSERT INTO schema_migrations (version, name, sql_sha256) VALUES ($1, $2, $3)");
+            assert_eq!(sql, "INSERT INTO public.schema_migrations (version, name, sql_sha256) VALUES ($1, $2, $3)");
             assert_eq!(values, vec![
                 Some(b"1".to_vec()),
                 Some(b"create_users".to_vec()),
@@ -354,8 +388,9 @@ mod tests {
             assert_eq!(sql, sql2);
             assert!(values.is_empty());
             p.answer(&[], &[], "CREATE INDEX", b'T');
+            p.locks_its_table();
             let (sql, values) = p.query();
-            assert_eq!(sql, "INSERT INTO schema_migrations (version, name, sql_sha256) VALUES ($1, $2, $3)");
+            assert_eq!(sql, "INSERT INTO public.schema_migrations (version, name, sql_sha256) VALUES ($1, $2, $3)");
             assert_eq!(values, vec![
                 Some(b"2".to_vec()),
                 Some(b"index_users_name".to_vec()),
@@ -366,7 +401,7 @@ mod tests {
             p.answer(&[], &[], "COMMIT", b'I');
             // The advisory lock is released.
             let (sql, values) = p.query();
-            assert_eq!(sql, "SELECT pg_advisory_unlock($1)");
+            assert_eq!(sql, "SELECT pg_catalog.pg_advisory_unlock($1::pg_catalog.int8)");
             assert_eq!(values, vec![Some(LOCK_KEY.to_string().into_bytes())]);
             p.answer(&[("pg_advisory_unlock", 25)], &[vec![Some(&b"t"[..])]], "SELECT 1", b'I');
             assert_eq!(p.msg().0, b'X');
@@ -389,15 +424,16 @@ mod tests {
         let fake = Fake::start(move |p| {
             p.trust_login();
             let (sql, values) = p.query();
-            assert_eq!(sql, "SELECT pg_advisory_lock($1)");
+            assert_eq!(sql, "SELECT pg_catalog.pg_advisory_lock($1::pg_catalog.int8)");
             assert_eq!(values, vec![Some(LOCK_KEY.to_string().into_bytes())]);
             p.answer(&[("pg_advisory_lock", 25)], &[vec![Some(&b""[..])]], "SELECT 1", b'I');
             let (sql, _) = p.query();
             assert!(sql.starts_with("CREATE TABLE IF NOT EXISTS schema_migrations"));
             p.answer(&[], &[], "CREATE TABLE", b'I');
+            p.finds_its_table("schema_migrations", b'I');
             // Both are already applied: nothing to run.
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT version, name, sql_sha256 FROM schema_migrations ORDER BY version");
+            assert_eq!(sql, "SELECT version, name, sql_sha256 FROM public.schema_migrations ORDER BY version");
             p.answer(
                 &[("version", 20), ("name", 25), ("sql_sha256", 25)],
                 &[
@@ -409,7 +445,7 @@ mod tests {
             );
             // Nothing to apply: straight to the unlock.
             let (sql, values) = p.query();
-            assert_eq!(sql, "SELECT pg_advisory_unlock($1)");
+            assert_eq!(sql, "SELECT pg_catalog.pg_advisory_unlock($1::pg_catalog.int8)");
             assert_eq!(values, vec![Some(LOCK_KEY.to_string().into_bytes())]);
             p.answer(&[("pg_advisory_unlock", 25)], &[vec![Some(&b"t"[..])]], "SELECT 1", b'I');
             assert_eq!(p.msg().0, b'X');
@@ -432,13 +468,14 @@ mod tests {
         let fake = Fake::start(move |p| {
             p.trust_login();
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT pg_advisory_lock($1)");
+            assert_eq!(sql, "SELECT pg_catalog.pg_advisory_lock($1::pg_catalog.int8)");
             p.answer(&[("pg_advisory_lock", 25)], &[vec![Some(&b""[..])]], "SELECT 1", b'I');
             let (sql, _) = p.query();
             assert!(sql.starts_with("CREATE TABLE IF NOT EXISTS schema_migrations"));
             p.answer(&[], &[], "CREATE TABLE", b'I');
+            p.finds_its_table("schema_migrations", b'I');
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT version, name, sql_sha256 FROM schema_migrations ORDER BY version");
+            assert_eq!(sql, "SELECT version, name, sql_sha256 FROM public.schema_migrations ORDER BY version");
             // Only version 1 is applied.
             p.answer(
                 &[("version", 20), ("name", 25), ("sql_sha256", 25)],
@@ -453,8 +490,9 @@ mod tests {
             assert_eq!(sql, sql2);
             assert!(values.is_empty());
             p.answer(&[], &[], "CREATE TABLE", b'T');
+            p.locks_its_table();
             let (sql, values) = p.query();
-            assert_eq!(sql, "INSERT INTO schema_migrations (version, name, sql_sha256) VALUES ($1, $2, $3)");
+            assert_eq!(sql, "INSERT INTO public.schema_migrations (version, name, sql_sha256) VALUES ($1, $2, $3)");
             assert_eq!(values, vec![
                 Some(b"2".to_vec()),
                 Some(b"create_posts".to_vec()),
@@ -464,13 +502,67 @@ mod tests {
             assert_eq!(p.query().0, "COMMIT");
             p.answer(&[], &[], "COMMIT", b'I');
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT pg_advisory_unlock($1)");
+            assert_eq!(sql, "SELECT pg_catalog.pg_advisory_unlock($1::pg_catalog.int8)");
             p.answer(&[("pg_advisory_unlock", 25)], &[vec![Some(&b"t"[..])]], "SELECT 1", b'I');
             assert_eq!(p.msg().0, b'X');
         });
         let mut conn = connect(&fake);
         let applied = migrate(&mut conn, &migrations).unwrap();
         assert_eq!(applied, vec![2]);
+        drop(conn);
+        fake.finish();
+    }
+
+    #[test]
+    fn a_table_of_another_role_is_refused_before_a_row_of_it_is_read() {
+        let migrations = [Migration { version: 1, name: "a", sql: "CREATE TABLE a (id BIGINT)" }];
+        let fake = Fake::start(move |p| {
+            p.trust_login();
+            p.takes_the_advisory_lock();
+            assert!(p.query().0.starts_with("CREATE TABLE IF NOT EXISTS schema_migrations"));
+            p.answer(&[], &[], "CREATE TABLE", b'I');
+            p.looks_at_its_table("schema_migrations", Some("belongs to the role mallory"), b'I');
+            p.gives_the_advisory_lock_back();
+            assert_eq!(p.msg().0, b'X');
+        });
+        let mut conn = connect(&fake);
+        let error = migrate(&mut conn, &migrations).unwrap_err();
+        assert!(error.leaves_connection_usable());
+        let Error::Untrusted(text) = error else { panic!("{error}") };
+        assert!(text.starts_with("the table public.schema_migrations belongs to the role mallory, and "), "{text}");
+        assert!(text.contains("SET ROLE") && text.contains("ALTER TABLE ... OWNER TO"), "{text}");
+        drop(conn);
+        fake.finish();
+    }
+
+    #[test]
+    fn a_trigger_that_comes_while_a_migration_runs_is_refused_before_the_record() {
+        let migrations = [Migration { version: 1, name: "a", sql: "CREATE TABLE a (id BIGINT)" }];
+        let fake = Fake::start(move |p| {
+            p.trust_login();
+            p.takes_the_advisory_lock();
+            assert!(p.query().0.starts_with("CREATE TABLE IF NOT EXISTS schema_migrations"));
+            p.answer(&[], &[], "CREATE TABLE", b'I');
+            p.finds_its_table("schema_migrations", b'I');
+            assert_eq!(p.query().0, "SELECT version, name, sql_sha256 FROM public.schema_migrations ORDER BY version");
+            p.answer(&[("version", 20), ("name", 25), ("sql_sha256", 25)], &[], "SELECT 0", b'I');
+            assert_eq!(p.query().0, "BEGIN");
+            p.answer(&[], &[], "BEGIN", b'T');
+            assert_eq!(p.query().0, "CREATE TABLE a (id BIGINT)");
+            p.answer(&[], &[], "CREATE TABLE", b'T');
+            p.finds_its_table("public.schema_migrations", b'T');
+            assert_eq!(p.query().0, "LOCK TABLE public.schema_migrations IN ROW EXCLUSIVE MODE");
+            p.answer(&[], &[], "LOCK TABLE", b'T');
+            // It was made between the look and the lock.
+            p.looks_at_its_table("public.schema_migrations", Some("has a trigger that can run the code of another role"), b'T');
+            assert_eq!(p.query().0, "ROLLBACK");
+            p.answer(&[], &[], "ROLLBACK", b'I');
+            p.gives_the_advisory_lock_back();
+            assert_eq!(p.msg().0, b'X');
+        });
+        let mut conn = connect(&fake);
+        let error = migrate(&mut conn, &migrations).unwrap_err();
+        assert!(matches!(&error, Error::Untrusted(text) if text.contains("trigger")), "{error}");
         drop(conn);
         fake.finish();
     }
@@ -483,13 +575,14 @@ mod tests {
         let fake = Fake::start(move |p| {
             p.trust_login();
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT pg_advisory_lock($1)");
+            assert_eq!(sql, "SELECT pg_catalog.pg_advisory_lock($1::pg_catalog.int8)");
             p.answer(&[("pg_advisory_lock", 25)], &[vec![Some(&b""[..])]], "SELECT 1", b'I');
             let (sql, _) = p.query();
             assert!(sql.starts_with("CREATE TABLE IF NOT EXISTS schema_migrations"));
             p.answer(&[], &[], "CREATE TABLE", b'I');
+            p.finds_its_table("schema_migrations", b'I');
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT version, name, sql_sha256 FROM schema_migrations ORDER BY version");
+            assert_eq!(sql, "SELECT version, name, sql_sha256 FROM public.schema_migrations ORDER BY version");
             // The stored hash is of the changed text, not the list's text.
             p.answer(
                 &[("version", 20), ("name", 25), ("sql_sha256", 25)],
@@ -499,7 +592,7 @@ mod tests {
             );
             // The lock is still released, then Terminate.
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT pg_advisory_unlock($1)");
+            assert_eq!(sql, "SELECT pg_catalog.pg_advisory_unlock($1::pg_catalog.int8)");
             p.answer(&[("pg_advisory_unlock", 25)], &[vec![Some(&b"t"[..])]], "SELECT 1", b'I');
             assert_eq!(p.msg().0, b'X');
         });
@@ -516,13 +609,14 @@ mod tests {
         let fake = Fake::start(move |p| {
             p.trust_login();
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT pg_advisory_lock($1)");
+            assert_eq!(sql, "SELECT pg_catalog.pg_advisory_lock($1::pg_catalog.int8)");
             p.answer(&[("pg_advisory_lock", 25)], &[vec![Some(&b""[..])]], "SELECT 1", b'I');
             let (sql, _) = p.query();
             assert!(sql.starts_with("CREATE TABLE IF NOT EXISTS schema_migrations"));
             p.answer(&[], &[], "CREATE TABLE", b'I');
+            p.finds_its_table("schema_migrations", b'I');
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT version, name, sql_sha256 FROM schema_migrations ORDER BY version");
+            assert_eq!(sql, "SELECT version, name, sql_sha256 FROM public.schema_migrations ORDER BY version");
             // Version 2 is in the database but not in the list.
             p.answer(
                 &[("version", 20), ("name", 25), ("sql_sha256", 25)],
@@ -531,7 +625,7 @@ mod tests {
                 b'I',
             );
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT pg_advisory_unlock($1)");
+            assert_eq!(sql, "SELECT pg_catalog.pg_advisory_unlock($1::pg_catalog.int8)");
             p.answer(&[("pg_advisory_unlock", 25)], &[vec![Some(&b"t"[..])]], "SELECT 1", b'I');
             assert_eq!(p.msg().0, b'X');
         });
@@ -551,13 +645,14 @@ mod tests {
         let fake = Fake::start(move |p| {
             p.trust_login();
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT pg_advisory_lock($1)");
+            assert_eq!(sql, "SELECT pg_catalog.pg_advisory_lock($1::pg_catalog.int8)");
             p.answer(&[("pg_advisory_lock", 25)], &[vec![Some(&b""[..])]], "SELECT 1", b'I');
             let (sql, _) = p.query();
             assert!(sql.starts_with("CREATE TABLE IF NOT EXISTS schema_migrations"));
             p.answer(&[], &[], "CREATE TABLE", b'I');
+            p.finds_its_table("schema_migrations", b'I');
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT version, name, sql_sha256 FROM schema_migrations ORDER BY version");
+            assert_eq!(sql, "SELECT version, name, sql_sha256 FROM public.schema_migrations ORDER BY version");
             // Version 2 is applied and version 1 is not: nothing runs.
             p.answer(
                 &[("version", 20), ("name", 25), ("sql_sha256", 25)],
@@ -566,7 +661,7 @@ mod tests {
                 b'I',
             );
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT pg_advisory_unlock($1)");
+            assert_eq!(sql, "SELECT pg_catalog.pg_advisory_unlock($1::pg_catalog.int8)");
             p.answer(&[("pg_advisory_unlock", 25)], &[vec![Some(&b"t"[..])]], "SELECT 1", b'I');
             assert_eq!(p.msg().0, b'X');
         });
@@ -584,13 +679,14 @@ mod tests {
         let fake = Fake::start(move |p| {
             p.trust_login();
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT pg_advisory_lock($1)");
+            assert_eq!(sql, "SELECT pg_catalog.pg_advisory_lock($1::pg_catalog.int8)");
             p.answer(&[("pg_advisory_lock", 25)], &[vec![Some(&b""[..])]], "SELECT 1", b'I');
             let (sql, _) = p.query();
             assert!(sql.starts_with("CREATE TABLE IF NOT EXISTS schema_migrations"));
             p.answer(&[], &[], "CREATE TABLE", b'I');
+            p.finds_its_table("schema_migrations", b'I');
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT version, name, sql_sha256 FROM schema_migrations ORDER BY version");
+            assert_eq!(sql, "SELECT version, name, sql_sha256 FROM public.schema_migrations ORDER BY version");
             p.answer(&[("version", 20), ("name", 25), ("sql_sha256", 25)], &[], "SELECT 0", b'I');
             // The migration fails: the transaction rolls back, the lock is released.
             assert_eq!(p.query().0, "BEGIN");
@@ -601,7 +697,7 @@ mod tests {
             assert_eq!(p.query().0, "ROLLBACK");
             p.answer(&[], &[], "ROLLBACK", b'I');
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT pg_advisory_unlock($1)");
+            assert_eq!(sql, "SELECT pg_catalog.pg_advisory_unlock($1::pg_catalog.int8)");
             p.answer(&[("pg_advisory_unlock", 25)], &[vec![Some(&b"t"[..])]], "SELECT 1", b'I');
             assert_eq!(p.msg().0, b'X');
         });
@@ -617,16 +713,17 @@ mod tests {
         let fake = Fake::start(move |p| {
             p.trust_login();
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT pg_advisory_lock($1)");
+            assert_eq!(sql, "SELECT pg_catalog.pg_advisory_lock($1::pg_catalog.int8)");
             p.answer(&[("pg_advisory_lock", 25)], &[vec![Some(&b""[..])]], "SELECT 1", b'I');
             let (sql, _) = p.query();
             assert!(sql.starts_with("CREATE TABLE IF NOT EXISTS schema_migrations"));
             p.answer(&[], &[], "CREATE TABLE", b'I');
+            p.finds_its_table("schema_migrations", b'I');
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT version, name, sql_sha256 FROM schema_migrations ORDER BY version");
+            assert_eq!(sql, "SELECT version, name, sql_sha256 FROM public.schema_migrations ORDER BY version");
             p.answer(&[("version", 20), ("name", 25), ("sql_sha256", 25)], &[], "SELECT 0", b'I');
             let (sql, _) = p.query();
-            assert_eq!(sql, "SELECT pg_advisory_unlock($1)");
+            assert_eq!(sql, "SELECT pg_catalog.pg_advisory_unlock($1::pg_catalog.int8)");
             p.answer(&[("pg_advisory_unlock", 25)], &[vec![Some(&b"t"[..])]], "SELECT 1", b'I');
             assert_eq!(p.msg().0, b'X');
         });

@@ -8,7 +8,7 @@ use crate::ptr::NonNull;
 
 /// Moves a value in, and the one that was there out.
 #[inline]
-pub unsafe fn replace<T>(target: *mut T, value: T) -> T
+pub const unsafe fn replace<T>(target: *mut T, value: T) -> T
     ghost model: { specs.Model }
     requires* { specs.value_at T-name target model }
     ensures* { specs.fact (result-model ≡ model) }
@@ -23,7 +23,7 @@ macro_rules! reading {
     ($($pointer:ty),*) => {$(
         impl<T> $pointer {
             #[inline]
-            pub unsafe fn read(self) -> T
+            pub const unsafe fn read(self) -> T
                 ghost model: { specs.Model }
                 requires* { specs.value_at T-name self model }
                 ensures* { specs.fact (result-model ≡ model) }
@@ -33,7 +33,7 @@ macro_rules! reading {
             }
 
             #[inline]
-            pub unsafe fn copy_to(self, target: *mut T, count: usize)
+            pub const unsafe fn copy_to(self, target: *mut T, count: usize)
                 ghost models: { List specs.Model }
                 ghost shift: { specs.Shift }
                 requires { length models ≡ count }
@@ -46,7 +46,7 @@ macro_rules! reading {
             }
 
             #[inline]
-            pub unsafe fn copy_to_nonoverlapping(self, target: *mut T, count: usize)
+            pub const unsafe fn copy_to_nonoverlapping(self, target: *mut T, count: usize)
                 ghost models: { List specs.Model }
                 requires { length models ≡ count }
                 requires* { specs.values_at T-name self models }
@@ -65,7 +65,7 @@ reading!(*const T, *mut T);
 
 impl<T> *mut T {
     #[inline]
-    pub unsafe fn write(self, value: T)
+    pub const unsafe fn write(self, value: T)
         requires* { specs.room_at T-name self }
         ensures* { specs.value_at T-name self value-model }
     {
@@ -73,7 +73,7 @@ impl<T> *mut T {
     }
 
     #[inline]
-    pub unsafe fn replace(self, value: T) -> T
+    pub const unsafe fn replace(self, value: T) -> T
         ghost model: { specs.Model }
         requires* { specs.value_at T-name self model }
         ensures* { specs.fact (result-model ≡ model) }
@@ -85,7 +85,7 @@ impl<T> *mut T {
     }
 
     #[inline]
-    pub unsafe fn copy_from(self, source: *const T, count: usize)
+    pub const unsafe fn copy_from(self, source: *const T, count: usize)
         ghost models: { List specs.Model }
         ghost shift: { specs.Shift }
         requires { length models ≡ count }
@@ -98,7 +98,7 @@ impl<T> *mut T {
     }
 
     #[inline]
-    pub unsafe fn copy_from_nonoverlapping(self, source: *const T, count: usize)
+    pub const unsafe fn copy_from_nonoverlapping(self, source: *const T, count: usize)
         ghost models: { List specs.Model }
         requires { length models ≡ count }
         requires* { specs.values_at T-name source models }
@@ -129,7 +129,7 @@ impl<T> *mut T {
 
 impl<T> NonNull<T> {
     #[inline]
-    pub unsafe fn read(self) -> T
+    pub const unsafe fn read(self) -> T
         ghost model: { specs.Model }
         requires* { specs.value_at T-name self model }
         ensures* { specs.fact (result-model ≡ model) }
@@ -140,7 +140,7 @@ impl<T> NonNull<T> {
     }
 
     #[inline]
-    pub unsafe fn write(self, value: T)
+    pub const unsafe fn write(self, value: T)
         requires* { specs.room_at T-name self }
         ensures* { specs.value_at T-name self value-model }
     {

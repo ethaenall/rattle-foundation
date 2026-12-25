@@ -1,0 +1,61 @@
+# Does `cargo-rattle prove` work from the download? Takes the newest published Rattle package for Linux, with no checkout of the
+# repository anywhere on the path, and runs `cargo-rattle prove` on three new packages: a true one (it must be proved), one whose
+# contract its code does not keep (it must be refused, with exit status 101 and the goal named) and one with an open `?` hole (the
+# same). Started by hand and once a week. Not on a pull request: it tests what was published, not the change.
+#
+# It changes nothing and publishes nothing. No secret: the token that GitHub gives every run reads the public release list, and the
+# job has `contents: read` and nothing more. The script is the only file taken from the repository (a sparse checkout), and it is run
+# from an empty folder with only the system's folders on the path and an empty home.
+name: prove-package
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 0"
+
+permissions: {}
+
+concurrency:
+  group: prove-package
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prove:
+    name: prove from the package alone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      # The script lives in this folder, and the package is unpacked beside it, not in the checkout.
+      - name: Take the newest package for Linux
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools" "$RUNNER_TEMP/package"
+          cp .github/scripts/prove_package.py "$RUNNER_TEMP/tools/"
+          rm -rf .github
+          python3 -B "$RUNNER_TEMP/tools/prove_package.py" fetch "$RUNNER_TEMP/package" --repo "$REPO" | tee "$RUNNER_TEMP/fetch.txt"
+          { echo "### The package"; echo; echo '```'; cat "$RUNNER_TEMP/fetch.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Prove the three packages
+        working-directory: ${{ runner.temp }}
+        run: python3 -B tools/prove_package.py run package/rattle-x86_64-linux
+      # The check has to be able to fail: each of these breaks one of the three on purpose, and the check must say so.
+      - name: Planted faults, each of which the check must refuse
+        working-directory: ${{ runner.temp }}
+        run: |
+          for plant in true-refused false-accepted hole-closed; do
+            if python3 -B tools/prove_package.py run package/rattle-x86_64-linux --plant "$plant" > "plant-$plant.txt" 2>&1; then
+              echo "the check did not notice the planted fault $plant"; cat "plant-$plant.txt"; exit 1
+            fi
+            echo "planted fault $plant: the check failed, as it must"; grep -E '^(FAILED|ok)' "plant-$plant.txt"
+          done

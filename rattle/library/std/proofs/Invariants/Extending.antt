@@ -1,0 +1,38 @@
+-- Copyright 2026 The Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The loops that add what an iterator gives.
+from RattleGenerated.Prelude use ThisTarget
+mod Extending {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.alloc.specs.Lists use ExtendsSoFar
+from Rattle.core.specs.Traits.Iterator.Ending use IsFinite, endless
+use Rattle.std.crate.given {𝓁} as asked_for
+
+abbrev pub collections-extending-impl-LinkedList-T-extend :
+    (g : _) → asked_for.collections-extending-impl-LinkedList-T-extend-given g
+collections-extending-impl-LinkedList-T-extend g = record {
+  loop-items = λ now.
+      ExtendsSoFar g.I-IntoIter-Iterator.next_gives g.AnyCollection-TakesItem.element now.items-initial now.args.self.old
+        now.items now.self.old
+      × (IsFinite g.I-IntoIter-Iterator.remaining now.items-initial
+        → IsFinite g.I-IntoIter-Iterator.remaining now.items);
+  loop-items-measure = λ now. g.I-IntoIter-Iterator.remaining.at_most now.items;
+}
+
+abbrev pub collections-extending-impl-LinkedList-T-extend-loop-items-bound :
+    (g : _) → asked_for.collections-extending-impl-LinkedList-T-extend-loop-items-bound-given g
+collections-extending-impl-LinkedList-T-extend-loop-items-bound _ = endless
+
+abbrev pub collections-binary_heap-extending-add_items :
+    (g : _) → asked_for.collections-binary_heap-extending-add_items-given g
+collections-binary_heap-extending-add_items g = record {
+  loop-rest = λ now.
+      ExtendsSoFar g.I-Iterator.next_gives g.AnyCollection-TakesItem.element now.args.items now.args.elements.old now.rest
+        now.elements.old
+      × (IsFinite g.I-Iterator.remaining now.args.items → IsFinite g.I-Iterator.remaining now.rest);
+  loop-rest-measure = λ now. g.I-Iterator.remaining.at_most now.rest;
+}
+
+abbrev pub collections-binary_heap-extending-add_items-loop-rest-bound :
+    (g : _) → asked_for.collections-binary_heap-extending-add_items-loop-rest-bound-given g
+collections-binary_heap-extending-add_items-loop-rest-bound _ = endless

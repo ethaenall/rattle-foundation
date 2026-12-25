@@ -222,3 +222,12 @@ fn a_part_that_waits_does_not_stop_other_uploads() {
         });
     });
 }
+
+/// `thread::spawn` ends a program built with Rattle when the system has no
+/// thread to give, and panics under rustc. `Builder::spawn` gives an `Err`.
+#[test]
+fn a_refused_thread_is_an_answer_and_not_the_end_of_the_server() {
+    let code: String = include_str!("../upload.rs").lines().map(|line| line.split("//").next().unwrap_or("").trim()).collect();
+    assert!(!code.contains("thread::spawn("), "upload.rs starts a thread with no way to be refused");
+    assert!(code.contains("Builder::new()"), "the body of an upload runs on a thread of its own");
+}

@@ -111,8 +111,8 @@ impl Config {
     }
 
     /// Who a request is from, in place of its peer's address: for a server
-    /// behind a proxy, read the header that only the proxy can set. A `None`
-    /// goes to the one shared bucket.
+    /// behind a proxy, read the header that only the proxy can set, and name an
+    /// address with `client`. A `None` goes to the one shared bucket.
     pub fn key(mut self, key: impl Fn(&Call) -> Option<String> + Send + Sync + 'static) -> Config {
         self.key = Some(Arc::new(key));
         self
@@ -267,8 +267,9 @@ impl Layer for Limit {
     }
 }
 
-/// The name of the bucket for an address: IPv4 as it is, IPv6 by its first 64 bits.
-fn client(ip: IpAddr) -> String {
+/// The name of the bucket for an address: IPv4 as it is, IPv6 by its first 64 bits. For a `Config::key` that
+/// reads an address from a proxy's header: the text of the header itself would be a new client per address.
+pub fn client(ip: IpAddr) -> String {
     match ip {
         IpAddr::V4(v4) => v4.to_string(),
         IpAddr::V6(v6) => match mapped(&v6) {

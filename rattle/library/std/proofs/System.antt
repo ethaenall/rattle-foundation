@@ -11,4 +11,5 @@ pub mod Path
 pub mod Time
 pub mod Vectored
 pub mod Env
+pub mod Ended
 pub mod ByRules

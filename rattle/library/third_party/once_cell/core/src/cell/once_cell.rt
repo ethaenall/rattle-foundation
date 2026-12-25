@@ -127,7 +127,7 @@ impl<T> OnceCell<T> {
         }
     }
 
-    pub fn into_inner(self) -> Option<T> {
+    pub const fn into_inner(self) -> Option<T> {
         let OnceCell { slot } = self;
         let UnsafeCell(value) = slot;
         value

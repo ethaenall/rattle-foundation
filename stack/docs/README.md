@@ -30,7 +30,8 @@ docs stack/http site/api     # or to a folder you name
   whose path has every word you type, the best name first. It works on
   pages opened as files. `search-index.js` is the list and `search.js` the
   script; without scripts the pages have no box and are otherwise the same.
-- A `pub mod` with no file stops the run before any page is written.
+- A `pub mod` with no file stops the run before any page is written, and so does a link on the way to the
+  output folder, inside the crate or the folder you are in: the pages would go where it leads.
 
 Not read yet: `#[path]`, `/** */` comments, `pub use`, and fields and
 variants on their own. So a path to a private item, a variant, a name from

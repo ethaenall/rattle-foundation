@@ -101,6 +101,22 @@ fn a_third_table_joins_on_either_of_the_first_two() {
     );
 }
 
+/// An equality that does not name the new table is no key to look up: it is checked pair by pair.
+#[test]
+fn an_equality_of_two_columns_of_one_table_is_an_ordinary_condition() {
+    let mut t = shop();
+    // Item 3 has no price of 3; no item has a price that is its id.
+    assert_eq!(rows(&mut t, "SELECT sale.id FROM item JOIN sale ON item.id = item.price"), Vec::<Vec<Value>>::new());
+    run(&mut t, "UPDATE item SET price = 3 WHERE id = 3").unwrap();
+    let every = vec![vec![int(3), int(1)], vec![int(3), int(2)], vec![int(3), int(3)]];
+    for on in ["item.id = item.price", "item.price = item.id"] {
+        assert_eq!(rows(&mut t, &format!("SELECT item.id, sale.id FROM item JOIN sale ON {on}")), every, "{on}");
+    }
+    // Both of the new table: sale 1 is of item 1.
+    assert_eq!(rows(&mut t, "SELECT item.id FROM item JOIN sale ON sale.id = sale.item_id AND item.id = 1"), vec![vec![int(1)], vec![int(1)]]);
+    assert_eq!(rows(&mut t, "SELECT count(*) FROM item JOIN sale ON sale.id = sale.item_id"), vec![vec![int(6)]]);
+}
+
 #[test]
 fn names_are_checked_even_when_no_row_is_read() {
     let mut t = Tables::new();

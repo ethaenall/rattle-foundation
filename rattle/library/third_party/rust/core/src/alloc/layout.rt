@@ -88,17 +88,17 @@ impl Layout {
         self.align
     }
 
-    pub fn align_to(&self, align: usize) -> Result<Layout, LayoutError>
+    pub const fn align_to(&self, align: usize) -> Result<Layout, LayoutError>
         ensures {
             let it = specs.layout.aligned_to self.now align in
             specs.layout.OkIf result (specs.IsAlignment align × specs.layout.IsValid usize_bits it) it
         }
     {
         Layout::from_size_align(0, align)?;
-        Layout::from_size_align(self.size, self.align.max(align))
+        Layout::from_size_align(self.size, larger(self.align, align))
     }
 
-    pub fn pad_to_align(&self) -> Layout
+    pub const fn pad_to_align(&self) -> Layout
         ensures {
             specs.layout.IsValid usize_bits self.now
             → (result ≡ specs.layout.padded self.now) × specs.layout.IsValid usize_bits result
@@ -108,7 +108,7 @@ impl Layout {
     }
 
     /// The layout of this and then `next`, and where `next` starts.
-    pub fn extend(&self, next: Layout) -> Result<(Layout, usize), LayoutError>
+    pub const fn extend(&self, next: Layout) -> Result<(Layout, usize), LayoutError>
         ensures {
             let both = specs.layout.extended self.now next in
             specs.layout.IsValid usize_bits self.now
@@ -118,7 +118,10 @@ impl Layout {
         }
     {
         let offset = round_up(self.size, next.align);
-        Ok((Layout::from_size_align(offset.saturating_add(next.size), self.align.max(next.align))?, offset))
+        match Layout::from_size_align(offset.saturating_add(next.size), larger(self.align, next.align)) {
+            Ok(both) => Ok((both, offset)),
+            Err(error) => Err(error),
+        }
     }
 }
 
@@ -131,8 +134,16 @@ fn repeated(size: usize, align: usize, count: usize) -> Result<Layout, LayoutErr
     Layout::from_size_align(size.saturating_mul(count), align)
 }
 
+/// `Ord::max`, which a `const fn` can't call.
 #[inline]
-fn round_up(size: usize, align: usize) -> usize
+const fn larger(one: usize, other: usize) -> usize
+    ensures { result ≡ max one other }
+{
+    if one < other { other } else { one }
+}
+
+#[inline]
+const fn round_up(size: usize, align: usize) -> usize
     ensures {
         specs.IsAlignment align
         → size + align ≤ 2 ^ usize_bits

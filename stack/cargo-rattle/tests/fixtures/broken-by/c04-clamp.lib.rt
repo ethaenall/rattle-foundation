@@ -1,0 +1,10 @@
+#![targets("x86_64-linux")]
+
+/// `x`, held between `lo` and `hi`.
+#[total]
+pub fn clamp(x: u32, lo: u32, hi: u32) -> u32
+    requires { lo ≤ hi }
+    ensures { result ≡ min (max x lo) hi }
+{
+    if x < lo { hi } else if x > hi { lo } else { x }
+}

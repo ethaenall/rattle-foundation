@@ -225,6 +225,7 @@ mod _ (paths : Paths) where
       (now : System) (partial_path path folder_path : Bytes)
       (folder_flags descriptor folder_descriptor folder n end_ : ℕ) (name partial : Name)
       → now.handles descriptor ≡ some (Handle.to_file n end_ false)
+      → paths.folder partial_path ≡ none
       → paths.place partial_path ≡ some (folder, partial)
       → paths.place path ≡ some (folder, name)
       → paths.folder folder_path ≡ some folder
@@ -241,7 +242,7 @@ mod _ (paths : Paths) where
                   (some (Handle.to_folder folder));
           })
   ending_asks now partial_path path folder_path folder_flags descriptor folder_descriptor folder n
-        end_ name partial here partial_is path_is folder_is only_reads =
+        end_ name partial here partial_isnt_folder partial_is path_is folder_is only_reads =
       let same_folder : eqb folder folder ≡ true = eqb_itself folder in
       let same_number : eqb folder_descriptor folder_descriptor ≡ true =
         eqb_itself folder_descriptor in
@@ -274,7 +275,7 @@ mod _ (paths : Paths) where
         (then_asks first close_it [ rename_it, open_folder, flush_folder ] [] [ renames, flushes ]
           second.handles end refl
           (then_asks second rename_it [ open_folder, flush_folder ] [ renames ] [ flushes ]
-            third.handles end (rw (partial_is, path_is, same_folder) refl)
+            third.handles end (rw (partial_isnt_folder, partial_is, path_is, same_folder) refl)
             (then_asks third open_folder [ flush_folder ] [] [ flushes ] fourth.handles end
               (rw (folder_is, only_reads) refl)
               (then_asks fourth flush_folder [] [ flushes ] [] fourth.handles end
@@ -345,7 +346,8 @@ mod _ (paths : Paths) where
       let last : List Action = [ sync_file n, rename folder partial name, sync_folder folder ] in
       let flushed =
         ending_asks full partial_path path folder_path folder_flags descriptor folder_descriptor
-          folder n written.1.0 name partial written.1.1 partial_is path_is folder_is only_reads in
+          folder n written.1.0 name partial written.1.1 partial_isnt_folder partial_is path_is
+          folder_is only_reads in
       (after,
         then_asks now (called "open" [ flags, 0o666 ] [ partial_path ] descriptor) rest
           [ create folder partial ] (writes n 0 (pieces bytes counts) ++ last) opened.handles _

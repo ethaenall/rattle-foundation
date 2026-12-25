@@ -8,6 +8,8 @@
     python3 tools/ci/compiler.py fetch --out rattle/build/rattle [--pin ...] # download, check the sum, unpack
     python3 tools/ci/compiler.py stamp [--rev HEAD] [--root .]               # the hash of the trees a compiler is built from
     python3 tools/ci/compiler.py key [--rev HEAD] [--root .] [--pin ...]     # the cache key of a compiler built from that tree
+    python3 tools/ci/compiler.py main-sums (--stamp S | --key K) --repo R    # the sums that main published for that tree (GH_TOKEN)
+    python3 tools/ci/compiler.py verify (--stamp S | --key K) --repo R --file F   # exit 0 only if main published the sum of F
 
 The pin file (`compiler.json`) holds the address of one release asset and its sha256. Nothing else is
 trusted: a download whose sum differs is deleted and the job fails. The pin is read from the BASE of a
@@ -21,6 +23,13 @@ The stamp: a compiler that main built is stored under the hash of the files it w
 `is_input` (here) is true, the very rule that decides which pull requests build their own compiler). A job that wants "main's
 compiler" asks for the stamp of its own tree and takes nothing else: no entry with that exact stamp means that no compiler of main
 knows this tree, which is said and then built, never "the newest one".
+
+What a cache can say, and what only main can: a pull request run reads the entries that its own earlier runs stored before it reads
+main's, and an earlier push of the same pull request could have stored a compiler under the very key of main's. So a compiler that comes
+out of the cache is used only if main itself published its sum: a run of `compiler.yml` on main uploads two artifacts, `main-compiler-STAMP`
+and `main-compiler-sha-STAMP-SUM`, which no other run can make look like that (an artifact says which run made it: the run must be a
+push to main of this very repository, of that workflow, and it must have succeeded). `main-sums` finds them through the API of
+GitHub, `verify` compares the sum of a file with them.
 
 Standard library only.
 """
@@ -191,18 +200,103 @@ def cache_key(seed, rev="HEAD", root="."):
     return f"rattle-compiler-{seed['binary_sha256']}-{stamp(rev, root)}"
 
 
+API = "https://api.github.com"
+STAMP = re.compile(r"^[0-9a-f]{64}$")
+REPO = re.compile(r"^[\w.-]+/[\w.-]+$")
+KEY = re.compile(r"^rattle-compiler-[0-9a-f]{64}-([0-9a-f]{64})$")
+PUBLISHER = ".github/workflows/compiler.yml"
+PAGES = 20
+
+
+def api_get(url, token):
+    """One GET of the API of GitHub, as JSON. Nothing else is asked, and the token goes nowhere else."""
+    if not url.startswith(API + "/"):
+        raise SystemExit("only the API of GitHub is asked")
+    headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:  # noqa: S310 (host checked above)
+        return json.load(r)
+
+
+def stamp_of_key(key):
+    m = KEY.match(key or "")
+    if not m:
+        raise ValueError(f"not the key of a compiler of main: {key!r}")
+    return m.group(1)
+
+
+def named(name, repo, token, get, enough):
+    """The artifacts of `repo` with this name, newest first. Anyone's pull request can upload some under any name, and a page holds
+    100: so the next page is read too, until a page isn't full, `enough()` says so at the end of one, or PAGES were read."""
+    for page in range(1, PAGES + 1):
+        found = get(f"{API}/repos/{repo}/actions/artifacts?name={name}&per_page=100&page={page}", token).get("artifacts", [])
+        yield from found
+        if len(found) < 100 or enough():
+            return
+
+
+def main_sums(stamp, repo, token, get=api_get):
+    """The sha256 sums of the compilers that main published for the trees with this stamp: the artifacts `main-compiler-STAMP` of
+    runs that are a successful push to the default branch of `repo` itself, in the workflow that publishes, and the sums that the same
+    runs name in `main-compiler-sha-STAMP-SUM`. Nothing that a pull request, a fork or another workflow uploads is looked at."""
+    if not STAMP.match(stamp) or not REPO.match(repo):
+        raise ValueError("a stamp is 64 hexadecimal digits and a repository is OWNER/NAME")
+    sums, seen = set(), set()
+    for artifact in named(f"main-compiler-{stamp}", repo, token, get, lambda: sums):
+        run = artifact.get("workflow_run") or {}
+        if artifact.get("expired") or run.get("head_branch") != "main" or run.get("head_repository_id") != run.get("repository_id"):
+            continue
+        rid = run.get("id")
+        if not isinstance(rid, int) or rid in seen:
+            continue
+        seen.add(rid)
+        info = get(f"{API}/repos/{repo}/actions/runs/{rid}", token)
+        if (info.get("event"), info.get("path"), info.get("head_branch"), info.get("status"), info.get("conclusion")) != ("push", PUBLISHER, "main", "completed", "success"):
+            continue
+        if (info.get("head_repository") or {}).get("full_name") != repo:
+            continue
+        for other in get(f"{API}/repos/{repo}/actions/runs/{rid}/artifacts?per_page=100", token).get("artifacts", []):
+            m = re.match(rf"^main-compiler-sha-{stamp}-([0-9a-f]{{64}})$", other.get("name", ""))
+            if m and not other.get("expired"):
+                sums.add(m.group(1))
+    return sums
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["status", "sha256", "fetch", "stamp", "key"])
+    ap.add_argument("command", choices=["status", "sha256", "fetch", "stamp", "key", "main-sums", "verify"])
     ap.add_argument("--rev", default="HEAD")
     ap.add_argument("--root", default=".")
     ap.add_argument("--pin", default=str(DEFAULT_PIN))
     ap.add_argument("--out")
+    ap.add_argument("--stamp", help="for main-sums and verify: the stamp of the trees")
+    ap.add_argument("--key", help="for main-sums and verify: the cache key, which holds the stamp")
+    ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
+    ap.add_argument("--file", help="for verify: the compiler to check")
     ap.add_argument("--cache", help="a folder that holds the compiler alone, from an earlier run")
     args = ap.parse_args(argv)
     if args.command == "stamp":
         print(stamp(args.rev, args.root))
         return 0
+    if args.command in ("main-sums", "verify"):
+        try:
+            trees = args.stamp or stamp_of_key(args.key)  # not `stamp`, which is the function that the command `stamp` calls
+            sums = main_sums(trees, args.repo, os.environ.get("GH_TOKEN", ""))
+        except (ValueError, OSError) as e:
+            print(f"cannot ask what main published: {e}", file=sys.stderr)
+            return 2
+        if args.command == "main-sums":
+            print("\n".join(sorted(sums)))
+            return 0 if sums else 1
+        if not args.file:
+            ap.error("verify needs --file")
+        mine = sha256_of(args.file)
+        if mine in sums:
+            print(f"verified: main published {mine} for the trees {trees}")
+            return 0
+        print(f"NOT verified: {mine} is not a compiler that main published for the trees {trees} ({len(sums)} published)", file=sys.stderr)
+        return 1
     seed = load(args.pin)
     if args.command == "key":
         print(cache_key(seed, args.rev, args.root))

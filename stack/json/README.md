@@ -12,6 +12,7 @@ let text = json::encode(&value); // {"name":"rattle","stars":5}
 |---|---|
 | Accepts exactly RFC 8259: no trailing commas, leading zeros, lone surrogates or text after the value | What we accept, every other JSON reader accepts too |
 | Nesting deeper than 128 is refused | A hostile body cannot overflow the stack |
+| Repeated keys are looked for in an ordered set, never in a hashed one | No choice of keys makes an object take the square of its size |
 | A key written twice is refused | Readers that keep the first and readers that keep the last can't be made to disagree |
 | Object keys keep their written order | `encode(decode(t))` changes only whitespace |
 | A number that is not finite is written as `null` | JSON has no `Infinity` or `NaN`; this matches `JSON.stringify` |
@@ -100,7 +101,7 @@ let errors = schema.validate(&json::decode(r#"{"age":3}"#).expect("instance text
 | Annotation keywords (`title`, `description`, `$schema`, ...) are read and ignored | They constrain nothing |
 | `minLength` counts characters, not bytes | `"é"` is one character |
 | Object keywords apply only to objects, array keywords only to arrays, and so on | As the specification has it |
-| Schema and value nesting, `$ref` hops on one value, validation work and reported errors are capped | A hostile schema or instance cannot hang or overflow the stack; hitting a cap is reported as an error, and a combinator that hit a cap reports it instead of guessing |
+| Schema and value nesting, `$ref` hops on one value, validation work (long keys, paths and strings count by their length) and reported errors are capped | A hostile schema or instance cannot hang or overflow the stack; hitting a cap is reported as an error, and a combinator that hit a cap reports it instead of guessing |
 
 ```sh
 stack/test.sh json

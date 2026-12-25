@@ -13,7 +13,7 @@ pub mod Pad
 pub mod Ct
 
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.aead.crate.needs use ct-eq-loop-i-preserved-goal, ct-eq-returns-clause-different-goal, aead-poly1305_key-loop-i-preserved-goal, aead-poly1305_key-returns-goal, aead-tag-returns-goal, aead-seal_in_place-returns-clause-sealed-goal, aead-seal-returns-clause-sealed-goal, aead-open-returns-clause-forged-goal, aead-open-returns-clause-opened-goal
+from Rattle.aead.crate.needs use ct-eq-loop-i-preserved-goal, ct-eq-returns-clause-different-goal, aead-poly1305_key-loop-i-preserved-goal, aead-poly1305_key-returns-goal, aead-tag-finish-allowed-goal, aead-tag-returns-goal, aead-seal_in_place-returns-clause-sealed-goal, aead-seal-returns-clause-sealed-goal, aead-open-returns-clause-forged-goal, aead-open-returns-clause-opened-goal
 from Rattle.aead.crate.proofs.Ct use Alike, ext_alike, step
 from Rattle.aead.crate.proofs.Lists use ext_item, item_some, item_take, set_next
 from Rattle.aead.crate.proofs.Pad use finish_shape
@@ -96,6 +96,23 @@ aead-tag-returns known =
       (known.to_le_bytes-aad_len.ensures.value ∙ ap (little_endian 8) known.len.ensures.value)
       (known.to_le_bytes-text_len.ensures.value ∙ ap (little_endian 8) known.len-2.ensures.value)
       known.poly1305_key.ensures.value fin
+
+-- The message is given in whole, so less than a block waits when `finish` is called.
+pub aead-tag-finish-allowed {𝓁} : aead-tag-finish-allowed-goal {𝓁}
+aead-tag-finish-allowed known full =
+    let aad = known.args.aad.now in
+    let ct = known.args.ciphertext.now in
+    let K = known.poly1305_key.result in
+    let m2 = aad ++ pad16 aad in
+    let m4 = (m2 ++ ct) ++ pad16 (m2 ++ ct) in
+    let m5 = m4 ++ known.to_le_bytes-aad_len.result in
+    let h1 = known.update.ensures.value K [] known.new-mac.ensures.value in
+    let h2 = known.pad_to_block.ensures.value K aad h1 in
+    let h3 = known.update-2.ensures.value K m2 h2 in
+    let h4 = known.pad_to_block-2.ensures.value K (m2 ++ ct) h3 in
+    let h5 = known.update-3.ensures.value K m4 h4 in
+    let h6 = known.update-4.ensures.value K m5 h5 in
+    absurd (omega (full, h6.3))
 
 pub aead-seal_in_place-returns-clause-sealed {𝓁} : aead-seal_in_place-returns-clause-sealed-goal {𝓁}
 unfolding sealed crypt

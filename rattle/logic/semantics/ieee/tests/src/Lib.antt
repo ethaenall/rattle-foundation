@@ -4,4 +4,6 @@
 -- Examples. Each one is a theorem.
 
 mod Cases
+mod Extra
 mod Hardware
+mod TestFloat

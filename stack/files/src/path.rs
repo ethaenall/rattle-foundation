@@ -17,6 +17,10 @@
 //! that starts with a dot is hidden (404, as if it did not exist) unless the
 //! caller serves dotfiles; `.well-known` as the first name is the exception
 //! (RFC 8615). A path ending in `/` means the `index.html` below it.
+//! One file has many spellings (`/a/b`, `/a%2Fb`, `/%61/b`), so a check in
+//! front of the files that looks at the path as it was sent, such as "not
+//! below `/a` without a sign-in", can be walked around: files that need one
+//! belong in a folder of their own.
 //!
 //! The decision on dotfiles: they hold secrets more often than not (`.git`,
 //! `.env`, `.htpasswd`), so they are off by default, and the answer is 404,

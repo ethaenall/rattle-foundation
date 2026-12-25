@@ -23,7 +23,7 @@ fn without_clauses(rt: &str) -> Vec<String> {
             depth += braces;
             continue;
         }
-        if text.starts_with("requires ") || text.starts_with("ensures ") {
+        if ["requires ", "ensures ", "total_if ", "panics_only_if "].iter().any(|w| text.starts_with(w)) {
             depth = braces;
             continue;
         }

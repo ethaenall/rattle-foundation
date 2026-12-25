@@ -1395,6 +1395,19 @@ pub from Rattle.core.crate.proofs.Numbers.Integers.Dividing {𝓁} use
     num-unsigned-dividing-impl-u64-checked_next_multiple_of-returns,
     num-unsigned-dividing-impl-u128-checked_next_multiple_of-returns,
     num-unsigned-dividing-impl-usize-checked_next_multiple_of-returns
+pub from Rattle.core.crate.proofs.Numbers.Integers.Ones {𝓁} use
+    num-unsigned-ones-impl-u8-isolate_lowest_one-returns,
+    num-unsigned-ones-impl-u16-isolate_lowest_one-returns,
+    num-unsigned-ones-impl-u32-isolate_lowest_one-returns,
+    num-unsigned-ones-impl-u64-isolate_lowest_one-returns,
+    num-unsigned-ones-impl-u128-isolate_lowest_one-returns,
+    num-unsigned-ones-impl-usize-isolate_lowest_one-returns,
+    num-unsigned-ones-impl-u8-isolate_highest_one-returns,
+    num-unsigned-ones-impl-u16-isolate_highest_one-returns,
+    num-unsigned-ones-impl-u32-isolate_highest_one-returns,
+    num-unsigned-ones-impl-u64-isolate_highest_one-returns,
+    num-unsigned-ones-impl-u128-isolate_highest_one-returns,
+    num-unsigned-ones-impl-usize-isolate_highest_one-returns
 pub from Rattle.core.crate.proofs.Numbers.Integers.Places {𝓁} use
     num-unsigned-places-impl-u8-highest_place-overflow_sub-result-2,
     num-unsigned-places-impl-u8-highest_place-returns,

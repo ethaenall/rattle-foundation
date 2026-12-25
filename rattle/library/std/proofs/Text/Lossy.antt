@@ -1,0 +1,64 @@
+-- Copyright 2026 The Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- A text from bytes that may not be UTF-8.
+from RattleGenerated.Prelude use ThisTarget
+mod Lossy {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Lemmas.Traits.Iterator use then_drains, yields_one_more
+from Rattle.core.specs.Text.Utf8 use encode
+from Rattle.core.specs.Text.Utf8Chunks use Chunk, YieldsChunk, marked
+use Rattle.std.crate.needs {𝓁} as needs
+from native.Bool use eqb
+from native.List use length
+from std.Bool use false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+abbrev mark : List ℕ → List ℕ
+mark invalid = elim invalid [ [] ↦ [] | _ ∷ _ ↦ encode 0xfffd ]
+
+mark_some : (invalid : List ℕ) → eqb (length invalid) 0 ≡ false → mark invalid ≡ encode 0xfffd
+mark_some [] is = absurd (grind only is)
+mark_some (_ ∷ _) _ = refl
+
+mark_none : (invalid : List ℕ) → eqb (length invalid) 0 ≡ true → mark invalid ≡ []
+mark_none [] _ = refl
+mark_none (_ ∷ _) is = absurd (grind only is)
+
+marked_more : (chunks : List Chunk) (chunk : Chunk)
+    → marked (chunks ++ [ chunk ]) ≡ marked chunks ++ (chunk.valid ++ mark chunk.invalid)
+marked_more [] chunk = append-nil (chunk.valid ++ mark chunk.invalid)
+marked_more (first ∷ later) chunk =
+    ap (λ it. (first.valid ++ mark first.invalid) ++ it) (marked_more later chunk)
+    ∙ sym (append_assoc (first.valid ++ mark first.invalid) (marked later) (chunk.valid ++ mark chunk.invalid))
+
+pub string-decoding-impl-String-from_utf8_lossy-loop-chunk-preserved :
+    needs.string-decoding-impl-String-from_utf8_lossy-loop-chunk-preserved-goal
+string-decoding-impl-String-from_utf8_lossy-loop-chunk-preserved known =
+    let (chunks, yields, spells) = known.loop-chunk.invariant in
+    let chunk = known.in-Some.field-0 in
+    let text = known.loop-chunk.text in
+    let kept : known.borrow-push_str.new ≡ text ++ chunk.valid =
+      known.push_str.ensures.value ∙ ap (λ it. text ++ it) known.valid.ensures.value in
+    let tested = known.is_empty.ensures.value ∙ ap (λ it. eqb (length it) 0) known.invalid.ensures.value in
+    let all : known.if-not-is_empty.text ≡ (text ++ chunk.valid) ++ mark chunk.invalid = elim known.if-not-is_empty.branch [
+      | inl w ↦
+          w.text-is ∙ w.push.ensures.value
+          ∙ λ i. kept i ++ sym (mark_some chunk.invalid (sym tested ∙ w.if-not-is_empty.is)) i
+      | inr w ↦
+          w.text-is ∙ kept ∙ sym (append-nil (text ++ chunk.valid))
+          ∙ ap (λ it. (text ++ chunk.valid) ++ it) (sym (mark_none chunk.invalid (sym tested ∙ w.if-not-is_empty.is)))
+    ] in
+    (chunks ++ [ chunk ],
+      yields_one_more YieldsChunk _ chunks yields (rw known.in-Some.is at known.next.ensures.value).lower,
+      all ∙ append_assoc text chunk.valid (mark chunk.invalid)
+      ∙ ap (λ it. it ++ (chunk.valid ++ mark chunk.invalid)) spells ∙ sym (marked_more chunks chunk))
+
+pub string-decoding-impl-String-from_utf8_lossy-returns :
+    needs.string-decoding-impl-String-from_utf8_lossy-returns-goal
+string-decoding-impl-String-from_utf8_lossy-returns known =
+    let (chunks, yields, spells) = known.loop-chunk.invariant in
+    ((rw known.in-Err.is at known.from_utf8.ensures.value),
+      (chunks, then_drains YieldsChunk _ chunks yields (rw known.in-None.is at known.next.ensures.value).lower, spells))

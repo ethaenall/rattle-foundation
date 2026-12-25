@@ -6,6 +6,7 @@
 | To write a first proof | [Your first proof](../antt/docs/first-proof.md), then [the primer](../antt/docs/primer.md) |
 | What works on which system | [Platforms and proof levels](platforms.md), [the roadmap](../ROADMAP.md) |
 | What is trusted, and the known holes | [Threat model](../rattle/docs/THREAT_MODEL.md) |
+| What exactly a `Proved` verdict says | [What "proved" means](../rattle/docs/WHAT-IS-PROVED.md) |
 | To take a task, or split one | [Tasks](tasks.md) |
 | To send a change | [CONTRIBUTING](../CONTRIBUTING.md), and [AGENTS](../AGENTS.md) for agents |
 | Who decides, and who looks after what | [GOVERNANCE](../GOVERNANCE.md), [MAINTAINERS](../MAINTAINERS) |

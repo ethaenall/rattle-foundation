@@ -34,6 +34,7 @@ pub(crate) type Kept = (Box<Elaborated>, Vec<Claim>);
 pub(super) struct Settled {
     pub(super) initializer: Initializer,
     pub(super) variant: Option<(u32, u32)>,
+    pub(super) is_matchable: Option<bool>,
     /// Its MIR, if it was computed and isn't a scalar.
     pub(super) value: Option<Lowered>,
     pub(super) kept: Option<Kept>,
@@ -109,6 +110,7 @@ impl<'a, 'i> Worker<'a, 'i> {
 
     fn run(&mut self, id: ItemId, elaborated: Elaborated) -> Result<Settled, Failure> {
         let (scope, variant) = (self.scope, elaborated.variant());
+        let is_matchable = elaborated.is_matchable();
         let is_built = passes::is_built(scope.definitions.items(), &elaborated);
         let is_simple = passes::is_simple(scope.definitions.items(), &elaborated);
         let has_closure = !self.scratch.typeck.tree().closures().is_empty();
@@ -138,6 +140,7 @@ impl<'a, 'i> Worker<'a, 'i> {
         }
 
         settled.variant = variant;
+        settled.is_matchable = is_matchable;
         settled.kept = bodies.zip(self.lasting_claims.take());
         settled.is_put_off = is_put_off;
         Ok(settled)
@@ -188,6 +191,7 @@ fn settled_by(scope: &Scope, id: ItemId, value: Option<Lowered>, may_run_again: 
     Settled {
         initializer: Initializer::Written,
         variant: None,
+        is_matchable: None,
         value: Some(lowered),
         kept: None,
         is_put_off: false,
@@ -204,6 +208,7 @@ fn without_value(initializer: Initializer) -> Settled {
     Settled {
         initializer,
         variant: None,
+        is_matchable: None,
         value: None,
         kept: None,
         is_put_off: false,

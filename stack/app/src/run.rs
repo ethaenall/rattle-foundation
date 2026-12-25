@@ -15,7 +15,7 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
-use assets::Manifest;
+use assets::{Manifest, place};
 use files::Files;
 use http::response::Response;
 use http::router::Router;
@@ -52,6 +52,7 @@ pub fn create(parent: &Path, name: &str) -> io::Result<PathBuf> {
 /// path that ends in `/` to that folder's `index.html`. Each page gets
 /// `watch::SCRIPT_TAG`, and `/__app/reload.js` and `/__app/changes` (the
 /// events of `watch`, looked for every `POLL`) make it reload as `dir` changes.
+/// A request whose `Host` is not this machine gets a 403 (`page::is_local`).
 pub fn router(dir: &Path) -> io::Result<Router<Handler>> {
     let files = Files::new(dir, "")?;
     let root = fs::canonicalize(dir)?;
@@ -78,9 +79,17 @@ pub fn router(dir: &Path) -> io::Result<Router<Handler>> {
     };
     let changes = move |_: &Call| changes(root.clone(), POLL);
     Ok(Router::new()
-        .route("GET", "/__app/reload.js", Box::new(script) as Handler)
-        .route("GET", "/__app/changes", Box::new(changes) as Handler)
-        .fallback(Box::new(handler) as Handler))
+        .route("GET", "/__app/reload.js", local(script))
+        .route("GET", "/__app/changes", local(changes))
+        .fallback(local(handler)))
+}
+
+/// `handler` for the requests that name this machine as their `Host`.
+fn local(handler: impl Fn(&Call) -> Response + Send + Sync + 'static) -> Handler {
+    Box::new(move |call: &Call| match call.request.header("Host") {
+        Some(host) if page::is_local(host) => handler(call),
+        _ => Response::text(403, "app serve answers for localhost and 127.0.0.1 only, not for another name of this machine\n"),
+    })
 }
 
 /// How often `serve` looks at the folder for changes.
@@ -197,14 +206,18 @@ pub struct Bundled {
 /// A page that names a missing asset stops it before any page is written.
 pub fn bundle(dir: &Path, out: Option<&Path>) -> Result<Bundled, String> {
     let shown = |path: &Path, e: io::Error| format!("{}: {e}", path.display());
-    let dir = fs::canonicalize(dir).map_err(|e| shown(dir, e))?;
+    let named = dir;
+    let dir = fs::canonicalize(named).map_err(|e| shown(named, e))?;
     let out = out.map_or_else(|| dir.join(crate::args::DEFAULT_OUT), Path::to_path_buf);
-    fs::create_dir_all(&out).map_err(|e| shown(&out, e))?;
+    place::no_link(named, &out).and_then(|()| fs::create_dir_all(&out)).map_err(|e| shown(&out, e))?;
     let out = fs::canonicalize(&out).map_err(|e| shown(&out, e))?;
     if dir.starts_with(&out) {
         return Err(format!("{} would write over the app in {}", out.display(), dir.display()));
     }
     let source = dir.join(page::ASSETS);
+    if fs::symlink_metadata(&source).is_ok_and(|about| about.file_type().is_symlink()) {
+        return Err(format!("{}: the assets are a folder of the app, and not a link", source.display()));
+    }
     let manifest = if source.is_dir() {
         let options = assets::Options { minify_css: true, minify_js: true, ..assets::Options::default() };
         assets::build_with(&source, &out.join(page::ASSETS), options).map_err(|e| format!("{e:?}"))?
@@ -230,10 +243,7 @@ pub fn bundle(dir: &Path, out: Option<&Path>) -> Result<Bundled, String> {
         pages.push((name, text));
     }
     for (name, text) in &pages {
-        let path = out.join(name);
-        let beside = out.join(format!("{name}.partial"));
-        fs::write(&beside, text).map_err(|e| shown(&beside, e))?;
-        fs::rename(&beside, &path).map_err(|e| shown(&path, e))?;
+        place::write(&out, Path::new(name), text.as_bytes()).map_err(|e| shown(&out.join(name), e))?;
     }
     Ok(Bundled { out, pages: names, manifest })
 }
@@ -288,7 +298,7 @@ pub fn package(ask: &Package) -> Result<Packaged, String> {
             return Err(format!("{} is there and is not {}: move it away first", app.display(), config.id));
         }
     }
-    fs::create_dir_all(ask.out).map_err(|e| shown(ask.out, e))?;
+    place::no_link(beside_config, ask.out).and_then(|()| fs::create_dir_all(ask.out)).map_err(|e| shown(ask.out, e))?;
     let work = Work::new(ask.out)?;
     let new = work.0.join(format!("{}.app", config.name));
     let contents = new.join("Contents");
@@ -299,8 +309,7 @@ pub fn package(ask: &Package) -> Result<Packaged, String> {
     let put = |path: PathBuf, bytes: &[u8]| fs::write(&path, bytes).map_err(|e| shown(&path, e));
     put(contents.join("Info.plist"), package::info_plist(&config, program).as_bytes())?;
     if let Some(folder) = &config.resources {
-        let folder = beside_config.join(folder);
-        plain_folder(&folder)?;
+        let folder = inside(beside_config, folder)?;
         let whole = |path: &Path| fs::canonicalize(path).map_err(|e| shown(path, e));
         if whole(&work.0)?.starts_with(whole(&folder)?) {
             return Err(format!("{} would be copied into itself: write outside it", folder.display()));
@@ -308,7 +317,7 @@ pub fn package(ask: &Package) -> Result<Packaged, String> {
         copy_folder(&folder, &resources)?;
     }
     if let Some(icon) = &config.icon {
-        let path = beside_config.join(icon);
+        let path = inside(beside_config, icon)?;
         let png = fs::read(&path).map_err(|e| shown(&path, e))?;
         put(resources.join(package::ICON), &package::icns(&png).map_err(|e| format!("{}: {e}", path.display()))?)?;
     }
@@ -367,14 +376,13 @@ pub fn deb(program: &Path, config: &Path, out: &Path) -> Result<PathBuf, String>
     let beside_config = config.parent().unwrap_or(Path::new(""));
     let name = program.file_name().and_then(|n| n.to_str()).ok_or_else(|| format!("{}: its name is not plain text", program.display()))?;
     let bytes = read(program)?;
-    let icon = settings.icon.as_ref().map(|icon| read(&beside_config.join(icon))).transpose()?;
+    let icon = settings.icon.as_ref().map(|icon| read(&inside(beside_config, icon)?)).transpose()?;
     let mut resources = Vec::new();
     if let Some(folder) = &settings.resources {
-        plain_folder(&beside_config.join(folder))?;
-        collect(&beside_config.join(folder), "", &mut resources)?;
+        collect(&inside(beside_config, folder)?, "", &mut resources)?;
     }
     let made = deb::build(&settings, name, &bytes, icon.as_deref(), &resources)?;
-    fs::create_dir_all(out).map_err(|e| shown(out, e))?;
+    place::no_link(beside_config, out).and_then(|()| fs::create_dir_all(out)).map_err(|e| shown(out, e))?;
     if let Some(folder) = &settings.resources {
         let whole = |path: &Path| fs::canonicalize(path).map_err(|e| shown(path, e));
         let folder = beside_config.join(folder);
@@ -382,12 +390,8 @@ pub fn deb(program: &Path, config: &Path, out: &Path) -> Result<PathBuf, String>
             return Err(format!("{} would be packed into the next package: write outside it", folder.display()));
         }
     }
-    let (place, partial) = (out.join(&made.name), out.join(format!("{}.partial", made.name)));
-    let written = fs::write(&partial, &made.bytes).and_then(|()| fs::rename(&partial, &place));
-    if let Err(e) = written {
-        let _ = fs::remove_file(&partial);
-        return Err(shown(&place, e));
-    }
+    let place = out.join(&made.name);
+    place::write(out, Path::new(&made.name), &made.bytes).map_err(|e| shown(&place, e))?;
     Ok(place)
 }
 
@@ -431,14 +435,17 @@ impl Drop for Work {
     }
 }
 
-/// The folder of the resources must be a folder, not a link to one: a link among the files in it is
-/// refused, and the folder itself is the same thing.
-fn plain_folder(folder: &Path) -> Result<(), String> {
-    match fs::symlink_metadata(folder) {
-        Ok(about) if about.is_dir() => Ok(()),
-        Ok(_) => Err(format!("{}: the resources are a folder, and not a link or a file", folder.display())),
-        Err(e) => Err(format!("{}: {e}", folder.display())),
+/// The place that `path` of the settings names from their folder `base`. No part of the way there may be a
+/// link: a project that is cloned may bring one, and it would lead to files of the user.
+fn inside(base: &Path, path: &str) -> Result<PathBuf, String> {
+    let mut place = base.to_path_buf();
+    for name in Path::new(path).components() {
+        place.push(name);
+        if fs::symlink_metadata(&place).is_ok_and(|about| about.file_type().is_symlink()) {
+            return Err(format!("{}: what goes into a package is in the folder of its settings, and not a link", place.display()));
+        }
     }
+    Ok(place)
 }
 
 /// Copies the files and folders of `from` into `to`, which is there. A link is

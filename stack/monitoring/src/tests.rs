@@ -674,6 +674,25 @@ fn debug_output_redacts_all_secrets_and_tokens() {
 
 
 #[test]
+fn a_refusal_that_repeats_the_signed_request_does_not_print_the_token() {
+    // AWS may answer a wrong signature with the request that should have been signed, and its headers.
+    let body = r#"{"__type":"InvalidSignatureException","message":"The Canonical String for this request should have been 'POST\n/\n\nx-amz-security-token:aws-token-not-a-secret\n'"}"#;
+    let answer = format!("HTTP/1.1 400 Bad Request\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+    let (address, _thread) = fake_server(answer.into_bytes());
+    let client = AwsClient::new(AwsConfig {
+        endpoint: http_endpoint(address),
+        region: "us-east-1".to_string(),
+        namespace: "Rattle".to_string(),
+        credentials: Credentials::new("AKID-not-a-secret", "aws-secret-not-a-secret").with_session_token("aws-token-not-a-secret"),
+    });
+    let error = client.put_log_events("group", "stream", &[sample_log()], &sample_date()).unwrap_err();
+    for text in [format!("{error:?}"), format!("{error:#?}"), error.to_string()] {
+        assert!(text.contains("InvalidSignatureException"), "{text}");
+        assert!(!text.contains("aws-token-not-a-secret"), "{text}");
+    }
+}
+
+#[test]
 fn aws_temporary_credentials_send_security_token_and_loopback_parses_ip() {
     assert!(build_endpoint_url("http://127.0.0.2:8080", "/x").is_ok());
     assert!(build_endpoint_url("http://[::1]:8080", "/x").is_ok());

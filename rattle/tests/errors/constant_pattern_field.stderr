@@ -1,13 +1,13 @@
-error: a constant in a pattern needs a type that derives `PartialEq`
-  --> constant_pattern_field.rt:33:21
+error: a constant in a pattern can hold no NaN and no function pointer, and only types that derive `PartialEq`
+  --> constant_pattern_field.rt:34:21
    |
-33 |     matches!(value, HOLDS)
+34 |     matches!(value, HOLDS)
    |                     ^^^^^
 
-error: a constant in a pattern needs a type that derives `PartialEq`
-  --> constant_pattern_field.rt:37:21
+error: a constant in a pattern can hold no NaN and no function pointer, and only types that derive `PartialEq`
+  --> constant_pattern_field.rt:38:21
    |
-37 |     matches!(value, EITHER)
+38 |     matches!(value, EITHER)
    |                     ^^^^^^
 
 found 2 errors

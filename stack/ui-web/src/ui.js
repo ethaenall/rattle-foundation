@@ -585,7 +585,7 @@ export function mount(host, app, {hydrate, report, emit, log} = {}) {
                 break;
             }
         }
-        const edits = hydrate?.(host, app, {frame, build, syncAttrs, report, release});
+        const edits = hydrate?.(host, app, {frame, build, childSpace, syncAttrs, report, release});
         live = true;
         active.set(app, unmount);
         active.set(host, unmount);

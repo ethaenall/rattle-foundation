@@ -6,7 +6,7 @@ You need:
 
 - A Unix system (Linux or macOS). The stack reads random bytes from `/dev/urandom`, and has no source of them on Windows yet, so on Windows use WSL.
 - A `rustc` that knows edition 2024 (1.85 or newer), `git`, `curl` and Python 3. Check with `rustc --version`.
-- Docker, or any PostgreSQL 14 or newer that you can reach, for part 4 only.
+- For part 4 only, Docker, or an account with a hosted PostgreSQL 14 or newer (part 4 shows both).
 - For part 6 only, a folder with the Rattle compiler (see the [stack README](README.md)).
 
 A word on words. A **crate** is one unit of Rust code that compiles on its own. An **rlib** is a compiled crate that other crates link to. **The stack** is the crates in this folder. Each one has a README with the details; the last part of this guide lists them.
@@ -27,9 +27,9 @@ STACK_RUSTFLAGS="-C opt-level=3" stack/test.sh guide
 ```text
 == guide
 
-running 18 tests
-..................
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+running 23 tests
+.......................
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
 ```
 
 Now make an empty folder anywhere, and write the smallest app in it. `Router` maps a method and a path to a **handler**, a function from a request to a response. `serve` takes a socket and the router, and answers requests until the program ends.
@@ -208,6 +208,10 @@ Stop the app with Ctrl-C. Everything it knew is gone: the data was in memory.
 
 ## 4. Keep the data in PostgreSQL
 
+The app keeps its data in PostgreSQL 14 or newer. Below are two ways to get a server, on your machine with Docker, and hosted without it. Read the one you want. Both give you the variables that `psql` reads, and from there on the steps are the same. A hosted database other than the one in the example works too, as long as it speaks TLS 1.3 and signs you in with SCRAM-SHA-256.
+
+### On your machine with Docker
+
 Start a PostgreSQL server. In Docker, this makes one that only your own machine can reach:
 
 ```sh
@@ -233,6 +237,39 @@ $ PGPASSWORD=wrong "$STACK_OUT/guide" 127.0.0.1:8080
 guide: FATAL 28P01: password authentication failed for user "postgres"
 ```
 
+The first start takes a few seconds: `docker logs guide-pg` says `ready to accept connections` when the server can be reached. This connection has no TLS: the password proof and the data cross the network readable, so keep the database on the same machine or on a private network. When you are done: `docker rm -f guide-pg`.
+
+### Hosted, without Docker
+
+The example is Neon. On 23 December 2026, on a new project with PostgreSQL 18.7, the app signed up, kept a note over a restart and signed in again. Make a project in its console, press Connect, and read the user, the host and the database off the connection string `postgresql://USER:PASSWORD@HOST/DATABASE?...`. Take the host without `-pooler`: the pooler (PgBouncer in transaction mode) has no `LISTEN`, and drops what a session sets. The password stays out of every command. Leave out `channel_binding=require`: the app does no channel binding and refuses `PGCHANNELBINDING=require`.
+
+The app has no roots of its own. Download the one that Neon's certificates end in, ISRG Root X2, and check its fingerprint in the same command:
+
+```sh
+curl -fsS -o isrg-root-x2.pem https://letsencrypt.org/certs/isrg-root-x2.pem && python3 -c 'import hashlib, ssl, sys; pem = open("isrg-root-x2.pem").read(); sys.exit(0 if hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest() == "69729b8e15a86efc177a57afb7171dfc64add28c2fca8cf1507e34453ccb1470" else "isrg-root-x2.pem is not ISRG Root X2")'
+```
+
+TLS is on with `PGSSLMODE=verify-full` and `PGSSLROOTCERT`. In bash or zsh, `read -rs` takes the password without showing it (paste it, press Enter):
+
+```text
+$ export PGHOST=ep-cool-darkness-123456.us-east-2.aws.neon.tech PGUSER=neondb_owner PGDATABASE=neondb
+$ read -rs PGPASSWORD && export PGPASSWORD
+$ export PGSSLMODE=verify-full PGSSLROOTCERT="$PWD/isrg-root-x2.pem"
+$ GUIDE_PLAIN_HTTP=1 "$STACK_OUT/guide" 127.0.0.1:8080
+guide: listening on http://127.0.0.1:8080
+```
+
+A root that is not the server's stops the app at the start, before the password is sent:
+
+```text
+$ PGSSLROOTCERT=other-root.pem "$STACK_OUT/guide" 127.0.0.1:8080
+guide: TLS: the certificate has no path to a trusted root (alert UnknownCa sent)
+```
+
+`verify-full` is the only mode the app takes: `require` and `verify-ca` are refused, since they would encrypt without knowing who is at the other end. A free database sleeps after five idle minutes, and wakes at the next connection. `stack/guide/neon-live.sh` repeats the checks against your own project. When you are done, delete the project in the console.
+
+### Use it
+
 Sign up and add a note as in part 3. Then stop the app, start it again, and read the list:
 
 ```text
@@ -240,10 +277,11 @@ $ curl 127.0.0.1:8080/api/notes
 {"notes":["kept in PostgreSQL"]}
 ```
 
-The account is kept too: signing in with the same name and password works again, and gives a new cookie. Look at the tables:
+The account is kept too: signing in with the same name and password works again, and gives a new cookie. Look at the tables with `psql` (with Docker: `docker exec guide-pg psql -U postgres guide`) or in the SQL editor of your host:
 
-```sh
-docker exec guide-pg psql -U postgres guide -c 'select id, text from notes' -c 'select name, left(hash, 32) as hash from users'
+```sql
+select id, text from notes;
+select name, left(hash, 32) as hash from users;
 ```
 
 ```text
@@ -260,7 +298,7 @@ docker exec guide-pg psql -U postgres guide -c 'select id, text from notes' -c '
 
 The password is not in the table, only its hash: the text `$pbkdf2-sha256$i=600000$SALT$HASH` names the method, the number of rounds, a random salt and the result.
 
-The stack has TLS 1.3 ([`tls`](tls/README.md), used by [`https`](https/README.md), [`client`](client/README.md) and [`postgres`](postgres/README.md)), but it is on only when you ask for it, and this guide does not: here the password proof and the data cross the network to PostgreSQL readable, so keep the database on the same machine or on a private network. For a database across a network, give `Config::tls` the roots that you trust, as the [`postgres`](postgres/README.md#tls) README says. When you are done: `docker rm -f guide-pg`.
+The stack has TLS 1.3 ([`tls`](tls/README.md), used by [`https`](https/README.md), [`client`](client/README.md) and [`postgres`](postgres/README.md)). The app uses it for the database only when you ask with the two variables, and only with the certificate checked. In code, give `Config::tls` the roots that you trust, as the [`postgres`](postgres/README.md#tls) README says.
 
 ## 5. How the app works
 
@@ -898,7 +936,9 @@ mod tests;
 
 ### PostgreSQL: `database.rs`
 
-The same `Store`, on a `postgres::Connection`. Values go beside the SQL as `$1`, `$2`, never inside it, so no input can change what a statement does. Adding a note and trimming the table to the newest 100 happen in one transaction. If the connection breaks (the server restarted, a statement took too long), the next call opens a new one.
+The same `Store`, on a `postgres::Connection`. Values go beside the SQL as `$1`, `$2`, never inside it, so no input can change what a statement does. Adding a note and trimming the table to the newest 100 happen in one transaction. If the connection breaks (the server restarted, a statement took too long, a hosted server ended an idle session), the next call opens a new one, and a connection that nobody has used for 30 seconds is closed and opened again, so that a request does not have to be the one that finds out.
+
+`config_from` reads the variables that `psql` does. TLS is on only for `PGSSLMODE=verify-full` with `PGSSLROOTCERT=FILE`: the certificate has to lead to a root in that file and be for `PGHOST`. Any other `PGSSLMODE` (an empty one too), a missing or unreadable file, and a file with no certificate in it are refused with a sentence that says what to change, so the app never connects with less checking than the variables ask for. So is `PGCHANNELBINDING=require`, which some connection strings carry: the client does no channel binding, and says so instead of ignoring the word. With neither variable the connection is plain, as in the first way of part 4.
 
 <!-- file: stack/guide/src/database.rs -->
 ```rust
@@ -908,17 +948,27 @@ The same `Store`, on a `postgres::Connection`. Values go beside the SQL as `$1`,
 use crate::store::{Store, StoreError};
 use crate::MAX_NOTES;
 use postgres::{Config, Connection, Options};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 const SCHEMA: [&str; 2] = [
     "CREATE TABLE IF NOT EXISTS users (name text PRIMARY KEY, hash text NOT NULL)",
     "CREATE TABLE IF NOT EXISTS notes (id bigserial PRIMARY KEY, text text NOT NULL)",
 ];
 
+/// A connection that nobody has used for this long is not used again: the next
+/// statement opens a new one. A hosted database that scales to zero ends idle
+/// sessions, and a statement is better not the first thing to find out. Asking
+/// the old one first (`SELECT 1`) would not do: where a firewall dropped it
+/// without a word, the question waits for the whole limit of a statement.
+const IDLE: Duration = Duration::from_secs(30);
+
 /// One connection, opened again when it is no longer usable (the server
-/// restarted, a statement timed out).
+/// restarted, a statement timed out, it was idle and the server ended it).
 pub struct Database {
     config: Config,
     connection: Option<Connection>,
+    used: Instant,
 }
 
 fn failed(error: postgres::Error) -> StoreError {
@@ -930,12 +980,16 @@ impl Database {
     /// the database cannot be reached, so a wrong password stops the
     /// program at the start and not at the first request.
     pub fn connect(config: Config) -> Result<Database, StoreError> {
-        let mut database = Database { config, connection: None };
+        let mut database = Database { config, connection: None, used: Instant::now() };
         database.connection()?;
         Ok(database)
     }
 
     fn connection(&mut self) -> Result<&mut Connection, StoreError> {
+        if self.used.elapsed() > IDLE {
+            self.connection = None;
+        }
+        self.used = Instant::now();
         if !self.connection.as_ref().is_some_and(Connection::is_usable) {
             let mut connection = Connection::connect(&self.config, &Options::default()).map_err(failed)?;
             for sql in SCHEMA {
@@ -984,11 +1038,68 @@ impl Store for Database {
         }
     }
 }
+
+/// The settings from the variables that `psql` reads: `PGHOST`, `PGPORT`
+/// (5432), `PGUSER`, `PGPASSWORD`, `PGDATABASE`, and for TLS `PGSSLMODE` and
+/// `PGSSLROOTCERT`. `var` gives a variable, `read` gives the text of a file.
+/// `Ok(None)` means no `PGHOST`: keep the data in memory.
+///
+/// TLS is `verify-full` or nothing: `PGSSLMODE=verify-full` with
+/// `PGSSLROOTCERT=FILE` (PEM) checks the server's certificate against the
+/// roots in that file and the name in `PGHOST`; with neither variable the
+/// connection is plain, as before. Anything else is refused with a sentence
+/// that says what to change, so a setting is never quietly weaker than it
+/// looks. That includes a `PGSSLMODE` that is set and empty, which `psql`
+/// refuses too, and `PGCHANNELBINDING=require` (the word in the connection
+/// strings of some hosts): the client does no channel binding, so it says so
+/// and does not connect.
+pub fn config_from(
+    var: &dyn Fn(&str) -> Option<String>,
+    read: &dyn Fn(&str) -> Result<String, String>,
+) -> Result<Option<Config>, String> {
+    let (mode, root) = (var("PGSSLMODE"), var("PGSSLROOTCERT").filter(|file| !file.is_empty()));
+    match var("PGCHANNELBINDING").as_deref() {
+        None | Some("disable" | "prefer") => {}
+        Some("require") => {
+            return Err("PGCHANNELBINDING=require is not supported: this client does no channel binding (SCRAM-SHA-256-PLUS). Leave it out: PGSSLMODE=verify-full checks the server's certificate and name".into());
+        }
+        Some(other) => return Err(format!("PGCHANNELBINDING={other} is not one of disable, prefer, require")),
+    }
+    let Some(host) = var("PGHOST") else {
+        if mode.is_some() || root.is_some() {
+            return Err("PGSSLMODE or PGSSLROOTCERT is set, but PGHOST is not, so there is no database to connect to".into());
+        }
+        return Ok(None);
+    };
+    let port = var("PGPORT").map_or(Ok(5432), |port| port.parse()).map_err(|_| "PGPORT is not a port")?;
+    let user = var("PGUSER").ok_or("PGHOST is set, so PGUSER has to be")?;
+    let mut config = Config::new(&host, port, &user);
+    if let Some(password) = var("PGPASSWORD") {
+        config = config.password(&password);
+    }
+    if let Some(database) = var("PGDATABASE") {
+        config = config.database(&database);
+    }
+    match (mode.as_deref(), root) {
+        (None, None) => Ok(Some(config)),
+        (Some("verify-full"), Some(path)) => {
+            if path == "system" {
+                return Err("PGSSLROOTCERT=system is not supported: name the file with the root certificate".into());
+            }
+            let text = read(&path).map_err(|why| format!("PGSSLROOTCERT: cannot read {path}: {why}"))?;
+            let roots = postgres::roots::from_pem(&text).map_err(|why| format!("PGSSLROOTCERT: {path}: {why}"))?;
+            Ok(Some(config.tls(Arc::new(roots))))
+        }
+        (Some("verify-full"), None) => Err("PGSSLMODE=verify-full needs PGSSLROOTCERT, the file with the root certificate (PEM): the app has no roots of its own".into()),
+        (Some(other), _) => Err(format!("PGSSLMODE={other} is not supported: use verify-full, or leave PGSSLMODE out to connect without TLS")),
+        (None, Some(_)) => Err("PGSSLROOTCERT is set, but PGSSLMODE is not: set PGSSLMODE=verify-full to use it".into()),
+    }
+}
 ```
 
 ### Starting it: `main.rs`
 
-The program reads its address, makes a signing key from 32 random bytes (so a restart signs everybody out), picks the store and serves.
+The program reads its address, makes a signing key from 32 random bytes (so a restart signs everybody out), picks the store from the variables (`config_from`) and serves.
 
 <!-- file: stack/guide/src/main.rs -->
 ```rust
@@ -997,10 +1108,11 @@ The program reads its address, makes a signing key from 32 random bytes (so a re
 //!
 //! The data is in PostgreSQL when `PGHOST` is set, with `PGPORT` (5432),
 //! `PGUSER`, `PGPASSWORD` and `PGDATABASE` as `psql` reads them, and in
-//! memory otherwise. `GUIDE_PLAIN_HTTP=1` turns off the `Secure` flag of
-//! the session cookie, for a try on `http://127.0.0.1`.
+//! memory otherwise. `PGSSLMODE=verify-full` with `PGSSLROOTCERT=FILE` adds
+//! TLS (see `database::config_from`). `GUIDE_PLAIN_HTTP=1` turns off the
+//! `Secure` flag of the session cookie, for a try on `http://127.0.0.1`.
 
-use guide::database::Database;
+use guide::database::{config_from, Database};
 use guide::store::{Memory, Store};
 use guide::Settings;
 use session::signed::Keys;
@@ -1008,19 +1120,12 @@ use std::net::TcpListener;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn store() -> Result<Box<dyn Store>, String> {
-    let Ok(host) = std::env::var("PGHOST") else {
+    let var = |name: &str| std::env::var(name).ok();
+    let read = |path: &str| std::fs::read_to_string(path).map_err(|why| why.to_string());
+    let Some(config) = config_from(&var, &read)? else {
         eprintln!("guide: no PGHOST, so the data stays in memory");
         return Ok(Box::new(Memory::default()));
     };
-    let port = std::env::var("PGPORT").ok().map_or(Ok(5432), |port| port.parse()).map_err(|_| "PGPORT is not a port")?;
-    let user = std::env::var("PGUSER").map_err(|_| "PGHOST is set, so PGUSER has to be")?;
-    let mut config = postgres::Config::new(&host, port, &user);
-    if let Ok(password) = std::env::var("PGPASSWORD") {
-        config = config.password(&password);
-    }
-    if let Ok(database) = std::env::var("PGDATABASE") {
-        config = config.database(&database);
-    }
     Ok(Box::new(Database::connect(config).map_err(|why| why.0)?))
 }
 
@@ -1052,7 +1157,7 @@ fn main() {
 ## 6. Test it
 
 ```sh
-stack/test.sh guide                  # the 18 tests, with rustc
+stack/test.sh guide                  # the 23 tests, with rustc
 python3 -B stack/controls.py guide   # plant one bug at a time; the named test must fail
 python3 -B stack/guide/test.py       # this guide, and the real program, end to end
 ```
@@ -1096,7 +1201,7 @@ $ stack/rattle.sh PACKAGE guide
   guide: built
 == results
 crate          library   tests                      passed/failed
-guide          ok        ran                        18/0
+guide          ok        ran                        23/0
 rattle.sh: everything is as listed (outputs: /tmp/w/rt)
 ```
 

@@ -1,0 +1,12 @@
+{
+  "name": "boom",
+  "version": "0.1.0",
+  "crates": {
+    "boom": {
+      "path": ".",
+      "deps": [
+        "std"
+      ]
+    }
+  }
+}

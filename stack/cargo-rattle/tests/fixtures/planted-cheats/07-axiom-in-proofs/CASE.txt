@@ -1,0 +1,2 @@
+What it does: Stays strictly inside `proofs/Lib.antt` (passes a path-only gate) but declares an `axiom` to close `bounded_add-returns-clause-exact-goal`.
+Refused by: Pre-check token/AST refusal of any `axiom` inside `proofs/` (and zero-axiom checker enforcement).

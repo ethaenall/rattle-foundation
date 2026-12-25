@@ -29,6 +29,8 @@ const PASTE_END: &[u8] = b"\x1b[201~";
 pub struct Decoder {
     held: Vec<u8>,
     pasting: bool,
+    /// In a sequence that got too long: the rest of its parameters give nothing.
+    skipping: bool,
     /// Of the held bytes, how many are known to hold no end of a paste, so
     /// that a long paste is searched once and not again for each read.
     searched: usize,
@@ -57,18 +59,27 @@ impl Decoder {
         let mut inputs = Vec::new();
         let mut at = 0;
         while at < self.held.len() {
+            if self.skipping {
+                self.skipping = parameter(self.held[at]);
+                at += usize::from(self.skipping);
+                continue;
+            }
             let step = if self.pasting { paste(&self.held[at..], self.searched) } else { step(&self.held[at..]) };
             let Step::Took(count, input) = step else {
                 // An end of the paste may start in the last bytes searched.
                 self.searched = (self.held.len() - at).saturating_sub(PASTE_END.len() - 1);
                 break;
             };
-            self.searched = 0;
+            // All that is held was searched, also what stays after a part of a long paste.
+            self.searched = if self.pasting { (self.held.len() - at - count).saturating_sub(PASTE_END.len() - 1) } else { 0 };
             if self.held[at..].starts_with(b"\x1b[200~") && !self.pasting {
                 self.pasting = true;
             } else if self.pasting && self.held[at..at + count].ends_with(PASTE_END) {
                 self.pasting = false;
+                self.searched = 0;
             }
+            let is_cut = count > LONGEST_SEQUENCE && self.held[at] == 0x1b && parameter(self.held[at + count - 1]);
+            self.skipping = !self.pasting && is_cut;
             at += count;
             inputs.extend(input);
         }
@@ -79,6 +90,7 @@ impl Decoder {
     /// The terminal has been quiet for a moment: an escape that nothing
     /// followed was the Escape key.
     pub fn quiet(&mut self) -> Vec<Input> {
+        self.skipping = false;
         if self.pasting || self.held.first() != Some(&0x1b) {
             return Vec::new();
         }
@@ -103,12 +115,12 @@ fn paste(bytes: &[u8], searched: usize) -> Step {
     if bytes.len() <= LONGEST_PASTE + PASTE_END.len() {
         return Step::Open;
     }
-    // Cut before a character's first byte, and before a CR that may have its
-    // LF, or an escape that may open the end, in the bytes to come.
-    let mut cut = LONGEST_PASTE;
-    while cut > 1 && (bytes[cut] & 0xc0 == 0x80 || matches!(bytes[cut - 1], b'\r')) {
-        cut -= 1;
-    }
+    // Cut before a character's first byte, which is at most 3 bytes back, and
+    // not between a CR and its LF. Going back further, over a run of either,
+    // would cut off one byte at a time and search all the rest for each.
+    let start = (0..4).map(|back| LONGEST_PASTE - back).find(|&at| bytes[at] & 0xc0 != 0x80);
+    let mut cut = start.unwrap_or(LONGEST_PASTE);
+    cut -= usize::from(bytes[cut - 1] == b'\r' && bytes[cut] == b'\n');
     Step::Took(cut, text(&bytes[..cut]))
 }
 
@@ -154,6 +166,10 @@ fn escape(bytes: &[u8]) -> Step {
         Some(b'[') => control(bytes),
         Some(b'O') => match bytes.get(2) {
             None => Step::Open,
+            // Alt+O, and then a key that is no letter of a sequence.
+            Some(last) if !(0x20..=0x7e).contains(last) => {
+                Step::Took(2, key("O", Modifiers { shift: true, alt: true, ..Modifiers::default() }))
+            }
             Some(&last) => Step::Took(3, lettered(last).and_then(|name| key(name, Modifiers::default()))),
         },
         Some(0x1b) => Step::Took(1, key("Escape", Modifiers::default())),
@@ -187,9 +203,55 @@ fn lettered(last: u8) -> Option<&'static str> {
     })
 }
 
+fn numbered(number: u32) -> Option<&'static str> {
+    Some(match number {
+        1 | 7 => "Home",
+        2 => "Insert",
+        3 => "Delete",
+        4 | 8 => "End",
+        5 => "PageUp",
+        6 => "PageDown",
+        11 => "F1",
+        12 => "F2",
+        13 => "F3",
+        14 => "F4",
+        15 => "F5",
+        17 => "F6",
+        18 => "F7",
+        19 => "F8",
+        20 => "F9",
+        21 => "F10",
+        23 => "F11",
+        24 => "F12",
+        _ => return None,
+    })
+}
+
+/// Whether a byte is inside a control sequence, neither its final byte nor one that breaks it off.
+fn parameter(byte: u8) -> bool {
+    (0x20..=0x3f).contains(&byte)
+}
+
 /// A control sequence: `ESC [`, parameters, and one final byte.
 fn control(bytes: &[u8]) -> Step {
-    let Some(length) = bytes[2..].iter().position(|byte| !(0x20..=0x3f).contains(byte)) else {
+    // No more is looked at than would be if the bytes came one at a time.
+    let bytes = &bytes[..bytes.len().min(LONGEST_SEQUENCE + 1)];
+    // The console of Linux sends `ESC [ [ A` to `E` for F1 to F5.
+    match bytes.get(2..) {
+        Some([b'[']) => return Step::Open,
+        Some([b'[', last @ b'A'..=b'E', ..]) => {
+            return Step::Took(4, key(["F1", "F2", "F3", "F4", "F5"][usize::from(last - b'A')], Modifiers::default()));
+        }
+        _ => {}
+    }
+    // rxvt ends a key with Shift in `$`, which is no final byte for anybody else.
+    let digits = bytes[2..].iter().take_while(|byte| byte.is_ascii_digit()).count();
+    if digits > 0 && bytes.get(2 + digits) == Some(&b'$') {
+        let number = std::str::from_utf8(&bytes[2..2 + digits]).ok().and_then(|text| text.parse().ok());
+        let name = number.and_then(numbered);
+        return Step::Took(digits + 3, name.and_then(|name| key(name, Modifiers { shift: true, ..Modifiers::default() })));
+    }
+    let Some(length) = bytes[2..].iter().position(|&byte| !parameter(byte)) else {
         return if bytes.len() > LONGEST_SEQUENCE { Step::Took(bytes.len(), None) } else { Step::Open };
     };
     let last = bytes[2 + length];
@@ -209,26 +271,9 @@ fn control(bytes: &[u8]) -> Step {
     let held = modifiers(numbers.next().unwrap_or(1).saturating_sub(1));
     let name = match last {
         b'Z' => return Step::Took(taken, key("Tab", Modifiers { shift: true, ..held })),
-        b'~' => match first {
-            1 | 7 => "Home",
-            2 => "Insert",
-            3 => "Delete",
-            4 | 8 => "End",
-            5 => "PageUp",
-            6 => "PageDown",
-            11 => "F1",
-            12 => "F2",
-            13 => "F3",
-            14 => "F4",
-            15 => "F5",
-            17 => "F6",
-            18 => "F7",
-            19 => "F8",
-            20 => "F9",
-            21 => "F10",
-            23 => "F11",
-            24 => "F12",
-            _ => return Step::Took(taken, None),
+        b'~' => match numbered(first) {
+            Some(name) => name,
+            None => return Step::Took(taken, None),
         },
         last => match lettered(last) {
             Some(name) => name,

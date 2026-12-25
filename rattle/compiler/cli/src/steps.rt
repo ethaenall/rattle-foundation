@@ -3,7 +3,7 @@
 
 //! What each step reads and writes.
 
-use crate::arguments::{Arguments, Arm64Cpu, Target, has_name};
+use crate::arguments::{Arguments, Arm64Cpu, Step, Target, has_name};
 use crate::disk::Summed;
 use crate::header::Kind;
 use crate::stored::{self, Input};
@@ -457,6 +457,28 @@ pub fn open_lazily(
     Ok(session)
 }
 
+/// The source of a crate that the step's crate uses, for a step that only reads it.
+#[unconfined]
+pub fn open_source(
+    arguments: &Arguments<'_>,
+    name: &str,
+    root: &str,
+    pool: &Pool,
+) -> Result<Session, String> {
+    let (limits, effort) = (arguments.limits, arguments.effort());
+    let mut session = Session::new(Mode::OneShot, name, limits, effort, Vec::new(), &[]);
+    session.set_features(arguments.features_of(name));
+    session.set_debug_assertions(arguments.has_debug_assertions(name));
+    session.set_edition(arguments.edition_of(name));
+    session.set_variables(arguments.variables_of(name));
+    session.set_windows(arguments.is_windows);
+    session.set_may_be_library(has_name(&arguments.library_crates, name));
+    match session.load(&Disk, root, pool) {
+        Ok(()) => Ok(session),
+        Err((path, error)) => Err(format!("error: {}", messages::load_error(&path, &error))),
+    }
+}
+
 /// When the items of the interfaces are decoded.
 #[derive(Clone, Copy)]
 enum Decoding {
@@ -473,8 +495,10 @@ fn load(
     decoding: Decoding,
     pool: &Pool,
 ) -> Result<(Session, Versions, Vec<Summed>), String> {
-    let [root] = arguments.inputs.as_slice() else {
-        return Err(String::from("error: expected one source file"));
+    let root = match (arguments.step, arguments.inputs.as_slice()) {
+        // Each of the others is the source of a crate that this one uses.
+        (_, &[root]) | (Step::Lint, &[root, ..]) => root,
+        _ => return Err(String::from("error: expected one source file")),
     };
 
     let (mut used, mut sums) = (Versions::none(), Vec::new());

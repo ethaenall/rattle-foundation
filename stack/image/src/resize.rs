@@ -97,55 +97,63 @@ pub fn resize(image: &Image, width: u32, height: u32) -> Option<Image> {
         let a = p[3] as f32 / 255.0;
         light.extend_from_slice(&[table[p[0] as usize] * a, table[p[1] as usize] * a, table[p[2] as usize] * a, a]);
     }
-    // Across first, to the new width, then down.
-    let across = taps(image.width(), width);
-    let nw = width as usize;
-    let mut wide = vec![0f32; nw * h * 4];
-    for y in 0..h {
-        let row = &light[y * w * 4..(y + 1) * w * 4];
-        for x in 0..nw {
-            let mut sum = [0f32; 4];
-            for (k, weight) in across.weights[x].iter().enumerate() {
-                let at = (across.first[x] + k) * 4;
-                for c in 0..4 {
-                    sum[c] += row[at + c] * weight;
-                }
-            }
-            wide[(y * nw + x) * 4..(y * nw + x) * 4 + 4].copy_from_slice(&sum);
+    let (across, down) = (taps(image.width(), width), taps(image.height(), height));
+    let (nw, nh) = (width as usize, height as usize);
+    let mut pixels = Vec::with_capacity(nw * nh * 4);
+    // Across first, to the new width, then down; but a picture that gets wider goes down first if that leaves less
+    // in between. The two sizes that can lie in between, multiplied, give the old size times the new one, so the
+    // smaller never has more pixels than the larger of the two pictures.
+    if nw <= w || nw as u64 * h as u64 <= w as u64 * nh as u64 {
+        let mut wide = Vec::with_capacity(nw * h * 4);
+        for y in 0..h {
+            (0..nw).for_each(|x| wide.extend(average(&light, &across, x, y * w, 1)));
         }
-    }
-    let down = taps(image.height(), height);
-    let nh = height as usize;
-    let mut pixels = vec![0u8; nw * nh * 4];
-    for y in 0..nh {
-        for x in 0..nw {
-            let mut sum = [0f32; 4];
-            for (k, weight) in down.weights[y].iter().enumerate() {
-                let at = ((down.first[y] + k) * nw + x) * 4;
-                for c in 0..4 {
-                    sum[c] += wide[at + c] * weight;
-                }
-            }
-            // The filter's negative lobes can overshoot: alpha stays in 0..1
-            // and colour in 0..alpha.
-            let a = sum[3].clamp(0.0, 1.0);
-            let out = &mut pixels[(y * nw + x) * 4..(y * nw + x) * 4 + 4];
-            let alpha = (a * 255.0).round() as u8;
-            if alpha == 0 {
-                out.copy_from_slice(&[0, 0, 0, 0]);
-                continue;
-            }
-            for c in 0..3 {
-                out[c] = to_srgb(sum[c].clamp(0.0, a) / a);
-            }
-            out[3] = alpha;
+        for y in 0..nh {
+            (0..nw).for_each(|x| pixels.extend(to_pixel(average(&wide, &down, y, x, nw))));
+        }
+    } else {
+        let mut high = Vec::with_capacity(w * nh * 4);
+        for y in 0..nh {
+            (0..w).for_each(|x| high.extend(average(&light, &down, y, x, w)));
+        }
+        for y in 0..nh {
+            (0..nw).for_each(|x| pixels.extend(to_pixel(average(&high, &across, x, y * w, 1))));
         }
     }
     Image::new(width, height, pixels).map(|resized| resized.with_icc(image.icc().map(<[u8]>::to_vec)))
 }
 
-/// The height that keeps `image`'s shape at `width`: rounded, at least 1.
+/// The average for output position `out` over the pixels of `from` that lie `step` apart from `start` on.
+fn average(from: &[f32], taps: &Taps, out: usize, start: usize, step: usize) -> [f32; 4] {
+    let mut sum = [0f32; 4];
+    for (k, weight) in taps.weights[out].iter().enumerate() {
+        let at = ((taps.first[out] + k) * step + start) * 4;
+        for (c, slot) in sum.iter_mut().enumerate() {
+            *slot += from[at + c] * weight;
+        }
+    }
+    sum
+}
+
+/// Linear light, weighted by its alpha, as a pixel.
+fn to_pixel(sum: [f32; 4]) -> [u8; 4] {
+    // The filter's negative lobes can overshoot: alpha stays in 0..1
+    // and colour in 0..alpha.
+    let a = sum[3].clamp(0.0, 1.0);
+    let alpha = (a * 255.0).round() as u8;
+    if alpha == 0 {
+        return [0, 0, 0, 0];
+    }
+    let mut out = [0, 0, 0, alpha];
+    for c in 0..3 {
+        out[c] = to_srgb(sum[c].clamp(0.0, a) / a);
+    }
+    out
+}
+
+/// The height that keeps `image`'s shape at `width`: rounded, at least 1. (Of a very
+/// narrow picture it can be more than [`resize`] takes.)
 pub fn height_for(image: &Image, width: u32) -> u32 {
     let h = (image.height() as u64 * width as u64 + image.width() as u64 / 2) / image.width() as u64;
-    h.max(1) as u32
+    h.clamp(1, u32::MAX as u64) as u32
 }

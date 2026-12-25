@@ -1,0 +1,61 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! A NAME=PATH word that can be read in two ways is refused. Every option that takes one (`--antt`, `--spec`, `--logic`
+//! and the crates) reads it with `name_and_path`, and `read_library` is where the proof files of `specs/`, `lemmas/` and
+//! `proofs/` come in.
+
+use cli::arguments::name_and_path;
+
+fn split(word: &str) -> (String, String) {
+    let (name, path) = name_and_path(word).expect("it is read one way");
+    (String::from(name), String::from(path))
+}
+
+fn refusal(word: &str) -> String {
+    name_and_path(word).expect_err("it can be read two ways")
+}
+
+#[test]
+fn a_word_with_one_equals_sign_is_split_there() {
+    assert_eq!(split("Lib.antt=specs/Lib.antt"), (String::from("Lib.antt"), String::from("specs/Lib.antt")));
+    assert_eq!(split("Lemmas/Bits.antt=lemmas/Bits.antt"), (String::from("Lemmas/Bits.antt"), String::from("lemmas/Bits.antt")));
+    assert_eq!(split("std=/x/std"), (String::from("std"), String::from("/x/std")));
+}
+
+#[test]
+fn a_word_with_no_equals_sign_is_refused() {
+    assert!(refusal("Lib.antt").contains("expected NAME=PATH"));
+}
+
+#[test]
+fn a_proof_file_with_an_equals_sign_is_refused_in_specs_lemmas_and_proofs() {
+    // `--spec` takes the files of specs/ and lemmas/, `--antt` those of specs/, lemmas/ and proofs/.
+    for word in [
+        "a=b.antt=specs/a=b.antt",
+        "Lemmas/a=b.antt=lemmas/a=b.antt",
+        "a=b.antt=proofs/a=b.antt",
+        "Lib.antt=specs/a=b.antt",
+        "a=b.antt=specs/Lib.antt",
+    ] {
+        assert!(refusal(word).contains("more than one `=`"), "{word}");
+    }
+}
+
+#[test]
+fn a_folder_with_an_equals_sign_is_refused_though_name_and_path_end_alike() {
+    for word in [
+        "Lib.antt=b/Lib.antt=specs/Lib.antt=b/Lib.antt",
+        "Lib.antt=specs/Lib.antt=b/Lib.antt",
+    ] {
+        let message = refusal(word);
+        assert!(message.contains("rename the file or the folder"), "{word}");
+        assert!(message.contains(word), "it names the word: {word}");
+    }
+}
+
+#[test]
+fn a_logic_library_with_an_equals_sign_in_its_folder_is_refused() {
+    assert!(refusal("std=/build/a=b/std").contains("more than one `=`"));
+    assert!(refusal("a=b=/x/std").contains("more than one `=`"));
+}

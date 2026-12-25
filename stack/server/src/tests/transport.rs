@@ -27,11 +27,13 @@ struct Greeting {
     given: Arc<Mutex<Vec<Duration>>>,
     /// The write timeout that the socket had at the first read of the stream (the outer `Option`: if there was one).
     noted: Arc<Mutex<Option<Option<Duration>>>>,
+    /// How many connections the server has cut.
+    cuts: Arc<AtomicUsize>,
 }
 
 impl Greeting {
     fn new(secure: bool) -> Greeting {
-        Greeting { secure, started: Arc::default(), given: Arc::default(), noted: Arc::default() }
+        Greeting { secure, started: Arc::default(), given: Arc::default(), noted: Arc::default(), cuts: Arc::default() }
     }
 }
 
@@ -105,6 +107,11 @@ impl Transport for Greeting {
     fn is_secure(&self) -> bool {
         self.secure
     }
+
+    fn cut(&self, stream: &mut Noting) {
+        self.cuts.fetch_add(1, Ordering::SeqCst);
+        let _ = stream.write_all(b"<cut>");
+    }
 }
 
 struct Running {
@@ -114,6 +121,7 @@ struct Running {
     started: Arc<AtomicUsize>,
     given: Arc<Mutex<Vec<Duration>>>,
     noted: Arc<Mutex<Option<Option<Duration>>>>,
+    cuts: Arc<AtomicUsize>,
 }
 
 fn routes() -> Router<Handler> {
@@ -130,14 +138,18 @@ fn routes() -> Router<Handler> {
 }
 
 fn greeting_server(secure: bool) -> Running {
+    greeting_server_of(secure, routes())
+}
+
+fn greeting_server_of(secure: bool, router: Router<Handler>) -> Running {
     let transport = Greeting::new(secure);
-    let (started, given, noted) = (Arc::clone(&transport.started), Arc::clone(&transport.given), Arc::clone(&transport.noted));
+    let (started, given, noted, cuts) = (Arc::clone(&transport.started), Arc::clone(&transport.given), Arc::clone(&transport.noted), Arc::clone(&transport.cuts));
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     let server = Server::with_transport(listener, transport).unwrap();
     let stopper = server.stopper();
-    let served = std::thread::spawn(move || server.serve(routes()));
-    Running { address, stopper, served, started, given, noted }
+    let served = std::thread::spawn(move || server.serve(router));
+    Running { address, stopper, served, started, given, noted, cuts }
 }
 
 fn connect(address: SocketAddr) -> TcpStream {
@@ -181,6 +193,43 @@ fn stop(running: Running) -> Report {
     let report = running.stopper.stop(LONG);
     running.served.join().unwrap().unwrap();
     report
+}
+
+#[test]
+fn an_answer_that_stops_short_is_cut_by_the_transport_and_a_whole_one_is_not() {
+    fn pieces(parts: &'static [Option<&'static str>]) -> Handler {
+        Box::new(move |_: &Call| Response::streaming(200, parts.iter().map(|part| part.map(|p| p.as_bytes().to_vec()).ok_or_else(|| std::io::Error::other("it failed")))))
+    }
+    let router = routes()
+        .route("GET", "/whole", pieces(&[Some("one"), Some("two")]))
+        .route("GET", "/half", pieces(&[Some("one"), None]))
+        .route("GET", "/none", pieces(&[None]))
+        .route("GET", "/endless", Box::new(|_: &Call| Response::streaming(200, std::iter::repeat_with(|| Ok(vec![b'x'; 1 << 16])))) as Handler);
+    let running = greeting_server_of(false, router);
+    let (address, cuts) = (running.address, Arc::clone(&running.cuts));
+    let ask = |path: &str, version: &str| {
+        let mut stream = welcomed(address);
+        stream.write_all(format!("GET {path} HTTP/{version}\r\nHost: a\r\nConnection: close\r\n\r\n").as_bytes()).unwrap();
+        let answer = String::from_utf8(until_closed(&mut stream)).unwrap();
+        answer.split_once("\r\n\r\n").unwrap().1.to_string()
+    };
+    // An HTTP/1.0 body ends with the connection, so nothing but the transport can say that it is cut.
+    for version in ["1.0", "1.1"] {
+        for path in ["/hi", "/whole", "/none"] {
+            assert!(!ask(path, version).contains("<cut>"), "{path} HTTP/{version}");
+        }
+    }
+    assert_eq!(cuts.load(Ordering::SeqCst), 0);
+    assert_eq!(ask("/half", "1.0"), "one<cut>");
+    assert_eq!(ask("/half", "1.1"), "3\r\none\r\n<cut>");
+    assert_eq!(cuts.load(Ordering::SeqCst), 2);
+    // A client that is no longer there to take the rest.
+    let mut stream = welcomed(address);
+    stream.write_all(b"GET /endless HTTP/1.0\r\n\r\n").unwrap();
+    stream.read_exact(&mut [0; 1000]).unwrap();
+    drop(stream);
+    wait_for("the third cut", || cuts.load(Ordering::SeqCst) == 3);
+    assert_eq!(stop(running), Report { cut_off: 0, woken: true });
 }
 
 #[test]
@@ -456,4 +505,109 @@ fn a_transport_that_is_not_raw_does_not_look_for_the_preface_of_http2() {
     let out = until_closed(&mut stream);
     assert!(String::from_utf8_lossy(&out).starts_with("HTTP/1.1 400 "), "{}", String::from_utf8_lossy(&out));
     stop(running);
+}
+
+/// A transport with a last word: its stream says `BYE` when it is dropped, as TLS says `close_notify`, which tells
+/// the client that the answer is whole. A stream with a `room` takes that many bytes and then none, as when the
+/// client stops reading.
+struct Farewell {
+    room: usize,
+}
+
+struct FarewellStream {
+    socket: Arc<TcpStream>,
+    room: usize,
+}
+
+impl Read for FarewellStream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        (&*self.socket).read(buf)
+    }
+}
+
+impl Write for FarewellStream {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if self.room == 0 {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        let n = (&*self.socket).write(&buf[..buf.len().min(self.room)])?;
+        self.room -= n;
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Drop for FarewellStream {
+    fn drop(&mut self) {
+        let _ = (&*self.socket).write_all(b"BYE");
+    }
+}
+
+impl Wire for FarewellStream {
+    fn set_read_timeout(&self, wait: Option<Duration>) -> std::io::Result<()> {
+        self.socket.set_read_timeout(wait)
+    }
+
+    fn set_write_timeout(&self, wait: Option<Duration>) -> std::io::Result<()> {
+        self.socket.set_write_timeout(wait)
+    }
+}
+
+impl Transport for Farewell {
+    type Stream = FarewellStream;
+    const RAW: bool = false;
+
+    fn accept(&self, socket: &Arc<TcpStream>, _deadline: Instant) -> std::io::Result<FarewellStream> {
+        Ok(FarewellStream { socket: Arc::clone(socket), room: self.room })
+    }
+
+    fn is_secure(&self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn a_transport_says_its_last_word_after_a_whole_answer_and_not_after_one_that_was_cut() {
+    type Pieces = Vec<std::io::Result<Vec<u8>>>;
+    let whole = || -> Pieces { vec![Ok(b"one".to_vec()), Ok(b"two".to_vec())] };
+    let broken = || -> Pieces { vec![Ok(b"one".to_vec()), Err(std::io::Error::other("the source failed"))] };
+    let routes = move || {
+        Router::new()
+            .route("GET", "/whole", Box::new(move |_: &Call| Response::streaming(200, whole().into_iter()).until_close()) as Handler)
+            .route("GET", "/broken", Box::new(move |_: &Call| Response::streaming(200, broken().into_iter())) as Handler)
+            .route("GET", "/none", Box::new(move |_: &Call| Response::streaming(200, broken().into_iter().skip(1))) as Handler)
+            .route("GET", "/short", Box::new(move |_: &Call| Response::streaming_sized(200, 9, whole().into_iter())) as Handler)
+    };
+    // How much the stream takes, the request, the end of what the client hears.
+    let all = usize::MAX;
+    let cases = [
+        (all, "GET /whole HTTP/1.1", "onetwoBYE"),
+        (all, "GET /whole HTTP/1.0", "onetwoBYE"),
+        // a failure before the first byte is an answer of its own, a whole one
+        (all, "GET /none HTTP/1.0", "internal server errorBYE"),
+        // a source that fails, with nothing but the end of the connection to say so, and with chunks
+        (all, "GET /broken HTTP/1.0", "\r\n\r\none"),
+        (all, "GET /broken HTTP/1.1", "\r\n3\r\none\r\n"),
+        // fewer bytes than were promised
+        (all, "GET /short HTTP/1.1", "\r\n\r\nonetwo"),
+        // a client that stops reading inside the head
+        (20, "GET /whole HTTP/1.0", "HTTP/1.1 200 OK\r\nCon"),
+    ];
+    for (room, request, end) in cases {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = Server::with_transport(listener, Farewell { room }).unwrap();
+        let stopper = server.stopper();
+        let served = std::thread::spawn(move || server.serve(routes()));
+        let mut stream = connect(address);
+        stream.write_all(format!("{request}\r\nHost: a\r\nConnection: close\r\n\r\n").as_bytes()).unwrap();
+        let heard = String::from_utf8(until_closed(&mut stream)).unwrap();
+        assert!(heard.ends_with(end), "{request}, room for {room}: {heard:?}");
+        drop(stream);
+        stopper.stop(LONG);
+        served.join().unwrap().unwrap();
+    }
 }

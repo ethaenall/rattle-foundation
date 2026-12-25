@@ -9,14 +9,14 @@ use super::{MutSlice, RefSlice};
 
 impl<'a> RefSlice<'a, u8> {
     #[inline]
-    pub fn is_ascii(self) -> bool
+    pub const fn is_ascii(self) -> bool
         ensures { result ≡ true ↔ specs.str.IsAscii self.now }
     {
         let len = self.len();
         if len < runs::SHORT { runs::is_ascii_before(self, len, len) } else { runs::is_ascii(self) }
     }
 
-    pub fn eq_ignore_ascii_case(self, other: &[u8]) -> bool
+    pub const fn eq_ignore_ascii_case(self, other: &[u8]) -> bool
         ensures { result ≡ true ↔ specs.str.SameButCase self.now other.now }
     {
         let (len, mut index) = (self.len(), 0);
@@ -38,7 +38,7 @@ impl<'a> RefSlice<'a, u8> {
         true
     }
 
-    pub fn trim_ascii_start(self) -> &'a [u8]
+    pub const fn trim_ascii_start(self) -> &'a [u8]
         ensures { specs.search.DropsLeading specs.char.is_ascii_whitespace self.now result.now }
     {
         let (len, mut start) = (self.len(), 0);
@@ -48,7 +48,7 @@ impl<'a> RefSlice<'a, u8> {
         self.split_at(start).1
     }
 
-    pub fn trim_ascii_end(self) -> &'a [u8]
+    pub const fn trim_ascii_end(self) -> &'a [u8]
         ensures { specs.search.DropsTrailing specs.char.is_ascii_whitespace self.now result.now }
     {
         let mut end = self.len();
@@ -59,7 +59,7 @@ impl<'a> RefSlice<'a, u8> {
     }
 
     #[inline]
-    pub fn trim_ascii(self) -> &'a [u8]
+    pub const fn trim_ascii(self) -> &'a [u8]
         ensures {
             (middle : List ℕ)
             × specs.search.DropsLeading specs.char.is_ascii_whitespace self.now middle

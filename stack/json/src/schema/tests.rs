@@ -544,3 +544,43 @@ fn an_empty_required_is_read_and_requires_nothing() {
     assert!(schema.validate(&decode(r#"{"a":1}"#).unwrap()).is_empty());
     assert!(!schema.validate(&decode("[]").unwrap()).is_empty());
 }
+
+fn hits_the_work_limit(schema_text: &str, instance: &Value) -> bool {
+    schema(schema_text).validate(instance).iter().any(|e| e.why.contains("limit reached"))
+}
+
+#[test]
+fn the_length_of_keys_paths_and_strings_counts_as_work() {
+    let key = "k".repeat(256 * 1024);
+    let text = Value::String(key.clone());
+    // Every element of the list has a path of its own, with the long key in it.
+    let list = Value::Object(vec![(key.clone(), Value::Array(vec![Value::Null; 500]))]);
+    let paths = r##"{"additionalProperties":{"items":true}}"##.to_string();
+    // Every branch counts the characters of the same long string.
+    let counted = |limit: &str| format!(r##"{{"allOf":[{}]}}"##, vec![limit; 500].join(","));
+    // Every candidate is as long as the string and differs from it only at the end.
+    let candidates: Vec<String> = (0..20).map(|n| format!("\"{}{n:02}\"", &key[..key.len() - 2])).collect();
+    let branches = vec![r##"{"$ref":"#/$defs/one"}"##; 25].join(",");
+    let compared = format!(r##"{{"$defs":{{"one":{{"not":{{"enum":[{}]}}}}}},"allOf":[{branches}]}}"##, candidates.join(","));
+    // The same for the names of properties.
+    let named: Vec<String> = candidates.iter().map(|name| format!("{name}:true")).collect();
+    let properties = format!(r##"{{"$defs":{{"one":{{"properties":{{{}}}}}}},"allOf":[{branches}]}}"##, named.join(","));
+    let object = Value::Object(vec![(key, Value::Null)]);
+    let cases = [
+        ("paths", paths, &list),
+        ("minLength", counted(r##"{"minLength":1}"##), &text),
+        ("maxLength", counted(r##"{"maxLength":1000000}"##), &text),
+        ("enum", compared, &text),
+        ("properties", properties, &object),
+    ];
+    let unbounded: Vec<&str> = cases.iter().filter(|(_, schema, value)| !hits_the_work_limit(schema, value)).map(|(name, ..)| *name).collect();
+    assert_eq!(unbounded, Vec::<&str>::new(), "these run past the work limit");
+}
+
+#[test]
+fn a_long_text_and_a_long_list_are_within_the_work_limit() {
+    let both = r##"{"items":{"type":"string","minLength":1,"maxLength":100000000}}"##;
+    assert_eq!(schema(both).validate(&Value::Array(vec![Value::String("t".repeat(8 * 1024 * 1024))])), vec![]);
+    let list = Value::Object(vec![("items of a list".into(), Value::Array(vec![Value::Null; 50_000]))]);
+    assert_eq!(schema(r##"{"additionalProperties":{"items":true}}"##).validate(&list), vec![]);
+}

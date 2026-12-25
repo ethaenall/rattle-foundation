@@ -332,6 +332,7 @@ fn field_lines(text: &[u8], at: usize, most: usize, limit: usize, fields: &mut V
     ensures { (used : _) → result ≡ Some used → and_then (read_field_lines most (drop at text.now)) (prepend (fields_of fields.old (λ l. field_of text.now l.start l.name_end l.value_start l.value_end))) ≡ some (fields_of fields.new (λ l. field_of text.now l.start l.name_end l.value_start l.value_end), drop used text.now) }
     ensures { (used : _) → result ≡ Some used → all_ok fields.old (λ l. line_ok text.now l.start l.name_end l.value_start l.value_end) ≡ true → all_ok fields.new (λ l. line_ok text.now l.start l.name_end l.value_start l.value_end) ≡ true }
     ensures { (used : _) → result ≡ Some used → EndsAt text.now used }
+    ensures within { (used : _) → result ≡ Some used → length fields.old ≤ limit → length fields.new ≤ limit }
 {
     if crlf_at(text, at) {
         return Some(at + 2);
@@ -488,18 +489,21 @@ fn number_from(text: &[u8], at: usize, end: usize, acc: u64) -> Option<u64>
     ensures { (n : _) → result ≡ Some n → decimal_from acc (take (end - at) (drop at text.now)) ≡ n }
     ensures { (n : _) → result ≡ Some n → all_digits (take (end - at) (drop at text.now)) ≡ true }
 {
-    if at == end {
-        return Some(acc);
+    let mut i = at;
+    let mut n = acc;
+    while i < end {
+        let b = text[i];
+        if !is_digit(b) {
+            return None;
+        }
+        let d = (b - b'0') as u64;
+        if n > (18446744073709551615 - d) / 10 {
+            return None;
+        }
+        n = n * 10 + d;
+        i += 1;
     }
-    let b = text[at];
-    if !is_digit(b) {
-        return None;
-    }
-    let d = (b - b'0') as u64;
-    if acc > (18446744073709551615 - d) / 10 {
-        return None;
-    }
-    number_from(text, at + 1, end, acc * 10 + d)
+    Some(n)
 }
 
 /// The value of a field as a number: one digit or more, and it fits in 64 bits.
@@ -662,6 +666,9 @@ pub fn read(text: &[u8], limit: usize) -> Option<Read>
     ensures { (r : _) → result ≡ Some r → request text.now ≡ some (head_of text.now r.method_end r.target_start r.target_end r.major r.minor (fields_of r.fields (λ l. field_of text.now l.start l.name_end l.value_start l.value_end)), drop r.used text.now) }
     ensures { (r : _) → result ≡ Some r → Framed r.major r.minor (fields_of r.fields (λ l. field_of text.now l.start l.name_end l.value_start l.value_end)) r.chunked r.length }
     ensures { (r : _) → result ≡ Some r → EndsAt text.now r.used }
+    ensures within { (r : _) → result ≡ Some r → length r.fields ≤ limit }
+    ensures version { (r : _) → result ≡ Some r → r.major ≡ 1 × r.minor ≤ 1 }
+    ensures target { (r : _) → result ≡ Some r → get_elem? text.now r.target_start ≡ Some 47 }
 {
     let method_end = tchar_end(text, 0);
     if method_end == 0 || !byte_at(text, method_end, SPACE) {

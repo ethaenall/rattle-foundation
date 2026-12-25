@@ -10,7 +10,8 @@
 //! metric names, invalid CloudWatch units, unsorted or >24h log batches,
 //! non-loopback `http://` endpoints, and oversized batches are refused before
 //! anything is sent; secrets and tokens never appear in `Debug` output or in
-//! any error; every cloud client formats the documented REST path, headers
+//! the text of an error (`ServerError::message` holds what the service said,
+//! which may repeat them, and is printed by neither); every cloud client formats the documented REST path, headers
 //! and JSON/query payload.
 
 pub mod aws;

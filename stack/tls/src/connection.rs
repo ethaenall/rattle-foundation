@@ -32,6 +32,7 @@
 //! no earlier limit); a write of several records counts all of them. At 2^48 - 1 updates of ours nothing more is
 //! sent: no update of our own and no answer. `close()` before the handshake is done ends it (nothing more is read,
 //! no flight is written); after the peer's `close_notify` everything is dropped; after ours no `KeyUpdate` is sent.
+//! `abort()` ends it with the alert `internal_error`: for data that stops short of its end.
 //!
 //! # What each state takes
 //!
@@ -388,6 +389,15 @@ impl ServerConnection {
         }
         // (a write can fail only for a used up sequence number: the connection is over anyway)
         let _ = self.layer.write_alert(Alert::close_notify());
+    }
+
+    /// Ends our side short: queues the alert `internal_error` where `close` queues `close_notify`, so that the peer
+    /// does not take what it has read for the whole (section 6.2: an error alert ends the connection at once).
+    /// `reason` is what `status` says from then on. Nothing after `close` or a failure, which have had their alert.
+    pub fn abort(&mut self, reason: &'static str) {
+        if self.failed.is_none() && !self.we_closed {
+            self.fail(internal(reason));
+        }
     }
 
     /// The transport ended: `Ok` if the peer's `close_notify` came first.

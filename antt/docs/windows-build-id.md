@@ -21,16 +21,20 @@ The last column is from links in fresh folders. Program one gave the same hash i
 
 ## Why the hash can be relied on
 
-- **It is read from the running image, not from the file.** `own_image` in `antt-process-sys` copies bytes from where the loader mapped the executable (`GetModuleHandleW` with no name). A rebuild that puts another file at the same path cannot change the id that a running `antt` reports.
+- **It is the id of the module that holds antt's code, and of the main program where that is another one.** `rattle.exe` has antt in `rattle_host.dll`. Its own id says nothing of the DLL, so a DLL that was rebuilt alone would take the old one's cache for its own. `own_modules` in `antt-process-sys` asks the loader which module holds a function of antt's (`GetModuleHandleExW`). The id is then the DLL's hash followed by the program's. If one of them has none, there is no id. [`library_build_id.py`](../tools/library-build-id/library_build_id.py) tests that a change of either one changes the id.
+- **It is read from the running image, not from the file.** `image_of` in `antt-process-sys` copies bytes from where the loader mapped the module. A rebuild that puts another file at the same path cannot change the id that a running `antt` reports.
 - **The parser refuses what doesn't hold together.** It gives nothing for a file that is not a 64-bit PE image, a directory that is not all there, an entry with no hash, a length that is not the hash's, or a hash of zeros. Its unit test `a_build_id_is_read_from_a_repro_entry_and_from_nothing_else` covers each case. The bytes are read with `ReadProcessMemory`, which fails on an address that is not mapped.
 - **No id means no cache.** As elsewhere, the stamp is then unique to the process, and `antt` says why.
 
 | Case | Effect | Sound? |
 |---|---|---|
 | `cargo build` in this workspace | The id is a hash of the file | Yes |
-| Linked without `/Brepro` (test programs, other build systems) | No id; `antt` runs without the cache | Yes, only slower |
-| A linker that leaves the entry empty, as the format allows | The same | Yes, only slower |
+| antt in a DLL (`rattle_host.dll`, whose `.cargo/config.toml` passes `/Brepro`) | The id is the hash of the DLL, then that of the program | Yes |
+| The program or the DLL linked without `/Brepro` (test programs, other build systems) | No id. `antt` runs without the cache. A proof with Rattle stops: its steps are separate processes, and each refuses what the one before it wrote | Yes |
+| A linker that leaves the entry empty, as the format allows | The same | Yes |
 | Signing afterward | The hash stays; code and data are unchanged | Yes |
 | Patching the file without changing the hash | Two executables that differ share a key | **No**, for the reason that [macos-build-id.md](macos-build-id.md#linker-flags-and-later-edits) gives |
+
+Any other DLL is not covered: a host that keeps code of its own in a second DLL has to name that in the plug-in's identity. Neither are the system's DLLs.
 
 `/Brepro` is not in Microsoft's list of linker options. The entry that it writes is in the documented format, and if a linker ignored the option there would be no id, not a wrong one.

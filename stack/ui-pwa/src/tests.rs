@@ -112,7 +112,7 @@ fn write_puts_a_manifest_and_a_worker_that_caches_every_file() {
 }
 
 fn cache_name(worker: &str) -> &str {
-    let start = worker.find("const CACHE = \"").unwrap() + "const CACHE = \"".len();
+    let start = worker.find("const CACHE = OWN + \"").unwrap() + "const CACHE = OWN + \"".len();
     let rest = &worker[start..];
     &rest[..rest.find('"').unwrap()]
 }
@@ -135,9 +135,26 @@ fn write_refuses_and_writes_nothing_when_a_listing_is_wrong() {
 #[test]
 fn the_worker_deletes_only_its_own_older_caches_and_keeps_other_origins_out() {
     let sw = worker("0123456789abcdef", &["index.html".into()], "index.html");
-    assert!(sw.contains(r#"const CACHE = "ui-pwa-0123456789abcdef";"#), "{sw}");
-    assert!(sw.contains(r#"key.startsWith("ui-pwa-") && key !== CACHE"#), "{sw}");
+    // Caches belong to the origin: the name says whose it is, up to a space, which no scope holds.
+    assert!(sw.contains(r#"const OWN = "ui-pwa-" + self.registration.scope + " ";"#), "{sw}");
+    assert!(sw.contains(r#"const CACHE = OWN + "0123456789abcdef";"#), "{sw}");
+    assert!(sw.contains("key.startsWith(OWN) && key !== CACHE"), "{sw}");
     assert!(sw.contains(r#"request.method !== "GET" || new URL(request.url).origin !== self.location.origin"#), "{sw}");
     assert!(sw.contains(r#"event.data === "ui-pwa:apply""#), "{sw}");
     assert!(sw.contains(r#"cache: "reload""#), "{sw}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_where_a_file_is_made_is_replaced_and_not_followed() {
+    let dir = folder("links");
+    fs::write(dir.join("index.html"), "<p>hi</p>").unwrap();
+    fs::write(dir.join("mine"), "mine").unwrap();
+    for name in [WORKER, MANIFEST] {
+        std::os::unix::fs::symlink(dir.join("mine"), dir.join(format!("{name}.partial"))).unwrap();
+        write(&dir, &Manifest::new("Hi"), "index.html", &["index.html"]).unwrap();
+        assert_eq!(fs::read_to_string(dir.join("mine")).unwrap(), "mine", "written through {name}.partial");
+        assert!(fs::symlink_metadata(dir.join(name)).unwrap().is_file(), "{name} is a link");
+    }
+    fs::remove_dir_all(&dir).unwrap();
 }

@@ -38,6 +38,7 @@ impl Item {
         copy.set_stage(self.stage());
         copy.set_defines(self.defines());
         copy.set_variant(self.variant());
+        copy.set_matchable(self.is_matchable());
         Some(copy)
     }
 }

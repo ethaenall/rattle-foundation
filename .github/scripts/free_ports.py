@@ -32,16 +32,44 @@ NAMED = re.compile(r"^([ \t]*)let (?:mut )?(\w+)[^=;\n]*=\s*(?:\w+::)*TcpListene
                    re.M)
 
 
+HELPER = re.compile(r"\bfn\s+(\w+)\s*\([^)]*\)\s*->\s*[^{;]*\bTcpListener\b[^{;]*\{")
+BIND_ZERO = re.compile(r"bind\([^;]*?(?::|,\s*)0\b")
+# `let (listener, address) = bind();` and `let listener = own_listener();`, where the helper binds port 0 itself.
+CALL_TUPLE = re.compile(r"^([ \t]*)let \(\s*(?:mut )?(\w+)\s*,\s*(?:mut )?(\w+)\s*\)\s*=\s*(\w+)\([^;]*;", re.M)
+CALL_ONE = re.compile(r"^([ \t]*)let (?:mut )?(\w+)\s*(?::[^=;]*)?=\s*(\w+)\([^;]*;", re.M)
+
+
+def helpers(text: str) -> set[str]:
+    """The functions of this file that return a listener, alone or in a tuple, which they bound on port 0 themselves."""
+    return {m[1] for m in HELPER.finditer(text) if BIND_ZERO.search(text[m.end():m.end() + 700].split("\nfn ")[0])}
+
+
+def listeners(text: str):
+    """(where the let ends, its indent, the name of the listener, the name of its address or None) for each named listener on port 0."""
+    for match in NAMED.finditer(text):
+        yield match.end(), match.start(), match.group(1), match.group(2), None
+    known = helpers(text)
+    for match in CALL_TUPLE.finditer(text):
+        if match.group(4) in known:
+            yield match.end(), match.start(), match.group(1), match.group(2), match.group(3)
+    for match in CALL_ONE.finditer(text):
+        if match.group(3) in known:
+            yield match.end(), match.start(), match.group(1), match.group(2), None
+
+
 def dropped_later(text: str) -> list[int]:
     """The lines that bind a named listener, read its port, drop it and go on with the port."""
     found = []
-    for match in NAMED.finditer(text):
-        indent, name = match.groups()
+    for end_of_let, start, indent, name, address in listeners(text):
         # rustfmt's layout: the block ends at the first line that is indented less.
-        rest = text[match.end():]
+        rest = text[end_of_let:]
         end = re.search(rf"^(?!{indent})[ \t]*\S", rest, re.M) if indent else None
         block = rest[:end.start()] if end else rest
         drop = re.search(rf"\bdrop\({name}\)", block)
+        if address and drop:  # the address came with the listener: it is used once the listener is gone
+            if re.search(rf"\b{address}\b", block[drop.end():]):
+                found.append(text.count("\n", 0, start) + 1)
+            continue
         reads = re.finditer(rf"let (?:mut )?(\w+)[^=;]*=[^;]*?\b{name}\s*\.local_addr\(\)", block)
         ports = [read[1] for read in reads if drop and read.start() < drop.start()]
         used = any(re.search(rf"\b{port}\b", block[drop.end():]) for port in ports)
@@ -53,8 +81,8 @@ def dropped_later(text: str) -> list[int]:
         by_name = not kept and any(
             re.search(rf"[;}}]\s*(?:(?:Ok|Some)\(\s*)?{port}(?:\.port\(\))?\s*\)?\s*\Z", block) for port in names)
         if used or value or by_name:
-            found.append(text.count("\n", 0, match.start()) + 1)
-    return found
+            found.append(text.count("\n", 0, start) + 1)
+    return sorted(set(found))
 
 
 def problems(path: str, text: str) -> list[str]:

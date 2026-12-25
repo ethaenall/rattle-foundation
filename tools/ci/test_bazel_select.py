@@ -127,6 +127,76 @@ class Selection(unittest.TestCase):
             subprocess.run(GIT + ["commit", "-qm", "package"], cwd=root, check=True)
             self.assertIn("rattle/tests/\u00e9/BUILD.bazel", B.tree_files(root))
 
+    def test_a_new_folder_with_no_build_file_reaches_nothing_and_says_so(self):
+        # rattle/BUILD.bazel is the root package: `//:bootstrapped` is under every test, but it reads nothing of this folder.
+        def root_aware(expr, cwd, bazel="bazel"):
+            # the root package holds `//:bootstrapped`, which every test depends on
+            if "rdeps" in expr and "//:*" in expr:
+                return {l for ls in TESTS.values() for l in ls}, []
+            return fake_query(expr, cwd, bazel)
+        tmp, root = repo([])
+        with tmp:
+            (root / "rattle/BUILD.bazel").write_text('genrule(name = "b", srcs = ["build/rattle"], outs = ["r"], cmd = "cp $< $@")\n')
+            subprocess.run(GIT + ["commit", "-qam", "root build file"], cwd=root, check=True)
+            (root / "rattle/benchmarks/rust").mkdir(parents=True)
+            (root / "rattle/benchmarks/rust/bench.py").write_text("x")
+            subprocess.run(GIT + ["add", "-A"], cwd=root, check=True)
+            subprocess.run(GIT + ["commit", "-qm", "folder"], cwd=root, check=True)
+            sel = B.select(root, "HEAD~1", "HEAD", query=root_aware, graph=fake_graph, timings={})
+            self.assertEqual((sel["tests"], sel["proofs"]), ([], []))
+            self.assertTrue(any("benchmarks/rust/bench.py" in n and "no target reads it" in n for n in sel["notes"]), sel["notes"])
+            # the same file, once the root BUILD file reads the folder
+            (root / "rattle/BUILD.bazel").write_text('f = glob(["benchmarks/**"])\n')
+            subprocess.run(GIT + ["commit", "-qam", "reads"], cwd=root, check=True)
+            (root / "rattle/benchmarks/rust/bench.py").write_text("y")
+            subprocess.run(GIT + ["commit", "-qam", "edit"], cwd=root, check=True)
+            sel = B.select(root, "HEAD~1", "HEAD", query=root_aware, graph=fake_graph, timings={})
+            self.assertTrue(sel["tests"])
+            self.assertFalse(any("no target reads it" in n for n in sel["notes"]), sel["notes"])
+
+    def test_a_change_that_also_edits_a_bzl_file_skips_no_file(self):
+        def root_aware(expr, cwd, bazel="bazel"):
+            if "rdeps" in expr and "//:*" in expr:
+                return {l for ls in TESTS.values() for l in ls}, []
+            return fake_query(expr, cwd, bazel)
+        tmp, root = repo([])
+        with tmp:
+            (root / "rattle/BUILD.bazel").write_text('genrule(name = "b", srcs = ["build/rattle"], outs = ["r"], cmd = "cp $< $@")\n')
+            subprocess.run(GIT + ["commit", "-qam", "root build file"], cwd=root, check=True)
+            (root / "rattle/benchmarks/rust").mkdir(parents=True)
+            (root / "rattle/benchmarks/rust/bench.py").write_text("x")
+            (root / "rattle/benchmarks/rules.bzl").write_text("x = 1\n")
+            subprocess.run(GIT + ["add", "-A"], cwd=root, check=True)
+            subprocess.run(GIT + ["commit", "-qm", "folder and a rule file"], cwd=root, check=True)
+            sel = B.select(root, "HEAD~1", "HEAD", query=root_aware, graph=fake_graph, timings={})
+            self.assertFalse(any("bench.py" in n and "no target reads it" in n for n in sel["notes"]), sel["notes"])
+
+    def test_the_target_of_a_link_and_a_deleted_build_file_are_still_reached(self):
+        def root_aware(expr, cwd, bazel="bazel"):
+            if "rdeps" in expr and "//:*" in expr:
+                return {l for ls in TESTS.values() for l in ls}, []
+            return fake_query(expr, cwd, bazel)
+        tmp, root = repo([])
+        with tmp:
+            (root / "rattle/BUILD.bazel").write_text('genrule(name = "b", srcs = ["build/rattle"], outs = ["r"], cmd = "cp $< $@")\n')
+            (root / "rattle/third_party_like").mkdir()
+            (root / "rattle/third_party_like/buffer.rt").write_text("1")
+            sha = subprocess.run(GIT + ["hash-object", "-w", "--stdin"], cwd=root, input=b"../../third_party_like/buffer.rt",
+                                 capture_output=True, check=True).stdout.decode().strip()
+            subprocess.run(GIT + ["add", "-A"], cwd=root, check=True)
+            subprocess.run(GIT + ["update-index", "--add", "--cacheinfo", f"120000,{sha},rattle/library/core/buffer.rt"], cwd=root, check=True)
+            subprocess.run(GIT + ["commit", "-qm", "link"], cwd=root, check=True)
+            (root / "rattle/third_party_like/buffer.rt").write_text("2")
+            subprocess.run(GIT + ["commit", "-qam", "edit the target"], cwd=root, check=True)
+            sel = B.select(root, "HEAD~1", "HEAD", query=root_aware, graph=fake_graph, timings={})
+            self.assertTrue(sel["tests"], "the target of a link must be reached")
+            self.assertFalse(any("no target reads it" in n for n in sel["notes"]), sel["notes"])
+            # a deleted BUILD file is a change of Bazel's own
+            subprocess.run(GIT + ["rm", "-q", "rattle/tests/x/BUILD.bazel"], cwd=root, check=True)
+            subprocess.run(GIT + ["commit", "-qm", "delete"], cwd=root, check=True)
+            sel = B.select(root, "HEAD~1", "HEAD", query=root_aware, graph=fake_graph, timings={})
+            self.assertFalse(any("BUILD.bazel" in n and "no target reads it" in n for n in sel["notes"]), sel["notes"])
+
     def test_a_package_that_does_not_load_is_an_error_not_an_empty_answer(self):
         def broken(expr, cwd, bazel="bazel"):
             raise RuntimeError("bazel query failed: package contains errors")
@@ -348,6 +418,36 @@ class Shards(unittest.TestCase):
         self.assertEqual(B.weight("//library/std:t", "tests", t), 10.0)
         self.assertEqual(B.weight("//librarian:t", "tests", t), B.DEFAULT_SECONDS["tests"])
 
+    def test_the_time_of_a_target_itself_wins_over_its_package(self):
+        t = {"defaults": {"tests": 5.0}, "packages": {"tests/prover": 50.0}, "targets": {"tests/prover:slow_test": 700.0}}
+        self.assertEqual(B.weight("//tests/prover:slow_test", "tests", t), 700.0)
+        self.assertEqual(B.weight("@rattle//tests/prover:slow_test", "tests", t), 700.0)
+        self.assertEqual(B.weight("//tests/prover:slow_test_too", "tests", t), 50.0)
+        self.assertEqual(B.weight("//tests/other:slow_test", "tests", t), 5.0)
+
+    def test_the_slowest_tests_never_meet_in_one_shard(self):
+        # Pull request 424: four of the slowest tests had the weight of any other and met in one shard, which took over two hours.
+        t = B.load_timings()
+        slowest = sorted(t["targets"], key=lambda k: -t["targets"][k])[:8]
+        items = [("rattle", "//" + l) for l in t["targets"]] + self.labels(4500)
+        out, left = B.shard(items, "tests", t, budget=2700, cap=16)
+        self.assertEqual(left, [])
+        for s in out:
+            self.assertLessEqual(len([l for l in slowest if "//" + l in s["labels"]]), 1)
+        # (one target alone may be longer than a shard: then the shard is that target)
+        self.assertLessEqual(max(s["seconds"] for s in out), max(2700 * 4 / 3, max(t["targets"].values())))
+
+    def test_a_shard_has_room_for_twice_its_planned_time_within_what_github_allows(self):
+        # Pull request 424: a test that took four times its weight ended a shard planned at 85 minutes one second after its last test.
+        for weight in (10, 1800, 2700, 3600, 5000, 9000, 90000):
+            sel = {"tests": [("rattle", "//a:t")] + [("rattle", f"//b:t{i}") for i in range(30)], "proofs": [], "heavy": [],
+                   "notes": [], "errors": [], "reason": "", "full": {}}
+            out = B.split(sel, {"targets": {"a:t": weight}, "defaults": {"tests": 20.0, "proofs": 100.0}}, budget=2700, cap=16)
+            for s in out["tests"]:
+                self.assertGreaterEqual(s["limit"], B.SHARD_LIMIT_MINUTES)
+                self.assertLessEqual(s["limit"], B.MAX_LIMIT_MINUTES)
+                self.assertGreaterEqual(s["limit"], min(B.MAX_LIMIT_MINUTES, 2 * s["seconds"] / 60), (weight, s["seconds"]))
+
     def test_a_workspace_never_shares_a_shard_with_another(self):
         items = self.labels(3) + self.labels(3, "stack/http")
         out, _ = B.shard(items, "proofs", {}, budget=10**6)
@@ -366,6 +466,16 @@ class Shards(unittest.TestCase):
         out, left = B.shard(items, "proofs", {"defaults": {"proofs": 1.0}}, budget=1000, cap=2)
         self.assertEqual([s["ws"] for s in out], ["rattle", "stack/http"])
         self.assertEqual({ws for ws, _ in left}, {"stack/zlib"})
+
+    def test_a_workspace_in_the_middle_that_wants_several_shards_leaves_one_for_the_last(self):
+        # Rattle takes the rest of the cap, and stack/crypto, the middle one, wants four shards of its own: it gets what is
+        # left but one, and stack/http, the last, still gets its shard. Keeping shards back only while Rattle is cut
+        # lets the middle workspace take them, and the last one is left out.
+        items = self.labels(150) + self.labels(40, "stack/crypto") + self.labels(10, "stack/http")
+        out, left = B.shard(items, "proofs", {"defaults": {"proofs": 100.0}}, budget=1000, cap=15)
+        self.assertEqual({ws: len([s for s in out if s["ws"] == ws]) for ws in ("rattle", "stack/crypto", "stack/http")},
+                         {"rattle": 13, "stack/crypto": 1, "stack/http": 1})
+        self.assertEqual({ws for ws, _ in left}, {"stack/crypto"})  # what the one shard of stack/crypto cannot hold is named
 
     def test_the_matrix_has_at_least_one_entry_per_kind(self):
         sh = B.split({"tests": [], "proofs": [], "notes": [], "errors": [], "reason": "", "full": {}}, {})
@@ -386,6 +496,55 @@ class Timings(unittest.TestCase):
         for prefix, sec in t["packages"].items():
             self.assertFalse(prefix.startswith("/") or prefix.startswith("//"), prefix)
             self.assertGreater(sec, 0, prefix)
+        for label, sec in t["targets"].items():
+            self.assertRegex(label, r"^[a-z][^:]*:[^:/]+(/[^:/]+)*$")
+            self.assertGreater(sec, t["defaults"]["tests"], label)
+
+
+class TimedTargetsExist(unittest.TestCase):
+    """Every label under 'targets' of bazel_timings.json still names a target, read from the BUILD files without Bazel."""
+
+    LOOP = ('load("//bazel:logic.bzl", "logic_test")\n[\n    logic_test(\n        name = name + "_test",\n        program = name + ".sh",\n    )\n'
+            '    for name, size in [\n        ("advice", "large"),\n        ("claims", "medium"),\n    ]\n]\n'
+            'printing_test(\n    name = "optimized_floor",\n)\nverdict_test(\n    name = "verdict_test",\n)\n')
+
+    def tree(self, files):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for rel, text in files.items():
+            path = Path(folder.name, "rattle", rel)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(text.encode("utf-8"))
+        return folder.name
+
+    def test_names_come_from_a_name_a_macro_suffix_and_the_rows_of_a_loop(self):
+        names = B.target_names(self.LOOP)
+        for n in ("advice_test", "claims_test", "optimized_floor_test", "optimized_floor", "verdict_test"):
+            self.assertIn(n, names)
+        self.assertNotIn("other_test", names)
+
+    def test_a_label_that_names_a_target_passes_and_one_that_names_none_is_listed_with_its_reason(self):
+        root = self.tree({"tests/prover/BUILD.bazel": self.LOOP, "tests/old/BUILD": 'x(name = "kept_test")\n'})
+        timings = {"targets": {"tests/prover:advice_test": 200, "tests/prover:optimized_floor_test": 200,
+                               "tests/prover:renamed_test": 200, "tests/old:kept_test": 200, "tests/gone:a_test": 200}}
+        gone = dict(B.timed_targets_that_are_gone(root, timings))
+        self.assertEqual(sorted(gone), ["tests/gone:a_test", "tests/prover:renamed_test"])
+        self.assertIn("no BUILD file", gone["tests/gone:a_test"])
+        self.assertIn("renamed_test", gone["tests/prover:renamed_test"])
+
+    def test_the_command_exits_with_1_and_names_the_label(self):
+        root = self.tree({"tests/p/BUILD.bazel": 'x(name = "a_test")\n'})
+        with mock.patch.object(B, "load_timings", return_value={"targets": {"tests/p:b_test": 200}}), \
+                mock.patch("sys.stdout", new_callable=__import__("io").StringIO) as out:
+            self.assertEqual(B.main(["check-timings", "--root", root]), 1)
+        self.assertIn("tests/p:b_test", out.getvalue())
+
+    @unittest.skipUnless((B.ROOT / "rattle/BUILD.bazel").is_file(), "the folder rattle/ is not here")
+    def test_every_timed_target_of_the_repository_is_still_a_target(self):
+        self.assertEqual(B.timed_targets_that_are_gone(B.ROOT), [])
+
+    def test_the_file_says_that_its_times_are_weights_and_not_wall_time(self):
+        self.assertIn("weights for balancing the shards, not wall time", B.load_timings()["about"])
 
 
 class Run(unittest.TestCase):

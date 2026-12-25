@@ -181,25 +181,33 @@ mod windows {
     /// What was mapped in several steps is given back in as many: an allocation goes whole or not at all, and
     /// nothing goes unless `at` begins one. All of it is looked at first, since a heap keeps what is not given back.
     pub unsafe fn munmap(at: usize, len: usize) -> i32 {
-        for free in [false, true] {
-            let mut seen = 0;
-            while seen < len {
-                let mut pages = std::mem::MaybeUninit::<Pages>::uninit();
-                let from = (at + seen) as *mut c_void;
-                // SAFETY: it writes to `pages` alone, and says how much; the caller's range is mapped.
-                seen += unsafe {
-                    if VirtualQuery(from, pages.as_mut_ptr(), size_of::<Pages>()) == 0 {
-                        return -1;
-                    }
-                    let pages = pages.assume_init();
-                    if pages.allocation != from || free && VirtualFree(from, 0, RELEASE) == 0 {
-                        return -1;
-                    }
-                    pages.len
-                };
-            }
+        let (mut seen, mut within, mut starts) = (0, std::ptr::null_mut(), Vec::new());
+        while seen < len {
+            let mut pages = std::mem::MaybeUninit::<Pages>::uninit();
+            let from = (at + seen) as *mut c_void;
+            // SAFETY: it writes to `pages` alone, and says how much; the caller's range is mapped.
+            seen += unsafe {
+                if VirtualQuery(from, pages.as_mut_ptr(), size_of::<Pages>()) == 0 {
+                    return -1;
+                }
+                let pages = pages.assume_init();
+                // (an allocation with pages that are not all committed lies in several regions, of which only the first begins it)
+                let begins = pages.allocation == from;
+                if !begins && pages.allocation != within {
+                    return -1;
+                }
+                if begins {
+                    starts.push(from);
+                }
+                within = pages.allocation;
+                pages.len
+            };
         }
-        0
+        // SAFETY: each of these begins an allocation of the caller's.
+        starts
+            .into_iter()
+            .map(|from| unsafe { VirtualFree(from, 0, RELEASE) })
+            .fold(0, |said, freed| if freed == 0 { -1 } else { said })
     }
 
     /// DONTNEED gives the pages back and takes them again, so they read as zero as on Linux. Other advice, such as
@@ -211,9 +219,25 @@ mod windows {
         // SAFETY: the range is within the caller's mapping, and the caller reads none of it until it is written.
         let ok = unsafe {
             VirtualFree(at as *mut c_void, len, DECOMMIT) != 0
+                && !is_refused(len)
                 && !VirtualAlloc(at as *mut c_void, len, COMMIT, READWRITE).is_null()
         };
         -i32::from(!ok)
+    }
+
+    /// For the tests: a `madvise` of this many bytes takes its pages and is then refused them again, as when other processes have used
+    /// up the commit limit in between.
+    #[cfg(test)]
+    pub const REFUSED: usize = (4 << 20) + (3 << 12);
+
+    #[cfg(test)]
+    fn is_refused(len: usize) -> bool {
+        len == REFUSED
+    }
+
+    #[cfg(not(test))]
+    fn is_refused(_: usize) -> bool {
+        false
     }
 
     /// The bytes that the process may still commit.
@@ -318,7 +342,10 @@ pub fn reset(a: &mut Arena, c: &mut Cells, bytes: usize) {
         a.size = KEPT;
     } else if used(a) > KEPT {
         // SAFETY: the same.
-        unsafe { madvise(a.base + KEPT, used(a) - KEPT, 4) };
+        if unsafe { madvise(a.base + KEPT, used(a) - KEPT, 4) } != 0 {
+            // (cells that a past task wrote may be left, or pages that are not there: the arena is as it was, and the next reset asks again)
+            hint::no_room()
+        }
     }
     a.limit = bytes.min(a.most);
     (a.next, a.end, c.from, c.clean) = (a.base, a.base + bytes.min(a.size), a.base, a.base);

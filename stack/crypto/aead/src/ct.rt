@@ -10,6 +10,7 @@
 /// The accumulator is a `u8` that ORs the per-byte difference; a single
 /// differing byte makes it non-zero, and the final comparison is against
 /// zero — one branch, on data the attacker does not control.
+#[total]
 pub fn eq(a: &[u8], b: &[u8]) -> bool
     ensures same { a.now ≡ b.now → result ≡ true }
     ensures different { result ≡ true → a.now ≡ b.now }

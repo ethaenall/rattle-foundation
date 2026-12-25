@@ -936,6 +936,13 @@ fn a_header_block_spans_continuations_and_nothing_may_interleave() {
         assert_eq!(conn.recv(&enc(&split(middle))), vec![]);
         assert_eq!(frames_of(&conn.take_output()), vec![goaway(ErrorCode::PROTOCOL_ERROR, 0)]);
     }
+    // Nor may a frame that can't be parsed: a PRIORITY of four bytes, which alone would end only its stream.
+    let mut conn = ready(Config::default(), vec![]);
+    let mut bytes = enc(&split(Frame::Ping { ack: false, data: [0; 8] })[..1]);
+    bytes.extend([0, 0, 4, 2, 0, 0, 0, 0, 3, 0, 0, 0, 0]);
+    bytes.extend(enc(&split(Frame::Ping { ack: false, data: [0; 8] })[2..]));
+    assert_eq!(conn.recv(&bytes), vec![]);
+    assert_eq!(frames_of(&conn.take_output()), vec![goaway(ErrorCode::PROTOCOL_ERROR, 0)]);
     // A CONTINUATION with no block open.
     let mut conn = ready(Config::default(), vec![]);
     conn.recv(&enc(&[Frame::Continuation { stream: 1, end_headers: true, block: vec![] }]));

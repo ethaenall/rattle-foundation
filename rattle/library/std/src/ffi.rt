@@ -19,5 +19,11 @@ pub use os_string::{CowOsStr, IntoOsStr, OsStr, OsString, RefOsStr};
 pub use views::AsOsStr;
 
 pub mod os_str {
-    pub use crate::ffi::os_string::Display;
+    pub use crate::ffi::os_string::{Display, OsStr, OsString};
+}
+
+pub mod c_str {
+    pub use crate::ffi::c_string::{
+        CStr, CString, FromBytesUntilNulError, FromBytesWithNulError, FromVecWithNulError, IntoStringError, NulError,
+    };
 }

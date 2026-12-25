@@ -4,6 +4,7 @@
 
 pub(crate) mod cached_keys;
 mod copies;
+mod owned_parts;
 mod sort;
 
 pub use copies::{JoinSlices, Repeat, Separator, ToAsciiCase};

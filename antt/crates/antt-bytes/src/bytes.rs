@@ -61,6 +61,10 @@ impl<'a> Reader<'a> {
             if shift >= 64 {
                 return Err(format!("an integer too long at byte {}", self.pos));
             }
+            // (the tenth byte has room for one bit)
+            if shift == 63 && b & 0x7e != 0 {
+                return Err(format!("an integer too long at byte {}", self.pos));
+            }
             v |= u64::from(b & 0x7f) << shift;
             if b & 0x80 == 0 {
                 return Ok(v);
@@ -94,5 +98,36 @@ pub fn fit<T>(list: &mut Vec<T>) {
         let mut fitted = Vec::with_capacity(list.len());
         fitted.append(list);
         *list = fitted;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn uint(bytes: &[u8]) -> Result<u64, String> {
+        Reader { bytes, pos: 0 }.uint()
+    }
+
+    #[test]
+    fn a_number_of_64_bits_is_read_whole() {
+        let mut bytes = Vec::new();
+        put_uint(&mut bytes, u64::MAX);
+        assert_eq!(bytes.len(), 10);
+        assert_eq!(uint(&bytes), Ok(u64::MAX));
+        assert_eq!(uint(&[0x80, 0x01]), Ok(128));
+    }
+
+    #[test]
+    fn a_number_past_64_bits_is_refused() {
+        // 2^64: the bit of the tenth byte that is left over
+        let mut bytes = vec![0x80; 9];
+        bytes.push(0x02);
+        assert!(uint(&bytes).is_err());
+        // 2^70 and a long run of zero groups
+        *bytes.last_mut().unwrap() = 0x40;
+        assert!(uint(&bytes).is_err());
+        bytes.splice(0..0, [0x80; 2]);
+        assert!(uint(&bytes).is_err());
     }
 }

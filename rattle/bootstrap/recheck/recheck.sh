@@ -36,7 +36,7 @@ mkdir src claim quoted
 
 # Excluded middle and choice are declared in antt's own library. The last step fails if anything uses them.
 core() {
-  "$ANTT_CORE" --kernel "${KERNEL:-new}" -j "$JOBS" "${limits[@]}" --arena-nodes 4000000000 \
+  "$ANTT_CORE" --kernel "${KERNEL:-proved}" -j "$JOBS" "${limits[@]}" --arena-nodes 4000000000 \
     --allow-native-ext nat,char,string --allow-axioms Prim.Axiom.lem,Prim.Axiom.ac "$@"
 }
 

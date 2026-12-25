@@ -302,7 +302,9 @@ mod _ (name partial : Name) (partial_isnt_name : same partial name ≡ false)
 
     pub overwrite_at_the_end : (old piece : Bytes) → overwrite old (length old) piece ≡ old ++ piece
     unfolding replicate
-    overwrite_at_the_end old piece =
+    overwrite_at_the_end old [] = sym (append-nil old)
+    overwrite_at_the_end old (byte ∷ more) =
+        let piece = byte ∷ more in
         rw (take-length old, no_gap, drop_of_length-le old {i = length old + length piece} omega,
             append-nil old)
           (append-nil (old ++ piece))

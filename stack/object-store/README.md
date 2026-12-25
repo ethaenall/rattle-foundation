@@ -45,4 +45,7 @@ server:
 
 ## Status
 
-`stack/controls.py` does not yet have controls for this crate.
+Build and test: `stack/test.sh object-store`. Negative controls:
+`stack/controls.py object-store`. There are two. One breaks the choice of
+`https://`, and one breaks the refusal to send a session token over `http://`.
+The other properties above have no control.

@@ -1,0 +1,10 @@
+#![targets("x86_64-linux")]
+
+/// Adds two to `x`.
+#[total]
+pub fn bump(x: &mut u32)
+    requires { x.old < 100 }
+    ensures { x.new ≡ x.old + 2 }
+{
+    *x += 1;
+}

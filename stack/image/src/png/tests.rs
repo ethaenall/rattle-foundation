@@ -710,3 +710,28 @@ const ALL: &[(&str, Fixture)] = &[
     ("ADAM7_TINY", ADAM7_TINY),
 ];
 // END GENERATED FIXTURES
+
+#[test]
+fn a_profile_goes_only_with_a_layout_of_its_space() {
+    let profile = |space: &[u8; 4]| {
+        let mut bytes = noise(200, 9);
+        bytes[16..20].copy_from_slice(space);
+        Some(bytes)
+    };
+    // The colour type is the byte 25 of the file: 0 and 4 are grey.
+    let grey = |file: &[u8]| matches!(file[25], 0 | 4);
+    // With two shades, alpha and no profile, a palette is the smallest.
+    for (width, height, shades) in [(2, 2, 256), (40, 40, 256), (40, 40, 2)] {
+        for alpha in [255, 9] {
+            let shade = move |x: u32, y: u32| ((x * x + y * 7 + x * y) % shades * 90) as u8;
+            let image = picture(width, height, |x, y| [shade(x, y), shade(x, y), shade(x, y), alpha]);
+            assert!(shades > 2 || alpha == 255 || encode(&image)[25] == 3);
+            let of_rgb = encode(&image.clone().with_icc(profile(b"RGB ")));
+            let of_grey = encode(&image.clone().with_icc(profile(b"GRAY")));
+            assert!(!grey(&of_rgb) && grey(&of_grey), "{width} {shades} {alpha}");
+            for file in [of_rgb, of_grey] {
+                assert_eq!(decode(&file).unwrap().pixels(), image.pixels());
+            }
+        }
+    }
+}

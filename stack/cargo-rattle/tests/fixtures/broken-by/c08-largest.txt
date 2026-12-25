@@ -1,0 +1,45 @@
+error: `largest` has goals that its tactic doesn't prove
+ --> src/lib.rt:7:1
+  |
+7 | pub fn largest(v: &[u32]) -> u32
+  | ^
+    given loop-i : largest-loop-i → Type κ
+    given loop-i-measure : largest-loop-i-measure → ℕ
+      -- largest-loop-i is { this-call : ThisCall; args : { v : slice-RefSlice-Value ℕ; }; v : slice-RefSlice-Value ℕ; m : ℕ; m-initial : ℕ; i : ℕ; i-initial : ℕ; target : Target; }
+      -- largest-loop-i-measure is { args : { v : List ℕ; }; v : List ℕ; m : ℕ; i : ℕ; }
+      this-call : ThisCall
+      args : { v : slice-RefSlice-Value ℕ; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { v-length : (2 * (length args.v.now)) < (address_space target); v-items : EachItem ℕ (λ item. item < (2 ^ 32)) args.v.now; }
+    goal in_bounds-v, line 10 : 0 < (length args.v.now)
+      element-v : { value : ℕ; is : get_elem? args.v.now 0 ≡ Some element-v.value; }
+      ranges-m : { m : element-v.value < (2 ^ 32); }
+      loop-i : { m : ℕ; i : ℕ; invariant : largest.loop-i { this-call = this-call; args = args; v = args.v; m = loop-i.m; i = loop-i.i; m-initial = element-v.value; i-initial = 1; target = target; }; }
+      ranges-loop-i : { m : loop-i.m < (2 ^ 32); i : loop-i.i < (address_space target); }
+      len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.v, result = len.result; }; range : len.result < (address_space target); }
+      loop-i-test : { is : loop-i.i < len.result; }
+      element-v-2 : { value : ℕ; is : get_elem? args.v.now loop-i.i ≡ Some element-v-2.value; }
+      ranges-v : { value : element-v-2.value < (2 ^ 32); }
+      if-v-m : { m : ℕ; branch :
+      | inl way
+        if-v-m : { is : loop-i.m < element-v-2.value; }
+        m-is : if-v-m.m ≡ element-v-2.value
+      | inr way
+        if-v-m : { is : element-v-2.value ≤ loop-i.m; }
+        m-is : if-v-m.m ≡ loop-i.m
+      }
+      ranges-if-v-m : { m : if-v-m.m < (2 ^ 32); }
+      i : { result : ℕ; is : i.result ≡ loop-i.i + 1; range : i.result < (address_space target); }
+      -- no longer known: loop-i-test, element-v-2, ranges-v, if-v-m, ranges-if-v-m, i
+      loop-i-test : { is : len.result ≤ loop-i.i; }
+    goal returns, line 16 : ⟦(i y : ℕ) → get_elem? v.now i ≡ Some y → y ≤ result⟧ where v = args.v, result = loop-i.m
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.c08.crate.needs use largest-in_bounds-v-goal
+      pub largest-in_bounds-v {𝓁} : largest-in_bounds-v-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      largest-in_bounds-v known = grind_qf

@@ -353,11 +353,21 @@ fn a_failed_flush_ends_the_queue() {
     let id = q.enqueue("a", b"1", 2).unwrap();
     q.enqueue("b", b"2", 2).unwrap();
     q.take().unwrap();
-    std::os::unix::fs::symlink("/dev/null", dir.join("compact.log.compact")).unwrap();
-    assert!(matches!(q.compact(), Err(Error::Io(_))));
+    assert!(matches!(q.compact_into(|_, _| Ok(null())), Err(Error::Io(_))));
     refuses_all(&mut q, id);
     drop(q);
     assert_eq!(open(&path).unwrap().pending(), 2);
+
+    // A rename may fail and have changed the name all the same. This one fails
+    // for there is a folder of that name.
+    let path = dir.join("rename.log");
+    let mut q = open(&path).unwrap();
+    let id = q.enqueue("a", b"1", 2).unwrap();
+    q.take().unwrap();
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(matches!(q.compact(), Err(Error::Io(_))));
+    refuses_all(&mut q, id);
 }
 
 #[test]
@@ -491,6 +501,51 @@ fn a_leftover_compact_file_is_ignored_and_overwritten() {
 
     let q = open(&path).unwrap();
     assert_eq!(q.pending(), 1);
+}
+
+/// The permissions of a file, without its type.
+#[cfg(unix)]
+fn mode(path: &std::path::Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+/// The payloads are the caller's data. `compact` puts a new file in the place of the old one, so the permissions
+/// have to be carried over.
+#[cfg(unix)]
+#[test]
+fn a_new_queue_is_for_its_owner_alone_and_compaction_keeps_the_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempdir("mode");
+    let path = dir.join("queue.log");
+    let mut q = open(&path).unwrap();
+    q.enqueue("a", b"1", 1).unwrap();
+    assert_eq!(mode(&path) & 0o077, 0, "a new queue is open to others: {:o}", mode(&path));
+    assert_eq!(mode(&dir.join("queue.log.lock")) & 0o077, 0, "the lock file is open to others");
+    for chosen in [0o600, 0o640, 0o644] {
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(chosen)).unwrap();
+        q.compact().unwrap();
+        assert_eq!(mode(&path), chosen, "compact changed the permissions from {chosen:o} to {:o}", mode(&path));
+    }
+}
+
+/// The name of the new file is known beforehand, so somebody who can write in the folder can put a link there.
+#[cfg(unix)]
+#[test]
+fn compaction_does_not_write_through_a_link_at_the_new_file() {
+    let dir = tempdir("link");
+    let path = dir.join("queue.log");
+    let other = dir.join("other");
+    std::fs::write(&other, b"not a queue").unwrap();
+    std::os::unix::fs::symlink(&other, dir.join("queue.log.compact")).unwrap();
+    let mut q = open(&path).unwrap();
+    q.enqueue("a", b"1", 1).unwrap();
+    q.compact().unwrap();
+    assert_eq!(std::fs::read(&other).unwrap(), b"not a queue", "the file behind the link was overwritten");
+    // The same for a second name of the file.
+    std::fs::hard_link(&other, dir.join("queue.log.compact")).unwrap();
+    q.compact().unwrap();
+    assert_eq!(std::fs::read(&other).unwrap(), b"not a queue", "the file with two names was overwritten");
 }
 
 #[test]

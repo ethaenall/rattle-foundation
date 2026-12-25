@@ -15,17 +15,20 @@ name: ci
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    # `edited` is here for one reason: a change of the base branch (also GitHub's own, when the base branch is merged and deleted) changes what
+    # the plan selects, so the change is checked again. An edit of the title or the text starts a run that does nothing (see `plan`).
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
 
 permissions: {}
 
-# A pull request has one group: a new push replaces its older run. A merge group is never cancelled.
+# A pull request has one group: a new push, or a change of its base, replaces its older run. An edit of the title or the text is in a
+# group of its own and cancels nothing. A merge group is never cancelled.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base != null) && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'pull_request' && format('edit-{0}', github.run_id) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base != null) }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -37,6 +40,9 @@ env:
 jobs:
   plan:
     name: plan
+    # An edit of the title or the text of a pull request changes nothing that is checked: no job runs, and `ci-ok` is not made (the job
+    # that would be it is named `ci-edit` then), so the answer for the head commit stays the one of its last real run.
+    if: ${{ github.event.action != 'edited' || github.event.changes.base != null }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -178,7 +184,7 @@ jobs:
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.plan).ci }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
@@ -270,7 +276,7 @@ jobs:
   antt-shards:
     name: antt tests, shard ${{ matrix.shard }} of ${{ matrix.of }}
     needs: [plan, stage1-repo, stage1-workflows, stage1-scripts, stage1-rust, antt-fast, stack-tests, ci-controls]
-    if: ${{ !cancelled() && !failure() && github.event_name != 'merge_group' && fromJSON(needs.plan.outputs.plan).antt.slow[0] != null && !fromJSON(needs.plan.outputs.plan).draft }}
+    if: ${{ !cancelled() && !failure() && needs.plan.result == 'success' && github.event_name != 'merge_group' && fromJSON(needs.plan.outputs.plan).antt.slow[0] != null && !fromJSON(needs.plan.outputs.plan).draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -296,7 +302,7 @@ jobs:
   antt-proofs:
     name: antt, release build and the standard library
     needs: [plan, stage1-repo, stage1-workflows, stage1-scripts, stage1-rust, antt-fast, stack-tests, ci-controls]
-    if: ${{ !cancelled() && !failure() && fromJSON(needs.plan.outputs.plan).antt.lib && !fromJSON(needs.plan.outputs.plan).draft }}
+    if: ${{ !cancelled() && !failure() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.plan).antt.lib && !fromJSON(needs.plan.outputs.plan).draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -351,7 +357,7 @@ jobs:
   stack-controls:
     name: stack, planted bugs, part ${{ matrix.part }} of ${{ strategy.job-total }}
     needs: [plan, stage1-repo, stage1-workflows, stage1-scripts, stage1-rust, antt-fast, stack-tests, ci-controls]
-    if: ${{ !cancelled() && !failure() && fromJSON(needs.plan.outputs.plan).stack.controls && !fromJSON(needs.plan.outputs.plan).draft }}
+    if: ${{ !cancelled() && !failure() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.plan).stack.controls && !fromJSON(needs.plan.outputs.plan).draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -384,7 +390,7 @@ jobs:
   x86-run:
     name: x86 runner, host tests
     needs: [plan, stage1-repo, stage1-workflows, stage1-scripts, stage1-rust, antt-fast, stack-tests, ci-controls]
-    if: ${{ !cancelled() && !failure() && fromJSON(needs.plan.outputs.plan).x86run && !fromJSON(needs.plan.outputs.plan).draft }}
+    if: ${{ !cancelled() && !failure() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.plan).x86run && !fromJSON(needs.plan.outputs.plan).draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -426,11 +432,12 @@ jobs:
   rattle-select:
     name: Rattle, the targets this change reaches
     needs: [plan, stage1-repo, stage1-workflows, stage1-scripts, stage1-rust, antt-fast, stack-tests, ci-controls]
-    if: ${{ !cancelled() && !failure() && github.event_name != 'merge_group' && fromJSON(needs.plan.outputs.plan).bazel.enabled && fromJSON(needs.plan.outputs.plan).bazel.run && !fromJSON(needs.plan.outputs.plan).draft }}
+    if: ${{ !cancelled() && !failure() && needs.plan.result == 'success' && github.event_name != 'merge_group' && fromJSON(needs.plan.outputs.plan).bazel.enabled && fromJSON(needs.plan.outputs.plan).bazel.run && !fromJSON(needs.plan.outputs.plan).draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
+      actions: read
     outputs:
       tests: ${{ steps.select.outputs.tests }}
       proofs: ${{ steps.select.outputs.proofs }}
@@ -485,8 +492,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      actions: read
     outputs:
-      fresh: ${{ steps.look.outputs.cache-hit }}
+      fresh: ${{ steps.said.outputs.fresh }}
       key: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -513,10 +521,34 @@ jobs:
           path: ${{ runner.temp }}/compiler
           key: ${{ steps.key.outputs.key }}
           lookup-only: true
+      - id: said
+        name: Did main itself publish that compiler
+        # The cache says there is an entry under the key; it does not say who stored it (an earlier run of this very pull request may have).
+        # Fresh is only an entry that main published the sum of (tools/ci/compiler.py main-sums); otherwise this run builds one.
+        shell: bash
+        env:
+          HIT: ${{ steps.look.outputs.cache-hit }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          KEY: ${{ steps.key.outputs.key }}
+        run: |
+          fresh=false
+          if [ "$HIT" = true ]; then
+            if [ ! -f trusted/tools/ci/compiler.py ] || ! grep -q '"main-sums"' trusted/tools/ci/compiler.py; then
+              # the base cannot ask yet: the change that brings the question is judged as before, once
+              echo "::warning::the base's compiler.py cannot ask what main published: the entry is not verified (this change brings it)"
+              fresh=true
+            elif python3 -B trusted/tools/ci/compiler.py main-sums --key "$KEY" --repo "$REPO" > "$RUNNER_TEMP/sums"; then
+              fresh=true
+            else
+              echo "An entry is stored under $KEY, but main published no sum for it: it may be one that this pull request stored. It is not used." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "fresh=$fresh" >> "$GITHUB_OUTPUT"
       - name: Say which
         shell: bash
         env:
-          FRESH: ${{ steps.look.outputs.cache-hit }}
+          FRESH: ${{ steps.said.outputs.fresh }}
           KEY: ${{ steps.key.outputs.key }}
           BUILDS: ${{ fromJSON(needs.plan.outputs.plan).bazel.compiler }}
         run: |
@@ -531,11 +563,12 @@ jobs:
   rattle-compiler:
     name: Rattle, the compiler built from the change
     needs: [plan, rattle-stamp, stage1-repo, stage1-workflows, stage1-scripts, stage1-rust, antt-fast, stack-tests, ci-controls]
-    if: ${{ !cancelled() && !failure() && github.event_name != 'merge_group' && fromJSON(needs.plan.outputs.plan).bazel.enabled && (fromJSON(needs.plan.outputs.plan).bazel.compiler || (fromJSON(needs.plan.outputs.plan).bazel.run && needs.rattle-stamp.outputs.fresh != 'true')) && !fromJSON(needs.plan.outputs.plan).draft }}
+    if: ${{ !cancelled() && !failure() && needs.plan.result == 'success' && github.event_name != 'merge_group' && fromJSON(needs.plan.outputs.plan).bazel.enabled && (fromJSON(needs.plan.outputs.plan).bazel.compiler || (fromJSON(needs.plan.outputs.plan).bazel.run && needs.rattle-stamp.outputs.fresh != 'true')) && !fromJSON(needs.plan.outputs.plan).draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -559,6 +592,7 @@ jobs:
     timeout-minutes: ${{ matrix.limit }}
     permissions:
       contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.rattle-select.outputs.tests) }}
@@ -600,6 +634,7 @@ jobs:
     timeout-minutes: ${{ matrix.limit }}
     permissions:
       contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.rattle-select.outputs.proofs) }}
@@ -635,7 +670,7 @@ jobs:
   lean:
     name: Lean model ${{ matrix.model }}
     needs: [plan, stage1-repo, stage1-workflows, stage1-scripts, stage1-rust, antt-fast, stack-tests, ci-controls]
-    if: ${{ !cancelled() && !failure() && github.event_name != 'merge_group' && fromJSON(needs.plan.outputs.plan).lean[0] != null && !fromJSON(needs.plan.outputs.plan).draft }}
+    if: ${{ !cancelled() && !failure() && needs.plan.result == 'success' && github.event_name != 'merge_group' && fromJSON(needs.plan.outputs.plan).lean[0] != null && !fromJSON(needs.plan.outputs.plan).draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -664,7 +699,7 @@ jobs:
   landing:
     name: devloop --landing (Linux x86-64)
     needs: [plan, stage1-repo, stage1-workflows, stage1-scripts, stage1-rust, stack-tests, ci-controls]
-    if: ${{ !cancelled() && !failure() && github.event_name == 'merge_group' && fromJSON(needs.plan.outputs.plan).antt.run }}
+    if: ${{ !cancelled() && !failure() && needs.plan.result == 'success' && github.event_name == 'merge_group' && fromJSON(needs.plan.outputs.plan).antt.run }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
     permissions:
@@ -699,7 +734,7 @@ jobs:
   macos:
     name: release build (macOS arm64)
     needs: [plan, stage1-repo, stage1-workflows, stage1-scripts, stage1-rust, stack-tests, ci-controls]
-    if: ${{ !cancelled() && !failure() && github.event_name == 'merge_group' && fromJSON(needs.plan.outputs.plan).antt.run }}
+    if: ${{ !cancelled() && !failure() && needs.plan.result == 'success' && github.event_name == 'merge_group' && fromJSON(needs.plan.outputs.plan).antt.run }}
     runs-on: macos-latest
     timeout-minutes: 120
     permissions:
@@ -723,8 +758,8 @@ jobs:
   # required must have succeeded; skipped and cancelled are failures there. The copy of
   # gate.py is the base's, not the change's.
   ci-ok:
-    name: ci-ok
-    if: ${{ always() }}
+    name: ${{ github.event.action == 'edited' && github.event.changes.base == null && 'ci-edit' || 'ci-ok' }}
+    if: ${{ always() && (github.event.action != 'edited' || github.event.changes.base != null) }}
     needs: [plan, stage1-repo, stage1-workflows, stage1-scripts, ci-controls, stage1-rust, antt-fast, stack-tests, antt-shards, antt-proofs, stack-controls, x86-run, rattle-select, rattle-stamp, rattle-compiler, rattle-tests, rattle-proofs, lean, landing, macos]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -742,6 +777,19 @@ jobs:
           path: subject
           sparse-checkout: tools/ci
           persist-credentials: false
+      - name: A run against another base than the default one proves nothing about it
+        # The plan is made from the base of the change, so a change that was checked against a side branch (small plan) and then
+        # turned to the default branch would be green for a plan that was never made for it. Its base changed: that starts this run
+        # again (`edited`), and until the base is the default one, this check is red.
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref != github.event.repository.default_branch }}
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          message="This pull request is checked against $BASE, and what it selects there says nothing about $DEFAULT. Change its base to $DEFAULT: that starts the checks again."
+          echo "::error::$message"
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
       - id: pick
         # The tools come from the base. Only a base that has no tools/ci yet (the change that brings them)
         # falls back to the change's own copy, and the summary says so.

@@ -1,0 +1,322 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The Windows twin of `zeroed.rt`, which a build for Windows reads in its place. Nothing here is proved.
+//!
+//! A worker's tables take about 7 GiB, of which it touches some megabytes. Linux counts a page once it is written.
+//! Windows counts all that is committed, touched or not, against the memory and the page file, so four workers
+//! needed 28 GiB of them.
+//!
+//! So here the tables are a view of a temporary file, which is sparse, and gone when its handle is closed. Microsoft's
+//! page on file-backed sections (windows-hardware/drivers/kernel/file-backed-and-page-file-backed-sections) says that
+//! such a view "does not use any space in the page files". A page starts as zeros, and Windows keeps a written one in
+//! memory while it can (`FILE_ATTRIBUTE_TEMPORARY`).
+//!
+//! Memory that is only reserved, and committed by an exception handler when it is touched, would not do. Windows
+//! writes the exception below `rsp`, where the baseline and the quick code and the runtime's routines keep values. The
+//! page faults of a view are answered by the kernel, and no code of the program sees them.
+//!
+//! Where no such file can be made, or the disk is nearly full, the tables are committed as other memory is.
+
+ghost { from Rattle.o3_pipeline.specs.Ready use Ready as Ready_ };
+ghost { from RattleLemmas.Options use IfSome };
+
+use o3::Tables;
+use o3_passes::counts::Trained;
+use o3_passes::{Back, Middle};
+use refusal::Outcome;
+use simplify::skipped;
+use std::os::windows::bcryptprimitives::ProcessPrng;
+use std::os::windows::consts::{
+    CREATE_NEW, DELETE, FILE_ATTRIBUTE_NOT_CONTENT_INDEXED, FILE_ATTRIBUTE_TEMPORARY,
+    FILE_FLAG_DELETE_ON_CLOSE, FILE_MAP_READ, FILE_MAP_WRITE, FILE_SUPPORTS_SPARSE_FILES,
+    FSCTL_SET_SPARSE, FileRemoteProtocolInfo, GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE,
+    PAGE_READWRITE,
+};
+use std::os::windows::kernel32::{
+    CloseHandle, CreateFileMappingW, CreateFileW, DeviceIoControl, GetDiskFreeSpaceExW,
+    GetFileInformationByHandleEx, GetTempPathW, GetVolumeInformationByHandleW, MapViewOfFile,
+};
+use std::os::windows::types::{Handle, Overlapped};
+
+const MIB: usize = 1 << 20;
+
+/// Each table starts at a multiple of this, as a block of `VirtualAlloc` does.
+const GRANULE: usize = 1 << 16;
+
+/// How much room the disk has to have for a view. NTFS writes nothing, but it sets room aside for a part of the file
+/// when that is first touched, and a touch that finds none ends the process (`STATUS_IN_PAGE_ERROR`, 0xC0000006). Eight
+/// workers took between 385 and 785 MB on the compiler's largest crates. One worker can't take more than its tables.
+const FREE_ON_DISK: u64 = 8 << 30;
+
+/// The longest answer of `GetTempPathW`, which counts no zero.
+const LONGEST_FOLDER: usize = 261;
+
+const NO_BYTES: *mut u8 = 0 as *mut u8;
+
+/// The size of each table, as in `zeroed.rt`. If one is missing here, `Room::table` runs out, and there is no worker.
+fn sizes() -> [usize; 17] {
+    let function = size_of::<mid::Func>();
+    let low = size_of::<wide_x64_low::Func>();
+    [
+        function,
+        function,
+        size_of::<ids::Signatures>(),
+        size_of::<equation_func::Tables>(),
+        size_of::<simplify::Saved>(),
+        size_of::<simplify::Scratch>(),
+        low,
+        low,
+        low,
+        size_of::<x64_select::Scratch>(),
+        size_of::<x64_double::Tables>(),
+        size_of::<register_alloc::Scratch>(),
+        size_of::<x64_layout::apart::Scratch>(),
+        size_of::<x64_layout::base::Scratch>(),
+        size_of::<tails::Scratch<x64::Cond>>(),
+        size_of::<x64_select::shorter::Scratch>(),
+        size_of::<o3_emit::Tables>(),
+    ]
+}
+
+/// What Windows commits for a worker's view, where it keeps the state of each page: 14 MiB, measured on Windows
+/// Server 2025. `has_room` asks for 1 GiB on top, for the heap of all workers. The compiler's largest crate
+/// (`simplify`) takes 0.9 GiB of it with eight, and too little ends the process with no message.
+pub fn bytes() -> usize {
+    16 * MIB
+}
+
+/// `None` if the system has no room for them.
+pub fn tables() -> Option<Tables>
+    ensures { IfSome result Ready_ }
+{
+    let mut room = Room::fresh()?;
+    let passes = o3_passes::Tables {
+        function: room.table()?,
+        signatures: room.table()?,
+        equations: room.table()?,
+        middle: middle(&mut room)?,
+        back: back(&mut room)?,
+    };
+    let emitter = room.table()?;
+    Some(Tables {
+        passes,
+        emitter,
+        refused_plan: false,
+    })
+}
+
+fn middle(room: &mut Room) -> Option<Middle> {
+    Some(Middle {
+        spare: room.table()?,
+        saved: room.table()?,
+        simplify: room.table()?,
+        skipped: skipped::NONE,
+        refused_simplified: None,
+        is_scalar: false,
+        last: Outcome::Ok,
+    })
+}
+
+fn back(room: &mut Room) -> Option<Back> {
+    Some(Back {
+        selected: room.table()?,
+        spare: room.table()?,
+        allocated: room.table()?,
+        trained: Trained::none(),
+        select: room.table()?,
+        double: room.table()?,
+        allocator: room.table()?,
+        apart: room.table()?,
+        base: room.table()?,
+        tails: room.table()?,
+        shorter: room.table()?,
+        last: Outcome::Ok,
+        refused_pairs: false,
+    })
+}
+
+/// Where one worker's tables come from. No table is ever given back, so neither is a view.
+#[derive(Drop)]
+struct Room {
+    /// The part of the view that no table has yet, or null if each table is to be a block of its own.
+    next: *mut u8,
+    left: usize,
+}
+
+impl Room {
+    fn fresh() -> Option<Room> {
+        let mut left: usize = 0;
+        for size in sizes() {
+            left = left.saturating_add(in_granules(size));
+        }
+        if let Some(next) = view(left) {
+            return Some(Room { next, left });
+        }
+        if !has_memory() {
+            return None;
+        }
+        Some(Room {
+            next: NO_BYTES,
+            left: 0,
+        })
+    }
+
+    /// Zeros are a valid value of every table.
+    fn table<T: Drop + 'static>(&mut self) -> Option<&'static mut T> {
+        if self.next as usize == 0 {
+            let zeros: Vec<T> = unsafe { Vec::one_zeroed() };
+            return zeros.leak().first_mut();
+        }
+        let size = in_granules(size_of::<T>());
+        if size > self.left {
+            return None;
+        }
+        let table = self.next as *mut T;
+        self.next = self.next.wrapping_add(size);
+        self.left = self.left.wrapping_sub(size);
+        Some(unsafe { &mut *table })
+    }
+}
+
+fn in_granules(size: usize) -> usize {
+    size.div_ceil(GRANULE).saturating_mul(GRANULE)
+}
+
+/// Whether Windows commits every table and leaves the heap 1 GiB. This is only for tables that are no view.
+fn has_memory() -> bool {
+    let mut held = Vec::new();
+    for size in sizes() {
+        let mut part = Vec::<u8>::new();
+        if part.try_reserve_exact(size).is_err() {
+            return false;
+        }
+        held.push(part);
+    }
+    Vec::<u8>::new().try_reserve_exact(1024 * MIB).is_ok()
+}
+
+/// Zeros that take memory once they are touched.
+fn view(size: usize) -> Option<*mut u8> {
+    let file = temporary_file()?;
+    let start = view_of(file, size);
+    if start.is_none() {
+        unsafe { CloseHandle(file) };
+    }
+    // Otherwise the handle stays open, and Windows closes it when the process ends, however that happens.
+    start
+}
+
+/// A new file in the user's folder for such files. Nobody else can open it.
+fn temporary_file() -> Option<Handle> {
+    let mut name = [0u16; LONGEST_FOLDER + 48];
+    let mut at = unsafe { GetTempPathW(LONGEST_FOLDER as u32, name.as_mut_ptr()) } as usize;
+    if at == 0 || at > LONGEST_FOLDER || free_in(name.as_ptr()) < FREE_ON_DISK {
+        return None;
+    }
+    let mut random = [0u8; 16];
+    unsafe { ProcessPrng(random.as_mut_ptr(), random.len()) };
+    for byte in *b"rattle-" {
+        name[at] = byte as u16;
+        at += 1;
+    }
+    for byte in random {
+        name[at] = HEX[(byte / 16) as usize] as u16;
+        name[at + 1] = HEX[(byte % 16) as usize] as u16;
+        at += 2;
+    }
+    for byte in *b".tmp" {
+        name[at] = byte as u16;
+        at += 1;
+    }
+    let file = unsafe {
+        CreateFileW(
+            name.as_ptr(),
+            GENERIC_READ | GENERIC_WRITE | DELETE,
+            0,
+            NO_BYTES,
+            CREATE_NEW,
+            FILE_ATTRIBUTE_TEMPORARY
+                | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED
+                | FILE_FLAG_DELETE_ON_CLOSE,
+            0,
+        )
+    };
+    (file != INVALID_HANDLE_VALUE).then_some(file)
+}
+
+/// The bytes that this user may still write to the disk of a folder, or 0 if Windows does not say.
+fn free_in(folder: *const u16) -> u64 {
+    let mut free: u64 = 0;
+    let no_number = 0 as *mut u64;
+    unsafe { GetDiskFreeSpaceExW(folder, &mut free as *mut u64, no_number, no_number) };
+    free
+}
+
+const HEX: [u8; 16] = *b"0123456789abcdef";
+
+/// `None` leaves nothing behind but the file.
+fn view_of(file: Handle, size: usize) -> Option<*mut u8> {
+    if !can_be_sparse(file) {
+        return None;
+    }
+    let mut returned: u32 = 0;
+    let is_sparse = unsafe {
+        DeviceIoControl(
+            file,
+            FSCTL_SET_SPARSE,
+            NO_BYTES,
+            0,
+            NO_BYTES,
+            0,
+            &mut returned as *mut u32,
+            0 as *mut Overlapped,
+        )
+    };
+    if is_sparse == 0 {
+        return None;
+    }
+    // This gives the file its size, and no room on the disk.
+    let section = unsafe {
+        CreateFileMappingW(
+            file,
+            NO_BYTES,
+            PAGE_READWRITE,
+            (size >> 32) as u32,
+            (size & 0xFFFF_FFFF) as u32,
+            0 as *const u16,
+        )
+    };
+    if section == 0 {
+        return None;
+    }
+    let start = unsafe { MapViewOfFile(section, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, 0) };
+    // A view keeps its section.
+    unsafe { CloseHandle(section) };
+    (start as usize != 0).then_some(start)
+}
+
+/// A file that can't be sparse would take its whole size on the disk. One on another machine would send its pages there.
+fn can_be_sparse(file: Handle) -> bool {
+    let mut flags: u32 = 0;
+    let no_number = 0 as *mut u32;
+    let is_known = unsafe {
+        GetVolumeInformationByHandleW(
+            file,
+            0 as *mut u16,
+            0,
+            no_number,
+            no_number,
+            &mut flags as *mut u32,
+            0 as *mut u16,
+            0,
+        )
+    };
+    if is_known == 0 || flags & FILE_SUPPORTS_SPARSE_FILES == 0 {
+        return false;
+    }
+    // Windows answers this only for a file that it reaches through a network protocol.
+    let mut protocol = [0u32; 32];
+    let at = protocol.as_mut_ptr() as *mut u8;
+    unsafe { GetFileInformationByHandleEx(file, FileRemoteProtocolInfo, at, 128) == 0 }
+}

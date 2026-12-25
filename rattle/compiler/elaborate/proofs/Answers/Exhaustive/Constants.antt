@@ -7,11 +7,12 @@ use Rattle.elaborate.crate.needs {𝓁} as goal
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.typeck.specs.Ids use HasExpr
+from Rattle.typeck.specs.Ids use HasClosure, HasExpr
+from RattleLemmas.Proofs.Quantifiers use All-pop, All-push, All-tail_of_eq
 from RattleLemmas.Proofs.Rules use common_steps, elements
 from std.List use ◌∷◌
 from std.Logic use inl, inr
-from std.Path use ◌≡◌
+from std.Path use sym, ◌≡◌
 
 pub exhaustive-constants-equality_of-returns-clause-typed :
     goal.exhaustive-constants-equality_of-returns-clause-typed-goal
@@ -58,3 +59,90 @@ pub exhaustive-constants-variant_of_value-loop-fields-preserved :
     goal.exhaustive-constants-variant_of_value-loop-fields-preserved-goal
 exhaustive-constants-variant_of_value-loop-fields-preserved known =
     first_of (grind usual, grind (usual, common_steps), grind (usual, elements))
+
+pub exhaustive-constants-is_matchable-add_fields-requires-clause-known :
+    goal.exhaustive-constants-is_matchable-add_fields-requires-clause-known-goal
+exhaustive-constants-is_matchable-add_fields-requires-clause-known known =
+    let (rest, _) =
+      All-pop (λ it. HasExpr known.args.tree.now it.0) _ _ _
+        (bridge.popped _ known.pop.ensures.last known.pop.ensures.rest) known.loop-parts.invariant.1 in
+    (grind usual, rest)
+
+pub exhaustive-constants-is_matchable-add_fields-in-Update-requires-clause-known :
+    goal.exhaustive-constants-is_matchable-add_fields-in-Update-requires-clause-known-goal
+exhaustive-constants-is_matchable-add_fields-in-Update-requires-clause-known known =
+    let (rest, _) =
+      All-pop (λ it. HasExpr known.args.tree.now it.0) _ _ _
+        (bridge.popped _ known.pop.ensures.last known.pop.ensures.rest) known.loop-parts.invariant.1 in
+    (grind usual, rest)
+
+pub exhaustive-constants-is_matchable-loop-parts-preserved :
+    goal.exhaustive-constants-is_matchable-loop-parts-preserved-goal
+exhaustive-constants-is_matchable-loop-parts-preserved known =
+    let (rest, _) =
+      All-pop (λ it. HasExpr known.args.tree.now it.0) _ _ _
+        (bridge.popped _ known.pop.ensures.last known.pop.ensures.rest) known.loop-parts.invariant.1 in
+    let extends = known.loop-parts.invariant.0 in
+    elim known.after-match.branch [
+      | inl way ↦ rw (way.cx-is, way.parts-is) (extends, elim way.match-promoted_value.branch [
+        | inl it ↦ rw (it.parts-is, it.push.ensures.value)
+          (All-push (λ it. HasExpr known.args.tree.now it.0) _ _ rest
+            (rw it.in-Some-promoted_value.is at way.promoted_value.ensures.typed))
+        | inr it ↦ rw it.parts-is rest
+      ])
+      | inr (inl way) ↦ rw (way.cx-is, way.parts-is) (extends, rest)
+      | inr (inr (inl way)) ↦ rw (way.cx-is, way.parts-is) (extends, rest)
+      | inr (inr (inr (inl way))) ↦ rw (way.cx-is, way.parts-is) (extends, rest)
+      | inr (inr (inr (inr (inl way)))) ↦ rw (way.cx-is, way.parts-is) (extends, rest)
+      | inr (inr (inr (inr (inr (inl way))))) ↦
+        let has : HasExpr known.args.tree.now way.after-match-in-Deref-2.inner = elim way.after-match-in-Deref-2.branch [
+          | inl it ↦ rw it.inner-is (grind usual)
+          | inr (inl it) ↦ rw it.inner-is (grind usual)
+          | inr (inr (inl it)) ↦ rw it.inner-is (grind usual)
+          | inr (inr (inr (inl it))) ↦ rw it.inner-is (grind usual)
+          | inr (inr (inr (inr (inl it)))) ↦ rw it.inner-is (grind usual)
+          | inr (inr (inr (inr (inr (inl it))))) ↦ rw it.inner-is (grind usual)
+          | inr (inr (inr (inr (inr (inr (inl it)))))) ↦ rw it.inner-is (grind usual)
+          | inr (inr (inr (inr (inr (inr (inr (inl it))))))) ↦ rw it.inner-is (grind usual)
+          | inr (inr (inr (inr (inr (inr (inr (inr it))))))) ↦ rw it.inner-is (grind usual)
+        ] in
+        rw (way.cx-is, way.parts-is, way.push-in-Deref.ensures.value)
+          (extends, All-push (λ it. HasExpr known.args.tree.now it.0) _ _ rest has)
+      | inr (inr (inr (inr (inr (inr (inl way)))))) ↦
+        let has : HasExpr known.args.tree.now way.after-match-in-Field-2.inner = elim way.after-match-in-Field-2.branch [
+          | inl it ↦ rw it.inner-is (grind usual)
+          | inr (inl it) ↦ rw it.inner-is (grind usual)
+          | inr (inr it) ↦ rw it.inner-is (grind usual)
+        ] in
+        rw (way.cx-is, way.parts-is, way.push-in-Field.ensures.value)
+          (extends, All-push (λ it. HasExpr known.args.tree.now it.0) _ _ rest has)
+      | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦ rw (way.cx-is, way.parts-is)
+        (grind (usual, common_steps, extends, way.compares_by_fields-is_fine.ensures.typed), way.add_fields.ensures.typed)
+      | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦ rw (way.cx-is, way.parts-is, way.push-in-Update.ensures.value)
+        (grind (usual, common_steps, extends, way.compares_by_fields-is_fine-in-Update.ensures.typed),
+          All-push (λ it. HasExpr known.args.tree.now it.0) _ _ way.add_fields-in-Update.ensures.typed (grind usual))
+      | inr (inr (inr (inr (inr (inr (inr (inr (inr way)))))))) ↦ rw (way.cx-is, way.parts-is) (extends, rest)
+    ]
+
+pub exhaustive-constants-add_fields-loop-field-preserved :
+    goal.exhaustive-constants-add_fields-loop-field-preserved-goal
+exhaustive-constants-add_fields-loop-field-preserved known =
+    let same : known.into_iter.result ≡ known.fields.result.now = grind_qf in
+    let counted = known.loop-field.invariant in
+    let field = known.in-Some.field-0.now in
+    let steps : known.loop-field.field-iterator ≡ field ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let item = loops.counted_item counted same steps field in
+    let has : HasExpr known.args.tree.now field.1 =
+      rw (sym item) at
+        (known.fields.ensures.value counted.index field (loops.counted_inside counted same steps)) in
+    loops.counted_step counted steps
+      (rw known.push.ensures.value (All-push (λ it. HasExpr known.args.tree.now it.0) _ _ counted.holds has))
+
+pub exhaustive-constants-promoted_value-loop-index-preserved :
+    goal.exhaustive-constants-promoted_value-loop-index-preserved-goal
+exhaustive-constants-promoted_value-loop-index-preserved known =
+    let steps : known.loop-index.index-iterator.source ≡ known.in-Some.field-0.1.now
+          ∷ known.borrow-next.new.source =
+      grind_qf in
+    All-tail_of_eq (HasClosure known.args.tree.now) _ _ _ steps known.loop-index.invariant

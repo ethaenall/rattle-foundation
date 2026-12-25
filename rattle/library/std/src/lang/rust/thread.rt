@@ -92,25 +92,34 @@ impl<T> Debug for JoinHandle<T> {
 // ---- Options
 
 /// If Linux refuses the thread, the closure is dropped and the result is `Err`.
-#[derive(Drop)]
+#[derive(Debug, Drop)]
 pub struct Builder {
     name: Option<String>,
-    stack_size: usize,
+    /// As it was given.
+    stack_size: Option<usize>,
+    /// Always `false`. Rust's has it, and prints it.
+    no_hooks: bool,
 }
 
 impl Builder {
     pub fn new() -> Builder {
-        Builder { name: None, stack_size: 0 }
+        Builder { name: None, stack_size: None, no_hooks: false }
     }
 
     pub fn name(self, name: String) -> Builder {
-        Builder { name: Some(name), stack_size: self.stack_size }
+        Builder { name: Some(name), stack_size: self.stack_size, no_hooks: false }
     }
 
     /// A size that is too small for any work is raised. 0 means the default.
     pub fn stack_size(self, size: usize) -> Builder {
-        let stack_size = if size == 0 { 0 } else { size.max(LEAST_STACK_BYTES) };
-        Builder { name: self.name, stack_size }
+        Builder { name: self.name, stack_size: Some(size), no_hooks: false }
+    }
+
+    fn stack_bytes(&self) -> usize {
+        match self.stack_size {
+            None | Some(0) => 0,
+            Some(size) => size.max(LEAST_STACK_BYTES),
+        }
     }
 
     #[partial]
@@ -119,8 +128,8 @@ impl Builder {
         F: FnOnce() -> T + Unconditional + Send + Drop + 'static,
         T: Send + Drop + 'static,
     {
+        let options = thread::Builder::new().stack_size(self.stack_bytes());
         let (shared, copy) = Shared::pair(self.name);
-        let options = thread::Builder::new().stack_size(self.stack_size);
         let started = options.spawn(move || copy.run(work))?;
         Ok(JoinHandle { shared, ending: Ending::of(started) })
     }
@@ -135,8 +144,9 @@ impl Builder {
         F: FnOnce() -> T + Unconditional + Send + Drop + 'scope,
         T: Send + Drop + 'scope,
     {
+        let stack_bytes = self.stack_bytes();
         let (shared, copy) = Shared::pair(self.name);
-        let ending = scope.threads.try_spawn_to_end(self.stack_size, move || copy.run(work))?;
+        let ending = scope.threads.try_spawn_to_end(stack_bytes, move || copy.run(work))?;
         Ok(ScopedJoinHandle { handle: JoinHandle { shared, ending }, scope: PhantomData })
     }
 }

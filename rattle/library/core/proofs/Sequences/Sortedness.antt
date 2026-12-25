@@ -1,0 +1,31 @@
+-- Copyright 2026 The Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- What the tactic leaves of the questions whether a slice is in an order that a function gives.
+from RattleGenerated.Prelude use ThisTarget
+mod Sortedness {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.core.crate.needs {𝓁} as needs
+from Rattle.core.specs.Traits.Iterator use begins, turns
+from std.Path use refl
+
+pub slice-sortedness-impl-RefSlice-a-T-is_sorted_by-loop-later-init :
+    needs.slice-sortedness-impl-RefSlice-a-T-is_sorted_by-loop-later-init-goal
+slice-sortedness-impl-RefSlice-a-T-is_sorted_by-loop-later-init _ _ = begins
+
+pub slice-sortedness-impl-RefSlice-a-T-is_sorted_by-loop-later-preserved :
+    needs.slice-sortedness-impl-RefSlice-a-T-is_sorted_by-loop-later-preserved-goal
+slice-sortedness-impl-RefSlice-a-T-is_sorted_by-loop-later-preserved _ known =
+    turns _ _ _ known.in-Some-next.field-0.now _ _ _ known.loop-later.invariant
+      (rw known.in-Some-next.is at known.next.ensures.value)
+      (refl, rw known.if-not-is_in_order.is at known.is_in_order.ensures.value)
+
+pub slice-sortedness-impl-RefSlice-a-T-is_sorted_by_key-loop-item-init :
+    needs.slice-sortedness-impl-RefSlice-a-T-is_sorted_by_key-loop-item-init-goal
+slice-sortedness-impl-RefSlice-a-T-is_sorted_by_key-loop-item-init _ _ = begins
+
+pub slice-sortedness-impl-RefSlice-a-T-is_sorted_by_key-loop-item-preserved :
+    needs.slice-sortedness-impl-RefSlice-a-T-is_sorted_by_key-loop-item-preserved-goal
+slice-sortedness-impl-RefSlice-a-T-is_sorted_by_key-loop-item-preserved _ known =
+    turns _ _ _ known.in-Some-next.field-0.now _ _ _ known.loop-item.invariant
+      (rw known.in-Some-next.is at known.next.ensures.value)
+      (known.key_of-later.ensures.value, grind)

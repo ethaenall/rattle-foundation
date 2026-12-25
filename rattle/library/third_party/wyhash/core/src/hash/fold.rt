@@ -151,7 +151,7 @@ fn read_u32(bytes: &[u8], end: usize) -> u64
 
 /// The eight bytes before `end`, the lowest first.
 #[inline(always)]
-pub(crate) fn read_u64(bytes: &[u8], end: usize) -> u64
+pub(crate) const fn read_u64(bytes: &[u8], end: usize) -> u64
     requires { (8 ≤ end) × (end ≤ length bytes.now) }
     ensures is { result ≡ specs.hash.read_u64 bytes.now end }
     ensures are_bytes { (i : ℕ) → end - 8 ≤ i → i < end → specs.hash.get_or bytes.now i 0 < 256 }
@@ -167,7 +167,7 @@ pub(crate) fn read_u64(bytes: &[u8], end: usize) -> u64
 /// For a machine that has the highest byte first.
 #[cold]
 #[inline(never)]
-fn gather_u64(bytes: &[u8], end: usize) -> u64
+const fn gather_u64(bytes: &[u8], end: usize) -> u64
     requires { (8 ≤ end) × (end ≤ length bytes.now) }
     ensures { result ≡ specs.hash.read_u64 bytes.now end }
 {

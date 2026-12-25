@@ -7,7 +7,7 @@
 mod hook;
 mod location;
 
-pub use hook::{PanicHookInfo, set_hook, take_hook};
+pub use hook::{PanicHookInfo, PanicHookInfo as PanicInfo, set_hook, take_hook};
 pub use location::Location;
 pub(crate) use hook::report;
 use core::any::Any;

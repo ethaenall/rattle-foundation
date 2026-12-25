@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by the Open Rattle contributors, 2026.
 
 //! Text that can grow.
 
@@ -9,6 +10,7 @@ mod capacity;
 mod decoding;
 mod drain;
 mod editing;
+mod extending;
 mod from_str;
 mod lossy;
 mod splicing;
@@ -28,6 +30,9 @@ use core::ops::{Add, AddAssign, DerefStr};
 use core::option::ToTarget;
 use core::str::pattern::{AnyText, Pattern};
 use core::str::{self, FromStr, Utf8Error};
+
+/// What parsing a `String` gives, which can't fail.
+pub type ParseError = Infallible;
 
 /// A contract sees the list of its bytes. They are always UTF-8, which `as_bytes` ensures.
 #[derive(Drop)]
@@ -108,10 +113,18 @@ impl String {
     }
 
     #[inline]
-    pub fn into_bytes(self) -> Vec<u8>
+    pub const fn into_bytes(self) -> Vec<u8>
         ensures { result ≡ self }
     {
         self.bytes
+    }
+
+    /// The buffer, length and capacity of its bytes.
+    #[inline]
+    pub fn into_raw_parts(self) -> (*mut u8, usize, usize)
+        ensures { (result.1 ≡ length self) × (result.1 ≤ result.2) }
+    {
+        self.bytes.into_raw_parts()
     }
 
     #[inline]
@@ -139,14 +152,14 @@ impl String {
     }
 
     #[inline]
-    pub fn len(&self) -> usize
+    pub const fn len(&self) -> usize
         ensures { result ≡ length self.now }
     {
         self.bytes.len()
     }
 
     #[inline]
-    pub fn is_empty(&self) -> bool
+    pub const fn is_empty(&self) -> bool
         ensures { result ≡ eqb (length self.now) 0 }
     {
         self.bytes.len() == 0

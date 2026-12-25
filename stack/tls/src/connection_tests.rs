@@ -932,6 +932,35 @@ mod tests {
     }
 
     #[test]
+    fn an_abort_says_internal_error_after_the_data_and_never_close_notify() {
+        let (mut conn, mut client) = connected(1 << 20);
+        assert_eq!(conn.write(b"half of it").unwrap(), 10);
+        conn.abort("cut short");
+        conn.abort("again");
+        conn.close();
+        let Status::Failed(failed) = conn.status() else { panic!("{:?}", conn.status()) };
+        assert_eq!((failed.alert.description, failed.reason, failed.from_peer), (A::InternalError, "cut short", false));
+        assert!(conn.write(b"more").is_err());
+        let out = conn.output();
+        client.process(&out, 1 << 20);
+        assert_eq!((client.data.as_slice(), client.alerts.as_slice()), (&b"half of it"[..], &[failed.alert][..]));
+        assert!(conn.output().is_empty());
+        // The peer may have ended its own side: ours still says it.
+        let (mut conn, mut client) = connected(1 << 20);
+        let bye = client.protected(ContentType::Alert, &Alert::close_notify().to_bytes());
+        feed(&mut conn, &bye, 1 << 20).unwrap();
+        conn.abort("cut short");
+        client.process(&conn.output(), 1 << 20);
+        assert_eq!(client.alerts, [failed.alert]);
+        // What has said its `close_notify` has ended.
+        let (mut conn, mut client) = connected(1 << 20);
+        conn.close();
+        conn.abort("too late");
+        client.process(&conn.output(), 1 << 20);
+        assert_eq!((client.alerts.as_slice(), conn.status()), (&[Alert::close_notify()][..], Status::Closing));
+    }
+
+    #[test]
     fn a_transport_that_ends_without_close_notify_is_truncated() {
         let (mut conn, _) = connected(1 << 20);
         assert_eq!(conn.end_of_input(), Err(Truncated));

@@ -53,7 +53,7 @@ pub const fn from_ref<T>(item: &T) -> &[T]
 
 /// Shows a proof the range of every element, which it otherwise learns only where the code indexes one.
 #[inline]
-pub fn are_bytes(items: &[u8])
+pub const fn are_bytes(items: &[u8])
     ensures { (index : ℕ) → specs.slice.get_or items.now index 0 < 256 }
 {}
 
@@ -77,7 +77,7 @@ pub(crate) const fn array_of_one<T>(item: &mut T) -> &mut [T; 1]
 }
 
 #[inline]
-pub(crate) fn as_cells<T>(values: &mut [T]) -> &[Cell<T>]
+pub(crate) const fn as_cells<T>(values: &mut [T]) -> &[Cell<T>]
     ensures { length result.now ≡ length values.old }
 {
     // This shows the logic that a cell has a layout.

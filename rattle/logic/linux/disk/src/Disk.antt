@@ -46,9 +46,11 @@ content file = elim file.later [ [] ↦ file.synced | newest ∷ _ ↦ newest ]
 abbrev pub changed : File → Bytes → File
 changed file bytes = record file { later = bytes ∷ file.later }
 
--- A gap before the bytes reads as zeros.
+-- A gap before the bytes reads as zeros. A write of no bytes makes no gap: it changes nothing.
 abbrev pub overwrite : Bytes → (at : ℕ) → Bytes → Bytes
-overwrite old at bytes =
+overwrite old _ [] = old
+overwrite old at (byte ∷ more) =
+    let bytes = byte ∷ more in
     take at old ++ replicate (at - length old) 0 ++ bytes ++ drop (at + length bytes) old
 
 abbrev pub resize : Bytes → (size : ℕ) → Bytes

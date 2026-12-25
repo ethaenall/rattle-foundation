@@ -648,3 +648,78 @@ fn a_tls_error_while_a_copy_looks_at_what_the_server_sent_is_a_tls_error() {
     assert!(!conn.is_usable());
     fake.finish();
 }
+
+// ---- roots from the text of a PEM file ----
+
+/// A certificate as `openssl x509` and every CA's download write it: 64 characters to a line.
+fn pem_of(der: &[u8]) -> String {
+    let body = crate::base64::encode(der);
+    let lines: Vec<&str> = body.as_bytes().chunks(64).map(|c| std::str::from_utf8(c).unwrap()).collect();
+    format!("-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n", lines.join("\n"))
+}
+
+#[test]
+fn roots_read_from_pem_text_are_the_roots_that_a_server_is_checked_against() {
+    let pki = Pki::new();
+    // The file as a person has it: a comment before the block, and a second certificate after it.
+    let other = certificate("Other Root", "Other Root", &key(2), &key(2), None, (FROM, TO));
+    let text = format!("# the root of the test\n{}\n{}", pem_of(&pki.root), pem_of(&other));
+    let roots = Arc::new(crate::roots::from_pem(&text).unwrap());
+    assert_eq!(roots.len(), 2);
+    let fake = serve(pki, |p| {
+        p.trust_login();
+        assert_eq!(p.msg(), (b'X', vec![]));
+        assert!(p.closed());
+    });
+    let conn = Connection::connect(&secure(&fake, roots), &options()).unwrap();
+    conn.close().unwrap();
+    fake.finish();
+}
+
+#[test]
+fn a_pem_file_with_the_wrong_root_does_not_let_a_server_in() {
+    let pki = Pki::new();
+    // Another CA: the chain does not lead to the root in the file.
+    let stranger = certificate("Other Root", "Other Root", &key(2), &key(2), None, (FROM, TO));
+    let roots = Arc::new(crate::roots::from_pem(&pem_of(&stranger)).unwrap());
+    let fake = serve_refused(pki);
+    let result = Connection::connect(&secure(&fake, roots), &options());
+    assert!(matches!(result, Err(Error::Tls(_))), "{:?}", result.err());
+}
+
+#[test]
+fn a_pem_text_that_holds_no_usable_certificate_says_so() {
+    let pki = Pki::new();
+    for text in ["", "not a certificate\n", "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"] {
+        let why = crate::roots::from_pem(text).unwrap_err();
+        assert!(why.starts_with("no certificate could be read from it"), "{why}");
+    }
+    // A block that is well framed and is not a certificate.
+    let why = crate::roots::from_pem("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n").unwrap_err();
+    assert!(why.contains("no certificate could be read") || why.contains("cannot be used"), "{why}");
+    // The root of the test is fine, and one cut short is not.
+    assert!(crate::roots::from_pem(&pem_of(&pki.root)).is_ok());
+    let mut broken = pki.root.clone();
+    broken.truncate(broken.len() - 3);
+    assert!(crate::roots::from_pem(&pem_of(&broken)).is_err());
+}
+
+/// One real handshake, and nothing after it: `SSLRequest`, the TLS handshake with the certificate checked, and the
+/// connection dropped before the start-up message, so no user name, no password and no statement is sent. It needs
+/// the network, so it is `#[ignore]`d: run it with `PROBE_HOST` (a host name that has a server) and `PROBE_ROOT`
+/// (the file with the root certificate, PEM) set, as `postgres-tests --ignored a_real_server`.
+#[test]
+#[ignore]
+fn a_real_server_is_reached_through_tls_with_the_certificate_checked_and_no_login() {
+    let host = std::env::var("PROBE_HOST").expect("PROBE_HOST");
+    let root = std::fs::read_to_string(std::env::var("PROBE_ROOT").expect("PROBE_ROOT")).unwrap();
+    let config = Config::new(&host, 5432, "nobody").tls(Arc::new(crate::roots::from_pem(&root).unwrap()));
+    let secure = crate::secure_config(&config, config.tls.as_ref().unwrap()).unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    let mut tcp = TcpStream::connect((host.as_str(), 5432)).unwrap();
+    crate::request_tls(&mut tcp, deadline).unwrap();
+    let started = std::time::Instant::now();
+    let stream = tls::stream::TlsStream::connect(tcp, secure, Some(deadline)).map_err(|e| format!("{e:?}"));
+    assert!(stream.is_ok(), "{:?}", stream.err());
+    eprintln!("handshake with {host}: {:?}", started.elapsed());
+}

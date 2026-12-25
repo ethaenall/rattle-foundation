@@ -4,17 +4,27 @@
 use crate::store::{Store, StoreError};
 use crate::MAX_NOTES;
 use postgres::{Config, Connection, Options};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 const SCHEMA: [&str; 2] = [
     "CREATE TABLE IF NOT EXISTS users (name text PRIMARY KEY, hash text NOT NULL)",
     "CREATE TABLE IF NOT EXISTS notes (id bigserial PRIMARY KEY, text text NOT NULL)",
 ];
 
+/// A connection that nobody has used for this long is not used again: the next
+/// statement opens a new one. A hosted database that scales to zero ends idle
+/// sessions, and a statement is better not the first thing to find out. Asking
+/// the old one first (`SELECT 1`) would not do: where a firewall dropped it
+/// without a word, the question waits for the whole limit of a statement.
+const IDLE: Duration = Duration::from_secs(30);
+
 /// One connection, opened again when it is no longer usable (the server
-/// restarted, a statement timed out).
+/// restarted, a statement timed out, it was idle and the server ended it).
 pub struct Database {
     config: Config,
     connection: Option<Connection>,
+    used: Instant,
 }
 
 fn failed(error: postgres::Error) -> StoreError {
@@ -26,12 +36,16 @@ impl Database {
     /// the database cannot be reached, so a wrong password stops the
     /// program at the start and not at the first request.
     pub fn connect(config: Config) -> Result<Database, StoreError> {
-        let mut database = Database { config, connection: None };
+        let mut database = Database { config, connection: None, used: Instant::now() };
         database.connection()?;
         Ok(database)
     }
 
     fn connection(&mut self) -> Result<&mut Connection, StoreError> {
+        if self.used.elapsed() > IDLE {
+            self.connection = None;
+        }
+        self.used = Instant::now();
         if !self.connection.as_ref().is_some_and(Connection::is_usable) {
             let mut connection = Connection::connect(&self.config, &Options::default()).map_err(failed)?;
             for sql in SCHEMA {
@@ -78,5 +92,62 @@ impl Store for Database {
             Some(row) => Ok(row.get_text(0).map_err(failed)?.map(str::to_string)),
             None => Ok(None),
         }
+    }
+}
+
+/// The settings from the variables that `psql` reads: `PGHOST`, `PGPORT`
+/// (5432), `PGUSER`, `PGPASSWORD`, `PGDATABASE`, and for TLS `PGSSLMODE` and
+/// `PGSSLROOTCERT`. `var` gives a variable, `read` gives the text of a file.
+/// `Ok(None)` means no `PGHOST`: keep the data in memory.
+///
+/// TLS is `verify-full` or nothing: `PGSSLMODE=verify-full` with
+/// `PGSSLROOTCERT=FILE` (PEM) checks the server's certificate against the
+/// roots in that file and the name in `PGHOST`; with neither variable the
+/// connection is plain, as before. Anything else is refused with a sentence
+/// that says what to change, so a setting is never quietly weaker than it
+/// looks. That includes a `PGSSLMODE` that is set and empty, which `psql`
+/// refuses too, and `PGCHANNELBINDING=require` (the word in the connection
+/// strings of some hosts): the client does no channel binding, so it says so
+/// and does not connect.
+pub fn config_from(
+    var: &dyn Fn(&str) -> Option<String>,
+    read: &dyn Fn(&str) -> Result<String, String>,
+) -> Result<Option<Config>, String> {
+    let (mode, root) = (var("PGSSLMODE"), var("PGSSLROOTCERT").filter(|file| !file.is_empty()));
+    match var("PGCHANNELBINDING").as_deref() {
+        None | Some("disable" | "prefer") => {}
+        Some("require") => {
+            return Err("PGCHANNELBINDING=require is not supported: this client does no channel binding (SCRAM-SHA-256-PLUS). Leave it out: PGSSLMODE=verify-full checks the server's certificate and name".into());
+        }
+        Some(other) => return Err(format!("PGCHANNELBINDING={other} is not one of disable, prefer, require")),
+    }
+    let Some(host) = var("PGHOST") else {
+        if mode.is_some() || root.is_some() {
+            return Err("PGSSLMODE or PGSSLROOTCERT is set, but PGHOST is not, so there is no database to connect to".into());
+        }
+        return Ok(None);
+    };
+    let port = var("PGPORT").map_or(Ok(5432), |port| port.parse()).map_err(|_| "PGPORT is not a port")?;
+    let user = var("PGUSER").ok_or("PGHOST is set, so PGUSER has to be")?;
+    let mut config = Config::new(&host, port, &user);
+    if let Some(password) = var("PGPASSWORD") {
+        config = config.password(&password);
+    }
+    if let Some(database) = var("PGDATABASE") {
+        config = config.database(&database);
+    }
+    match (mode.as_deref(), root) {
+        (None, None) => Ok(Some(config)),
+        (Some("verify-full"), Some(path)) => {
+            if path == "system" {
+                return Err("PGSSLROOTCERT=system is not supported: name the file with the root certificate".into());
+            }
+            let text = read(&path).map_err(|why| format!("PGSSLROOTCERT: cannot read {path}: {why}"))?;
+            let roots = postgres::roots::from_pem(&text).map_err(|why| format!("PGSSLROOTCERT: {path}: {why}"))?;
+            Ok(Some(config.tls(Arc::new(roots))))
+        }
+        (Some("verify-full"), None) => Err("PGSSLMODE=verify-full needs PGSSLROOTCERT, the file with the root certificate (PEM): the app has no roots of its own".into()),
+        (Some(other), _) => Err(format!("PGSSLMODE={other} is not supported: use verify-full, or leave PGSSLMODE out to connect without TLS")),
+        (None, Some(_)) => Err("PGSSLROOTCERT is set, but PGSSLMODE is not: set PGSSLMODE=verify-full to use it".into()),
     }
 }

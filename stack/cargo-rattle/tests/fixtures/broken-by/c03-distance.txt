@@ -1,0 +1,33 @@
+error: `distance` has goals that its tactic doesn't prove
+ --> src/lib.rt:5:1
+  |
+5 | pub fn distance(a: u32, b: u32) -> u32
+  | ^
+      this-call : ThisCall
+      args : { a : ℕ; b : ℕ; }
+      ranges : { a : args.a < (2 ^ 32); b : args.b < (2 ^ 32); }
+      if-a-b : { is : args.a < args.b; }
+    goal overflow_sub-result, line 8 : args.b ≤ args.a
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `Prim.Native.Nat.◌≤◌ known.args.b known.args.a`, at `known.args.b` = `1`, `known.args.a` = `0`
+      -- no longer known: if-a-b
+      if-a-b : { is : args.b ≤ args.a; }
+      -- no longer known: if-a-b
+      if-a-b : { branch :
+      | inl way
+        if-a-b : { is : args.a < args.b; }
+      | inr way
+        if-a-b : { is : args.b ≤ args.a; }
+      }
+    goal returns, line 8 : ⟦result + min a b ≡ max a b⟧ where a = args.a, b = args.b, result = args.a - args.b
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `Rattle.c03.contracts.distance-ensures-as-written {𝓁} record {} known.this-call known.args.a known.args.b (Prim.Native.Nat.◌-◌ known.args.a known.args.b)`
+      -- at `Prim.Native.Nat.max known.args.a known.args.b` = `1`, `Prim.Native.Nat.◌-◌ known.args.a known.args.b` = `0`, `Prim.Native.Nat.min known.args.a known.args.b` = `0`, `known.args.b` = `1`, `known.args.a` = `0`
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.c03.crate.needs use distance-overflow_sub-result-goal
+      pub distance-overflow_sub-result {𝓁} : distance-overflow_sub-result-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      distance-overflow_sub-result known = grind_qf

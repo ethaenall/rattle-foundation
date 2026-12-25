@@ -1,7 +1,8 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.head.crate.given use blank_start-given, find_end-given, tchar_end-given, vchar_end-given, field_end-given, blank_end-given, name_end-given, address_end-given, digits_end-given
+from Rattle.head.crate.given use blank_start-given, find_end-given, tchar_end-given, vchar_end-given, field_end-given, blank_end-given, name_end-given, address_end-given, digits_end-given, number_from-given
+from Rattle.head.specs.FramingLemmas use Carried
 from Rattle.head.specs.Grammar use is_blank, is_digit, is_field_byte, is_tchar, is_vchar
 from Rattle.head.specs.Host use is_address_byte, is_name_byte
 from Rattle.head.specs.Scan use Scanned
@@ -43,6 +44,11 @@ address_end = record {
 abbrev pub digits_end {𝓁} : digits_end-given {𝓁, _}
 digits_end = record {
   loop-i = λ now. Scanned is_digit now.text.now now.start now.i;
+}
+
+abbrev pub number_from {𝓁} : number_from-given {𝓁, _}
+number_from = record {
+  loop-i = λ now. Carried now.text.now now.at now.end now.acc now.i now.n;
 }
 
 abbrev pub blank_start {𝓁} : blank_start-given {𝓁, _}

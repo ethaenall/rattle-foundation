@@ -376,25 +376,27 @@ impl<'a> Scope<'a> {
         }
     }
 
-    /// The library has a second version of some members, which panics or gives a NaN where the first
-    /// has a precondition. A module sees one of them, by whether its operations are checked. `rivals`
-    /// has each impl for the head that may have the name.
+    /// The library has a second version of some members, for modules with some setting. A module sees
+    /// one of the two. `rivals` has each impl for the head that may have the name.
     fn is_in_use(&mut self, head: Head, owner: &Item, name: &str, rivals: &[ItemId]) -> bool
         requires { IsClosed (items_of self.old) }
         ensures { Stays self.old self.new }
     {
-        let (definitions, is_checked) = (self.definitions(), self.settings().checked_operations);
-        if definitions.is_checked_version(owner) {
-            return is_checked;
+        let (definitions, settings) = (self.definitions(), self.settings());
+        let version = definitions.version_of(owner);
+        if version.is_second() {
+            return version.is_second_for(settings);
         }
-        if !is_checked || (definitions.is_local(owner.id()) && !definitions.is_core()) {
+        if !(settings.checked_operations || settings.loose_comparisons)
+            || (definitions.is_local(owner.id()) && !definitions.is_core())
+        {
             return true;
         }
 
         for &other in rivals {
             if other != owner.id()
                 && definitions.is_impl_for(other, None, head)
-                && definitions.has_checked_versions(other)
+                && definitions.version_at(other).is_second_for(settings)
                 && self.has_member(other, name)
             {
                 return false;

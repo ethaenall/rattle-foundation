@@ -49,7 +49,12 @@ impl Bytes for u64 {
         let (mut n, mut shift) = (0u64, 0u32);
         loop {
             let byte = u8::take(r)?;
-            n |= u64::from(byte & 0x7f).checked_shl(shift)?;
+            let part = u64::from(byte & 0x7f);
+            // (a bit that would leave the number is not dropped)
+            if part.checked_shl(shift)? >> shift != part {
+                return None;
+            }
+            n |= part << shift;
             if byte < 0x80 {
                 return Some(n);
             }
@@ -283,3 +288,19 @@ macro_rules! bytes_enum {
 }
 
 pub use {bytes_enum, bytes_struct};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_number_of_64_bits_is_read_whole_and_one_of_more_is_refused() {
+        let mut bytes = Vec::new();
+        u64::MAX.put(&mut bytes);
+        assert_eq!(u64::take(&mut &bytes[..]), Some(u64::MAX));
+        // 2^64
+        let mut bytes = vec![0x80; 9];
+        bytes.push(0x02);
+        assert_eq!(u64::take(&mut &bytes[..]), None);
+    }
+}

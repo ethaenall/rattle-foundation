@@ -1,0 +1,40 @@
+error: `clamp` has goals that its tactic doesn't prove
+ --> src/lib.rt:5:1
+  |
+5 | pub fn clamp(x: u32, lo: u32, hi: u32) -> u32
+  | ^
+      this-call : ThisCall
+      args : { x : ℕ; lo : ℕ; hi : ℕ; }
+      requires : ⟦lo ≤ hi⟧ where lo = args.lo, hi = args.hi
+      ranges : { x : args.x < (2 ^ 32); lo : args.lo < (2 ^ 32); hi : args.hi < (2 ^ 32); }
+      if-x-lo : { value : ℕ; branch :
+      | inl way
+        if-x-lo : { is : args.x < args.lo; }
+        value-is : if-x-lo.value ≡ args.hi
+      | inr way
+        if-x-lo : { is : args.lo ≤ args.x; }
+        if-x-hi : { value : ℕ; branch :
+        | inl way
+          if-x-hi : { is : args.hi < args.x; }
+          value-is : if-x-hi.value ≡ args.lo
+        | inr way
+          if-x-hi : { is : args.x ≤ args.hi; }
+          value-is : if-x-hi.value ≡ args.x
+        }
+        ranges-if-x-hi : { value : if-x-hi.value < (2 ^ 32); }
+        value-is : if-x-lo.value ≡ if-x-hi.value
+      }
+      ranges-if-x-lo : { value : if-x-lo.value < (2 ^ 32); }
+    goal returns, line 9 : ⟦result ≡ min (max x lo) hi⟧ where x = args.x, lo = args.lo, hi = args.hi, result = if-x-lo.value
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `Rattle.c04.contracts.clamp-ensures-as-written {𝓁} record {} known.this-call known.args.x known.args.lo known.args.hi known.if-x-lo.value`
+      -- at `Prim.Native.Nat.min (Prim.Native.Nat.max known.args.x known.args.lo) known.args.hi` = `1`, `Prim.Native.Nat.max known.args.x known.args.lo` = `1`, `known.args.lo` = `1`, `known.args.hi` = `2`
+      -- `known.args.x` = `0`, `known.if-x-lo.value` = `2`
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.c04.crate.needs use clamp-returns-goal
+      pub clamp-returns {𝓁} : clamp-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      clamp-returns known = grind_qf

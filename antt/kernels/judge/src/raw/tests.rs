@@ -218,3 +218,9 @@ fn cells_commit_what_is_named_and_go_back_whole() {
     drop(cells);
     assert!(freed(at));
 }
+
+/// What `mmap` and `munmap` are on WebAssembly (`allocator_map`), run on the host so that Miri sees it.
+#[test]
+fn a_mapping_from_the_allocator_is_zeroed_aligned_and_reused_clean() {
+    super::allocator_map::exercise();
+}

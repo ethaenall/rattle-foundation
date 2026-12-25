@@ -40,7 +40,7 @@ Left to the caller: what to send again, sending the probes, pacing (`pace` tells
 | Part | What it needs |
 |---|---|
 | A connection: TLS handshake, streams, when to acknowledge, limits on key use | The modules above and `tls`. The rules that take a connection's state (stream limits, flow control, connection IDs in use, push IDs) belong there |
-| A UDP socket in `server` | A connection |
+| A UDP socket in `server` | A connection. On Windows its loop goes on after a reset: there `recv_from` gives `ConnectionReset` once when an earlier datagram found nobody, in Rattle as in Rust, and the next call waits as usual |
 | AES-256-GCM packets | HKDF with SHA-384 in `crypto` |
 
 ## Tests

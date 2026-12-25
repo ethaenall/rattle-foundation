@@ -103,7 +103,7 @@ pub const DEBUG_ASSERTIONS: bool = cfg!(debug_assertions);
 ///
 /// On WebAssembly the one thread's stack is part of the module's memory, and the recursion also uses the engine's own stack, about 1 MB in a browser, which
 /// the module cannot see or grow. The budget is counted in the module's stack, for each level of recursion takes some of both, and it is small enough that the engine's
-/// stack is not spent first: 900 KiB takes the prelude of the library with a little to spare, and Chrome, Firefox and Safari have all ended a deeper recursion with the refusal, not with their own error. The link makes the module's stack larger (`-z stack-size`, `tools/cfg/wasm.toml`) so that nothing else can run out first.
+/// stack is not spent first: 900 KiB takes the prelude of the library with a little to spare, and Chrome, Firefox and WebKit (Playwright's build, not Safari itself) have all ended a deeper recursion with the refusal, not with their own error. The link makes the module's stack larger (`-z stack-size`, `tools/cfg/wasm.toml`) so that nothing else can run out first.
 /// A recursion that reaches the budget ends in the checker's own refusal, as on any other stack.
 #[cfg(not(target_family = "wasm"))]
 pub const STACK_BYTES: usize = 1 << 30;

@@ -635,8 +635,9 @@ async fn connection(ctx: Arc<Ctx>, stream: TcpStream, gate: Arc<Gate>, peer: Opt
     // A client that hangs up early is its own problem, not ours.
     match run(&io, &mut booking).await {
         Ok(End::Switch(response, early)) => hand_over(io, booking, response, early, &live.0),
-        // (It keeps its place meanwhile: the booking is dropped at the end.)
-        Ok(End::Answered) => {
+        // (It keeps its place meanwhile: the booking is dropped at the end. An answer that was cut ends as any other:
+        // this is a plain socket, which has no word for it.)
+        Ok(End::Answered | End::Cut) => {
             // (A stop wakes this task, so it need not look every tick.)
             let limits = Drain { tick: DRAIN_TIME, ..Drain::new(DRAIN_TIME, MAX_DRAIN) };
             drain(&io.stream, &io.gate, &io.ctx.shared.stopping, limits).await;

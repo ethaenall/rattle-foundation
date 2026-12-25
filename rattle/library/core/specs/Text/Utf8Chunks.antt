@@ -5,10 +5,11 @@
 
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Text.Utf8Error use IsErrorLen, IsLongestValid
-from Rattle.core.specs.Traits.Iterator use Lifted
+from Rattle.core.specs.Text.Utf8 use encode
+from Rattle.core.specs.Traits.Iterator use Drains, Lifted
 from Rattle.core.specs.Traits.Iterator.Ending use Remaining
 from native.List use length, length-append
-from std.List use List, [], ◌++◌
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ap, ◌≡◌
@@ -26,6 +27,14 @@ YieldsChunk before (some chunk) after =
     × IsLongestValid before (length chunk.valid)
     × ((IsErrorLen chunk.invalid none × (after ≡ []))
         ⊎ IsErrorLen (chunk.invalid ++ after) (some (length chunk.invalid)))
+
+-- The text with U+FFFD for each fault.
+abbrev pub marked : List Chunk → List ℕ
+marked [] = []
+marked (chunk ∷ later) = (chunk.valid ++ elim chunk.invalid [ [] ↦ [] | _ ∷ _ ↦ encode 0xfffd ]) ++ marked later
+
+abbrev pub IsLossy : (bytes text : List ℕ) → Type 0
+IsLossy bytes text = (chunks : List Chunk) × Drains YieldsChunk bytes chunks × (text ≡ marked chunks)
 
 -- A chunk takes at least one byte.
 abbrev pub chunks_left {ℓ} : Remaining (Lifted {ℓ} YieldsChunk)

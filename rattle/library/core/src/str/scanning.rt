@@ -8,7 +8,7 @@ use crate::hash::fold::read_u64;
 const HIGH_BITS: u64 = 0x8080_8080_8080_8080;
 
 /// The first position from `start` on that isn't ASCII, or else the end.
-pub(super) fn skip_ascii(bytes: &[u8], start: usize) -> usize
+pub(super) const fn skip_ascii(bytes: &[u8], start: usize) -> usize
     requires { start ≤ length bytes.now }
     ensures inside { start ≤ result × result ≤ length bytes.now }
     ensures skipped { (i : ℕ) → start ≤ i → i < result → specs.hash.get_or bytes.now i 0 < 0x80 }
@@ -26,7 +26,7 @@ pub(super) fn skip_ascii(bytes: &[u8], start: usize) -> usize
 }
 
 #[inline(always)]
-pub(super) fn is_ascii_word(bytes: &[u8], end: usize) -> bool
+pub(super) const fn is_ascii_word(bytes: &[u8], end: usize) -> bool
     requires { (8 ≤ end) × (end ≤ length bytes.now) }
     ensures { result ≡ true → (i : ℕ) → end - 8 ≤ i → i < end → specs.hash.get_or bytes.now i 0 < 0x80 }
 {

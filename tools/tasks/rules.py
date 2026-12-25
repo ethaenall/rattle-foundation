@@ -106,13 +106,21 @@ def printable(text):
     return "".join(ch if ch.isprintable() else ch.encode("unicode_escape").decode("ascii") for ch in str(text))
 
 
-def defang(text, limit=MAX_TITLE):
-    """One line that cannot ping, link, close or hide anything when the bot repeats it."""
-    t = re.sub(r"\s+", " ", str(text)).strip()
-    t = t.replace("`", "'").replace("<", "&lt;").replace(">", "&gt;")
+def defang(text, limit=MAX_TITLE, markdown=True):
+    """One line that cannot ping, link, close or hide anything when the bot repeats it. An issue's title and what is
+    between backticks are not Markdown: there `&amp;` would be shown as it is."""
+    t = re.sub(r"\s+", " ", str(text)).strip().replace("`", "'")
+    if markdown:
+        t = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    t = t.replace("\\", "\\" + ZWSP)  # GH\-12 is GH-12 in Markdown
+    # GitHub links a commit's id, also one cut to seven digits. What follows it doesn't matter, as the text may be cut
+    # there. A date or a word can be one too, and looks the same with the mark in it (`clean_path` takes it out).
+    t = re.sub(r"(?ai)(?<![0-9a-z])[0-9a-f]{7,}", lambda m: ZWSP.join(re.findall(".{1,6}", m[0])), t)
     t = re.sub(r"@(?=[A-Za-z0-9_])", "@" + ZWSP, t)
-    t = re.sub(r"#(?=\d)", "#" + ZWSP, t)
+    t = re.sub(r"(?ai)(#|(?<![a-z0-9])GH-)(?=[0-9])", r"\1" + ZWSP, t)
     t = re.sub(r"(?i)github\.com", "github" + ZWSP + ".com", t)
+    t = re.sub(r"\](?=[(\[])", "]" + ZWSP, t)  # [text](url) and [text][name]
+    t = re.sub(r"(?i)(:(?=//)|www(?=\.))", r"\1" + ZWSP, t)  # an address that GitHub makes a link
     return t[:limit]
 
 
@@ -122,6 +130,8 @@ NO_FILES = {"none", "n/a", "na", "-", "tbd", "unknown", "?"}
 
 
 def clean_path(raw):
+    # What `defang` made of it, in the issue of a split part. (Not `html.unescape`: `a&copy.md` is a name.)
+    raw = raw.replace(ZWSP, "").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
     p = raw.strip().strip("`*_\"'()[]").replace("\\", "/")
     p = re.sub(r"^(\./)+", "", p).lstrip("/")
     if not p or p.lower() in NO_FILES or len(p) > MAX_PATH or ".." in p.split("/"):

@@ -1,0 +1,20 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Names that Rust deprecated in 1.2 and keeps, so code that uses them still builds.
+
+use super::{align_of, align_of_val};
+
+#[inline]
+pub fn min_align_of<T>() -> usize
+    ensures { specs.IsAlignment result × (0 < result) × (2 * result < 2 ^ usize_bits) }
+{
+    align_of::<T>()
+}
+
+#[inline]
+pub fn min_align_of_val<T>(value: &T) -> usize
+    ensures { specs.IsAlignment result × (0 < result) × (2 * result < 2 ^ usize_bits) }
+{
+    align_of_val(value)
+}

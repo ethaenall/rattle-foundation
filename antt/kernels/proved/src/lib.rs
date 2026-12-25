@@ -36,6 +36,7 @@ use kernel::tag::*;
 use kernel::wire::{self, Body, Part, Told};
 use share::Share;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
 /// One for a session. If there was no address space for it, every answer is the limit of memory.
@@ -161,21 +162,36 @@ fn successor(n: u8) -> u8 {
     n + 1
 }
 
-/// Whether an overflow panics in each of the four crates. Stable Rust tells only by a trial, for which the panic hook is silenced.
+/// Runs `trial`, whose panics on this thread are no news to anyone. The hook that keeps them quiet stays, and hands on all else: to put the
+/// old one back would undo what another thread has set since.
+fn quietly<T>(trial: impl FnOnce() -> T) -> T {
+    let here = std::thread::current().id();
+    let tries = Arc::new(AtomicBool::new(true));
+    let still = tries.clone();
+    // (stable Rust has no way to do these two in one step, so nothing stands between them)
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        if !(still.load(Relaxed) && std::thread::current().id() == here) {
+            before(panic)
+        }
+    }));
+    let said = trial();
+    tries.store(false, Relaxed);
+    said
+}
+
+/// Whether an overflow panics in each of the four crates. Stable Rust tells only by a trial.
 static OVERFLOW_PANICS: LazyLock<bool> = LazyLock::new(|| {
-    let hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(|_| ()));
     let all = [
         successor,
         advice::successor,
         store::successor,
         wide::successor,
     ];
-    let panics = all
-        .iter()
-        .all(|it| catch_unwind(|| it(std::hint::black_box(255))).is_err());
-    std::panic::set_hook(hook);
-    panics
+    quietly(|| {
+        all.iter()
+            .all(|it| catch_unwind(|| it(std::hint::black_box(255))).is_err())
+    })
 });
 
 impl Kernel {
@@ -331,7 +347,8 @@ impl Hand {
     fn frame(&mut self, shared: &Shared, told: &mut Told, frame: &[u8]) -> Result<(), Said> {
         let (mut at, mut said) = (0, Ok(()));
         (self.limits, self.cost) = (
-            [wire::uint(frame, &mut at), wire::uint(frame, &mut at)],
+            within(|| [wire::uint(frame, &mut at), wire::uint(frame, &mut at)])
+                .map_err(|_| NO_FRAME)?,
             [0; 2],
         );
         let first = at;
@@ -361,11 +378,13 @@ impl Hand {
     }
 
     fn part(&mut self, shared: &Shared, told: &Told, p: &Part, frame: &[u8]) -> Result<(), Said> {
-        books::note_mentions(&mut self.m.adv, p);
+        grammar::want(books::rank_fits(p, frame), NO_FRAME)?;
         self.items.refresh();
         let reading = books::steps_of_reading(self.limits[0]);
         let (plan, faces) =
             within(|| grammar::walk(&self.items, &told.levels, p, reading, self.limits[1]))??;
+        // (only a part that the grammar has taken gets its tables)
+        books::note_mentions(&mut self.m.adv, p);
         let loader = self.loader.clone();
         let lasting = &mut loader.lock().unwrap_or_else(|it| it.into_inner()).0;
         (lasting.adv.floor, self.draft.adv.floor) = (self.m.adv.floor, self.m.adv.floor);
@@ -516,5 +535,53 @@ impl Hand {
 impl Table {
     fn written(&mut self, key: u64) {
         self.log.push((key, stored(&self.session.g.pages, key)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::panic::{panic_any, set_hook, take_hook};
+    use std::sync::atomic::AtomicUsize;
+
+    /// Sets a hook that counts the panics which say `word`, and hands on all others.
+    fn listen(word: &'static str) -> Arc<AtomicUsize> {
+        let heard = Arc::new(AtomicUsize::new(0));
+        let (count, before) = (heard.clone(), take_hook());
+        set_hook(Box::new(move |panic| {
+            if panic.payload().downcast_ref() == Some(&word) {
+                count.fetch_add(1, Relaxed);
+            } else {
+                before(panic)
+            }
+        }));
+        heard
+    }
+
+    fn say(word: &'static str) {
+        assert!(catch_unwind(|| panic_any(word)).is_err());
+    }
+
+    #[test]
+    fn threads_are_heard_while_another_tries_and_keep_the_hooks_they_set() {
+        // (the kernel's own trial sets a hook too, so it comes first)
+        assert!(*OVERFLOW_PANICS);
+        let (trial, news) = (listen("trial"), listen("news"));
+        let late = quietly(|| {
+            say("trial");
+            let other = std::thread::spawn(|| {
+                say("news");
+                listen("late")
+            });
+            let late = other.join().expect("it catches its panic");
+            say("trial");
+            late
+        });
+        assert_eq!(trial.load(Relaxed), 0, "the trial was heard");
+        assert_eq!(news.load(Relaxed), 1, "another thread was not heard");
+        say("late");
+        assert_eq!(late.load(Relaxed), 1, "another thread's hook was undone");
+        say("trial");
+        assert_eq!(trial.load(Relaxed), 1, "this thread is still not heard");
     }
 }

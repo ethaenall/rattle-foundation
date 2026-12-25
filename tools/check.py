@@ -4,7 +4,7 @@
 """Run here what CI's first stage runs on your pull request, before you open it.
 
     python3 tools/check.py                # everything your change needs
-    python3 tools/check.py --quick        # only the repo checks: no build, a minute or two
+    python3 tools/check.py --quick        # only the repo checks: no build, a few minutes
     python3 tools/check.py --list         # name the steps, run nothing
     python3 tools/check.py --only naming  # one step, by the id that a CI failure names
     python3 tools/check.py --plan         # what your change selects (crates, packages, models)
@@ -19,7 +19,8 @@ printed as NOT RUN with the reason; CI runs it. Exit status: 0 passed, 1 failed,
 CI uses the same file: each first-stage job runs one group with
 `tools/check.py --ci --group NAME --base SHA --plan-file plan.json`.
 
-Standard library only; Python 3.9 or newer on Linux, macOS or Windows.
+Standard library only; Python 3.10 or newer on Linux, macOS or Windows (on 3.9 the tests of the scripts fail). Windows has no `python3`: write `py -3`.
+Use a full clone: in a `--depth 1` clone the history that the fork-changes step compares with is missing.
 """
 import argparse
 import json

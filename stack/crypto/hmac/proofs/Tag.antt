@@ -6,11 +6,14 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Tag {𝓁} ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌, ◌^◌
 use Rattle.hmac.crate.needs {𝓁} as needs
 from Rattle.hmac.specs use Holds, K0, ipad, opad, xor_pad
 from Rattle.sha256.specs use Holds as Sha256Holds, sha256
+from Rattle.sha256.specs.Sizes use holds-sizes
+from native.List use length, length-append
 from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 -- The inner hash reads the data after what it has read, and the outer pad stays.
@@ -35,3 +38,23 @@ impl-HmacSha256-finish-returns known key m holds =
     known.finish.ensures.value (self.outer_pad ++ inner) both
     ∙ ap (λ p. sha256 (p ++ inner)) holds.1
     ∙ ap (λ h. sha256 (xor_pad opad (K0 key) ++ h)) inner-is
+
+-- The outer hash reads 64 bytes and then 32, so neither its buffer nor its count is ever near its limit.
+pub impl-HmacSha256-finish-update-2-allowed : needs.impl-HmacSha256-finish-update-2-allowed-goal
+impl-HmacSha256-finish-update-2-allowed known bad =
+    let padded = known.update.ensures.value [] known.new-outer.ensures.value in
+    let sizes = holds-sizes ([] ++ known.args.self.outer_pad) padded in
+    absurd (elim bad [
+      | inl full ↦ omega (full, sizes.0)
+      | inr long ↦ omega (long, sizes.1, known.ranges.self-outer_pad-length, known.finish-inner_hash.range-length)
+    ])
+
+pub impl-HmacSha256-finish-finish-allowed : needs.impl-HmacSha256-finish-finish-allowed-goal
+impl-HmacSha256-finish-finish-allowed known long =
+    let self = known.args.self in
+    let inner = known.finish-inner_hash.result in
+    let padded = known.update.ensures.value [] known.new-outer.ensures.value in
+    let both = known.update-2.ensures.value self.outer_pad padded in
+    let sizes = holds-sizes (self.outer_pad ++ inner) both in
+    absurd (omega (long, sizes.1, length-append self.outer_pad inner, known.ranges.self-outer_pad-length,
+      known.finish-inner_hash.range-length))

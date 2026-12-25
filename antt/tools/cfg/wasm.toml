@@ -4,7 +4,7 @@
 
 # The flags of the WebAssembly build (tools/wasm/build.sh). A limit in antt ends a task by unwinding to the code that catches it, so the module must unwind: `-Cpanic=unwind`, with
 # the standard library built for it (`-Zbuild-std`, which the script passes) and the standardized exception instructions (`exnref`: Chrome 137, Firefox 131, Safari 18.4, Node 22.22.3 and later).
-# The module's stack is 16 MiB; the budget of the recursion is 640 KiB of it (`antt_terms::STACK_BYTES`). The memory may grow to 1 GiB.
+# The module's stack is 16 MiB; the budget of the recursion is 900 KiB of it (`antt_terms::STACK_BYTES`). The memory may grow to 1 GiB.
 # It says [target] and not [build], because cargo ignores [build] rustflags where a [target] list applies.
 [target.wasm32-wasip1]
 rustflags = [

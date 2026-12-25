@@ -10,7 +10,7 @@ use crate::{intrinsics, mem};
 impl<'a, T> MutSlice<'a, T> {
     #[inline]
     #[track_caller]
-    pub fn swap(self, one: usize, other: usize)
+    pub const fn swap(self, one: usize, other: usize)
         ensures { specs.slice.Swaps self one other }
         panics_only_if { length self.old ≤ one ⊎ length self.old ≤ other }
     {
@@ -24,7 +24,7 @@ impl<'a, T> MutSlice<'a, T> {
         }
     }
 
-    pub fn reverse(self)
+    pub const fn reverse(self)
         ensures { self.new ≡ specs.slice.reverse self.old }
     {
         let len = self.len();
@@ -32,7 +32,7 @@ impl<'a, T> MutSlice<'a, T> {
     }
 
     #[inline]
-    fn swap_ends(self, len: usize)
+    const fn swap_ends(self, len: usize)
         requires { len ≡ length self.old }
         ensures { self.new ≡ specs.slice.reverse self.old }
     {
@@ -46,7 +46,7 @@ impl<'a, T> MutSlice<'a, T> {
     }
 
     #[track_caller]
-    pub fn copy_from_slice(self, source: &[T])
+    pub const fn copy_from_slice(self, source: &[T])
     where
         T: Copy,
         ensures { self.new ≡ source.now }
@@ -99,7 +99,7 @@ fn fill_each<T: Clone + Drop>(items: &mut [T], value: T)
 
 /// The two may be the same place, so it reads both before it writes either.
 #[inline]
-pub(super) fn swap_unchecked<T>(items: &mut [T], one: usize, other: usize)
+pub(super) const fn swap_unchecked<T>(items: &mut [T], one: usize, other: usize)
     requires { one < length items.old × other < length items.old }
     ensures { specs.slice.Swaps items one other }
 {
@@ -118,7 +118,7 @@ pub(super) fn swap_unchecked<T>(items: &mut [T], one: usize, other: usize)
 }
 
 /// It holds neither value whole, so it takes the same stack whatever their size.
-fn swap_large<T>(items: &mut [T], one: usize, other: usize)
+const fn swap_large<T>(items: &mut [T], one: usize, other: usize)
     requires { one < length items.old × other < length items.old }
     ensures { specs.slice.Swaps items one other }
 {

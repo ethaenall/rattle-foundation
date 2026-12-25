@@ -11,7 +11,6 @@ scripts:
   antt_macos_package.py: Lays out and packs the AnTT package for macOS, with the licenses of what it links.
   antt_macos_test.sh: Does what the README of that package says, in an empty folder with no Rust on the path.
   codeowners.py: Checks CODEOWNERS owners against MAINTAINERS.
-  contract_survey.py: Counts what the contracts of the library say about each function. It only prints; no run fails by it.
   contracts.py: Shows what a change took from our own proofs (a clause, a spec, an axiom, a proof switch) and fails when the pull request does not name it in `## Contracts`.
   crate_index.py: The package index record format and validator.
   first_proof.py: Keeps antt/docs/first-proof.md true.
@@ -26,9 +25,11 @@ scripts:
   no_secrets.py: Refuses a change that adds a key, token or key file.
   project_dir.py: The one place that names docs/project, where the checks find the project notes; test_project_dir.py fails a check script that spells it out.
   project_yaml.py: Keeps the project YAML templates, their samples and antt's copy in step.
+  prove_package.py: Takes the newest published Linux package and runs `cargo-rattle prove` on a true package, a false one and one with an open hole (prove-package.yml).
   redtest_checklist.py: Writes or checks REDTEST-CHECKLIST.yaml.
   repo_layout.py: Fails when an unlisted root entry or stack/ crate is tracked, or when LAYOUT.yaml has a stale entry.
   skill_models.py: Checks that the shipped skills keep their specialist step.
   tracked_binaries.py: Refuses an executable build output or a file over 8 MB in the index.
   trusted_base.py: Fails a trusted-base change with no soundness section.
+  windows_package.py: Lays out, zips and checks the Windows package that windows-package.yml builds on GitHub's runners (windows_package_test.ps1 tests it on Windows).
   windows_paths.py: Refuses paths Git for Windows cannot check out.

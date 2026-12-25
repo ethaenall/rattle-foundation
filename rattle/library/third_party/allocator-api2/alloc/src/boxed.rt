@@ -399,6 +399,7 @@ impl<T, I: Iterator<Item = T>, A: Allocator> Iterator for Box<I, A> {
 
     ghost next_gives = { I-Iterator.next_gives };
     ghost remaining = { I-Iterator.remaining };
+    ghost has_left = { I-Iterator.has_left };
 
     fn next(&mut self) -> Option<T> {
         I::next(&mut **self)

@@ -244,6 +244,7 @@ renamed item id = record {
   stage = item.stage;
   defines = item.defines;
   variant = item.variant;
+  is_matchable = item.is_matchable;
 }
 
 abbrev pub named : Header → (text : List ℕ) → Header
@@ -258,6 +259,7 @@ named item text = record {
   stage = item.stage;
   defines = item.defines;
   variant = item.variant;
+  is_matchable = item.is_matchable;
 }
 
 unfoldable pub with_path : (path : List ℕ) → Header → Option Header

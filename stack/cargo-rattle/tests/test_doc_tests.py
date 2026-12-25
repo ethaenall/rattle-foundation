@@ -20,6 +20,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from test_cargo_rattle import _cwd, cargo_rattle, run_cargo_rattle
 
@@ -203,6 +204,30 @@ class Collect(unittest.TestCase):
         names = [t.name for t in cargo_rattle.collect_doc_tests(self.package)["tiny"]]
         self.assertEqual(names, ["src/lib.rt - (line 1)", "src/outer.rt - outer::f (line 2)",
                                  "src/outer/deep.rt - outer::deep::g (line 1)"])
+
+    def test_a_module_line_that_leads_back_to_a_file_does_not_read_it_again(self):
+        """The compiler refuses such a crate, but the examples are looked for before it runs."""
+        example = "//! ```\n//! let a = 1;\n//! ```\n"
+        cases = {"itself": {"src/lib.rt": example + "mod lib;\n"},
+                 "a module that names itself": {"src/lib.rt": example + "mod outer;\n",
+                                                "src/outer/mod.rt": example + "mod r#mod;\nmod mod;\n"},
+                 "in an inline module": {"src/lib.rt": example + "mod lib;\nmod a {\n    mod b;\n}\n",
+                                         "src/a/b.rt": example}}
+        plain = cargo_rattle.scan_doc_comments
+        for name, files in cases.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                package = Path(tmp).resolve() / "tiny"
+                write(package, {"Rattle.json": MANIFEST, **files})
+                calls = []
+
+                def scan(text):
+                    calls.append(text)
+                    self.assertLess(len(calls), 50, "the same files are read again and again")
+                    return plain(text)
+
+                with mock.patch.object(cargo_rattle, "scan_doc_comments", scan):
+                    found = [t.file for t in cargo_rattle.collect_doc_tests(package)["tiny"]]
+                self.assertEqual(sorted(found), sorted(files))
 
     def test_a_package_without_examples_has_no_tests(self):
         write(self.package, {"Rattle.json": MANIFEST,

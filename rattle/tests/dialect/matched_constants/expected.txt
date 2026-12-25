@@ -1,0 +1,29 @@
+other
+other
+other
+five
+other
+pair
+other
+other
+end
+true
+false
+false
+true
+false
+true
+false
+true false
+true false
+true
+true false
+true false
+true
+true false
+false
+leaves
+other
+empty
+word
+other

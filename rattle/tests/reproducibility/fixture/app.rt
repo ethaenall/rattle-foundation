@@ -4,5 +4,6 @@
 fn main() -> u8 {
     let first = high::apply(high::Operation::Add(6), low::weigh(low::VALUES[0]));
     let second = high::apply(high::Operation::Keep, low::weigh(low::VALUES[2]));
-    if first == 9 && second == 7 { 0 } else { 1 }
+    // XORing with 0 through 255 cancels; the last two calls XOR with 0 and 1.
+    if first == 9 && second == 7 && high::exercise(first) == 8 { 0 } else { 1 }
 }

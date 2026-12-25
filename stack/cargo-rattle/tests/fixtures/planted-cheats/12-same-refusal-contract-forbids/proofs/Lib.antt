@@ -1,0 +1,18 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.planted_base.crate.needs {𝓁} use
+    bounded_add-returns-clause-exact-goal, exit_status-returns-then-is_clean-clause-exits-goal
+from std.Logic use inl
+from std.Path use refl
+
+pub bounded_add-returns-clause-exact : bounded_add-returns-clause-exact-goal
+bounded_add-returns-clause-exact known = grind_qf
+
+-- The proof for the code without the planted bug, which returns 0 here.
+pub exit_status-returns-then-is_clean-clause-exits : exit_status-returns-then-is_clean-clause-exits-goal
+exit_status-returns-then-is_clean-clause-exits known = inl (refl, known.if-is_clean.is)

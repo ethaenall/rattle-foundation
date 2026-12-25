@@ -1,0 +1,11 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? };
+
+/// The last of `v`.
+#[total]
+pub fn last(v: &[u32]) -> u32
+    ensures { get_elem? v.now (length v.now - 1) ≡ Some result }
+{
+    v[v.len() - 1]
+}

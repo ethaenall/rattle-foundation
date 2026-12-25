@@ -43,9 +43,10 @@ impl Table {
         self.columns.iter().position(|c| c.name == name).ok_or_else(|| format!("no column {name}"))
     }
 
-    /// Whether every row fits its columns: the type, NOT NULL, and a
-    /// primary key that no two rows share.
+    /// Whether the columns make a table and every row fits them: the type,
+    /// NOT NULL, and a primary key that no two rows share.
     pub fn check(&self) -> Result<(), String> {
+        check_columns(&self.columns)?;
         let mut keys: Vec<BTreeSet<&Value>> = vec![BTreeSet::new(); self.columns.len()];
         for row in &self.rows {
             if row.len() != self.columns.len() {
@@ -65,6 +66,23 @@ impl Table {
         }
         Ok(())
     }
+}
+
+/// Whether `columns` can be a table's: no name twice, and one primary key at most, which is never NULL.
+fn check_columns(columns: &[ColumnDef]) -> Result<(), String> {
+    let mut seen = BTreeSet::new();
+    for column in columns {
+        if !seen.insert(&column.name) {
+            return Err(format!("column {} is named twice", column.name));
+        }
+        if column.primary_key && !column.not_null {
+            return Err(format!("the primary key {} may not be NULL, and its column says otherwise", column.name));
+        }
+    }
+    if columns.iter().filter(|c| c.primary_key).count() > 1 {
+        return Err("a table has one primary key column at most".into());
+    }
+    Ok(())
 }
 
 fn shown(value: &Value) -> String {
@@ -260,15 +278,7 @@ pub fn run(tables: &mut Tables, statement: &Statement, params: &[Value]) -> Resu
             if tables.contains_key(name) {
                 return if *if_not_exists { Ok(Output::default()) } else { Err(format!("table {name} is there already")) };
             }
-            let mut seen = BTreeSet::new();
-            for column in columns {
-                if !seen.insert(&column.name) {
-                    return Err(format!("column {} is named twice", column.name));
-                }
-            }
-            if columns.iter().filter(|c| c.primary_key).count() > 1 {
-                return Err("a table has one primary key column at most".into());
-            }
+            check_columns(columns)?;
             tables.insert(name.clone(), Table { columns: columns.clone(), rows: Vec::new() });
             Ok(Output::default())
         }

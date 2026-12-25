@@ -117,8 +117,11 @@ program, so they belong in your own settings and not in a project's.
 ### VS Code
 
 [editor/](editor) is an extension without dependencies. It gives `.rt` files
-highlighting, and starts the program for errors, hover, go to definition and
-completion. It is not published anywhere; start the editor with it:
+highlighting, and starts the program for errors, hover, go to definition,
+completion and open proof goals. It does not offer references, document
+symbols, rename or the action that adds a goal's answer. It tells the program
+about `.rt` files only, so saving a `.rs` or `.antt` file starts no proof run.
+It is not published anywhere; start the editor with it:
 
 ```
 code --extensionDevelopmentPath=/path/to/rattle/stack/lsp/editor /path/to/project
@@ -128,10 +131,15 @@ In your user settings:
 
 ```json
 "rattle-lsp.path": "/path/to/DIR/lsp",
-"rattle-lsp.check": ["rattle", "mir", "src/lib.rt", "--crate-name", "hello", "--output", "{out}", "--interface", "/path/to/core.interface"]
+"rattle-lsp.check": ["rattle", "mir", "src/lib.rt", "--crate-name", "hello", "--output", "{out}", "--interface", "/path/to/core.interface"],
+"rattle-lsp.goals": ["cargo", "rattle", "prove", "--message-format", "json"]
 ```
 
-A workspace's settings can't change these two, and the program doesn't start in
+`rattle-lsp.goals` is the command for [open proof goals](#open-proof-goals).
+Leave it out to show none. The command **Rattle language server: Show the open
+proof goals now** runs it, and **Stop the proof run** ends it.
+
+A workspace's settings can't change these three, and the program doesn't start in
 a workspace that you have not trusted. Without a path there is only
 highlighting. The command **Rattle language server: Restart** starts the program
 again after you have built it, and its messages are in the output **Rattle

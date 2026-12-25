@@ -41,6 +41,8 @@ pub use Rattle.core.specs.Traits.Iterator as iter
 pub use Rattle.core.specs.Traits.Iterator.Accumulate as accumulate
 pub use Rattle.core.specs.Traits.Iterator.Counted as counted
 pub use Rattle.core.specs.Traits.Iterator.Ending as running
+pub use Rattle.core.specs.Traits.Iterator.Extending as extending
+pub use Rattle.core.specs.Traits.Iterator.Hints as hints
 pub use Rattle.core.specs.Traits.Iterator.Remaining as remaining
 pub use Rattle.core.specs.Lemmas.Traits.Cmp as laws
 pub use Rattle.core.specs.Lemmas.Traits.Hash as hash_laws
@@ -57,11 +59,14 @@ pub use Rattle.core.specs.Unsafe.Slot as slot
 pub use Rattle.core.specs.Sequences.Sort as sort
 pub use Rattle.core.specs.Traits.Calls as calls
 pub use Rattle.core.specs.Sequences.Sorting as sorting
+pub use Rattle.core.specs.Text.Char as char
 pub use Rattle.core.specs.Text.Str as str
 pub use Rattle.core.specs.Text.Str.Pattern as pattern
 pub use Rattle.core.specs.Text.Str.Split as split
 pub use Rattle.core.specs.Text.Bytes as bytes
 pub use Rattle.core.specs.Text.Utf8 as utf8
+pub use Rattle.core.specs.Text.Utf8Chunks as utf8_chunks
+pub use Rattle.core.specs.Text.Utf8Error as utf8_error
 pub use Rattle.core.specs.Unsafe.Zeroed as zeroed
 pub use Rattle.os.specs.Local as local
 pub use Rattle.std.specs.Owners.Arc as arc
@@ -71,7 +76,7 @@ pub use Rattle.std.specs.Collections.SetOperations as set_operations
 pub use Rattle.std.specs.Collections.OrderedSets as ordered_sets
 pub use Rattle.std.specs.Collections.Built as built
 pub use Rattle.std.specs.Collections.BinaryHeap as binary_heap
-pub from Rattle.std.specs.Borrow use IsOwned, IsOwnerOf, contents, owned
+pub from Rattle.std.specs.Borrow use IsMarked, IsOwned, IsOwnerOf, contents, owned
 pub use Rattle.std.specs.Concurrency.Deferred as deferred
 pub use Rattle.std.specs.Debug as debug
 pub use Rattle.std.specs.System.Descriptors as descriptors
@@ -159,6 +164,7 @@ pub use Rattle.std.specs.System.Signals as signals
 pub use Rattle.std.specs.Concurrency.Spawning as spawning
 pub use Rattle.std.specs.System.CPointers as c_pointers
 pub use Rattle.std.specs.System.CStrings as c_strings
+pub use Rattle.std.specs.System.ExitStatus as exit_status
 pub from Rattle.std.specs.System.CStrings use ffi-c_string-FromBytesWithNulError-fields
 pub from Rattle.std.specs.System.CowPath use path_contents
 pub use Rattle.std.specs.System.Net as net

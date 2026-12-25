@@ -15,6 +15,8 @@
 //!   addr-spec: a value whose addr-spec is not ASCII is refused
 //!   (`Error::NonAsciiAddrSpec`), because an encoded-word must not
 //!   appear in an addr-spec (RFC 2047 section 5);
+//! - An address value is one address: a comma, or an open quote, comment or
+//!   group, which would add or swallow a recipient, is refused;
 //! - No line of the output exceeds 998 bytes (RFC 5322 section 2.1.1);
 //!   a line that cannot fit is refused with `Error::LineTooLong`;
 //! - Text parts are quoted-printable (line breaks in the text become
@@ -96,6 +98,13 @@ pub enum Error {
     /// not appear in an addr-spec (RFC 2047 section 5) and this crate
     /// does not send SMTPUTF8, so the address cannot be written.
     NonAsciiAddrSpec(&'static str),
+    /// The value isn't one address: outside quotes and comments it has a
+    /// comma, a semicolon or a colon, or one of these or a bracket is left
+    /// open. A group of nobody, `undisclosed-recipients:;`, is taken.
+    /// With other recipients around it a reader would see one more, or one
+    /// less, than the message is sent to. A name with a comma needs quotes:
+    /// `"Doe, Jane" <jane@example.com>`.
+    NotOneAddress(&'static str),
     /// `Date` or `Message-ID` is not ASCII: both have a fixed syntax
     /// (RFC 5322 sections 3.3 and 3.6.4) where an encoded-word cannot go.
     NonAscii(&'static str),
@@ -334,9 +343,11 @@ fn fold(text: &str) -> String {
 /// the brackets — is refused, never encoded as a whole. Pure ASCII is
 /// kept as-is.
 fn encode_address(header: &'static str, value: &str) -> Result<String, Error> {
-    if value.is_ascii() {
-        return Ok(value.to_string());
-    }
+    let written = if value.is_ascii() { value.to_string() } else { encode_phrase(header, value)? };
+    if is_one_address(&written) { Ok(written) } else { Err(Error::NotOneAddress(header)) }
+}
+
+fn encode_phrase(header: &'static str, value: &str) -> Result<String, Error> {
     match angle_addr_start(value) {
         // `Name <addr>`: encode the display name, keep the addr-spec.
         Some(i) if value[i..].ends_with('>') && value[i..].is_ascii() => {
@@ -351,6 +362,36 @@ fn encode_address(header: &'static str, value: &str) -> Result<String, Error> {
         // written as an encoded-word (RFC 2047 section 5).
         _ => Err(Error::NonAsciiAddrSpec(header)),
     }
+}
+
+/// Whether `value`, as it is written, stays one entry of a list of addresses
+/// (RFC 5322 section 3.4).
+fn is_one_address(value: &str) -> bool {
+    let (mut quoted, mut literal, mut angle, mut comments) = (false, false, false, 0usize);
+    let mut chars = value.strip_suffix(":;").unwrap_or(value).chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if quoted || comments > 0 => {
+                if chars.next().is_none() {
+                    return false;
+                }
+            }
+            '"' if comments == 0 => quoted = !quoted,
+            _ if quoted => {}
+            '(' => comments += 1,
+            ')' if comments > 0 => comments -= 1,
+            _ if comments > 0 => {}
+            // The domain of `a@[IPv6:::1]`.
+            '[' => literal = true,
+            ']' => literal = false,
+            ':' if literal => {}
+            '<' => angle = true,
+            '>' => angle = false,
+            ',' | ';' | ':' => return false,
+            _ => {}
+        }
+    }
+    !quoted && !literal && !angle && comments == 0
 }
 
 /// The index of the `<` that starts the angle address of `value`: the

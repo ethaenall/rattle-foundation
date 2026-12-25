@@ -72,7 +72,7 @@ impl<'a, T> RefSlice<'a, T> {
 
 impl<'a, T> MutSlice<'a, T> {
     #[inline]
-    pub fn first_mut(self) -> Option<&'a mut T>
+    pub const fn first_mut(self) -> Option<&'a mut T>
         ensures {
             specs.slice.GetsOr (0 < length self.old) (specs.slice.LendsAt self 0) (specs.slice.IsKept self) result
         }
@@ -84,7 +84,7 @@ impl<'a, T> MutSlice<'a, T> {
     }
 
     #[inline]
-    pub fn last_mut(self) -> Option<&'a mut T>
+    pub const fn last_mut(self) -> Option<&'a mut T>
         ensures {
             let len = length self.old in
             specs.slice.GetsOr (0 < len) (specs.slice.LendsAt self (len - 1)) (specs.slice.IsKept self) result

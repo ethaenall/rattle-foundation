@@ -1,0 +1,54 @@
+-- Copyright 2026 The Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.core.specs.Lemmas.Traits.Listing use chained, copied, counts, enumerated, items, lasts, skipped
+use Rattle.passed_on.crate.needs {𝓁} as needs
+from Prim.Native.Nat use suc, ℕ, ◌+◌
+from Rattle.core.specs.Lemmas.Traits.Iterator use count_from
+from RattleLanguage.Options use pair_up
+from native.List use length, length-append, length-drop
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+pub both-returns : needs.both-returns-goal
+both-returns it =
+    let (_, is_far, far) = it.chain.ensures.second in
+    counts it.count.ensures.value (chained it.chain.ensures.first far (items it.iter.ensures.value) (items is_far))
+      (grind (length-append it.args.near.now it.args.far.now))
+    ∙ length-append it.args.near.now it.args.far.now
+
+numbered_length : (start : ℕ) (bytes : List ℕ)
+    → length (pair_up {C = ℕ × ℕ} (λ i x. (i, x)) (count_from start (length bytes)) bytes) ≡ length bytes
+numbered_length _ [] = refl
+numbered_length start (_ ∷ rest) = ap suc (numbered_length (start + 1) rest)
+
+pub numbered-returns : needs.numbered-returns-goal
+numbered-returns it =
+    let all = numbered_length 0 it.args.bytes.now in
+    counts it.count.ensures.value (enumerated it.enumerate.ensures.value (items it.iter.ensures.value) grind) (grind all)
+    ∙ all
+
+pub after-returns : needs.after-returns-goal
+after-returns it =
+    let left = length-drop it.args.count it.args.bytes.now in
+    counts it.count.ensures.value (skipped it.skip.ensures.value (items it.iter.ensures.value)) (grind left) ∙ left
+
+pub copies-returns : needs.copies-returns-goal
+copies-returns it = counts it.count.ensures.value (copied it.copied.ensures.value (items it.iter.ensures.value)) grind
+
+pub last_after-returns : needs.last_after-returns-goal
+last_after-returns it =
+    lasts it.last.result it.last.ensures.value (skipped it.skip.ensures.value (items it.iter.ensures.value))
+
+pub last_copy-returns : needs.last_copy-returns-goal
+last_copy-returns it =
+    lasts it.last.result it.last.ensures.value (copied it.copied.ensures.value (items it.iter.ensures.value))
+
+pub last_of_both-returns : needs.last_of_both-returns-goal
+last_of_both-returns it =
+    let (_, is_far, far) = it.chain.ensures.second in
+    lasts it.last.result it.last.ensures.value
+      (chained it.chain.ensures.first far (items it.iter.ensures.value) (items is_far))

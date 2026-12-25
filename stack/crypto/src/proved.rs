@@ -9,7 +9,7 @@
 
 /// `rt` without what rustc can't read: its header (comments that start `//!`, and blank lines), the
 /// dialect and target lines, `ghost` imports, `#[total]` and `#[never_panics]`, loop labels, and each
-/// `requires` or `ensures` clause, to the line where its braces close. It also leaves out each
+/// `requires`, `ensures`, `total_if` or `panics_only_if` clause, to the line where its braces close. It also leaves out each
 /// `impl Model for` or `impl<C: BlockCipher> Model for` block with its doc comment, and each `ghost NAME: TYPE;`
 /// line (the `ghost key` of a trait, or a ghost field of a struct that ends in a comma). When a clause of a trait function closes with `};`, the `;` of the
 /// function is put back on the line before, since the clause was what ended it. A `{` that is alone on its
@@ -28,7 +28,7 @@ fn without_clauses(rt: &str) -> Vec<String> {
             }
             continue;
         }
-        if text.starts_with("requires ") || text.starts_with("ensures ") {
+        if ["requires ", "ensures ", "total_if ", "panics_only_if "].iter().any(|w| text.starts_with(w)) {
             depth = braces;
             if depth == 0 && text.ends_with("};") {
                 out.last_mut().unwrap().push(';');
@@ -107,7 +107,10 @@ fn without_label(line: &str) -> String {
 pub fn same_text(here: &str, rt: &str, name: &str) {
     let begin = here.lines().position(|l| l.starts_with(&format!("// BEGIN {name}"))).expect("the mark BEGIN");
     let end = here.lines().position(|l| l == format!("// END {name}")).expect("the mark END");
-    let mut between: Vec<String> = here.lines().skip(begin + 1).take(end - begin - 1).map(String::from).collect();
+    // The Rust text may be narrower than the Rattle text: `pub(crate)` is read as `pub`, because another crate of the proofs
+    // has to see what the umbrella crate keeps to itself.
+    let mut between: Vec<String> =
+        here.lines().skip(begin + 1).take(end - begin - 1).map(|l| l.replace("pub(crate) ", "pub ")).collect();
     while between.last().is_some_and(|l| l.is_empty()) {
         between.pop();
     }

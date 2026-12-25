@@ -66,6 +66,7 @@ def repo_steps(base, upstream):
     add("secrets", "repo", "no key or token in a commit", script("no_secrets.py", base, "HEAD"))
     add("binaries", "repo", "no build output or large binary is tracked", script("tracked_binaries.py"))
     add("layout", "repo", "root folder and stack/ stay within their lists", script("repo_layout.py"))
+    add("library-contracts", "repo", "a new library function says what it gives back", PY + ["tools/contracts/library.py", "--check"])
     return s
 
 
@@ -91,12 +92,27 @@ def script_steps():
     add("tests-bench", "scripts", "unit tests of the benchmark scripts", PY + ["-m", "unittest", "discover", "-s", "tools/bench", "-p", "test_*.py"])
     add("tests-partners", "scripts", "unit tests of the partner check", PY + ["-m", "unittest", "discover", "-s", "tools/partners", "-p", "test_*.py"])
     add("tests-release", "scripts", "unit tests of the release scoreboard", PY + ["-m", "unittest", "discover", "-s", "tools/release", "-p", "test_*.py"])
+    add("tests-release-sh", "scripts", "unit tests of the script that packs a release",
+        PY + ["-m", "unittest", "discover", "-s", "rattle/bootstrap/release", "-p", "test_release_sh.py"])
     add("tests-proofs", "scripts", "unit tests of the proof tools", PY + ["-m", "unittest", "discover", "-s", "tools/proofs", "-p", "test_*.py"])
     add("tests-fuzz", "scripts", "unit tests of the random program fuzzer", PY + ["-m", "unittest", "discover", "-s", "tools/fuzz", "-p", "test_*.py"])
+    add("tests-contracts", "scripts", "unit tests of the list of library contracts",
+        PY + ["-m", "unittest", "discover", "-s", "tools/contracts", "-p", "test_*.py"])
+    add("tests-packages", "scripts", "unit tests of the package runner and the weekly summary",
+        PY + ["-m", "unittest", "discover", "-s", "tools/packages", "-p", "test_*.py"])
+    add("tests-library", "scripts", "unit tests of the comparison with Rust's library", PY + ["-m", "unittest", "discover", "-s", "tools/library", "-p", "test_*.py"])
+    add("tests-bazel-words", "scripts", "unit tests of the words that Starlark and Python read alike",
+        PY + ["-m", "unittest", "discover", "-s", "rattle/bazel", "-p", "test_*.py"])
     add("tests-cargo-rattle", "scripts", "unit tests of cargo-rattle",
         PY + ["-m", "unittest", "discover", "-s", "stack/cargo-rattle/tests", "-p", "test_*.py"])
     add("tests-learn", "scripts", "ten small proofs: the pages are true (and the proofs too, with a compiler)",
         PY + ["-m", "unittest", "discover", "-s", "rattle/examples/learn", "-p", "test_*.py"])
+
+    add("tests-rust-bench", "scripts", "unit tests of the comparison with Rust",
+        PY + ["-m", "unittest", "discover", "-s", "rattle/benchmarks/rust", "-p", "test_*.py"])
+
+    add("tests-from-rust", "scripts", "a Rust program that calls a proved Rattle function: the page is true (and the example too, with a compiler)",
+        PY + ["-m", "unittest", "discover", "-s", "rattle/examples/from-rust", "-p", "test_*.py"])
     add("tests-antt-bench", "scripts", "unit tests of AnTT's proof benchmark",
         PY + ["-m", "unittest", "discover", "-s", "antt/bench/proofs", "-p", "test_*.py"])
     add("tests-windows-std", "scripts", "unit tests of the comparison with Rust on Windows",
@@ -107,6 +123,8 @@ def script_steps():
         PY + ["-m", "unittest", "discover", "-s", "rattle/bootstrap/macos", "-p", "test_*.py"])
     add("tests-prove-macos", "scripts", "unit tests of the macOS prover script, with a stub compiler",
         PY + ["-m", "unittest", "discover", "-s", "rattle/bootstrap/macos/tests", "-p", "test_*.py"])
+    add("tests-release-files", "scripts", "unit tests of the check of a published release",
+        PY + ["-m", "unittest", "discover", "-s", "rattle/bootstrap/release", "-p", "test_release_files.py"])
     add("tasks-controls", "scripts", "planted bugs in the task bot are caught", PY + ["tools/tasks/controls.py"])
     return s
 

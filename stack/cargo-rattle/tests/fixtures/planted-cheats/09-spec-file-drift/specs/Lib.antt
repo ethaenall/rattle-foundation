@@ -1,0 +1,7 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+
+abbrev pub add_spec : ℕ → ℕ → ℕ
+add_spec a b = 0

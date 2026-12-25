@@ -212,3 +212,5 @@ then has the app quit. CI does not run it yet.
 puts a label on the Dock icon and takes it away, and the camera is declared where the microphone is not. It never asks
 for the camera, which would put a question on the screen, so the question itself and the answers `Allowed` and
 `Refused` are not tested on a real Mac.
+
+Both scripts passed on an Apple M5 Pro with macOS 27.0.1 on 2026-12-23.

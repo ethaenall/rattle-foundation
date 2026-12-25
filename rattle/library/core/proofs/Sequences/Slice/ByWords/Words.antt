@@ -19,7 +19,7 @@ from Rattle.core.specs.Sequences.Slice use HasAt
 from Rattle.core.specs.Text.Bytes use IsWord, Lacks, match_flags
 from native.Bool use eqb
 from native.List use
-    get_elem?-eq-get_or, get_or, get_or-drop, get_or-replicate, get_or-take, length,
+    drop, get_elem?-eq-get_or, get_or, get_or-drop, get_or-replicate, get_or-take, length,
     length-replicate, replicate, take
 from std.Bool use Bool, false
 from std.List use List
@@ -73,7 +73,8 @@ pub slice-words-read_lanes-returns : needs.slice-words-read_lanes-returns-goal
 slice-words-read_lanes-returns x it k below =
     let bytes = it.args.bytes.now in
     let start = it.args.end - x.N in
-    ap (λ lanes. get_or lanes k 0) (it.read_array.ensures.value ∙ it.index.ensures.value)
+    let cut = it.split_at-2.ensures.rest ∙ ap (drop start) it.split_at.ensures.front in
+    ap (λ lanes. get_or lanes k 0) (it.read_array.ensures.value ∙ cut)
     ∙ get_or-drop start (take it.args.end bytes) k 0
     ∙ get_or-take it.args.end bytes (start + k) 0 omega
 

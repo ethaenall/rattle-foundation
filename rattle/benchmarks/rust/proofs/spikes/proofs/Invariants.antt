@@ -1,0 +1,15 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.spikes.crate.given use count_above-given
+from Rattle.spikes.specs use above
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
+from native.List use length, take
+from std.Path use ◌≡◌
+
+abbrev pub count_above {𝓁} : count_above-given {𝓁, _}
+count_above = record {
+  loop-x = λ now. (now.count + above now.limit now.x-iterator ≡ above now.limit now.readings.now) × (now.count + length now.x-iterator ≤ length now.readings.now);
+}

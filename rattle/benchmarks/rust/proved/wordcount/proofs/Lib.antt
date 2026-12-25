@@ -1,0 +1,4 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+-- Turns on the default tactic, which tries to prove every goal that your contracts leave open.
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic

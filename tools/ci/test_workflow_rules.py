@@ -284,6 +284,105 @@ class Actions(unittest.TestCase):
             self.assertEqual(W.action_problems(f.parent.name, f.read_text(encoding="utf-8")), [], f.name)
 
 
+class BaseChange(unittest.TestCase):
+    """`ci-ok` must not stay valid when the base branch of a pull request changes: the plan is made from the base."""
+
+    def text(self):
+        return (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+
+    def job(self, name):
+        text = self.text()
+        job = text[text.index(f"\n  {name}:\n") + 1:]
+        end = job.find("\n  stage1-", 5) if False else -1
+        import re
+        m = re.search(r"\n  [a-z0-9-]+:\n", job[3:])
+        return job[:m.start() + 3] if m else job
+
+    def test_a_change_of_the_base_starts_the_checks_again(self):
+        text = self.text()
+        self.assertRegex(text, r"\n  pull_request:\n(?:    #[^\n]*\n)*    types: \[[^\]]*\bedited\b[^\]]*\]")
+        plan = self.job("plan")
+        self.assertIn("github.event.action != 'edited' || github.event.changes.base != null", plan.split("runs-on:")[0])
+
+    def test_an_edit_of_the_title_cancels_no_run_and_a_change_of_the_base_replaces_the_older_one(self):
+        text = self.text()
+        conc = text[text.index("\nconcurrency:\n"):text.index("\nenv:\n")]
+        quick = "(github.event.action != 'edited' || github.event.changes.base != null)"
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' && " + quick + " }}", conc)
+        self.assertIn(quick + " && format('pr-{0}', github.event.pull_request.number)", conc)
+        self.assertIn("format('edit-{0}', github.run_id)", conc)
+
+    def test_a_job_that_runs_when_another_was_skipped_still_needs_the_plan_to_have_run(self):
+        import re
+        text = self.text()
+        for m in re.finditer(r"\n  ([a-z0-9-]+):\n(?:    [^\n]*\n)*?    if: (\$\{\{[^\n]*\}\})\n", text):
+            name, cond = m.groups()
+            if "!failure()" in cond or "!cancelled()" in cond:
+                # or the job waits for one that does (the stamp), which a skipped plan skips
+                self.assertTrue("needs.plan.result == 'success'" in cond or "needs.rattle-stamp.result == 'success'" in cond, name)
+
+    def test_the_gate_is_not_made_by_an_edit_of_the_text_and_is_red_for_a_base_that_is_not_the_default(self):
+        job = self.job("ci-ok")
+        head = job[:job.index("runs-on:")]
+        self.assertIn("github.event.action == 'edited' && github.event.changes.base == null && 'ci-edit' || 'ci-ok'", head)
+        self.assertIn("always() && (github.event.action != 'edited' || github.event.changes.base != null)", head)
+        guard = job[job.index("A run against another base"):job.index("- id: pick")]
+        self.assertIn("github.event.pull_request.base.ref != github.event.repository.default_branch", guard)
+        self.assertIn("exit 1", guard)
+        self.assertLess(job.index("A run against another base"), job.index("gate.py"))
+
+
+class CompilerCache(unittest.TestCase):
+    """A compiler out of the cache is used only if main published its sum: the cache may hold an entry that a pull request stored."""
+
+    def read(self, name):
+        return (ROOT / name).read_text(encoding="utf-8")
+
+    def test_the_stamp_calls_an_entry_fresh_only_if_main_published_a_sum_for_it(self):
+        text = self.read(".github/workflows/ci.yml")
+        stamp = text[text.index("\n  rattle-stamp:\n"):text.index("\n  rattle-compiler:")]
+        self.assertIn("fresh: ${{ steps.said.outputs.fresh }}", stamp)
+        said = stamp[stamp.index("- id: said"):stamp.index("- name: Say which")]
+        self.assertIn('elif python3 -B trusted/tools/ci/compiler.py main-sums --key "$KEY" --repo "$REPO"', said)
+        self.assertIn("[ \"$HIT\" = true ]", said)
+
+    def test_the_jobs_that_ask_what_main_published_may_read_the_runs_of_the_repository(self):
+        text = self.read(".github/workflows/ci.yml")
+        for name in ("rattle-stamp", "rattle-select", "rattle-compiler", "rattle-tests", "rattle-proofs"):
+            job = text[text.index(f"\n  {name}:\n"):]
+            head = job[:job.index("steps:")]
+            self.assertIn("      actions: read\n", head, name)
+        self.assertIn("      actions: read\n", self.read(".github/workflows/compiler.yml"))
+
+    def test_the_bazel_action_compares_what_it_restored_with_what_main_published_before_it_uses_it(self):
+        action = self.read(".github/actions/bazel/action.yml")
+        verify = action[action.index("- name: A compiler from the cache is used only if main published it"):action.index("- name: The seed, kept without its archive")]
+        self.assertIn("github.event_name == 'pull_request' || github.event_name == 'merge_group'", verify)
+        self.assertIn('if ! python3 -B "$TOOLS/tools/ci/compiler.py" verify --key "$KEY" --repo "$REPO" --file "$RUNNER_TEMP/compiler/rattle"; then', verify)
+        self.assertIn('if [ "$EXACT" = true ]; then', verify)
+        self.assertIn("exit 1", verify.split('if [ "$EXACT" = true ]; then')[1].split("fi")[0])
+        self.assertIn('rm -rf "$RUNNER_TEMP/compiler"', verify)
+        self.assertIn("steps.restore.outputs.cache-matched-key", verify)
+        self.assertLess(action.index("compiler.py\" verify"), action.index("- name: Put the compiler in place"))
+
+    def test_the_compiler_action_builds_only_with_a_compiler_that_main_published(self):
+        action = self.read(".github/actions/compiler/action.yml")
+        verify = action[action.index("- name: Only a compiler that main published is given to the build"):action.index("- name: The seed, kept without its archive")]
+        self.assertIn('compiler.py" verify --key "$KEY" --repo "$REPO" --file "$RUNNER_TEMP/compiler/rattle"', verify)
+        self.assertIn('rm -rf "$RUNNER_TEMP/compiler"', verify)
+        self.assertLess(action.index("compiler.py\" verify"), action.index("Build the compiler (stages 1 to 5"))
+
+    def test_only_a_push_to_main_publishes_and_both_places_that_store_a_compiler_do(self):
+        publish = self.read(".github/actions/publish/action.yml")
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", publish)
+        self.assertIn("name: main-compiler-${{ steps.sum.outputs.stamp }}\n", publish)
+        self.assertIn("name: main-compiler-sha-${{ steps.sum.outputs.stamp }}-${{ steps.sum.outputs.sum }}\n", publish)
+        self.assertIn("uses: ./.github/actions/publish", self.read(".github/actions/compiler/action.yml"))
+        workflow = self.read(".github/workflows/compiler.yml")
+        self.assertIn("uses: ./.github/actions/publish", workflow)
+        self.assertEqual(workflow.count("if: ${{ steps.said.outputs.published == 'false' }}"), 2, "both the restore and the publishing wait for the answer")
+
+
 class CommandLine(unittest.TestCase):
     def run_script(self, *args):
         return subprocess.run(

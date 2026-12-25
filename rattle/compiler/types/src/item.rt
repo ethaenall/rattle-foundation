@@ -94,6 +94,7 @@ pub struct Header {
     stage: u64,
     defines: Option<ItemId>,
     variant: Option<(u32, u32)>,
+    is_matchable: Option<bool>,
 }
 
 impl Encode for Header {
@@ -113,6 +114,7 @@ impl Encode for Header {
         compact::wide::encode(self.stage, out);
         self.defines.encode(out);
         self.variant.encode(out);
+        self.is_matchable.encode(out);
     }
 
     #[total]
@@ -128,6 +130,7 @@ impl Encode for Header {
             stage: compact::wide::decode(input)?,
             defines: Option::decode(input)?,
             variant: Option::decode(input)?,
+            is_matchable: Option::decode(input)?,
         })
     }
 }
@@ -180,6 +183,7 @@ impl Item {
             stage: 0,
             defines: None,
             variant: None,
+            is_matchable: None,
         };
         Item {
             shared: Arc::new(Draft { header }),
@@ -473,6 +477,20 @@ impl Item {
         own.header.variant = variant;
     }
 
+    /// Whether a pattern may compare a constant by `==`: if no part of its value has an `==` that was written
+    /// by hand, or is a function pointer. A trait's constant has no answer, nor has one that needs to run.
+    pub fn is_matchable(&self) -> Option<bool> {
+        match self.constant()? {
+            (Owner::Trait(..), _) => None,
+            _ => self.shared.header.is_matchable,
+        }
+    }
+
+    pub fn set_matchable(&mut self, is_matchable: Option<bool>) {
+        let own = Arc::make_mut(&mut self.shared);
+        own.header.is_matchable = is_matchable;
+    }
+
     /// A copy of the item that is this impl, with more of its parts set.
     pub fn with_witnesses(&self, of: &Impl, from: &Inference, witnesses: &[(u32, Ty)]) -> Item
         requires has { HasIndexed from.now.table witnesses.now }
@@ -513,6 +531,7 @@ impl Item {
         copy.set_stage(self.stage());
         copy.set_defines(self.defines());
         copy.set_variant(self.variant());
+        copy.set_matchable(self.is_matchable());
         Some(copy)
     }
 

@@ -1,0 +1,253 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The structs and enums that signatures mention, each with a line of its own.
+
+use super::Crate;
+use super::functions::{type_json, visibility_text};
+use super::json::Object;
+use super::names;
+use super::places::{Texts, Written};
+use base::ItemId;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use syntax::{Fields, FieldKind, ItemKind, Term};
+use types::{DataRef, Field, HeadRef, KindRef, LangItem, Origin, ParameterRef, ProofView, TypeRef};
+
+/// Those types, and the ones that their fields mention in turn, in the order of their paths.
+#[never_panics]
+pub fn lines<'a>(krate: Crate<'a>, mentioned: Vec<TypeRef<'a>>) -> Vec<String> {
+    let models = models_in(krate);
+    let (mut pending, mut seen, mut found) = (mentioned, HashSet::new(), BTreeMap::new());
+    while let Some(ty) = pending.pop() {
+        let mut parts = ty.parts();
+        while let Some(part) = parts.next() {
+            let HeadRef::Named(it) = part.head_ref() else {
+                continue;
+            };
+            if !is_listed(it) || !seen.insert(it.id()) {
+                continue;
+            }
+            for (_, fields) in it.variants() {
+                for field in fields {
+                    pending.push(field);
+                }
+            }
+            found.insert(String::from(it.item().path().as_str()), it);
+        }
+    }
+
+    let mut lines = Vec::new();
+    for (_, &it) in &found {
+        lines.push(line(krate, it, &models));
+    }
+    lines
+}
+
+/// The types that stand for `&[T]`, `dyn` pointers and hidden types have no name in source.
+#[never_panics]
+fn is_listed(it: DataRef<'_>) -> bool {
+    if !matches!(it.get().origin(), Origin::Written) {
+        return false;
+    }
+    !matches!(
+        it.item().lang(),
+        Some(
+            LangItem::RefSlice
+                | LangItem::MutSlice
+                | LangItem::RefStr
+                | LangItem::RefCStr
+                | LangItem::RefDyn
+                | LangItem::MutDyn
+                | LangItem::PinDyn
+                | LangItem::BoxDyn
+                | LangItem::PinBoxDyn
+                | LangItem::ExternFn
+                | LangItem::Win64Fn
+        )
+    )
+}
+
+/// The `impl Model` of each type that has one, as it is written if it is this crate's.
+#[never_panics]
+fn models_in<'a>(krate: Crate<'a>) -> HashMap<ItemId, Option<&'a Written>> {
+    let mut models = HashMap::new();
+    for item in krate.items.get().all() {
+        if let types::ItemKind::Impl(_) = item.kind()
+            && let Some(found) = krate.items.find(item.id())
+            && let KindRef::Impl(it) = found.kind()
+            && let Some(of) = it.trait_of()
+            && of.item().lang() == Some(LangItem::Model)
+            && let HeadRef::Named(ty) = it.self_ty().head_ref()
+        {
+            models.insert(ty.id(), krate.written.get(&item.id()));
+        }
+    }
+    models
+}
+
+#[never_panics]
+fn line<'a>(krate: Crate<'a>, it: DataRef<'a>, models: &HashMap<ItemId, Option<&'a Written>>) -> String {
+    let (item, definition) = (it.item(), it.get());
+    let written = krate.written.get(&it.id());
+    let model = models.get(&it.id()).copied();
+    let is_modeled = definition.proof_view() == ProofView::Modeled;
+    let mut generics = Vec::new();
+    for (index, parameter) in item.parameters().into_iter().enumerate() {
+        match parameter {
+            ParameterRef::Type(name) => {
+                generics.push(Object::new().text("name", name).text("kind", "type").end());
+            }
+            ParameterRef::Const(name) => {
+                let ty = names::of_scalar(item.generics().const_type(index));
+                generics.push(Object::new().text("name", name).text("kind", "const").text("type", ty).end());
+            }
+            ParameterRef::Witness(_) => {}
+        }
+    }
+
+    let mut object = Object::line("type")
+        .text("name", item.name())
+        .text("path", item.path().as_str())
+        .text("kind", if definition.is_enum() { "enum" } else { "struct" })
+        .text("crate", item.krate())
+        .json_or_null("at", written.and_then(|it| krate.texts.json(it.text, it.item.item().span())))
+        .text("visibility", &match written {
+            Some(it) => visibility_text(krate.texts, it.text, it.item.item().visibility()),
+            None => String::from(if item.is_public() { "pub" } else { "private" }),
+        })
+        .json("exported", match written {
+            Some(_) if krate.shown.contains(&it.id()) => "true",
+            Some(_) => "false",
+            None => "null",
+        })
+        .list("generics", &generics);
+
+    let (mut has_hidden, mut variants, mut ghosts) = (false, Vec::new(), Vec::new());
+    for (position, (variant, fields)) in it.variants_with_fields().into_iter().enumerate() {
+        has_hidden = has_hidden || variant.has_hidden_fields();
+        let syntax = written.and_then(|it| fields_written(it, position));
+        let (real, mut its_ghosts) = fields_text(krate.texts, written, syntax);
+        ghosts.append(&mut its_ghosts);
+        let all = fields_json(fields, &real, definition.is_enum());
+        if definition.is_enum() {
+            variants.push(Object::new().text("name", variant.name()).list("fields", &all).end());
+        } else {
+            object = object.list("fields", &all);
+        }
+    }
+    if definition.is_enum() {
+        object = object.list("variants", &variants);
+    }
+
+    // Another crate's interface doesn't tell a ghost field from a model.
+    let has_ghosts = if written.is_some() {
+        Some(!ghosts.is_empty())
+    } else if !is_modeled {
+        Some(false)
+    } else if model.is_none() {
+        Some(true)
+    } else {
+        None
+    };
+    object = object.flag("hidden_fields", has_hidden);
+    object = match has_ghosts {
+        Some(it) => object.flag("has_ghost_fields", it),
+        None => object.json("has_ghost_fields", "null"),
+    };
+    let value = model.flatten().and_then(|it| model_value(it));
+    object
+        .list("ghost_fields", &ghosts)
+        .flag("has_model", model.is_some())
+        .text_or_null("model", value.as_deref())
+        .flag("owns", definition.proof_view() == ProofView::Custom)
+        .end()
+}
+
+/// The fields of the struct, or of the variant at this position.
+#[never_panics]
+fn fields_written<'a>(written: &'a Written, position: usize) -> Option<Fields<'a>> {
+    match written.item.item().kind() {
+        ItemKind::Struct(it) => Some(it.fields()),
+        ItemKind::Enum(it) => Some(it.variants().get(position)?.fields()),
+        _ => None,
+    }
+}
+
+/// The visibility and the type of each field as they are written, in order, and the ghost fields as JSON.
+#[never_panics]
+fn fields_text(
+    texts: &Texts<'_>,
+    written: Option<&Written>,
+    fields: Option<Fields<'_>>,
+) -> (Vec<(String, String)>, Vec<String>) {
+    let (mut real, mut ghosts) = (Vec::new(), Vec::new());
+    let (Some(written), Some(Fields::Tuple(list) | Fields::Named(list))) = (written, fields) else {
+        return (real, ghosts);
+    };
+    for index in 0..list.len() {
+        let Some(field) = list.get(index) else {
+            continue;
+        };
+        match field.kind() {
+            FieldKind::Real { ty, .. } => real.push((
+                visibility_text(texts, written.text, field.visibility()),
+                texts.code(written.text, ty.span()),
+            )),
+            FieldKind::Ghost { name, ty } => {
+                let object = Object::new()
+                    .text("name", name.as_str())
+                    .text("text", ty.as_str().trim())
+                    .json("values", &texts.values(written.text, ty.span()));
+                ghosts.push(object.end());
+            }
+        }
+    }
+    (real, ghosts)
+}
+
+#[never_panics]
+fn fields_json(
+    mut fields: Vec<(&Field, TypeRef<'_>)>,
+    written: &[(String, String)],
+    is_in_enum: bool,
+) -> Vec<String> {
+    // The compiler keeps the public ones first.
+    fields.sort_by_key(|it| it.0.position());
+    let mut all = Vec::new();
+    for (field, ty) in fields {
+        let written = written.get(field.position() as usize).cloned();
+        let visibility = match &written {
+            Some((visibility, _)) if !is_in_enum => visibility.as_str(),
+            _ => "pub",
+        };
+        let object = Object::new()
+            .text("name", field.name())
+            .text("visibility", visibility)
+            .json("type", &type_json(written.map(|it| it.1), Some(ty)));
+        all.push(object.end());
+    }
+    all
+}
+
+/// The text of `ghost Value = { .. };` in an `impl Model`.
+#[never_panics]
+fn model_value(written: &Written) -> Option<String> {
+    let ItemKind::Impl(it) = written.item.item().kind() else {
+        return None;
+    };
+    let members = it.members();
+    for index in 0..members.len() {
+        if let Some(member) = members.get(index)
+            && let ItemKind::Ghost { name, value: Some(value), .. } = member.kind()
+            && name.as_str() == "Value"
+        {
+            return Some(text_of(value));
+        }
+    }
+    None
+}
+
+#[never_panics]
+fn text_of(term: Term<'_>) -> String {
+    String::from(term.as_str().trim())
+}

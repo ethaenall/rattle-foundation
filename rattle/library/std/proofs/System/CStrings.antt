@@ -93,11 +93,17 @@ pub ffi-c_string-impl-CString-into_bytes-returns :
 ffi-c_string-impl-CString-into_bytes-returns it =
     grind (before_last it.fields_of-self.bytes it.invariant_of-self.is_terminated)
 
-pub ffi-c_string-impl-RefCStr-a-from_bytes_until_nul-index-requires :
-    needs.ffi-c_string-impl-RefCStr-a-from_bytes_until_nul-index-requires-goal
-ffi-c_string-impl-RefCStr-a-from_bytes_until_nul-index-requires it =
+pub ffi-c_string-impl-RefCStr-a-from_bytes_until_nul-split_at-requires :
+    needs.ffi-c_string-impl-RefCStr-a-from_bytes_until_nul-split_at-requires-goal
+ffi-c_string-impl-RefCStr-a-from_bytes_until_nul-split_at-requires it =
     let first = subst (IsFirstPlace it.args.bytes.now 0 0) it.in-Some.is it.find_byte.ensures.value in
-    at_bound it.args.bytes.now _ first.1
+    omega (at_bound it.args.bytes.now _ first.1)
+
+pub ffi-c_string-impl-RefCStr-a-from_bytes_until_nul-overflow_add-result :
+    needs.ffi-c_string-impl-RefCStr-a-from_bytes_until_nul-overflow_add-result-goal
+ffi-c_string-impl-RefCStr-a-from_bytes_until_nul-overflow_add-result it =
+    let first = subst (IsFirstPlace it.args.bytes.now 0 0) it.in-Some.is it.find_byte.ensures.value in
+    omega (at_bound it.args.bytes.now _ first.1, it.ranges.bytes-length)
 
 pub ffi-c_string-impl-RefCStr-a-from_bytes_until_nul-invariant_of-result :
     needs.ffi-c_string-impl-RefCStr-a-from_bytes_until_nul-invariant_of-result-goal

@@ -46,7 +46,7 @@ impl<T> RefCell<T> {
         RefCell { borrow: UnsafeCell(UNUSED), value: UnsafeCell(value) }
     }
 
-    pub fn into_inner(self) -> T {
+    pub const fn into_inner(self) -> T {
         let RefCell { borrow: UnsafeCell(_), value: UnsafeCell(value) } = self;
         value
     }

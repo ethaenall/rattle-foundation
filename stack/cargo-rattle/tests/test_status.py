@@ -440,6 +440,20 @@ class StatusTests(ProveBase):
         seal(self.compiler)  # a kit that is made for this one: whole, and still not the one that proved
         self.assert_unproved("is not the one that proved it")
 
+    def test_a_compiler_of_the_same_size_and_time_but_other_bytes_is_unproved(self):
+        self.stand()
+        exe = self.compiler / cargo_rattle.compiler_names()[0]
+        was = exe.stat()
+        data = exe.read_bytes()
+        self.assertNotEqual(data, bytes(reversed(data)))
+        exe.write_bytes(bytes(reversed(data)))
+        self.assertEqual(exe.stat().st_size, was.st_size)
+        os.utime(exe, ns=(was.st_atime_ns, was.st_mtime_ns))
+        seal(self.compiler)  # a kit that is made for this one: whole, and still not the one that proved
+        os.utime(exe, ns=(was.st_atime_ns, was.st_mtime_ns))
+        self.assertEqual(exe.stat().st_mtime_ns, was.st_mtime_ns)
+        self.assert_unproved("is not the one that proved it")
+
     def test_a_proof_kit_replaced_after_the_proof_is_unproved(self):
         self.stand()
         (self.kit / "prebuilt/library/core/core.contracts").write_bytes(b"another contract")

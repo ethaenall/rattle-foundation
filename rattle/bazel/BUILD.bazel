@@ -1,6 +1,7 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":limits.bzl", "LIMITS", "limit")
 load(":logic.bzl", "logic")
 load(":proofs.bzl", "checked_logic")
@@ -30,6 +31,7 @@ exports_files([
     "hash_sources.sh",
     "lay_out.sh",
     "run_tests.sh",
+    "step_cache.sh",
 ])
 
 # What MIR and a claim mean. The compiler's own proofs are about these.
@@ -124,4 +126,11 @@ checked_logic(
     base = ":checked_logic",
     logic = ":linux_logic",
     visibility = ["//visibility:public"],
+)
+
+sh_test(
+    name = "step_cache_test",
+    size = "small",
+    srcs = ["step_cache_test.sh"],
+    data = ["step_cache.sh"],
 )

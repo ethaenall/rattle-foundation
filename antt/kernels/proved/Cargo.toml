@@ -18,6 +18,14 @@ name = "antt_proved_far"
 path = "tests/far.rs"
 
 [[test]]
+name = "antt_proved_frame_room"
+path = "tests/frame_room.rs"
+
+[[test]]
+name = "antt_proved_refusals"
+path = "tests/refusals.rs"
+
+[[test]]
 name = "antt_proved_sessions"
 path = "tests/sessions.rs"
 

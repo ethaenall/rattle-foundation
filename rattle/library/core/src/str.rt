@@ -64,7 +64,7 @@ pub const unsafe fn from_utf8_unchecked(bytes: &[u8]) -> &str
 }
 
 impl<'a> RefStr<'a> {
-    pub fn from_utf8(bytes: &'a [u8]) -> Result<&'a str, Utf8Error>
+    pub const fn from_utf8(bytes: &'a [u8]) -> Result<&'a str, Utf8Error>
         ensures checks {
             elim result [
               | Ok text ↦ specs.utf8.IsUtf8 bytes.now × (text.now ≡ bytes.now)
@@ -105,14 +105,14 @@ impl<'a> RefStr<'a> {
     }
 
     #[inline]
-    pub fn eq_ignore_ascii_case(self, other: &str) -> bool
+    pub const fn eq_ignore_ascii_case(self, other: &str) -> bool
         ensures { result ≡ true ↔ specs.str.SameButCase self.now other.now }
     {
         self.bytes.eq_ignore_ascii_case(other.bytes)
     }
 
     #[inline]
-    pub fn is_ascii(self) -> bool
+    pub const fn is_ascii(self) -> bool
         ensures { result ≡ true ↔ specs.str.IsAscii self.now }
     {
         self.bytes.is_ascii()
@@ -147,7 +147,7 @@ impl<'a> RefStr<'a> {
 
     #[inline]
     #[track_caller]
-    pub fn split_at(self, middle: usize) -> (&'a str, &'a str)
+    pub const fn split_at(self, middle: usize) -> (&'a str, &'a str)
         ensures fits { specs.str.IsBoundary self.now middle }
         ensures front { result.0.now ≡ take middle self.now }
         ensures rest { result.1.now ≡ drop middle self.now }
@@ -157,7 +157,7 @@ impl<'a> RefStr<'a> {
     }
 
     #[inline]
-    fn cut_at(self, middle: usize) -> (&'a str, &'a str)
+    const fn cut_at(self, middle: usize) -> (&'a str, &'a str)
         requires { specs.str.IsBoundary self.now middle }
         ensures front { result.0.now ≡ take middle self.now }
         ensures rest { result.1.now ≡ drop middle self.now }

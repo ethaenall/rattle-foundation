@@ -8,14 +8,14 @@
 use std::ffi::{CStr, c_char, c_int, c_ulong, c_void};
 use std::ptr::null_mut;
 
-use crate::webview::{Id, RTLD_LAZY, Sel, class, dlopen, is_open, objc_autoreleasePoolPop, objc_autoreleasePoolPush, sel, send, send_id, string, text};
+use crate::webview::{Bool, Id, RTLD_LAZY, Sel, class, dlopen, is_open, objc_autoreleasePoolPop, objc_autoreleasePoolPush, sel, send, send_id, string, text};
 
 #[allow(clashing_extern_declarations)]
 unsafe extern "C" {
     #[link_name = "objc_msgSend"]
     fn send_id_for_int(to: Id, sel: Sel, a: Id) -> isize;
     #[link_name = "objc_msgSend"]
-    fn send_id_for_bool(to: Id, sel: Sel, a: Id) -> bool;
+    fn send_id_for_bool(to: Id, sel: Sel, a: Id) -> Bool;
     #[link_name = "objc_msgSend"]
     fn send_id_block(to: Id, sel: Sel, a: Id, block: *const Block) -> Id;
     fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;
@@ -28,7 +28,7 @@ struct Block {
     class: *const c_void,
     flags: c_int,
     reserved: c_int,
-    invoke: unsafe extern "C" fn(*const Block, bool),
+    invoke: unsafe extern "C" fn(*const Block, Bool),
     about: &'static About,
 }
 
@@ -43,7 +43,7 @@ struct About {
 unsafe impl Sync for Block {}
 
 /// Called on a thread of the system's when the user has answered. The answer is not lost: `media_status` has it.
-unsafe extern "C" fn answered(_: *const Block, _: bool) {}
+unsafe extern "C" fn answered(_: *const Block, _: Bool) {}
 
 static ANSWERED: Block = Block {
     class: &raw const _NSConcreteGlobalBlock,
@@ -93,7 +93,7 @@ pub fn declared(key: &str) -> bool {
         }
         let bundle = send(class(c"NSBundle"), sel(c"mainBundle"));
         let value = send_id(bundle, sel(c"objectForInfoDictionaryKey:"), string(key));
-        send_id_for_bool(value, sel(c"isKindOfClass:"), class(c"NSString")) && !text(value).trim().is_empty()
+        send_id_for_bool(value, sel(c"isKindOfClass:"), class(c"NSString")) != 0 && !text(value).trim().is_empty()
     })
 }
 

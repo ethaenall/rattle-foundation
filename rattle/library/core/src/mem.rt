@@ -5,6 +5,7 @@ mod bytes;
 mod discriminant;
 mod manually_drop;
 mod maybe_uninit;
+mod renamed;
 mod swapping;
 mod unproved;
 
@@ -12,6 +13,7 @@ pub use bytes::{transmute, transmute_copy, zeroed};
 pub use discriminant::{Discriminant, discriminant};
 pub use manually_drop::ManuallyDrop;
 pub use maybe_uninit::MaybeUninit;
+pub use renamed::{min_align_of, min_align_of_val};
 pub(crate) use swapping::MAX_HELD;
 pub use crate::offset_in_type as offset_of;
 

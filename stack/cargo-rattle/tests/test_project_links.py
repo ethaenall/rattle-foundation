@@ -158,6 +158,30 @@ class ProjectLinkTests(unittest.TestCase):
             return self.digest_of_sources()
         self.assertNotEqual(links("s1", "s2", "A", "B"), links("s2", "s1", "B", "A"))  # z/m.rt is A, then B
 
+    def test_folders_of_links_that_change_places_give_another_hash(self):
+        for name, text in (("A.rt", "A"), ("B.rt", "B")):
+            (self.prog / name).write_text(text)
+        (self.prog / "src/z").symlink_to("../d")
+        digests = set()
+        for p, q, d, e in (("d", "e", "A", "B"), ("e", "d", "B", "A")):
+            for name, to in (("src/p", "../" + p), ("src/q", "../" + q), ("d/m.rt", f"../{d}.rt"), ("e/m.rt", f"../{e}.rt")):
+                (self.prog / name).parent.mkdir(exist_ok=True)
+                (self.prog / name).unlink(missing_ok=True)
+                (self.prog / name).symlink_to(to)
+            digests.add(self.digest_of_sources())
+        self.assertEqual(len(digests), 2)  # src/z/m.rt is A, then B
+
+    def test_a_deep_folder_is_looked_at_once(self):
+        # Asking for every folder on the path of each file took the square of the depth: 28 s for 100 folders of 3 files.
+        at = self.prog / "src"
+        for _ in range(100):
+            at = at / "d"
+            at.mkdir()
+            (at / "m.rt").write_text("// m\n")
+        with mock.patch.object(Path, "resolve", autospec=True, side_effect=Path.resolve) as asked:
+            self.digest_of_sources()
+        self.assertLess(asked.call_count, 1000)
+
     def test_a_list_of_records_is_not_read_as_another_list(self):
         """A file may be named like the line that begins the next crate in the hash."""
         (self.prog / "a.rt").write_text("A")

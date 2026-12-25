@@ -1,0 +1,18 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? };
+
+/// Where `key` is in the sorted `v`.
+#[total]
+pub fn find(v: &[u32], key: u32) -> Option<usize>
+    ensures hit { (i : ℕ) → result ≡ Some i → get_elem? v.now i ≡ Some key }
+{
+    let mut lo = 0;
+    let mut hi = v.len();
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if v[mid] == key { return Some(mid); }
+        if v[mid] < key { lo = mid; } else { hi = mid; }
+    }
+    None
+}

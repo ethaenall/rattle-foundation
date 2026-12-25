@@ -13,8 +13,12 @@ use std::time::{Duration, Instant};
 
 use crate::executor::current;
 
+/// So many entries of dropped timers are never worth clearing.
+const SPARE: usize = 64;
+
 /// Deadlines in order. A dropped timer leaves its heap entry, which is
-/// skipped once its key has no waker.
+/// skipped once its key has no waker, and taken out before such entries
+/// outnumber the others by much.
 #[derive(Default)]
 pub(crate) struct Timers {
     heap: BinaryHeap<Reverse<(Instant, u64)>>,
@@ -29,6 +33,18 @@ impl Timers {
         self.heap.push(Reverse((at, key)));
         self.wakers.insert(key, waker);
         key
+    }
+
+    /// Forgets a dropped timer. Its entry is in the middle of the heap, so the
+    /// heap is cleared of such entries only when they are more than half of
+    /// it: then each costs little, and a program that ends many long timeouts
+    /// early keeps none of them until their deadlines.
+    fn remove(&mut self, key: u64) {
+        self.wakers.remove(&key);
+        if self.heap.len() > 2 * self.wakers.len() + SPARE {
+            let wakers = &self.wakers;
+            self.heap.retain(|Reverse((_, key))| wakers.contains_key(key));
+        }
     }
 
     /// The wakers of every timer due at `now`, earliest first.
@@ -66,6 +82,12 @@ impl Timers {
     pub(crate) fn len(&self) -> usize {
         self.wakers.len()
     }
+
+    /// Heap entries, those of dropped timers too.
+    #[cfg(test)]
+    pub(crate) fn entries(&self) -> usize {
+        self.heap.len()
+    }
 }
 
 /// How many timers this thread's runtime holds, for tests that check a
@@ -74,31 +96,39 @@ pub fn pending() -> usize {
     current("time::pending", |core| core.timers.borrow().len())
 }
 
+/// The entries of this thread's timers in the heap, those of dropped ones too.
+#[cfg(test)]
+pub(crate) fn entries() -> usize {
+    current("time::entries", |core| core.timers.borrow().entries())
+}
+
 /// A future that ends at its deadline.
 pub struct Sleep {
-    at: Instant,
+    /// `None` is a deadline too far away for the clock: it never comes.
+    at: Option<Instant>,
     key: Option<u64>,
 }
 
-/// Ends `duration` from now.
+/// Ends `duration` from now. One too long for the clock, such as
+/// `Duration::MAX`, never ends.
 pub fn sleep(duration: Duration) -> Sleep {
-    sleep_until(Instant::now() + duration)
+    Sleep { at: Instant::now().checked_add(duration), key: None }
 }
 
 /// Ends at `at`, or at once if it has passed.
 pub fn sleep_until(at: Instant) -> Sleep {
-    Sleep { at, key: None }
+    Sleep { at: Some(at), key: None }
 }
 
 impl Future for Sleep {
     type Output = ();
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
-        if Instant::now() >= self.at {
+        let Some(at) = self.at else { return Poll::Pending };
+        if Instant::now() >= at {
             self.forget();
             return Poll::Ready(());
         }
-        let at = self.at;
         let key = self.key;
         let key = current("sleep", |core| {
             let mut timers = core.timers.borrow_mut();
@@ -120,7 +150,7 @@ impl Sleep {
         if let Some(key) = self.key.take() {
             // block_on may have ended; then there is nothing to forget.
             crate::executor::with_current(|core| {
-                core.timers.borrow_mut().wakers.remove(&key);
+                core.timers.borrow_mut().remove(key);
             });
         }
     }

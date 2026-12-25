@@ -30,3 +30,7 @@
 2 alloc::vec::impl-Drop-for-Vec-T-A::drop alloc::vec::impl-Vec-T-A-2::truncate core::option::Option::impl-Drop::drop proof_terms::terms::forms::Borrowed::impl-Drop::drop proof_terms::terms::forms::Form::impl-Drop::drop proof_terms::terms::forms::impl-Drop-for-Instance-a::drop proof_terms::terms::forms::impl-Instance-a::take_parts std::sync::arc::impl-Drop-for-Arc-T::drop
 2 alloc::vec::impl-Drop-for-Vec-T-A::drop alloc::vec::impl-Vec-T-A-2::truncate proof_terms::terms::stored::Part::impl-Drop::drop proof_terms::terms::stored::Stored::impl-Drop::drop proof_terms::terms::stored::impl-Drop-for-Slot::drop proof_terms::terms::stored::impl-Slot::let_go std::sync::arc::impl-Drop-for-Arc-T::drop
 2 alloc::vec::impl-Drop-for-Vec-T-A::drop alloc::vec::impl-Vec-T-A-2::truncate core::option::Option::impl-Drop::drop statements::scope::values::Form::impl-Drop::drop statements::scope::values::Node::impl-Drop::drop statements::scope::values::impl-Drop-for-Value::drop statements::scope::values::impl-Drop-for-Value::drop::block-1::detach statements::scope::values::impl-Node-a::release std::sync::arc::impl-Drop-for-Arc-T::drop
+
+# The lint looks a name up through the globs of a module, and the path of each glob through those of its own. That goes
+# down at most 8 times, so each of the two is on the stack 9 times at most.
+9 rattle::lint::crate_items::impl-CrateItems-a::find_within rattle::lint::crate_items::impl-CrateItems-a::through_globs

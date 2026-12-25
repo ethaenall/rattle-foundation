@@ -1,4 +1,5 @@
 // Modified by Anthropic, 2026-12-14
+// Modified by the Open Rattle contributors, 2026.
 
 //! Seeing a slice of arrays as one slice, and the other way around.
 
@@ -7,7 +8,7 @@ use crate::intrinsics;
 
 impl<'a, T, const N: usize> RefSlice<'a, [T; N]> {
     /// These two panic if there are too many elements to count, which can be only if they have no size.
-    pub fn as_flattened(self) -> &'a [T]
+    pub const fn as_flattened(self) -> &'a [T]
         ensures items { result.now ≡ specs.nested.flattened self.now }
         ensures len { length result.now ≡ length self.now * N }
         panics_only_if { 2 ^ usize_bits ≤ length self.now * N }
@@ -17,7 +18,7 @@ impl<'a, T, const N: usize> RefSlice<'a, [T; N]> {
 }
 
 impl<'a, T, const N: usize> MutSlice<'a, [T; N]> {
-    pub fn as_flattened_mut(self) -> &'a mut [T]
+    pub const fn as_flattened_mut(self) -> &'a mut [T]
         ensures before { result.old ≡ specs.nested.flattened self.old }
         ensures len { length result.old ≡ length self.old * N }
         ensures after { self.new ≡ specs.nested.rows N (length self.old) result.new }
@@ -32,7 +33,7 @@ impl<'a, T> RefSlice<'a, T> {
     /// The whole chunks, and what is left over. These four panic if `N` is 0.
     #[inline]
     #[track_caller]
-    pub fn as_chunks<const N: usize>(self) -> (&'a [[T; N]], &'a [T])
+    pub const fn as_chunks<const N: usize>(self) -> (&'a [[T; N]], &'a [T])
         ensures parts { specs.nested.flattened result.0.now ++ result.1.now ≡ self.now }
         ensures sizes { (length result.0.now ≡ length self.now / N) × length result.1.now < N }
         ensures chunks {
@@ -46,9 +47,21 @@ impl<'a, T> RefSlice<'a, T> {
         (group(whole, count), remainder)
     }
 
+    /// # Safety
+    ///
+    /// `N` isn't 0, and the length is a multiple of `N`.
+    #[inline]
+    pub unsafe fn as_chunks_unchecked<const N: usize>(self) -> &'a [[T; N]]
+        requires { (0 < N) × (length self.now % N ≡ 0) }
+        ensures { result.now ≡ specs.nested.rows N (length self.now / N) self.now }
+    {
+        let count = whole_chunks(self.len(), N);
+        group(self, count)
+    }
+
     #[inline]
     #[track_caller]
-    pub fn as_rchunks<const N: usize>(self) -> (&'a [T], &'a [[T; N]])
+    pub const fn as_rchunks<const N: usize>(self) -> (&'a [T], &'a [[T; N]])
         ensures parts { result.0.now ++ specs.nested.flattened result.1.now ≡ self.now }
         ensures sizes { (length result.1.now ≡ length self.now / N) × length result.0.now < N }
         ensures chunks {
@@ -65,7 +78,7 @@ impl<'a, T> RefSlice<'a, T> {
 impl<'a, T> MutSlice<'a, T> {
     #[inline]
     #[track_caller]
-    pub fn as_chunks_mut<const N: usize>(self) -> (&'a mut [[T; N]], &'a mut [T])
+    pub const fn as_chunks_mut<const N: usize>(self) -> (&'a mut [[T; N]], &'a mut [T])
         ensures {
             let count = length self.old / N in
             (result.0.old ≡ specs.nested.rows N count (take (count * N) self.old))
@@ -78,9 +91,24 @@ impl<'a, T> MutSlice<'a, T> {
         (group_mut(whole, count), remainder)
     }
 
+    /// # Safety
+    ///
+    /// `N` isn't 0, and the length is a multiple of `N`.
+    ///
+    /// The contract says what the chunks hold and nothing of the slice once they end, as for
+    /// `as_chunks_mut`: `group_mut` has no clause for that yet, where `as_flattened_mut` has `after`.
+    #[inline]
+    pub unsafe fn as_chunks_unchecked_mut<const N: usize>(self) -> &'a mut [[T; N]]
+        requires { (0 < N) × (length self.old % N ≡ 0) }
+        ensures { result.old ≡ specs.nested.rows N (length self.old / N) self.old }
+    {
+        let count = whole_chunks(self.len(), N);
+        group_mut(self, count)
+    }
+
     #[inline]
     #[track_caller]
-    pub fn as_rchunks_mut<const N: usize>(self) -> (&'a mut [T], &'a mut [[T; N]])
+    pub const fn as_rchunks_mut<const N: usize>(self) -> (&'a mut [T], &'a mut [[T; N]])
         ensures {
             let start = length self.old % N in
             (result.0.old ≡ take start self.old)
@@ -97,7 +125,7 @@ impl<'a, T> MutSlice<'a, T> {
 
 #[inline]
 #[track_caller]
-fn whole_chunks(len: usize, size: usize) -> usize
+const fn whole_chunks(len: usize, size: usize) -> usize
     ensures count { 0 < size × (result ≡ len / size) }
     ensures fits { result * size ≤ len × (len - result * size ≡ len % size) × len % size < size }
     panics_only_if { size ≡ 0 }
@@ -108,17 +136,20 @@ fn whole_chunks(len: usize, size: usize) -> usize
     len / size
 }
 
-fn total_len(count: usize, size: usize) -> usize
+const fn total_len(count: usize, size: usize) -> usize
     ensures { result ≡ count * size }
     panics_only_if { 2 ^ usize_bits ≤ count * size }
 {
-    count.checked_mul(size).expect("capacity overflow")
+    match count.checked_mul(size) {
+        Some(len) => len,
+        None => crate::panicking::abort("capacity overflow"),
+    }
 }
 
 // ---- A `size_of` here aborts if its type is too large or nests too deeply.
 
 #[inline]
-fn flatten<T, const N: usize>(arrays: &[[T; N]], len: usize) -> &[T]
+const fn flatten<T, const N: usize>(arrays: &[[T; N]], len: usize) -> &[T]
     requires { len ≡ length arrays.now * N }
     ensures items { result.now ≡ specs.nested.flattened arrays.now }
     ensures len { length result.now ≡ len }
@@ -130,7 +161,7 @@ fn flatten<T, const N: usize>(arrays: &[[T; N]], len: usize) -> &[T]
 }
 
 #[inline]
-fn flatten_mut<T, const N: usize>(arrays: &mut [[T; N]], len: usize) -> &mut [T]
+const fn flatten_mut<T, const N: usize>(arrays: &mut [[T; N]], len: usize) -> &mut [T]
     requires { len ≡ length arrays.old * N }
     ensures before { result.old ≡ specs.nested.flattened arrays.old }
     ensures len { length result.old ≡ len }
@@ -154,7 +185,7 @@ pub(super) const fn group<T, const N: usize>(items: &[T], count: usize) -> &[[T;
 }
 
 #[inline]
-fn group_mut<T, const N: usize>(items: &mut [T], count: usize) -> &mut [[T; N]]
+const fn group_mut<T, const N: usize>(items: &mut [T], count: usize) -> &mut [[T; N]]
     requires { length items.old ≡ count * N }
     ensures { result.old ≡ specs.nested.rows N count items.old }
 {

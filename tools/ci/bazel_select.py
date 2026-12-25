@@ -5,6 +5,7 @@
 
     python3 tools/ci/bazel_select.py select --root subject --base BASE --head HEAD --out DIR [--all]
     python3 tools/ci/bazel_select.py run --shards DIR/shards.json --kind tests --index 1 --root subject
+    python3 tools/ci/bazel_select.py check-timings [--root REPO]
 
 `select` asks Bazel (`bazel query`, nothing is built) for the test targets that the changed paths reach. The
 paths-to-packages part is tools/proofs/reach.py, which has no Bazel in it. The targets are then split in two kinds,
@@ -35,6 +36,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "proofs"))
+import unread  # noqa: E402
 import reach  # noqa: E402  (tools/proofs/reach.py: git paths to workspaces and packages, no Bazel)
 
 SHARD_SECONDS = 1800          # one shard should take about this long on a 4-CPU runner
@@ -54,7 +56,9 @@ HEAVY_SHARE = 1 / 3
 HEAVY_MIN_PACKAGES = 50       # a closure of fewer packages is never "the whole compiler", whatever the share
 HEAVY_SECONDS = 9000          # 150 minutes of work (the night's shard of 102 proofs with one of them took 134)
 HEAVY_LIMIT_MINUTES = 300     # the time limit of that shard, in minutes
-SHARD_LIMIT_MINUTES = 120     # the time limit of every other shard of a pull request, in minutes
+SHARD_LIMIT_MINUTES = 120     # the time limit of every other shard of a pull request, in minutes, or more when its weight asks for more
+LIMIT_ROOM = 2                # a shard may take this many times its planned time (the weights are measured, but a new test has none)
+MAX_LIMIT_MINUTES = 360       # what GitHub allows a job on its runners
 WARN_AT = 0.8                 # a shard that has used this share of its limit says which targets are done and which are left
 # Bazel's own limits for a 4-CPU, 16 GB runner; the repository cache is shared by the shards of one run only.
 BAZEL_FLAGS = ["--jobs=4", "--local_resources=cpu=4", "--local_resources=memory=14000",
@@ -70,16 +74,56 @@ def lockfile_flag(cwd):
 
 
 def load_timings(path=HERE / "bazel_timings.json"):
-    """{'defaults': {...}, 'packages': {'tests/language': seconds per target}} or empty defaults."""
+    """{'defaults': {...}, 'packages': {'tests/language': seconds per target}, 'targets': {'a/b:c': seconds}} or empty defaults."""
     try:
         return json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
 
+def target_names(build_text):
+    """The target names that a BUILD file gives, read without Bazel: every `name = "x"` (a macro such as `printing_test` adds
+    `_test` to it, so `x_test` counts too), and the first word of each row `("x", ...)` of a list that a loop turns into
+    `name + "_test"`. A name that a macro builds in another way is not found: the check says so, and the fix is a
+    line here, not a silent pass."""
+    found = set()
+    for n in re.findall(r'\bname\s*=\s*"([^"\n]+)"', build_text):
+        found.update((n, n + "_test"))
+    suffixes = re.findall(r'\bname\s*\+\s*"([^"\n]*)"', build_text)
+    if suffixes:
+        for head in re.findall(r'^\s*\(\s*"([^"\n]+)"\s*,', build_text, re.M):
+            found.update(head + suffix for suffix in suffixes)
+    return found
+
+
+def timed_targets_that_are_gone(root, timings=None):
+    """The labels under 'targets' that name no target, as [(label, why)]. `root` is the repository; the labels are
+    relative to `rattle/`. A label that no one reads any more is a weight that balances nothing, and it hides that a slow
+    test was renamed (the renamed one then counts as a quick one and four of them meet in one shard)."""
+    timings = load_timings() if timings is None else timings
+    gone = []
+    for label in sorted(timings.get("targets", {})):
+        pkg, _, name = label.partition(":")
+        folder = Path(root) / "rattle" / pkg
+        for build in ("BUILD.bazel", "BUILD"):
+            if (folder / build).is_file():
+                text = (folder / build).read_text(encoding="utf-8")
+                if name in target_names(text):
+                    break
+                gone.append((label, f"{pkg}/{build} gives no target named {name}"))
+                break
+        else:
+            gone.append((label, f"{pkg} has no BUILD file"))
+    return gone
+
+
 def weight(label, kind, timings):
-    """Seconds one target is expected to take: the longest package prefix that was measured, else the default."""
-    pkg = label.split(":")[0].lstrip("@").replace("rattle//", "").lstrip("/")
+    """Seconds one target is expected to take: its own time, else the longest package prefix that was measured, else the default."""
+    name = label.lstrip("@").replace("rattle//", "").lstrip("/")
+    own = timings.get("targets", {}).get(name)
+    if own is not None:
+        return float(own)
+    pkg = name.split(":")[0]
     best, per = "", None
     for prefix, sec in timings.get("packages", {}).items():
         if (pkg == prefix or pkg.startswith(prefix + "/")) and len(prefix) > len(best):
@@ -207,8 +251,21 @@ def select(root, base, head, everything=False, bazel="bazel", query=bazel_query,
     files = tree_files(root)
     fileset = set(files)
     has_build = lambda d: (f"{d}/BUILD.bazel" in fileset) or (f"{d}/BUILD" in fileset) if d else ("BUILD.bazel" in fileset)  # noqa: E731
+    # A file in a folder with no BUILD file is a file of the root package only if its BUILD file reads it (unread.py).
+    try:
+        root_build = (root / "rattle/BUILD.bazel").read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        root_build = None
+    unread_by_all, labelled, tree = [], unread.Labels(root), unread.Tree(root, base)
+    tree.config_changed = any(unread.BAZEL_FILE.search(p) for p in changed)    # see plan.build
+    for path in list(changed):
+        pkg = reach.package_of(path, reach.RATTLE, has_build) if path.startswith("rattle/") else None
+        why = unread.reason(path, root_build, "rattle" if pkg == "" else "elsewhere", labelled, tree)
+        if why:
+            unread_by_all.append((path, why))
+            changed.remove(path)
     plan = reach.make_plan(changed, files, has_build, full_reason=reason)
-    for path, why in plan.left_out:
+    for path, why in unread_by_all + plan.left_out:
         notes.append(f"{path}: {why}")
     tests, proofs, left, heavy, closures = [], [], [], [], {}
     for ws in plan.workspaces:
@@ -241,6 +298,12 @@ def select(root, base, head, everything=False, bazel="bazel", query=bazel_query,
             "workspaces": {w: sorted(plan.packages[w]) for w in plan.workspaces}, "full": dict(plan.full)}
 
 
+def limit_of(seconds, shard_limit=SHARD_LIMIT_MINUTES):
+    """The time limit of a shard in minutes: the usual one, or room for LIMIT_ROOM times its planned time when that is more (a group
+    planned at 60 minutes must not end at 119 of 120), never more than GitHub allows."""
+    return min(MAX_LIMIT_MINUTES, max(shard_limit, math.ceil(LIMIT_ROOM * seconds / 60)))
+
+
 def split(selection, timings=None, budget=SHARD_SECONDS, cap=None, shard_limit=SHARD_LIMIT_MINUTES):
     """Cuts a selection into shards. -> the file that `run` reads. The proofs that need the whole compiler's proofs
     (`selection["heavy"]`) are one shard of their own, first, with a limit of its own."""
@@ -257,7 +320,7 @@ def split(selection, timings=None, budget=SHARD_SECONDS, cap=None, shard_limit=S
                 first.append({"ws": ws, "labels": sorted(l for w, l in heavy if w == ws), "seconds": HEAVY_SECONDS,
                               "heavy": True, "limit": max(HEAVY_LIMIT_MINUTES, shard_limit)})
         shards_, left = shard(items, kind, timings, budget, max(0, cap_kind - len(first)))
-        out[kind] = first + [dict(s, limit=shard_limit) for s in shards_]
+        out[kind] = first + [dict(s, limit=limit_of(s["seconds"], shard_limit)) for s in shards_]
         out["not_run"] += [f"{ws}:{l}" for ws, l in left]
     return out
 
@@ -427,7 +490,15 @@ def main(argv):
     r.add_argument("--bazel", default="bazel")
     r.add_argument("--floor-gb", type=float, default=FLOOR_GB, help="run bazel clean when less than this is free")
     r.add_argument("--whole-above-gb", type=float, default=WHOLE_ABOVE_GB, help="run a shard in one call above this much free disk")
+    c = sub.add_parser("check-timings", help="every label under 'targets' in bazel_timings.json still names a target")
+    c.add_argument("--root", default=str(ROOT))
     a = ap.parse_args(argv)
+    if a.cmd == "check-timings":
+        gone = timed_targets_that_are_gone(a.root)
+        for label, why in gone:
+            print(f"{label}: {why}")
+        print(f"{len(gone)} of {len(load_timings().get('targets', {}))} timed targets name nothing")
+        return 1 if gone else 0
     if a.cmd == "select":
         if not a.all and not a.base:
             ap.error("select needs --base, or --all")

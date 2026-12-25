@@ -36,7 +36,7 @@ let router = requests.route(Router::new(), "GET", "/users/:id", Box::new(|call: 
 
 No global state and no macros: the caller makes a `Logger` and passes it. `Requests` does not change `http` or `server`: like `metrics`, it takes the route pattern where the route is added and returns the handler for `server`. A request that matches no route (404, 405) or is refused before routing never reaches a handler, so it has no line.
 
-Random ids: `stack/` has no random source yet. `Requests::new` takes an `IdSource`, which is any `Fn(&mut [u8])`.
+Random ids: `log` makes no random bytes itself. `Requests::new` takes an `IdSource`, which is any `Fn(&mut [u8]) + Send + Sync`. `crypto::random::fill` reads the system's random bytes (on Unix and Windows). It returns a `Result`, so the closure has to handle the error.
 
 Not here: an exporter (OpenTelemetry's protocol, OTLP, is out of scope), `tracestate` (neither read nor written), a decision to sample, log rotation, sampling, and a global logger.
 

@@ -179,7 +179,9 @@ pub from Rattle.elaborate.crate.invariants.Exhaustive {𝓁} use
     exhaustive-specialize, exhaustive-split, exhaustive-starts, exhaustive-tested_elements,
     exhaustive-with_elements, exhaustive-with_fields
 pub from Rattle.elaborate.crate.invariants.Exhaustive.Constants {𝓁} use
-    exhaustive-constants-find_variant, exhaustive-constants-variant_count_of,
+    exhaustive-constants-add_fields, exhaustive-constants-find_variant,
+    exhaustive-constants-is_matchable, exhaustive-constants-promoted_value,
+    exhaustive-constants-variant_count_of,
     exhaustive-constants-variant_of_value
 pub from Rattle.elaborate.crate.invariants.Exhaustive.Missing {𝓁} use
     exhaustive-missing-error_at, exhaustive-missing-unnamed_variants
@@ -290,7 +292,8 @@ pub from Rattle.elaborate.crate.invariants.Walk.Orderings {𝓁} use
 pub from Rattle.elaborate.crate.invariants.Walk.Paths {𝓁} use walk-paths-impl-Walk-is_short_path
 pub from Rattle.elaborate.crate.invariants.Walk.Patterns.Constants {𝓁} use
     walk-patterns-constants-impl-Walk-a-has_written_impl,
-    walk-patterns-constants-impl-Walk-a-has_written_part
+    walk-patterns-constants-impl-Walk-a-has_written_part,
+    walk-patterns-constants-impl-Walk-a-nodes_left
 pub from Rattle.elaborate.crate.invariants.Walk.Patterns {𝓁} use
     walk-patterns-impl-Walk-a-ascribe_unbound, walk-patterns-impl-Walk-a-ascribe_variable,
     walk-patterns-impl-Walk-a-bind_each_field, walk-patterns-impl-Walk-a-collect_bindings,

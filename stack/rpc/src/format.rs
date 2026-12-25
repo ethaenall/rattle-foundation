@@ -9,7 +9,7 @@
 //! within ±2^53 as an integer and any other number as a 64-bit float.
 
 use json::Value;
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
@@ -111,7 +111,9 @@ impl<'a> Reader<'a> {
     }
 
     /// A count of items that each take at least one byte: refused when the
-    /// rest of the input could not hold them, before anything is allocated.
+    /// rest of the input could not hold them. No room is made for them before
+    /// they are read: an item takes up to 32 times its bytes, and each of
+    /// `MAX_DEPTH` arrays, one in the other, may claim all that is left.
     pub fn count(&self, n: u64) -> Result<usize, Malformed> {
         if n > (self.bytes.len() - self.at) as u64 { self.fail("a length longer than the input") } else { Ok(n as usize) }
     }
@@ -143,15 +145,16 @@ impl<'a> Reader<'a> {
 }
 
 /// An object being read: keys in order, a repeated key refused, as `json`
-/// does, in time linear in the number of keys.
+/// does, in time that grows with the size of the keys and not with its square.
 pub(crate) struct Object {
     entries: Vec<(String, Value)>,
-    seen: HashSet<String>,
+    /// Ordered and not hashed, so that no choice of keys makes it slow.
+    seen: BTreeSet<String>,
 }
 
 impl Object {
     pub fn new() -> Object {
-        Object { entries: Vec::new(), seen: HashSet::new() }
+        Object { entries: Vec::new(), seen: BTreeSet::new() }
     }
 
     pub fn insert(&mut self, reader: &Reader, key: String, value: Value) -> Result<(), Malformed> {

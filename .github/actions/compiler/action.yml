@@ -44,12 +44,31 @@ runs:
         TOOLS: ${{ steps.pick.outputs.dir }}
       run: echo "sha256=$(python3 -B "$TOOLS/tools/ci/compiler.py" sha256)" >> "$GITHUB_OUTPUT"
     - name: The newest compiler that main built (it knows the newest language of the tree)
+      id: newest
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         # the very path that the save step below stores: a cache entry is found only under the path it was saved from
         path: ${{ runner.temp }}/compiler
         key: rattle-compiler-${{ steps.pin.outputs.sha256 }}-none
         restore-keys: rattle-compiler-${{ steps.pin.outputs.sha256 }}-
+    - name: Only a compiler that main published is given to the build (the cache may hold one that this pull request stored)
+      if: ${{ steps.newest.outputs.cache-matched-key != '' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+      shell: bash
+      env:
+        TOOLS: ${{ steps.pick.outputs.dir }}
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        KEY: ${{ steps.newest.outputs.cache-matched-key }}
+      run: |
+        # A base whose compiler.py cannot ask yet (the change that brings the question) is the one case in which this is skipped.
+        if ! grep -q '"verify"' "$TOOLS/tools/ci/compiler.py"; then
+          echo "::warning::the base's compiler.py cannot ask what main published: the cached compiler is not verified (this change brings it)"
+          exit 0
+        fi
+        if ! python3 -B "$TOOLS/tools/ci/compiler.py" verify --key "$KEY" --repo "$REPO" --file "$RUNNER_TEMP/compiler/rattle"; then
+          echo "::warning::the cached compiler is not one that main published: it is not used, the seed builds the tree"
+          rm -rf "$RUNNER_TEMP/compiler"
+        fi
     - name: The seed, kept without its archive (643 MB) by a run on main
       id: seedcache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -104,6 +123,12 @@ runs:
       with:
         path: ${{ runner.temp }}/compiler
         key: ${{ steps.key.outputs.key }}
+    - name: Say what main built, where no pull request can write
+      if: ${{ inputs.save == 'true' && github.ref == 'refs/heads/main' }}
+      uses: ./.github/actions/publish
+      with:
+        key: ${{ steps.key.outputs.key }}
+        file: ${{ runner.temp }}/compiler/rattle
     - if: ${{ inputs.save == 'true' && github.ref == 'refs/heads/main' && steps.seedcache.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:

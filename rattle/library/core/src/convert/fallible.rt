@@ -133,7 +133,7 @@ macro_rules! widening {
     )*};
 }
 
-widening!(specs::Numbers::Int::Conversions::unsigned: u8 => u8 u16 u32 u64 u128 usize);
+widening!(specs::Numbers::Int::Conversions::unsigned: u8 => u8 u16 u32 u64 u128 usize char);
 widening!(specs::Numbers::Int::Conversions::unsigned: u16 => u16 u32 u64 u128 usize);
 widening!(specs::Numbers::Int::Conversions::unsigned: u32 => u32 u64 u128);
 widening!(specs::Numbers::Int::Conversions::unsigned: u64 => u64 u128);

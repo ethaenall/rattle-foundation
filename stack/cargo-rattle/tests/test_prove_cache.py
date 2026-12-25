@@ -469,7 +469,7 @@ class Controls(CacheBase):
 
     def test_without_the_hash_check_a_flipped_byte_would_be_used(self):
         def blind(folder, names):  # takes the seal's word for each file
-            seal = json.loads((Path(folder).parent / "seal.json").read_text())
+            seal = json.loads((entry / "seal.json").read_text())  # `folder` is the copy that the step gets
             return {n: seal["files"][n][1] for n in names}
         pkg = self.program()
         self.again(pkg)

@@ -20,7 +20,7 @@ const BLOCK: usize = 32;
 /// Four blocks, which share one test.
 const STRIDE: usize = 4 * BLOCK;
 
-pub(super) fn is_ascii(bytes: &[u8]) -> bool
+pub(super) const fn is_ascii(bytes: &[u8]) -> bool
     requires { 16 ≤ length bytes.now }
     ensures { result ≡ true ↔ specs.str.IsAscii bytes.now }
 {
@@ -45,7 +45,7 @@ pub(super) fn is_ascii(bytes: &[u8]) -> bool
     is_ascii_block(bytes, len)
 }
 
-pub(super) fn are_same_but_case(one: &[u8], other: &[u8]) -> bool
+pub(super) const fn are_same_but_case(one: &[u8], other: &[u8]) -> bool
     requires { 16 ≤ length one.now × (length one.now ≡ length other.now) }
     ensures { result ≡ true ↔ specs.str.SameButCase one.now other.now }
 {
@@ -90,7 +90,7 @@ pub(super) fn change_case(bytes: &mut [u8], first: u8)
 
 /// Whether the `count` bytes before `end` are ASCII.
 #[inline(always)]
-pub(super) fn is_ascii_before(bytes: &[u8], end: usize, count: usize) -> bool
+pub(super) const fn is_ascii_before(bytes: &[u8], end: usize, count: usize) -> bool
     requires { count ≤ end × end ≤ length bytes.now }
     ensures { result ≡ true ↔ specs.ascii.IsAsciiIn bytes.now (end - count) end }
 {
@@ -104,7 +104,7 @@ pub(super) fn is_ascii_before(bytes: &[u8], end: usize, count: usize) -> bool
 }
 
 #[inline]
-pub(crate) fn is_ascii_stride(bytes: &[u8], end: usize) -> bool
+pub(crate) const fn is_ascii_stride(bytes: &[u8], end: usize) -> bool
     requires { 128 ≤ end × end ≤ length bytes.now }
     ensures { result ≡ true ↔ specs.ascii.IsAsciiIn bytes.now (end - 128) end }
 {
@@ -121,7 +121,7 @@ pub(crate) fn is_ascii_stride(bytes: &[u8], end: usize) -> bool
 macro_rules! runs {
     ($($count:literal $is_ascii:ident $are_same:ident $change_case:ident $in_other_case:ident;)*) => {$(
         #[inline]
-        fn $is_ascii(bytes: &[u8], end: usize) -> bool
+        const fn $is_ascii(bytes: &[u8], end: usize) -> bool
             requires { ( $count ) ≤ end × end ≤ length bytes.now }
             ensures { result ≡ true ↔ specs.ascii.IsAsciiIn bytes.now (end - ( $count )) end }
         {
@@ -130,7 +130,7 @@ macro_rules! runs {
         }
 
         #[inline]
-        fn $are_same(one: &[u8], other: &[u8], end: usize) -> bool
+        const fn $are_same(one: &[u8], other: &[u8], end: usize) -> bool
             requires { ( $count ) ≤ end × end ≤ length one.now × end ≤ length other.now }
             ensures { result ≡ true ↔ specs.ascii.SameButCaseIn one.now other.now (end - ( $count )) end }
         {
@@ -150,7 +150,7 @@ macro_rules! runs {
         }
 
         #[inline]
-        fn $in_other_case(lanes: Simd<u8, $count>, first: u8) -> Simd<u8, $count>
+        const fn $in_other_case(lanes: Simd<u8, $count>, first: u8) -> Simd<u8, $count>
             requires { specs.cases.StartsLetters first }
             ensures { result ≡ specs.simd.map (specs.cases.in_other_case first) lanes }
         {
@@ -168,7 +168,7 @@ runs! {
 
 /// The same for the eight bytes before `end`, as two words.
 #[inline]
-pub(super) fn are_same_words(one: &[u8], other: &[u8], end: usize) -> bool
+pub(super) const fn are_same_words(one: &[u8], other: &[u8], end: usize) -> bool
     requires { 8 ≤ end × end ≤ length one.now × end ≤ length other.now }
     ensures { result ≡ true ↔ specs.ascii.SameButCaseIn one.now other.now (end - 8) end }
 {
@@ -177,7 +177,7 @@ pub(super) fn are_same_words(one: &[u8], other: &[u8], end: usize) -> bool
 
 /// Each byte in lower case.
 #[inline]
-fn lowered(word: u64) -> u64
+const fn lowered(word: u64) -> u64
     ensures {
         (byte : ℕ → ℕ)
         → ((k : ℕ) → k < 8 → byte k < 256)

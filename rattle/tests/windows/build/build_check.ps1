@@ -11,13 +11,15 @@
 # -Library holds the library's sources, NAME\src\lib.rt (what reference.sh writes as lib\, and the default is the lib\ beside -Programs):
 # only step 8 reads them. Each step prints one line. The exit code is the number of the first step that failed, 0 if none.
 # Step 9 needs the objects of the library at -O3, std\NAME.optimized, which bootstrap/windows.sh writes. Step 10 needs -Other DIR, the
-# folder of a second run of it, from a library that differs from the first one in some crate.
-# Step 8 needs about 9 GB of memory that Windows can still promise (commit), since -O3 reserves its tables first.
+# folder of a second run of it, from a library that differs from the first one in some crate. Without it step 10 is SKIPPED, with its
+# reason (`10 skip ...`), which is no failure, and the last line says that a step was skipped. Every other step that cannot run fails.
+# The steps from 8 on need 9 GB free on the disk of the temporary folder: -O3 keeps its tables in files there, of which it writes next to
+# nothing. With less than 8 it commits 7 GB of memory for each thread, and step 11 fails.
 # Each run keeps its results in a fresh directory under -Work.
 # -Plant NAME breaks the test on purpose, so that a step that stays green is seen: expected (a wrong expected.txt: step 1), same (the
 # second build gets another source: step 2), syntax (the broken source is made valid: step 4), running (the program has stopped when it
 # is built over, so the build goes through: step 5), optimized (a wrong expected.txt: step 8), level (step 8 builds with --baseline
-# in place of -O3), ready (the object of another crate in place of core's: step 9).
+# in place of -O3), ready (the object of another crate in place of core's: step 9), room (no temporary folder: step 11).
 param(
     [string]$Build = '.',
     [string]$Programs = '.\progs',
@@ -34,6 +36,7 @@ if ($Library -eq '') { $Library = Join-Path (Split-Path $programs) 'lib' }
 $parent = New-Item -ItemType Directory -Force -Path $Work -ErrorAction Stop
 $work = (New-Item -ItemType Directory -Path $parent.FullName -Name ([IO.Path]::GetRandomFileName()) -ErrorAction Stop).FullName
 $first = 0
+$skipped = @()
 $names = 'core', 'os', 'access', 'heap', 'global', 'alloc', 'std'
 $libraries = $names -join ','
 
@@ -59,6 +62,9 @@ function Step([int]$number, [string]$name, [scriptblock]$body) {
     try { $detail = & $body } catch { $detail = "exception: $_" }
     if ([string]::IsNullOrEmpty($detail)) {
         '{0} ok   {1}' -f $number, $name
+    } elseif ($detail.StartsWith('SKIP: ')) {
+        '{0} skip {1}: {2}' -f $number, $name, $detail.Substring(6)
+        $script:skipped += $number
     } else {
         '{0} FAIL {1}: {2}' -f $number, $name, $detail
         if ($script:first -eq 0) { $script:first = $number }
@@ -221,7 +227,7 @@ Step 7 'a build with --image FILE.dll builds a program that runs' {
 
 # 8: -O3. It reads a built crate's bodies (.rtb), which std\ lacks, so rattle.exe first makes them from the library's sources. Then
 # every program is built with --whole-program, and the first one also with every crate compiled by itself, which takes longer. The
-# builds run one after another, since each reserves the memory for its tables. A file with step 1's bytes was not optimized.
+# builds run one after another. A file with step 1's bytes was not optimized.
 Step 8 "with -O3 the $($all.Count) programs build, run and print what expected.txt says" {
     if ($all.Count -eq 0) { return 'there are no programs' }
     $below = @{ core = @(); global = @('core'); os = @('core'); access = @('core', 'os'); heap = @('core', 'access', 'os')
@@ -294,7 +300,7 @@ Step 9 'with the library objects at -O3 beside it, -O3 writes the same bytes and
 # with a message that names the file: the whole set of another run of `bootstrap/windows.sh` (whose files agree with one another, but
 # not with the others of the library), one object of another run among the others, and the baseline object in place of the O3 one.
 Step 10 'an object that was not made from the files beside it is refused' {
-    if ($Other -eq '') { return 'needs -Other DIR: the folder of a second run of bootstrap/windows.sh, from a library that differs from the first' }
+    if ($Other -eq '') { return 'SKIP: needs -Other DIR, the folder of a second run of bootstrap/windows.sh from a library that differs from the first (windows_package_test.ps1 makes it from -OtherZip)' }
     $other = (Resolve-Path (Join-Path $Other 'std')).Path
     $p = $all[0]
     $differs = @($names | Where-Object { (Sha "$std\$_.optimized") -ne (Sha "$other\$_.optimized") })
@@ -320,4 +326,49 @@ Step 10 'an object that was not made from the files beside it is refused' {
     ''
 }
 
+# 11: -O3 with little memory. The compiler's tables take 7 GB for each thread, and Windows counted all of it against what it can promise
+# until they became a view of a temporary file (compiler/backend/codegen/optimizing/worker/src/zeroed.windows.rt). Here a build may commit
+# 4 GB. It must write the bytes of step 9 and leave no file behind. -Plant room names a temporary folder that is not there, so the
+# tables are committed as before, and the build is refused.
+Step 11 'with -O3 a build that may commit 4 GB writes the same bytes, and leaves no temporary file' {
+    if (-not (Test-Path "$out\without.exe")) { return 'step 9 built no program to compare with' }
+    $folder = [IO.Path]::GetTempPath()
+    if ((New-Object IO.DriveInfo $folder).AvailableFreeSpace -lt 9GB) { return "the disk of $folder needs 9 GB free: with less than 8 the compiler commits its tables" }
+    $before = @(Get-ChildItem $folder -Filter 'rattle-*.tmp').Count
+    $arguments = @('build', '--unproved', '-O3', '--target', 'x86_64-windows', '--library-crates', $libraries,
+        '--crate-name', 'app', '--output', "$out\little.exe") + $built + @("app=$($all[0].FullName)\main.rt," + $libraries)
+    $job = Start-Job -ArgumentList $rattle, $arguments, ($Plant -eq 'room') {
+        param($program, $list, $isPlanted)
+        Add-Type -TypeDefinition @'
+using System; using System.ComponentModel; using System.Runtime.InteropServices;
+public static class Limit {
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateJobObjectW(IntPtr security, IntPtr name);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int kind, long[] information, int size);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    // JOBOBJECT_EXTENDED_LIMIT_INFORMATION is 144 bytes: the flags are at 16 (JOB_OBJECT_LIMIT_JOB_MEMORY), JobMemoryLimit at 120.
+    public static void Memory(long bytes) {
+        var limits = new long[18]; limits[2] = 0x200; limits[15] = bytes;
+        IntPtr job = CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
+        if (job == IntPtr.Zero || !SetInformationJobObject(job, 9, limits, 144) || !AssignProcessToJobObject(job, GetCurrentProcess())) throw new Win32Exception();
+    }
+}
+'@
+        [Limit]::Memory(4GB)
+        if ($isPlanted) { $env:TMP = 'C:\no\such\folder' }
+        $text = & $program @list 2>&1 | Out-String
+        @{ Code = $LASTEXITCODE; Text = $text }
+    }
+    $r = $job | Wait-Job | Receive-Job
+    $job | Remove-Job
+    if ($null -eq $r) { return 'the build could not be started with a limit' }
+    if ($r.Code -ne 0) { return "build exit $($r.Code): $($r.Text.Trim())" }
+    if ((Sha "$out\little.exe") -ne (Sha "$out\without.exe")) { return 'the bytes differ from those of the build with no limit' }
+    $left = @(Get-ChildItem $folder -Filter 'rattle-*.tmp').Count
+    if ($left -gt $before) { return "$($left - $before) temporary files are left in $folder" }
+    ''
+}
+
+$note = if ($skipped.Count -gt 0) { ", but step $($skipped -join ', ') was skipped and has not been tried" } else { '' }
+if ($first -eq 0) { "all steps passed$note" } else { "step $first failed$note" }
 exit $first

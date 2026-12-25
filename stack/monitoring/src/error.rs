@@ -8,15 +8,29 @@ use std::fmt;
 /// The largest error body read from a server response, in bytes.
 pub const MAX_ERROR_BODY: usize = 64 * 1024;
 
-/// What a cloud monitoring endpoint said when it refused a request.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What a cloud monitoring endpoint said when it refused a request. Its `Debug`
+/// leaves out the message, in which a service may repeat what was sent.
+#[derive(Clone, PartialEq, Eq)]
 pub struct ServerError {
     /// The HTTP status code (e.g. 400, 401, 403, 429, 500).
     pub status: u16,
     /// Machine-readable error code when present in the response body.
     pub code: String,
-    /// Human-readable message when present in the response body.
+    /// Human-readable message when present in the response body. Don't log it:
+    /// after a wrong signature AWS may quote the request here, with the session
+    /// token.
     pub message: String,
+}
+
+impl fmt::Debug for ServerError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let message = if self.message.is_empty() { "" } else { "[not shown]" };
+        f.debug_struct("ServerError")
+            .field("status", &self.status)
+            .field("code", &self.code)
+            .field("message", &message)
+            .finish()
+    }
 }
 
 impl fmt::Display for ServerError {

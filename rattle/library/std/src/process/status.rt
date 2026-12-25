@@ -4,6 +4,7 @@
 //! How a child ended, as Linux's `wait` reports it. A Windows twin, `status.windows.rt`, would hold a plain exit code.
 
 use crate::fmt::{self, Debug, Display, Formatter};
+use core::marker::Model;
 
 /// The word that `wait4` writes: for a child that exited, its code is in bits 8 to 15 and bits 0 to 6 are zero. For
 /// one that a signal ended, the signal is in bits 0 to 6 and bit 7 says that it dumped core. A stopped child has
@@ -11,17 +12,28 @@ use crate::fmt::{self, Debug, Display, Formatter};
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ExitStatus(i32);
 
+impl Model for ExitStatus {
+    ghost Value = { ℤ };
+    ghost ExitStatus = { λ word. word };
+}
+
 impl ExitStatus {
     /// Only the low 16 bits of `raw` mean anything to Linux, but all of it is kept, as Rust's `from_raw` does.
-    pub(crate) fn from_wait(raw: i32) -> ExitStatus {
+    pub(crate) fn from_wait(raw: i32) -> ExitStatus
+        ensures { result ≡ raw }
+    {
         ExitStatus(raw)
     }
 
-    pub(crate) fn wait_word(self) -> i32 {
+    pub(crate) fn wait_word(self) -> i32
+        ensures { result ≡ self }
+    {
         self.0
     }
 
-    fn exited(self) -> bool {
+    fn exited(self) -> bool
+        ensures { result ≡ specs.exit_status.has_exited self }
+    {
         self.0 & 0x7f == 0
     }
 
@@ -32,12 +44,16 @@ impl ExitStatus {
 
     /// True only for the word 0, as in Rust. A word that sets bits above the 16 that Linux uses isn't success, though
     /// its `code` is 0.
-    pub fn success(&self) -> bool {
+    pub fn success(&self) -> bool
+        ensures { result ≡ specs.exit_status.is_success self.now }
+    {
         self.0 == 0
     }
 
     /// The code that the child passed to `exit`, if it exited. A child that a signal ended has none.
-    pub fn code(&self) -> Option<i32> {
+    pub fn code(&self) -> Option<i32>
+        ensures { result ≡ specs.exit_status.code self.now }
+    {
         if self.exited() {
             Some((self.0 >> 8) & 0xff)
         } else {

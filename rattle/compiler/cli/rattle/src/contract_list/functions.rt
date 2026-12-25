@@ -1,0 +1,392 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The line of one function.
+
+use super::json::Object;
+use super::names;
+use super::places::Texts;
+use super::Crate;
+use base::Span;
+use syntax::{
+    Access, Attribute, Clause, Function, Ident, Item, ItemKind, List, Parameter, PatternKind, Visibility,
+};
+use types::{FunctionRef, Head, Implementation, OwnerRef, ParameterRef, TypeRef};
+
+/// Also gives how many clauses it has, and adds the types that its signature mentions. It is `None` for a function
+/// that nobody wrote.
+#[never_panics]
+pub fn line<'a>(
+    krate: Crate<'a>,
+    function: FunctionRef<'a>,
+    is_test_only: bool,
+    mentioned: &mut Vec<TypeRef<'a>>,
+) -> Option<(String, usize)> {
+    let written = krate.written.get(&function.id())?;
+    let (texts, text) = (krate.texts, written.text);
+    let item = written.item.item();
+    let ItemKind::Function(syntax) = item.kind() else {
+        return None;
+    };
+
+    let signature = function.get();
+    let mut clauses = Vec::new();
+    add_clauses(texts, text, syntax, false, &mut clauses);
+    let count = clauses.len();
+    let (owner, declared) = owner_of(function, mentioned);
+    let contract = declared.map(|it| contract_of(krate, it));
+    if let Some(Some((text, syntax))) = contract {
+        add_clauses(texts, text, syntax, true, &mut clauses);
+    }
+    let from_macro = texts.is_from_macro(text, item.span());
+    // Its place would be the macro's call.
+    let body = if from_macro { None } else { syntax.body().and_then(|it| texts.json(text, it.span())) };
+    let result = result_of(function);
+    mentioned.push(result);
+    let (generics, bounds) = generics_of(function);
+
+    let mut line = Object::line("function")
+        .text("name", syntax.name().bare())
+        .text("path", function.item().path().as_str())
+        .json_or_null("at", texts.json(text, item.span()))
+        .json_or_null("body", body)
+        .text("header", &header_of(texts, text, item, syntax))
+        .flag("from_macro", from_macro);
+    line = line
+        .json_or_null("owner", owner)
+        .text_or_null("visibility", visibility_of(texts, text, function, item).as_deref())
+        .flag("exported", krate.shown.contains(&function.id()))
+        .flag("test_only", is_test_only)
+        .flag("async", signature.is_async())
+        .flag("unsafe", is_unsafe(function))
+        .flag("const", signature.is_const())
+        .text("implementation", implementation_of(signature.implementation()))
+        .text_or_null("extern", abi_of(function))
+        .texts("marks", &marks_of(texts, text, item.attributes()))
+        .list("generics", &generics)
+        .texts("bounds", &bounds)
+        .list("parameters", &parameters_of(texts, text, function, syntax, contract.flatten(), mentioned))
+        .json("result", &type_json(syntax.result().map(|it| texts.code(text, it.span())), Some(result)))
+        .list("clauses", &clauses)
+        .text_or_null("contract_from", declared.map(|it| it.item().path().as_str()))
+        .flag("clauses_complete", !matches!(contract, Some(None)));
+    let antt = Object::new()
+        .text("module", &module_of(function))
+        .text("name", &statements::name_of(function.item().path()));
+    Some((line.json("antt", &antt.end()).end(), count))
+}
+
+/// A type as it is written and as it was resolved.
+#[never_panics]
+pub fn type_json(written: Option<String>, resolved: Option<TypeRef<'_>>) -> String {
+    Object::new()
+        .text_or_null("written", written.as_deref())
+        .text_or_null("resolved", resolved.map(names::of_type).as_deref())
+        .end()
+}
+
+/// A mark such as `total`, or `total(derives)`.
+#[never_panics]
+pub fn mark_text(texts: &Texts<'_>, text: usize, attribute: Attribute<'_>) -> String {
+    let (name, arguments) = (attribute.name(), attribute.arguments());
+    let mut mark = String::from(name.as_str());
+    for index in 0..arguments.len() {
+        if let Some(argument) = arguments.get(index) {
+            mark.push_str(if index == 0 { "(" } else { ", " });
+            mark.push_str(&texts.code(text, argument.span()));
+        }
+    }
+    if arguments.len() > 0 {
+        mark.push(')');
+    }
+    mark
+}
+
+#[never_panics]
+fn marks_of(texts: &Texts<'_>, text: usize, attributes: List<'_, Attribute<'_>>) -> Vec<String> {
+    let mut marks = Vec::new();
+    for index in 0..attributes.len() {
+        if let Some(attribute) = attributes.get(index)
+            && syntax::is_contract_attribute(attribute.name().as_str())
+        {
+            marks.push(mark_text(texts, text, attribute));
+        }
+    }
+    marks
+}
+
+/// The trait's method as it is written, with the text that it is in. It is `None` if that is another crate's.
+#[never_panics]
+fn contract_of<'a>(krate: Crate<'a>, method: FunctionRef<'a>) -> Option<(usize, Function<'a>)> {
+    let written = krate.written.get(&method.id())?;
+    match written.item.item().kind() {
+        ItemKind::Function(syntax) => Some((written.text, syntax)),
+        _ => None,
+    }
+}
+
+#[never_panics]
+fn add_clauses(texts: &Texts<'_>, text: usize, function: Function<'_>, is_inherited: bool, all: &mut Vec<String>) {
+    let listed = function.clauses();
+    for index in 0..listed.len() {
+        if let Some(clause) = listed.get(index) {
+            all.push(clause_json(texts, text, clause, is_inherited));
+        }
+    }
+}
+
+/// As it is written, or `private` where nothing is. A trait decides it for its methods.
+#[never_panics]
+fn visibility_of(texts: &Texts<'_>, text: usize, function: FunctionRef<'_>, item: Item<'_>) -> Option<String> {
+    match function.owner() {
+        OwnerRef::Trait(..) | OwnerRef::Final(_) => return None,
+        OwnerRef::Impl(it) if it.implements().is_some() => return None,
+        _ => {}
+    }
+    Some(visibility_text(texts, text, item.visibility()))
+}
+
+#[never_panics]
+pub fn visibility_text(texts: &Texts<'_>, text: usize, visibility: Visibility<'_>) -> String {
+    match visibility {
+        Visibility::Private => String::from("private"),
+        Visibility::Public => String::from("pub"),
+        Visibility::Restricted(path) => {
+            let path = texts.code(text, path.span());
+            if matches!(path.as_str(), "crate" | "self" | "super") {
+                format!("pub({path})")
+            } else {
+                format!("pub(in {path})")
+            }
+        }
+    }
+}
+
+#[never_panics]
+fn clause_json(texts: &Texts<'_>, text: usize, clause: Clause<'_>, is_inherited: bool) -> String {
+    let (keyword, term) = (clause.keyword(), clause.text());
+    let start = keyword.span().start();
+    // The span of its text is without the braces.
+    let end = term.span().start().saturating_add(term.span().len()).saturating_add(1);
+    let at = Span::new(start, end.saturating_sub(start));
+    Object::new()
+        .text("kind", keyword.as_str())
+        .text_or_null("name", clause.name().map(|it| it.as_str()))
+        .flag("starred", clause.has_star())
+        .text("text", term.as_str().trim())
+        .json("values", &texts.values(text, term.span()))
+        .flag("inherited", is_inherited)
+        .json_or_null("at", texts.json(text, at))
+        .end()
+}
+
+/// From its first word, after its attributes, to its first clause or its body.
+#[never_panics]
+fn header_of(texts: &Texts<'_>, text: usize, item: Item<'_>, function: Function<'_>) -> String {
+    let span = item.span();
+    let whole = texts.snippet(text, span);
+    let start = cli::render::attributes_len(whole.as_bytes());
+    let end = match (function.clauses().get(0), function.body()) {
+        (Some(clause), _) => clause.keyword().span().start(),
+        (None, Some(body)) => body.span().start(),
+        (None, None) => span.start().saturating_add(span.len()),
+    };
+    let first = span.start().saturating_add(u32::try_from(start).unwrap_or(0));
+    let header = texts.code(text, Span::new(first, end.saturating_sub(first)));
+    String::from(header.trim_end_matches(|it: char| it == ';' || it.is_whitespace()))
+}
+
+/// The awaited type, for an `async` function.
+#[never_panics]
+fn result_of<'a>(function: FunctionRef<'a>) -> TypeRef<'a> {
+    let output = function.signature().output;
+    if let Some(future) = function.future() {
+        for part in future.polls.bound.ty.children() {
+            if let Head::Binding(_) = part.head()
+                && let Some(value) = part.children().next()
+            {
+                return value;
+            }
+        }
+    }
+    output
+}
+
+#[never_panics]
+fn is_unsafe(function: FunctionRef<'_>) -> bool {
+    matches!(function.ty().head(), Head::Function { is_unsafe: true, .. })
+}
+
+#[never_panics]
+fn implementation_of(implementation: &Implementation) -> &'static str {
+    match implementation {
+        Implementation::Written => "written",
+        Implementation::Required => "required",
+        Implementation::Intrinsic(_) => "intrinsic",
+        Implementation::SystemCall(_) => "system_call",
+        Implementation::C(_) | Implementation::Rust(_) => "foreign",
+        Implementation::Linked => "linked",
+        Implementation::Derived | Implementation::Pointed | Implementation::Upcast => "derived",
+    }
+}
+
+#[never_panics]
+fn abi_of(function: FunctionRef<'_>) -> Option<&'static str> {
+    let signature = function.get();
+    match signature.implementation() {
+        Implementation::C(_) => Some("C"),
+        Implementation::Rust(_) => Some("Rust"),
+        Implementation::Linked => Some("Rattle"),
+        _ if signature.is_win64() => Some("win64"),
+        _ if signature.is_extern_c() => Some("C"),
+        _ => None,
+    }
+}
+
+/// The `impl` or the trait that it is in, and the trait's method whose clauses are its contract.
+#[never_panics]
+fn owner_of<'a>(
+    function: FunctionRef<'a>,
+    mentioned: &mut Vec<TypeRef<'a>>,
+) -> (Option<String>, Option<FunctionRef<'a>>) {
+    let owner = function.owner();
+    match owner {
+        OwnerRef::Module => (None, None),
+        OwnerRef::Trait(of, _) | OwnerRef::Final(of) => {
+            let object = Object::new()
+                .text("kind", "trait")
+                .json("type", "null")
+                .text("trait", of.item().path().as_str());
+            (Some(object.end()), None)
+        }
+        OwnerRef::Impl(it) => {
+            mentioned.push(it.self_ty());
+            let mut object = Object::new().text("kind", "impl").text("type", &names::of_type(it.self_ty()));
+            let Some(of) = it.with_trait() else {
+                return (Some(object.json("trait", "null").end()), None);
+            };
+            object = object.text("trait", &names::of_trait(of.bound));
+            let mut declared = None;
+            for method in of.bound.of.methods() {
+                if method.item().name() == function.item().name() {
+                    declared = Some(method);
+                }
+            }
+            (Some(object.end()), declared)
+        }
+    }
+}
+
+/// Those of what it is in come first, as `Self` does in a trait.
+#[never_panics]
+fn generics_of(function: FunctionRef<'_>) -> (Vec<String>, Vec<String>) {
+    let item = function.item();
+    let (mut generics, mut bounds) = (Vec::new(), Vec::new());
+    for (index, parameter) in item.parameters().into_iter().enumerate() {
+        match parameter {
+            ParameterRef::Type(name) => {
+                generics.push(Object::new().text("name", name).text("kind", "type").end());
+            }
+            ParameterRef::Const(name) => {
+                let ty = names::of_scalar(item.generics().const_type(index));
+                generics.push(Object::new().text("name", name).text("kind", "const").text("type", ty).end());
+            }
+            ParameterRef::Witness(bound) => bounds.push(names::of_bound(bound)),
+        }
+    }
+    (generics, bounds)
+}
+
+#[never_panics]
+fn parameters_of<'a>(
+    texts: &Texts<'_>,
+    text: usize,
+    function: FunctionRef<'a>,
+    syntax: Function<'_>,
+    contract: Option<(usize, Function<'_>)>,
+    mentioned: &mut Vec<TypeRef<'a>>,
+) -> Vec<String> {
+    let types: Vec<TypeRef<'a>> = function.signature().parameters().collect();
+    let (listed, mut all) = (syntax.parameters(), Vec::new());
+    for index in 0..listed.len() {
+        let Some(parameter) = listed.get(index) else {
+            continue;
+        };
+        let resolved = types.get(index).copied();
+        if let Some(ty) = resolved {
+            mentioned.push(ty);
+        }
+        let (pattern, written) = match parameter {
+            Parameter::Receiver { lifetime, access, .. } => (receiver_text(lifetime, access), None),
+            Parameter::Pattern { pattern, ty } => (
+                texts.code(text, pattern.span()),
+                ty.map(|it| texts.code(text, it.span())),
+            ),
+            Parameter::Variadic => (String::from("..."), None),
+        };
+        // The clauses of a trait's method use the names that the trait gives.
+        let name = match contract {
+            Some((_, declared)) => declared.parameters().get(index).and_then(|it| name_of(it)),
+            None => name_of(parameter),
+        };
+        let mode = match (resolved, parameter) {
+            (Some(ty), _) => names::mode_of(ty),
+            (None, _) => "variadic",
+        };
+        let object = Object::new()
+            .text_or_null("name", name.map(|it| it.bare()))
+            .text("pattern", &pattern)
+            .text("mode", mode)
+            .json("type", &type_json(written, resolved));
+        all.push(object.end());
+    }
+    all
+}
+
+/// `&'a mut self`
+#[never_panics]
+fn receiver_text(lifetime: Option<Ident<'_>>, access: Access) -> String {
+    let mut text = String::from("&");
+    if let Some(lifetime) = lifetime {
+        text.push_str(lifetime.as_str());
+        text.push(' ');
+    }
+    text.push_str(match (access.is_pinned(), access.is_mutable()) {
+        (false, false) => "self",
+        (false, true) => "mut self",
+        (true, false) => "pin const self",
+        (true, true) => "pin mut self",
+    });
+    text
+}
+
+#[never_panics]
+fn name_of(parameter: Parameter<'_>) -> Option<Ident<'_>> {
+    match parameter {
+        Parameter::Receiver { name, .. } => Some(name),
+        Parameter::Pattern { pattern, .. } => match pattern.kind() {
+            PatternKind::Path(path) => path.as_ident(),
+            PatternKind::Binding { name, .. } => Some(name),
+            _ => None,
+        },
+        Parameter::Variadic => None,
+    }
+}
+
+/// The AnTT module of its contract: that of what other crates can reach, or the crate's own. `statements` has the same
+/// rule, in `is_exported`.
+#[never_panics]
+fn module_of(function: FunctionRef<'_>) -> String {
+    let is_method = match function.owner() {
+        OwnerRef::Module => false,
+        OwnerRef::Trait(..) | OwnerRef::Final(_) => true,
+        OwnerRef::Impl(it) => it.implements().is_some(),
+    };
+    let item = function.item();
+    let krate = item.krate();
+    if item.is_public() || is_method || item.lang().is_some() || statements::is_main(item.get()) {
+        format!("Rattle.{krate}.contracts")
+    } else {
+        format!("Rattle.{krate}.crate.contracts")
+    }
+}

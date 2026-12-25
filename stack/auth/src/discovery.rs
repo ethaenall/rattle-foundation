@@ -40,6 +40,19 @@ pub struct Document {
     /// The provider lists `S256`. When it lists nothing it may still take PKCE:
     /// the list is not part of this specification but of RFC 8414.
     pub pkce_s256: bool,
+    /// The provider names itself in the redirect back to the app, as `iss`
+    /// (RFC 9207, section 3): see `redirect_issuer`.
+    pub iss_in_redirect: bool,
+}
+
+impl Document {
+    /// The issuer that `oauth::check_redirect` has to find in the redirect:
+    /// this provider's when its document says that it sends one, and else
+    /// `None`. A redirect of such a provider without its name, or with
+    /// another, was meant for another provider's sign-in (a mix-up attack).
+    pub fn redirect_issuer(&self) -> Option<&str> {
+        self.iss_in_redirect.then_some(self.issuer.as_str())
+    }
 }
 
 /// Where the document of `issuer` is (section 4.1), or `None` when it is not an
@@ -80,6 +93,12 @@ pub fn read(text: &str, issuer: &str) -> Result<Document, Refused> {
         Some(methods) if methods.contains(&"client_secret_post") => ClientAuth::Parameters,
         Some(_) => return Err(Refused::Unsupported),
     };
+    let iss_in_redirect = match document.get("authorization_response_iss_parameter_supported") {
+        // RFC 9207, section 3: "If omitted, the default value is false."
+        None => false,
+        Some(Value::Bool(supported)) => *supported,
+        Some(_) => return Err(Refused::Malformed),
+    };
     Ok(Document {
         issuer: issuer.to_string(),
         authorization_endpoint: address("authorization_endpoint")?,
@@ -87,6 +106,7 @@ pub fn read(text: &str, issuer: &str) -> Result<Document, Refused> {
         jwks_uri: address("jwks_uri")?,
         client_auth,
         pkce_s256: lists("code_challenge_methods_supported", "S256")?,
+        iss_in_redirect,
     })
 }
 

@@ -19,7 +19,8 @@
 //!   each wait and not the whole call on some systems), and the call fails with `ErrorKind::TimedOut` once it has
 //!   passed. A caller that wants each read to wait at most some time sets a new deadline before the read
 //!   (`set_deadline`). With `None` the stream does not touch the timeouts of the socket at all.
-//! - **A failure stays a failure.** After a handshake or channel error every call gives the same error again;
+//! - **A failure stays a failure.** After a handshake or channel error every call gives the same error again, a
+//!   `read` once it has given the data that came before the failure (each record of it was checked);
 //!   the alert of ours has been written to the socket if it could be. `connect` gives a [`ConnectError`]; a read
 //!   or a write gives an `io::Error` (its text says what happened, and its kind is `UnexpectedEof` for a
 //!   truncation and `InvalidData` for a failure), and [`TlsStream::error`] gives the [`Error`] itself, which is
@@ -27,7 +28,8 @@
 //!   the structured error does not travel inside it.)
 //! - **Nothing is lost on a timeout.** Bytes that the state machine wants to send are kept until the socket has
 //!   taken them, so a write that timed out does not leave a hole in the stream; bytes that came in and are not yet
-//!   handled are kept as well.
+//!   handled are kept as well. A `read` that has data gives it and writes nothing: what the connection has to say
+//!   goes out before the next read from the socket, or with the next write.
 //!
 //! Nothing here branches on a secret; it handles lengths and statuses. The input is a stranger's: one buffer
 //! of 16 KiB is read at a time, and what the state machine does not take yet (its read queue is full) waits in
@@ -317,16 +319,23 @@ impl<S: Read + Write + Timeouts> TlsStream<S> {
         Ok(())
     }
 
-    /// Hands what is in `pending` to the connection, as far as it takes it.
-    fn feed(&mut self) -> io::Result<()> {
+    /// Hands what is in `pending` to the connection, as far as it takes it. The socket is not touched.
+    fn take_in(&mut self) -> Result<(), Failed> {
         while !self.pending.is_empty() {
-            match self.conn.receive(&self.pending) {
-                Ok(0) => break,
-                Ok(n) => {
+            match self.conn.receive(&self.pending)? {
+                0 => break,
+                n => {
                     self.pending.drain(..n);
                 }
-                Err(failed) => return Err(self.fail(failed)),
             }
+        }
+        Ok(())
+    }
+
+    /// `take_in`, and then what the connection has to say goes out.
+    fn feed(&mut self) -> io::Result<()> {
+        if let Err(failed) = self.take_in() {
+            return Err(self.fail(failed));
         }
         // An answer to a `KeyUpdate`, say, goes out before anything else is read.
         self.flush_output()
@@ -355,19 +364,22 @@ impl<S: Read + Write + Timeouts> TlsStream<S> {
 
 impl<S: Read + Write + Timeouts> Read for TlsStream<S> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if let Some(failed) = self.failed {
-            return Err(self.failure(failed));
-        }
         if buf.is_empty() {
             return Ok(0);
         }
         loop {
+            // The data comes before a failure that is known already: it may have come in with the record that failed.
             let data = self.conn.read(buf.len());
             if !data.is_empty() {
                 buf[..data.len()].copy_from_slice(&data);
-                // What was waiting for room in the read queue can come in now.
-                self.feed()?;
+                // What was waiting for room in the read queue can come in now. No error may leave this call any
+                // more, since `data` is out of the connection: so nothing is written here, where the socket may
+                // not take it, and a failure of the connection is what the next call says.
+                let _ = self.take_in();
                 return Ok(data.len());
+            }
+            if let Some(failed) = self.failed {
+                return Err(self.failure(failed));
             }
             if let Status::Failed(failed) = self.conn.status() {
                 return Err(self.fail(failed));
@@ -377,18 +389,32 @@ impl<S: Read + Write + Timeouts> Read for TlsStream<S> {
             }
             if !self.pending.is_empty() {
                 let before = self.pending.len();
-                self.feed()?;
+                match self.feed() {
+                    Err(e) if self.failed.is_none() => return Err(e),
+                    // The connection failed: once more around, for what came before that, and then for the failure.
+                    Err(_) => {
+                        self.error = None;
+                        continue;
+                    }
+                    Ok(()) => {}
+                }
                 if self.pending.len() < before {
                     continue;
                 }
             }
             // (`read_socket` refuses to read while input is left over, so this cannot grow without bound)
-            if self.read_socket()? == 0 {
+            match self.read_socket() {
                 // The socket ended: only a `close_notify` that came before makes this an end of the data.
-                return match self.conn.end_of_input() {
-                    Ok(()) => Ok(0),
-                    Err(_) => Err(self.truncated()),
-                };
+                Ok(0) => {
+                    return match self.conn.end_of_input() {
+                        Ok(()) => Ok(0),
+                        Err(_) => Err(self.truncated()),
+                    };
+                }
+                Ok(_) => {}
+                Err(e) if self.failed.is_none() => return Err(e),
+                // The same as above.
+                Err(_) => self.error = None,
             }
         }
     }

@@ -1,0 +1,30 @@
+error: `twice` has goals that its tactic doesn't prove
+ --> src/lib.rt:5:1
+  |
+5 | pub fn twice(n: u32) -> u32
+  | ^
+    given loop-i : twice-loop-i → Type κ
+    given loop-i-measure : twice-loop-i-measure → ℕ
+      -- twice-loop-i is { this-call : ThisCall; args : { n : ℕ; }; n : ℕ; s : ℕ; s-initial : ℕ; i : ℕ; i-initial : ℕ; }
+      -- twice-loop-i-measure is { args : { n : ℕ; }; n : ℕ; s : ℕ; i : ℕ; }
+      this-call : ThisCall
+      args : { n : ℕ; }
+      requires : ⟦n < 1000⟧ where n = args.n
+      ranges : { n : args.n < (2 ^ 32); }
+      loop-i : { s : ℕ; i : ℕ; invariant : twice.loop-i { this-call = this-call; args = args; n = args.n; s = loop-i.s; i = loop-i.i; s-initial = 0; i-initial = 0; }; }
+      ranges-loop-i : { s : loop-i.s < (2 ^ 32); i : loop-i.i < (2 ^ 32); }
+      loop-i-test : { is : loop-i.i < args.n; }
+      s : { result : ℕ; is : s.result ≡ loop-i.s + 3; range : s.result < (2 ^ 32); }
+      i : { result : ℕ; is : i.result ≡ loop-i.i + 1; range : i.result < (2 ^ 32); }
+    goal loop-i-preserved, line 11 : twice.loop-i { this-call = this-call; args = args; n = args.n; s = s.result; i = i.result; s-initial = 0; i-initial = 0; }
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `std.Path.◌≡◌ known.s.result (Prim.Native.Nat.◌*◌ 2 known.i.result)`, at `known.s.result` = `3`, `known.i.result` = `1`
+      -- `known.args.n` = `1`, `known.loop-i.i` = `0`, `known.loop-i.s` = `0`
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.c10.crate.needs use twice-loop-i-preserved-goal
+      pub twice-loop-i-preserved {𝓁} : twice-loop-i-preserved-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      twice-loop-i-preserved known = grind_qf

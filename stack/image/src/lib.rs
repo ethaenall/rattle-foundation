@@ -143,5 +143,7 @@ pub fn decode(bytes: &[u8]) -> Result<(Format, Image), Error> {
     }
 }
 
+#[cfg(all(test, panic = "unwind"))]
+mod memory_tests;
 #[cfg(test)]
 mod tests;

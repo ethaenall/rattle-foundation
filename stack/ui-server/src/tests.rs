@@ -294,6 +294,30 @@ fn a_three_page_site_builds_to_files_and_one_page_regenerates_alone() {
     fs::remove_dir_all(&dir).unwrap();
 }
 
+#[cfg(unix)]
+#[test]
+fn a_page_is_not_written_through_a_link_in_the_folder_of_the_site() {
+    use super::site::{Site, SiteError};
+    use std::fs;
+    use std::os::unix::fs::symlink;
+
+    let root = std::env::temp_dir().join(format!("ui-server-links-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let (dir, mine) = (root.join("site"), root.join("mine"));
+    fs::create_dir_all(&dir).unwrap();
+    fs::create_dir_all(&mine).unwrap();
+    fs::write(mine.join("notes"), "mine").unwrap();
+    symlink(mine.join("notes"), dir.join("index.html.partial")).unwrap();
+    symlink(&mine, dir.join("about")).unwrap();
+    let mut site = Site::new(&dir);
+    assert_eq!(site.regenerate(&Blog::Home, 100), Ok(true));
+    assert_eq!(fs::read_to_string(mine.join("notes")).unwrap(), "mine");
+    assert!(fs::symlink_metadata(dir.join("index.html")).unwrap().is_file());
+    assert!(matches!(site.regenerate(&Blog::About, 100), Err(SiteError::Write { .. })));
+    assert_eq!(fs::read_dir(&mine).unwrap().count(), 1);
+    fs::remove_dir_all(&root).unwrap();
+}
+
 #[test]
 fn a_refused_header_is_a_500_and_not_a_panic() {
     let refused = super::with_field(Response::new(302), "location", "/a\r\nSet-Cookie: x=y");
@@ -310,5 +334,24 @@ fn no_page_answer_can_panic_by_construction() {
     for (file, source) in [("lib.rs", include_str!("lib.rs")), ("site.rs", include_str!("site.rs"))] {
         let found = no_panic::sites(source);
         assert!(found.is_empty(), "{file} can panic here: {found:?}");
+    }
+}
+
+#[test]
+fn a_segment_that_means_something_else_on_windows_is_refused_on_every_system() {
+    use super::site::{file_for, SiteError};
+    use std::path::Path;
+
+    let dir = Path::new("site");
+    let refused = [
+        "C:", "c:x", "a:b", "a.txt::$DATA", "nul", "NUL", "nul.txt", "Con", "prn.x.y", "aux .txt", "com1", "COM9.log", "lpt1", "com\u{b9}", "CONIN$",
+        "CLOCK$", "a.", "a ", "...", "a?b", "a*", "a<b", "a>b", "a|b", "a\"b", "a\nb", "a\u{7f}", "a\\b",
+    ];
+    for name in refused {
+        let bad = Err(SiteError::BadSegment { link: "/x".into(), segment: name.into() });
+        assert_eq!(file_for(dir, "/x", &["a".into(), name.into()]), bad, "{name:?}");
+    }
+    for name in ["console", "com10", "nulled", "aux2", "lpt", "a.b", "my page", "caf\u{e9}", ".well-known"] {
+        assert_eq!(file_for(dir, "/x", &[name.into()]), Ok(dir.join(name).join("index.html")), "{name:?}");
     }
 }

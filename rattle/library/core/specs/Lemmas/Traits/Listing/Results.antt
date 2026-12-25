@@ -13,7 +13,7 @@ from Rattle.core.specs.Traits.Iterator use
     Collects, Drains, Folds, IsSum, Mapping, Plain, Pushes, Reaches, Runs, RunsUntil, Steps,
     Testing, Turn
 from Rattle.core.specs.Traits.Iterator.Drained use kept, while_passing
-from Rattle.core.specs.Traits.Iterator.Results use Tallies
+from Rattle.core.specs.Traits.Iterator.Results use IsLast, Tallies
 from RattleGenerated.Prelude use ThisTarget, usize_bits
 from RattleLanguage.Options use all, any, find
 from native.List use drop, drop-eq-get_or-cons, get_or, length
@@ -114,6 +114,23 @@ mod _ {ℓ} {S A B : Type 0} {steps : Steps {ℓ} S A} {view : A → B} {source 
       → map view result ≡ list
   collects_as {result} collected lists =
       drained source list result lists lists.starts (collects_all steps source result collected)
+
+  pub lasts : (result : Option A)
+      → IsLast steps source result
+      → Lists steps view source list
+      → elim result [ some x ↦ (rest : List B) × (list ≡ rest ++ [ view x ]) | none ↦ list ≡ [] ]
+  lasts none (after, (_, same, ended)) lists =
+      lists.ends source list after lists.starts (subst (λ it. steps it none after) (sym same.lower) ended)
+  lasts (some x) (first, next, step, (rest, _, runs, after, ended)) lists =
+      let (others, has, parts) = lists.gives source list first next lists.starts step in
+      let (later, left, (before, whole)) =
+        lists_keep lists (λ left _ kept. (before : List B) × (before ++ view kept ∷ left ≡ list)) has ([], sym parts)
+          (λ y later _ kept _ _ (before, whole) turned.
+            (before ++ [ view kept ],
+              ap (λ it. (before ++ [ view kept ]) ++ view it ∷ later) turned.lower
+              ∙ append_assoc before [ view kept ] (view y ∷ later) ∙ whole))
+          runs in
+      (before, sym (subst (λ it. before ++ view x ∷ it ≡ list) (lists.ends rest later after left ended) whole))
 
   pub counts : ⦃this_target : ThisTarget⦄ {result : ℕ}
       → Folds steps (Plain Tallies) source tt 0 result

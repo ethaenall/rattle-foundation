@@ -4,7 +4,11 @@
 //! One file of the crate, as the lints see it.
 
 use super::crate_items::type_name;
-use super::levels::{Setting, after_attributes, attributes_in, end_of_part, token_from};
+use super::levels::{
+    Expectation, Setting, after_attributes, after_inner_attributes, attributes_in, end_of_part,
+    token_from,
+};
+use super::span_of;
 use base::{ItemId, Span};
 use driver::Module;
 use std::collections::HashMap;
@@ -16,11 +20,13 @@ pub struct Page<'a> {
     pub items: Vec<Entry<'a>>,
     /// It still has the attributes that the compiler erases.
     pub text: &'a str,
-    /// Where the token with each word starts. A word may be a string's or a contract's, and none is a
-    /// comment's.
+    /// Where the token with each word starts, in the text's order. A word may be a string's or a
+    /// contract's, and none is a comment's.
     words: HashMap<&'a str, Vec<usize>>,
     /// Each is inside another or beside it, and an outer one comes first.
     regions: Vec<Region>,
+    /// In the text's order, so an inner one comes after the one that it is in.
+    pub deprecations: Vec<Deprecation<'a>>,
     /// What the files above this one set.
     outside: Vec<Setting>,
 }
@@ -43,6 +49,14 @@ pub enum Place {
     Fixed,
 }
 
+/// What a `#[deprecated]` is about, and what it says.
+#[derive(Clone, Copy)]
+pub struct Deprecation<'a> {
+    pub start: usize,
+    pub end: usize,
+    pub note: &'a str,
+}
+
 #[derive(Drop)]
 struct Region {
     start: usize,
@@ -62,6 +76,7 @@ impl<'a> Page<'a> {
             text,
             words: words_in(text),
             regions: Vec::new(),
+            deprecations: Vec::new(),
             outside: inherited.remove(&module.id()).unwrap_or_default(),
         };
 
@@ -97,13 +112,14 @@ impl<'a> Page<'a> {
 
         page.add_regions(text);
         for (id, declared_at) in files {
-            inherited.insert(id, page.settings_at(declared_at));
+            let settings = page.settings_at(declared_at);
+            inherited.insert(id, settings.iter().map(|it| it.for_below()).collect());
         }
         page
     }
 
     #[never_panics]
-    fn add_regions(&mut self, text: &str) {
+    fn add_regions(&mut self, text: &'a str) {
         // An item starts at its first attribute that isn't erased, and an erased one may come before.
         let mut bounds = Vec::new();
         for it in &self.items {
@@ -111,21 +127,31 @@ impl<'a> Page<'a> {
             bounds.push((after_attributes(text, start_of(span)), end_of(span)));
         }
 
+        let first_code = after_inner_attributes(text);
         for attribute in attributes_in(text) {
             let (mut start, mut end) = (attribute.start, text.len());
             if attribute.is_inner {
-                start = 0;
+                let mut around = if attribute.start < first_code { Some((0, end)) } else { None };
                 for &(first, last) in &bounds {
                     if first <= attribute.start && attribute.start < last {
-                        (start, end) = (first, last);
+                        around = Some((first, last));
                     }
                 }
+                // A condition leaves out whatever else it is in.
+                let Some(it) = around else {
+                    continue;
+                };
+                (start, end) = it;
             } else {
                 let first = after_attributes(text, attribute.end);
                 end = match bounds.iter().find(|it| it.0 == first) {
                     Some(&(_, last)) => last,
                     None => end_of_part(text, first),
                 };
+            }
+            if let Some(note) = attribute.deprecated {
+                start = after_attributes(text, attribute.end);
+                self.deprecations.push(Deprecation { start, end, note });
             }
             self.regions.push(Region {
                 start,
@@ -134,6 +160,21 @@ impl<'a> Page<'a> {
             });
         }
         self.regions.sort_by_key(|it| usize::MAX.saturating_sub(it.end.saturating_sub(it.start)));
+    }
+
+    /// Each `#[expect(..)]` that is about code which the compiler reads.
+    #[never_panics]
+    pub fn expectations(&self) -> Vec<Expectation> {
+        let mut found = Vec::new();
+        for region in &self.regions {
+            let (start, first) = token_from(self.text, after_attributes(self.text, region.start));
+            if self.is_kept(span_of(start, first)) {
+                for it in &region.settings {
+                    found.extend(it.expectation(start, region.end));
+                }
+            }
+        }
+        found
     }
 
     /// The outermost come first.
@@ -148,6 +189,12 @@ impl<'a> Page<'a> {
         settings
     }
 
+    /// The innermost `#[deprecated]` that is about that place, by its index.
+    #[never_panics]
+    pub fn deprecation_at(&self, position: usize) -> Option<usize> {
+        self.deprecations.iter().rposition(|it| it.start <= position && position < it.end)
+    }
+
     #[never_panics]
     pub fn count(&self, word: &str) -> usize {
         self.words.get(word).map_or(0, |all| all.len())
@@ -155,16 +202,31 @@ impl<'a> Page<'a> {
 
     #[never_panics]
     pub fn count_in(&self, word: &str, span: Span) -> usize {
+        self.places_in(word, start_of(span), end_of(span)).len()
+    }
+
+    /// Where the tokens with that word start, from `start` to `end`.
+    #[never_panics]
+    pub fn places_in(&self, word: &str, start: usize, end: usize) -> &[usize] {
         let Some(all) = self.words.get(word) else {
-            return 0;
+            return &[];
         };
-        all.iter().filter(|&&at| start_of(span) <= at && at < end_of(span)).count()
+        let (first, last) = (all.partition_point(|&at| at < start), all.partition_point(|&at| at < end));
+        all.get(first..last).unwrap_or(&[])
+    }
+
+    /// Whether the compiler reads that text too. It is no attribute that is erased, and nothing that a
+    /// condition leaves out.
+    #[never_panics]
+    pub fn is_kept(&self, span: Span) -> bool {
+        let place = start_of(span)..end_of(span);
+        self.module.source().as_str().get(place.clone()) == self.text.get(place)
     }
 
     /// Whether the word is what the file has there.
     #[never_panics]
     pub fn has_at(&self, word: &str, position: usize) -> bool {
-        self.words.get(word).is_some_and(|all| all.contains(&position))
+        self.words.get(word).is_some_and(|all| all.binary_search(&position).is_ok())
     }
 }
 
@@ -176,6 +238,12 @@ pub fn start_of(span: Span) -> usize {
 #[never_panics]
 pub fn end_of(span: Span) -> usize {
     start_of(span).saturating_add(span.len() as usize)
+}
+
+/// The number of the line that has that place.
+#[never_panics]
+pub fn line_of(page: &Page<'_>, position: usize) -> usize {
+    page.module.source().line(0, Span::new(u32::try_from(position).unwrap_or(u32::MAX), 0))
 }
 
 /// The file with the attributes that the compiler erases. Only a file's first line may be cut, so

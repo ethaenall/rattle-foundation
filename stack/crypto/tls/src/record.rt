@@ -60,6 +60,7 @@ pub enum OpenError {
 
 /// The nonce of the record with this sequence number: the IV, with the number as 8 bytes (big-endian) at its end
 /// XORed in (section 5.3: the number "padded to the left with zeros to iv_length", then XORed).
+#[total]
 fn nonce(iv: &[u8; IV_LEN], sequence: u64) -> [u8; IV_LEN]
     ensures { result ≡ specs.nonce iv.now sequence }
 {
@@ -72,6 +73,7 @@ fn nonce(iv: &[u8; IV_LEN], sequence: u64) -> [u8; IV_LEN]
 }
 
 /// The header of a record whose body is `body_len` bytes (at most 2^14 + 256 + 1 here, so it fits).
+#[total]
 fn header(version: [u8; 2], body_len: usize) -> [u8; HEADER_LEN]
     ensures { body_len < 65536 → result ≡ specs.header version body_len }
 {
@@ -79,6 +81,7 @@ fn header(version: [u8; 2], body_len: usize) -> [u8; HEADER_LEN]
 }
 
 /// The sequence number after `sequence`, or `None` if that was the last.
+#[total]
 fn after(sequence: u64) -> Option<u64>
     ensures { specs.After result sequence }
 {
@@ -86,6 +89,7 @@ fn after(sequence: u64) -> Option<u64>
 }
 
 /// The inner plaintext of section 5.4: the content, the type byte and `padding` zero bytes.
+#[total]
 fn inner_plaintext(content: &[u8], type_byte: u8, padding: usize) -> Vec<u8>
     requires { length content.now + 1 + padding ≤ 16385 }
     ensures { result ≡ specs.inner content.now type_byte padding }
@@ -109,6 +113,7 @@ pub struct Sealer {
 
 impl Sealer {
     /// A sealer with the keys of `secret`, at sequence number 0.
+    #[total]
     pub fn new(secret: &TrafficSecret) -> Sealer
         ensures {
             (result.key ≡ specs.write_key 32 secret.now.field-0) × (result.iv ≡ specs.write_iv secret.now.field-0)
@@ -122,6 +127,7 @@ impl Sealer {
     /// Seals an inner plaintext that is already made, in place: `inner` ends as the ciphertext and the tag, and the
     /// whole record is returned. The tests make odd ones with it (and a version of 3, 1). On an error `inner` is as
     /// it was and the sequence number is not used: when all have been used, nothing is encrypted.
+    #[total]
     fn seal_into(&mut self, version: [u8; 2], inner: &mut Vec<u8>) -> Result<Vec<u8>, SealError>
         ensures exhausted {
             self.old.next ≡ None
@@ -162,6 +168,7 @@ pub struct Opener {
 
 impl Opener {
     /// An opener with the keys of `secret`, at sequence number 0.
+    #[total]
     pub fn new(secret: &TrafficSecret) -> Opener
         ensures {
             (result.key ≡ specs.write_key 32 secret.now.field-0) × (result.iv ≡ specs.write_iv secret.now.field-0)
@@ -175,6 +182,7 @@ impl Opener {
     /// Decrypts the body of one record whose 5 byte header is `header`: the tag is checked against the header and the
     /// nonce of the next sequence number, and only then is anything decrypted. When all sequence numbers have been
     /// used it fails before the tag is looked at; when the tag is wrong the sequence number is not used.
+    #[total]
     fn open_body(&mut self, header: &[u8], body: &[u8]) -> Result<Vec<u8>, OpenError>
         ensures kept { self.new.failed ≡ self.old.failed }
         ensures exhausted {
@@ -229,6 +237,7 @@ pub struct Opened {
 }
 
 /// The number of bytes up to and with the last one that is not zero (0 if all are zero).
+#[total]
 fn last_nonzero(inner: &[u8]) -> usize
     ensures {
         (result ≤ length inner.now) × ((k : ℕ) → result ≤ k → item inner.now k ≡ 0)
@@ -244,6 +253,7 @@ fn last_nonzero(inner: &[u8]) -> usize
 
 /// Takes the content type and the padding off an inner plaintext (section 5.4: from the end, the first byte that
 /// is not zero is the type).
+#[total]
 fn split_inner(mut inner: Vec<u8>) -> Result<Opened, OpenError>
     ensures found {
         (c : List ℕ) (t p : ℕ) → inner ≡ specs.inner c t p → length inner ≤ 16385 → 20 < t → t < 24
@@ -252,6 +262,11 @@ fn split_inner(mut inner: Vec<u8>) -> Result<Opened, OpenError>
         × ((o : _) → result ≡ Ok o → (o.content ≡ c) × (o.padding ≡ p)
             × ((t ≡ 21 → o.content_type ≡ types.Alert) × (t ≡ 22 → o.content_type ≡ types.Handshake)
                 × (t ≡ 23 → o.content_type ≡ types.ApplicationData)))
+    }
+    ensures within {
+        (o : _) → result ≡ Ok o
+        → (length o.content + 1 + o.padding ≤ 16385) × (length o.content ≡ 0 → o.content_type ≡ types.ApplicationData)
+        × (o.content_type ≢ types.ChangeCipherSpec)
     }
     ensures accepted {
         (o : _) → result ≡ Ok o
@@ -288,10 +303,21 @@ impl Sealer {
     /// The whole record (header and ciphertext) for `content` of type `content_type` with `padding` zero bytes
     /// after the type byte. It fails, and changes nothing, if the inner plaintext would be over `MAX_INNER`
     /// bytes, or if a handshake or alert has no content, or if the sequence numbers are used up.
+    #[total]
     pub fn seal(&mut self, content_type: ContentType, content: &[u8], padding: usize) -> Result<Vec<u8>, SealError>
         ensures refused {
             (content_type ≡ types.ChangeCipherSpec)
             → (result ≡ Err types.NotProtectable) × (self.new.key ≡ self.old.key) × (self.new.iv ≡ self.old.iv)
+            × (self.new.next ≡ self.old.next)
+        }
+        ensures empty {
+            (content_type ≡ types.Alert) ⊎ (content_type ≡ types.Handshake) → length content.now ≡ 0
+            → (result ≡ Err types.EmptyContent) × (self.new.key ≡ self.old.key) × (self.new.iv ≡ self.old.iv)
+            × (self.new.next ≡ self.old.next)
+        }
+        ensures too_long {
+            16385 < length content.now + 1 + padding
+            → (is_ok result ≡ false) × (self.new.key ≡ self.old.key) × (self.new.iv ≡ self.old.iv)
             × (self.new.next ≡ self.old.next)
         }
         ensures sealed {
@@ -329,7 +355,9 @@ impl Sealer {
 impl Opener {
     /// Opens one whole record: the 5 byte header and exactly the number of bytes its length field says. On any
     /// error the `Opener` is finished (see the table in the module doc).
+    #[total]
     pub fn open(&mut self, record: &[u8]) -> Result<Opened, OpenError>
+        ensures fails { is_ok result ≡ false → self.new.failed ≡ true }
         ensures closed {
             (self.old.failed ≡ true) → (result ≡ Err types.Closed) × (self.new.failed ≡ true)
             × (self.new.next ≡ self.old.next) × (self.new.key ≡ self.old.key) × (self.new.iv ≡ self.old.iv)
@@ -343,6 +371,11 @@ impl Opener {
             × ((o : _) → result ≡ Ok o → (o.content ≡ c) × (o.padding ≡ p)
                 × ((t ≡ 21 → o.content_type ≡ types.Alert) × (t ≡ 22 → o.content_type ≡ types.Handshake)
                     × (t ≡ 23 → o.content_type ≡ types.ApplicationData)))
+        }
+        ensures within {
+            (o : _) → result ≡ Ok o
+            → (length o.content + 1 + o.padding ≤ 16385) × (length o.content ≡ 0 → o.content_type ≡ types.ApplicationData)
+            × (o.content_type ≢ types.ChangeCipherSpec)
         }
         ensures accepted {
             (n : ℕ) → self.old.failed ≡ false → self.old.next ≡ Some n → (o : _)
@@ -368,6 +401,7 @@ impl Opener {
         result
     }
 
+    #[total]
     fn open_one(&mut self, record: &[u8]) -> Result<Opened, OpenError>
         ensures kept { self.new.failed ≡ self.old.failed }
         ensures roundtrip {
@@ -379,6 +413,11 @@ impl Opener {
             × ((o : _) → result ≡ Ok o → (o.content ≡ c) × (o.padding ≡ p)
                 × ((t ≡ 21 → o.content_type ≡ types.Alert) × (t ≡ 22 → o.content_type ≡ types.Handshake)
                     × (t ≡ 23 → o.content_type ≡ types.ApplicationData)))
+        }
+        ensures within {
+            (o : _) → result ≡ Ok o
+            → (length o.content + 1 + o.padding ≤ 16385) × (length o.content ≡ 0 → o.content_type ≡ types.ApplicationData)
+            × (o.content_type ≢ types.ChangeCipherSpec)
         }
         ensures accepted {
             (n : ℕ) → self.old.next ≡ Some n → (o : _) → result ≡ Ok o
@@ -418,6 +457,7 @@ impl Sealer {
     /// whole by one with the keys of the next secret, at sequence number 0. What is left of the old key, of its
     /// counter or of anything else in it is nothing: the contract says what every field is, and none of it is said
     /// from `self.old`.
+    #[total]
     pub fn rekey(&mut self, secret: &TrafficSecret)
         ensures {
             (self.new.key ≡ specs.write_key 32 (specs.next_traffic_secret secret.now.field-0))
@@ -431,6 +471,7 @@ impl Sealer {
 
 impl Opener {
     /// The same for the reading half: the opener is replaced whole, at sequence number 0, and it has not failed.
+    #[total]
     pub fn rekey(&mut self, secret: &TrafficSecret)
         ensures {
             (self.new.key ≡ specs.write_key 32 (specs.next_traffic_secret secret.now.field-0))

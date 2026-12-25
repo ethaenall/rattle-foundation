@@ -21,7 +21,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-TAG = "v0.1.0-preview.1"
+TAG = "v0.1.0-preview.2"
 RELEASES = "https://github.com/rattle-foundation/rattle/releases/download"
 WINDOWS = platform.system() == "Windows"
 
@@ -47,7 +47,16 @@ def unpack(archive, folder):
     else:
         with tarfile.open(archive) as packed:
             packed.extractall(folder, filter="data")
-    return folder / archive.name.removesuffix(".zip").removesuffix(".tar.gz")
+    return folder / archive.name.removesuffix(".zip").removesuffix(".tar.gz").removesuffix(".tar.xz")
+
+
+def package(program, sums):
+    """The one archive of this program for this system that SHA256SUMS lists. Only the tag of a release says whether it is a .tar.gz or a .tar.xz."""
+    start = f"{program}-x86_64-{'windows' if WINDOWS else 'linux'}"
+    names = [name for name in sums if name in (f"{start}.zip", f"{start}.tar.gz", f"{start}.tar.xz")]
+    if len(names) != 1:
+        raise SystemExit(f"SHA256SUMS lists {names} for {start}, not one archive")
+    return names[0]
 
 
 def run(folder, *command):
@@ -58,7 +67,6 @@ def run(folder, *command):
 
 
 def test_download(tag=TAG):
-    system = "windows.zip" if WINDOWS else "linux.tar.gz"
     exe = ".exe" if WINDOWS else ""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name:
         folder = Path(name)
@@ -66,7 +74,7 @@ def test_download(tag=TAG):
                 for line in fetch(tag, "SHA256SUMS", folder).read_text(encoding="utf-8").splitlines() if line}
         unpacked = {}
         for program in ("rattle", "antt"):
-            archive = fetch(tag, f"{program}-x86_64-{system}", folder)
+            archive = fetch(tag, package(program, sums), folder)
             if sha256(archive) != sums[archive.name]:
                 raise SystemExit(f"{archive.name} differs from SHA256SUMS")
             unpacked[program] = unpack(archive, folder)

@@ -106,6 +106,35 @@ fn urls_that_are_not_http_or_https_are_refused() {
     }
 }
 
+#[test]
+fn a_host_that_ends_in_a_number_is_a_dotted_ipv4_address_or_refused() {
+    // The resolver of the system reads each of these as an address (`0x7f.1` is 127.0.0.1) or as nothing; a caller
+    // that looks at `Url::host` must not see another host than the one that is dialed.
+    let hosts = [
+        "0x7f.1", "0X7F.0.0.1", "0x7f000001", "0X7F000001", "0x", "a.0x", "a.0XfF", "1.2.3.", "1.2.3.4.", "127.1", "0177.0.0.1", "127.0.0.01",
+        "2130706433", "1", "example.1", "example.com.1", "1.2.3.0x4", "1.2.3.4.5", "256.1.1.1", "1.2.3", "0x7f.example.0x1",
+    ];
+    for host in hosts {
+        for text in [format!("http://{host}/"), format!("https://{host}:8443/x"), format!("http://{host}")] {
+            assert!(refused(&text), "{text:?} gave {:?}", Url::parse(&text));
+        }
+    }
+    let names = [
+        "example.com", "Example.COM", "a1", "1.example", "0x7f.example", "localhost", "example.com.", "x0x1.com",
+        "0xg", "a.0xg", "1e3.com", "a-1", "_a.b", "a.b.c.d.e",
+    ];
+    for host in names {
+        assert_eq!(url(&format!("http://{host}/")).host, host);
+        assert_eq!(url(&format!("https://{host}:81/")).host, host);
+    }
+    assert_eq!(url("http://127.0.0.1/").host, "127.0.0.1");
+    assert_eq!(url("http://0.0.0.0:9/").host, "0.0.0.0");
+    assert_eq!(url("http://255.255.255.255/").host, "255.255.255.255");
+    assert_eq!(url("http://[::1]/").host, "::1");
+    assert_eq!(url("https://[::1]:9/").host, "::1");
+    assert_eq!(url("http://[::ffff:127.0.0.1]/").host, "::ffff:127.0.0.1");
+}
+
 fn get(text: &str) -> Request {
     Request::new("GET", text).unwrap()
 }
@@ -503,6 +532,14 @@ fn bind() -> (TcpListener, SocketAddr) {
     (listener, address)
 }
 
+/// An address where nobody listens and that nobody else is given while the second part lives: it is the local port of
+/// an open connection. A port read from a listener that was then dropped is free for the next test that binds port 0.
+fn closed_address() -> (SocketAddr, (TcpListener, std::net::TcpStream)) {
+    let quiet = TcpListener::bind("127.0.0.1:0").unwrap();
+    let held = std::net::TcpStream::connect(quiet.local_addr().unwrap()).unwrap();
+    (held.local_addr().unwrap(), (quiet, held))
+}
+
 #[test]
 fn the_client_talks_to_the_stack_server() {
     let (listener, address) = bind();
@@ -655,9 +692,8 @@ fn an_answer_sent_before_the_body_was_read_still_counts() {
 
 #[test]
 fn refusals_timeouts_and_a_trickling_peer_are_told_apart() {
-    // Nothing listens: bind, note the port, close.
-    let (listener, address) = bind();
-    drop(listener);
+    // Nothing listens, and nobody else is given the port while this test runs.
+    let (address, _closed) = closed_address();
     assert!(matches!(send(&get(&format!("http://{address}/")), &options()), Err(Error::Connect(_))));
     // An https URL is read; whether it may be used depends on `Options.tls` (see `tests/tls.rs`).
     assert!(Request::new("GET", "https://h/").is_ok());

@@ -27,3 +27,24 @@ pub use crate::{
     assert, assert_eq, assert_ne, debug_assert, debug_assert_eq, debug_assert_ne, matches, panic,
     panic as todo, panic as unimplemented, panic as unreachable,
 };
+
+/// For code that imports the prelude by its name. Every crate has all of it already.
+pub mod v1 {
+    pub use super::{Clone, Copy, Default, Drop, Eq, Iterator, Option, Ord, PartialEq, PartialOrd, Result};
+}
+
+pub mod rust_2015 {
+    pub use super::v1::*;
+}
+
+pub mod rust_2018 {
+    pub use super::v1::*;
+}
+
+pub mod rust_2021 {
+    pub use super::v1::*;
+}
+
+pub mod rust_2024 {
+    pub use super::v1::*;
+}

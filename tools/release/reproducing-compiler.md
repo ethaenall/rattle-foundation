@@ -17,7 +17,9 @@ whole package, and does not establish that the package is authentic or verified.
 
 Separately, `bazel test //tests/reproducibility:reproducibility_test` in
 `rattle/` builds the same three fixture crates at 1 and 32 threads from two working
-folders. The core library source path is held fixed, and the fixture does not
-force parallel compilation within each small crate. This is a CI regression
-check, not a second machine's bootstrap. See issue [#141](https://github.com/rattle-foundation/rattle/issues/141)
+folders, with a copy of the core library sources in each folder. The `high`
+fixture exceeds the compiler's size limit for staying on one thread, so the
+32-thread build allows work to be shared within a user crate. Paths stay fixed
+when comparing thread counts. This is a CI regression check, not a second
+machine's bootstrap. See issue [#141](https://github.com/rattle-foundation/rattle/issues/141)
 for that separate requirement.

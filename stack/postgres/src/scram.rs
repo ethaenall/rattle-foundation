@@ -15,6 +15,9 @@
 //!   could be replayed;
 //! - the iteration count has an upper limit, set by the caller and checked
 //!   before any hashing, so a server cannot keep us busy;
+//! - and it has a lower limit (`MIN_ITERATIONS` when signing in): the proof
+//!   goes to whoever chose the salt and the count, before that server has
+//!   shown anything, and with a small count it can try many passwords;
 //! - the server's signature is verified, in constant time. Without this a
 //!   server that never knew the password could say "welcome". `Scram`
 //!   only reports success from `verify`;
@@ -32,6 +35,9 @@ use crypto::{ct, hmac_sha256, sha256};
 
 /// The mechanism name that goes in `SASLInitialResponse`.
 pub const MECHANISM: &str = "SCRAM-SHA-256";
+
+/// The fewest iterations a client should do: what RFC 7677 section 4 asks for and PostgreSQL uses by default.
+pub const MIN_ITERATIONS: u32 = 4096;
 
 /// The largest salt we accept, in bytes. PostgreSQL uses 16.
 const MAX_SALT: usize = 256;
@@ -51,6 +57,7 @@ pub fn pbkdf2_sha256(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 32] 
 pub struct Scram {
     nonce: String,
     first_bare: String,
+    min_iterations: u32,
 }
 
 /// The client after it sent the proof: what it expects the server to say.
@@ -70,7 +77,14 @@ impl Scram {
     pub fn start(username: &str, nonce: &str) -> (Scram, String) {
         let first_bare = format!("n={},r={}", escape_name(username), nonce);
         let message = format!("n,,{first_bare}");
-        (Scram { nonce: nonce.to_string(), first_bare }, message)
+        (Scram { nonce: nonce.to_string(), first_bare, min_iterations: 1 }, message)
+    }
+
+    /// Refuses a server that asks for fewer than `iterations`. `Login` sets it; without it any count above 0 is
+    /// taken, which is for the examples of a standard only.
+    pub fn at_least(mut self, iterations: u32) -> Scram {
+        self.min_iterations = iterations;
+        self
     }
 
     /// Reads the server's first message and answers it: the final message
@@ -98,6 +112,9 @@ impl Scram {
         let iterations: u32 = count.parse().map_err(|_| Error::Auth("the iteration count is too large"))?;
         if iterations == 0 {
             return Err(Error::Auth("the iteration count is zero"));
+        }
+        if iterations < self.min_iterations {
+            return Err(Error::Auth("the server asks for fewer iterations than the minimum (Options::min_iterations)"));
         }
         if iterations > max_iterations {
             return Err(Error::Auth("the server asks for more iterations than the limit"));

@@ -1,0 +1,12 @@
+{
+  "name": "wordcount",
+  "version": "0.1.0",
+  "crates": {
+    "wordcount": {
+      "path": ".",
+      "deps": [
+        "std"
+      ]
+    }
+  }
+}

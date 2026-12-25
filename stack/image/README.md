@@ -4,7 +4,8 @@ PNG and JPEG read and written, and pictures made smaller, in plain Rust, for the
 
 ```rust
 let (format, picture) = image::decode(&std::fs::read("photo.jpg")?)?;
-let width = 800;
+let width = picture.width().min(800);
+// `None` if the new size is over `MAX_PIXELS`, which no picture made smaller in proportion is.
 let small = image::resize(&picture, width, image::resize::height_for(&picture, width)).unwrap();
 let bytes = match format {
     image::Format::Jpeg => image::jpeg::encode(&small, 82).unwrap(),
@@ -15,7 +16,7 @@ let bytes = match format {
 | Module | Function | Notes |
 |---|---|---|
 | (root) | `Image`, `decode(bytes)`, `Format::of(bytes)` | 8-bit RGBA, colour not multiplied by alpha, with the file's ICC profile; at most `MAX_PIXELS` (8192 × 8192) |
-| `png` | `decode(bytes)`, `encode(&Image)` | Every colour type, bit depth and interlacing; writes the smallest of grey, colour and a palette of 1 to 8 bits |
+| `png` | `decode(bytes)`, `encode(&Image)` | Every colour type, bit depth and interlacing; writes the smallest of grey, colour and a palette of 1 to 8 bits; with an ICC profile, only the layouts that go with its space |
 | `jpeg` | `decode(bytes)`, `encode(&Image, quality)` | Baseline, extended and progressive with Huffman codes; writes baseline 4:2:0 with tables made for each picture; the scans of all of a file together may do the work of 32 passes over the blocks of the largest picture, a scan that refines counting up to four times, so a progressive picture of four components near `MAX_PIXELS` is refused as having too many scans |
 | `resize` | `resize(&Image, width, height)`, `height_for(&Image, width)` | Lanczos with three lobes, in linear light, colour weighted by alpha |
 

@@ -24,9 +24,41 @@ fn signed(a: u64) -> i64 {
     a as i64
 }
 
+#[derive(Clone, Copy)]
+struct Pair {
+    a: u32,
+    b: u32,
+}
+
+fn add(to: *const u32, pair: Pair) -> Pair {
+    Pair { a: unsafe { *to } + pair.a, b: pair.b }
+}
+
+fn first<'a>(it: Option<&'a str>) -> Option<&'a str> {
+    it.and_then(|it| it.get(..1))
+}
+
+/// A struct that is the same on both sides, beside a pointer that isn't, as in the table of a `RawWaker`.
+fn beside_a_struct() {
+    let erased = unsafe { transmute::<fn(*const u32, Pair) -> Pair, fn(*const (), Pair) -> Pair>(add) };
+    let three = 3u32;
+    let pair = erased((&raw const three).cast(), Pair { a: 4, b: 5 });
+    println!("{} {}", pair.a, pair.b);
+}
+
+/// Only the lifetimes differ.
+fn for_one_lifetime() {
+    let of_static = unsafe {
+        transmute::<for<'a> fn(Option<&'a str>) -> Option<&'a str>, fn(Option<&'static str>) -> Option<&'static str>>(first)
+    };
+    println!("{:?}", of_static(Some("abc")));
+}
+
 fn main() {
     let numbers = unsafe { transmute::<fn(u64) -> u64, fn(u64) -> i64>(number) };
     let same = unsafe { transmute::<fn(u64) -> i64, fn(u64) -> i64>(signed) };
     let value = unsafe { transmute::<Wrapped, u64>(give()) };
     println!("{} {} {}", numbers(5), same(6), value);
+    beside_a_struct();
+    for_one_lifetime();
 }

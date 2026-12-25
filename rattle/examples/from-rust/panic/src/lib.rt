@@ -1,0 +1,17 @@
+// What happens to a Rust process when Rattle code panics, or is called against its contract.
+// Nothing here is proved, and the build is not meant to be.
+
+/// Panics. The caller may not have broken any contract: a panic is possible in any unproved code.
+#[unsafe(no_mangle)]
+pub extern "C" fn explode() -> u32 {
+    let nothing: Option<u32> = None;
+    nothing.unwrap()
+}
+
+/// `requires { index < length data.now }`, which the caller breaks in the test.
+#[unsafe(no_mangle)]
+pub extern "C" fn byte_at(data: &[u8], index: usize) -> u8
+    requires { index < length data.now }
+{
+    data[index]
+}

@@ -1,0 +1,61 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+// The same algorithm as ../programs/matmul.rs, as plain Rattle: no run-time checks, and prove shows that none is needed.
+// The floats are MaybeNan<f64>, which may be NaN: that is what f64 is in the Rust dialect, so the results are the same.
+// C = A * B for two n*n matrices of f64 in the input file (n as the first 8 bytes), loop order i, k, j.
+#![targets("x86_64-linux")]
+
+use std::num::MaybeNan;
+
+type F = MaybeNan<f64>;
+
+#[total]
+pub fn multiply(a: &[F], b: &[F], c: &mut [F], n: usize)
+    requires { (n < 4294967296) × (length a.now ≡ n * n) × (length b.now ≡ n * n) × (length c.old ≡ n * n) }
+{
+    for i in 0..n {
+        for k in 0..n {
+            let aik = a[i * n + k];
+            for j in 0..n {
+                c[i * n + j] += aik * b[k * n + j];
+            }
+        }
+    }
+}
+
+#[unconfined]
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 2 {
+        std::process::exit(2);
+    }
+    let Ok(data) = std::fs::read(&args[1]) else {
+        std::process::exit(2);
+    };
+    if data.len() < 8 {
+        std::process::exit(2);
+    }
+    let n64 = u64::from_le_bytes([data[0], data[1], data[2], data[3], data[4], data[5], data[6], data[7]]);
+    if n64 > 1048576 {
+        std::process::exit(2);
+    }
+    let n = n64 as usize;
+    if data.len() < 8 + 16 * n * n {
+        std::process::exit(2);
+    }
+    let mut a: Vec<F> = vec![0.0; n * n];
+    let mut b: Vec<F> = vec![0.0; n * n];
+    for i in 0..n * n {
+        let o = 8 + 8 * i;
+        a[i] = MaybeNan::new(f64::from_le_bytes([data[o], data[o + 1], data[o + 2], data[o + 3], data[o + 4], data[o + 5], data[o + 6], data[o + 7]]));
+        let p = 8 + 8 * (n * n + i);
+        b[i] = MaybeNan::new(f64::from_le_bytes([data[p], data[p + 1], data[p + 2], data[p + 3], data[p + 4], data[p + 5], data[p + 6], data[p + 7]]));
+    }
+    let mut c: Vec<F> = vec![0.0; n * n];
+    multiply(&a, &b, &mut c, n);
+    let mut sum: F = 0.0;
+    for i in 0..n * n {
+        sum += c[i];
+    }
+    println!("{:016x}", sum.to_bits());
+}

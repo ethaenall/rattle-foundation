@@ -1,0 +1,139 @@
+// Modified by Anthropic, 2026-12-14
+// Modified by the Open Rattle contributors, 2026.
+
+//! The twin of `process.rt` for the Windows target. Only `exit` and what `ExitCode` prints differ.
+//!
+//! How a program ends, and how it starts another. Starting one has no proof (`process/launch.rt` says why), so a build
+//! with a theorem refuses a program that does it.
+
+mod child;
+mod command;
+mod launch;
+mod spawn;
+mod status;
+
+pub use child::{Child, ChildStderr, ChildStdin, ChildStdout};
+pub use command::{Command, CommandArgs, CommandEnvs, Output, Stdio};
+pub use core::process::abort;
+pub use status::ExitStatus;
+use crate::fmt::{self, Debug, Formatter};
+use crate::io::shared_stream::OUTPUT;
+use crate::os::linux;
+use crate::os::windows::streams;
+use core::marker::Model;
+
+/// Empties standard output's buffer, ends every thread at once, and drops nothing.
+/// Windows keeps the whole code, so a program can end with the code of a child that it waited for.
+#[partial]
+#[unconfined]
+pub fn exit(code: i32) -> !
+    panics_only_if { ⊥ }
+{
+    OUTPUT.stop_buffering();
+    streams::end(code.cast_unsigned())
+}
+
+#[partial]
+#[unconfined]
+pub fn id() -> u32
+    panics_only_if { ⊥ }
+{
+    (linux::getpid().cast_unsigned() % 0x8000_0000) as u32
+}
+
+/// The status that a program exits with. A contract sees that number.
+#[derive(Clone, Copy, PartialEq)]
+pub struct ExitCode(u8);
+
+impl Model for ExitCode {
+    ghost Value = { ℕ };
+    ghost ExitCode = { λ status. status };
+}
+
+impl ExitCode {
+    pub const SUCCESS: ExitCode = ExitCode(0);
+    pub const FAILURE: ExitCode = ExitCode(1);
+
+    #[lang = "exit_status"]
+    pub fn to_u8(self) -> u8
+        ensures value { result ≡ self }
+    {
+        self.0
+    }
+}
+
+impl Default for ExitCode {
+    ghost is_default = { λ it. it ≡ 0 };
+
+    fn default() -> ExitCode {
+        ExitCode(0)
+    }
+}
+
+impl Debug for ExitCode {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("ExitCode").field(&Status(self.0)).finish()
+    }
+}
+
+#[derive(Drop)]
+struct Status(u8);
+
+impl Debug for Status {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("ExitCode").field(&self.0).finish()
+    }
+}
+
+impl From<u8> for ExitCode {
+    ghost from_gives = { λ status result. result ≡ status };
+
+    fn from(status: u8) -> ExitCode {
+        ExitCode(status)
+    }
+}
+
+/// What `main` may return.
+pub trait Termination {
+    /// Holds of a value and each status that `report` may give for it.
+    ghost report_gives: { Self → ℕ → Type 0 } = { λ _ _. ⊤ };
+
+    #[lang = "report"]
+    #[unconfined]
+    fn report(self) -> ExitCode
+        ensures value { report_gives self result };
+}
+
+impl Termination for ExitCode {
+    ghost report_gives = { λ it status. status ≡ it };
+
+    fn report(self) -> ExitCode {
+        self
+    }
+}
+
+impl Termination for () {
+    ghost report_gives = { λ _ status. status ≡ 0 };
+
+    fn report(self) -> ExitCode {
+        ExitCode(0)
+    }
+}
+
+impl<T: Termination, E: Debug + Drop> Termination for Result<T, E> {
+    ghost report_gives = {
+        λ it status. elim it [ Ok value ↦ T-Termination.report_gives value status | Err _ ↦ status ≡ 1 ]
+    };
+
+    #[partial]
+    #[unconfined]
+    fn report(self) -> ExitCode {
+        match self {
+            Ok(value) => value.report(),
+            Err(error) => {
+                crate::eprintln!("Error: {error:?}");
+                ExitCode(1)
+            }
+        }
+    }
+}

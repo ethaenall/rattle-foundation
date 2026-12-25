@@ -228,7 +228,7 @@ class Link(ForeignBase):
         folder = self.libc_program()
         code, _, err = self.run_in(folder, "check", "--compiler", str(self.compiler))
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.fake.tools(), ["interface", "bodies"])
+        self.assertEqual(self.fake.tools(), ["interface", "bodies", "lint"])
 
     @unittest.skipUnless(POSIX, "the stand-in makes a shell script as the program")
     def test_run_starts_the_program_that_was_linked(self):

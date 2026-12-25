@@ -28,3 +28,11 @@ rattle_library(
         "//library/os",
     ],
 )
+
+# Compares the declarations of `src/os/windows/` with the Windows SDK. `//tests/unproved:std_windows_test` runs the half
+# that needs no Windows, so that a declaration that the script can't read fails there.
+filegroup(
+    name = "windows_sdk_check",
+    srcs = ["windows-sdk/check.py"],
+    visibility = ["//tests/unproved:__pkg__"],
+)

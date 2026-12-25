@@ -54,7 +54,7 @@ fn queue(channel: &str, op: &str, value: impl FnOnce(&mut String)) -> Result<(),
     if !is_event_name(channel) || crate::DELIVERED.contains(&channel) {
         return Err(ScriptError::BadChannel(channel.to_owned()));
     }
-    if !PAGE_EVENT.get() {
+    if !has_page() {
         return Err(ScriptError::NoPage);
     }
     let mut entry = String::from("[");
@@ -66,6 +66,11 @@ fn queue(channel: &str, op: &str, value: impl FnOnce(&mut String)) -> Result<(),
     entry.push(']');
     QUEUE.with_borrow_mut(|queue| queue.push(entry));
     Ok(())
+}
+
+/// Whether an event that `ui-web` delivered is being handled.
+pub(crate) fn has_page() -> bool {
+    PAGE_EVENT.get()
 }
 
 /// Runs `handle` as an event `ui-web` delivered, in which scripts may be

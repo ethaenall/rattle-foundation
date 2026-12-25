@@ -7,10 +7,10 @@
 -- It is written from the manual pages. No proof ties it to Linux.
 --
 -- A call that isn't described here has no effect that we know, so the answer is `none`, and never
--- that nothing happened. So are a `write` and an `fsync` that fail: after those, what the disk will
--- hold is unclear.
+-- that nothing happened. So are a `write` and an `fsync` that fail, and an `open`, a `rename` or an
+-- `unlink` that fails with EIO: after those, what the disk will hold is unclear.
 
-from Prim.Native.Nat use eq, ℕ, ◌+◌
+from Prim.Native.Nat use eq, suc, ℕ, ◌+◌
 from Prim.Native.String use String, compare
 from RattleDenotation.Platform use Event, Exchange, replied
 from RattleDisk.Disk use
@@ -121,14 +121,18 @@ mod _ (paths : Paths) (now : System) where
     | _ ↦ none
   ]
 
+  -- After a folder is renamed, its paths mean other files, and `paths` can't say that.
   abbrev pub rename_path : (from_path to_path : Bytes) → Effect
-  rename_path from_path to_path = elim (paths.place from_path) [
-    | some (folder, from_name) ↦ elim (paths.place to_path) [
-      | some (other, to_name) ↦
-          cond (eqb folder other) (some ([ rename folder from_name to_name ], now.handles)) none
+  rename_path from_path to_path = elim (paths.folder from_path) [
+    | some _ ↦ none
+    | none ↦ elim (paths.place from_path) [
+      | some (folder, from_name) ↦ elim (paths.place to_path) [
+        | some (other, to_name) ↦
+            cond (eqb folder other) (some ([ rename folder from_name to_name ], now.handles)) none
+        | none ↦ none
+      ]
       | none ↦ none
     ]
-    | none ↦ none
   ]
 
   abbrev pub unlink_path : Bytes → Effect
@@ -151,11 +155,12 @@ mod _ (paths : Paths) (now : System) where
                   cond (is_call "ftruncate" name) (resize_file first (get_or arguments 1 0))
                     (cond (is_call "unlink" name) (unlink_path bytes) none)))))))
 
-  -- These do nothing when they fail.
-  abbrev pub fails : (name : String) → Effect
-  fails name =
+  -- These do nothing when they fail. After EIO (5) that isn't sure: POSIX makes that exception for
+  -- `rename`.
+  abbrev pub fails : (name : String) (error : ℕ) → Effect
+  fails name error = cond (eqb error 5) none (
       cond (is_call "open" name || is_call "rename" name || is_call "unlink" name)
-        (some ([], now.handles)) none
+        (some ([], now.handles)) none)
 
   -- `close` frees its number even if it fails, and flushes nothing.
   abbrev pub effect : Exchange → Effect
@@ -164,11 +169,13 @@ mod _ (paths : Paths) (now : System) where
         (some ([], with_handle now.handles (get_or call.request.arguments 0 0) none))
         (elim call.result [
           | pos result ↦ succeeds call.request.name call.request.arguments call.request.sent result
-          | negsuc _ ↦ fails call.request.name
+          | negsuc n ↦ fails call.request.name (suc n)
         ])
 
 -- ---- A trace
 
+-- The calls that were answered, in the order of the answers. They acted in that order if no two
+-- overlap, as those of two threads may. A call with no answer yet may have acted too.
 abbrev pub completed : List Event → List Exchange
 completed [] = []
 completed (replied _ call ∷ rest) = call ∷ completed rest

@@ -1,5 +1,7 @@
 # What a library's theorem assumes (design, one page)
 
+**Not built yet.** This page is a design. No build writes `NAME.assumptions.json` or prints the lines below, and there is no `--no-open-assumptions`. Today `cargo rattle status` lists one kind of assumption, the foreign functions. Its `--json` entries have the keys `kind`, `crate`, `name`, `file`, `line` and `abi`, not the ones shown below.
+
 ## The problem
 A library's theorem has the form `assumptions -> clauses`. Its build only checks that this implication holds. Nothing shows that a program can meet the assumptions, so "this library is proved" can hide one that nobody can meet (known holes 1 to 7; THREAT_MODEL, "Unlinked libraries"). A program's verdict does check them, so no program got a false verdict; what is false is how the sentence reads.
 

@@ -68,3 +68,9 @@ alias(
     name = "aes",
     actual = "//aes",
 )
+
+# The public AES-GCM types of src/gcm.rs. Their crate is in aesgcm/, for the same reason.
+alias(
+    name = "aesgcm",
+    actual = "//aesgcm",
+)

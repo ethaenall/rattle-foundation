@@ -1,0 +1,108 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The calls of a built-in macro that reads more than the code: a file, a variable of the build, or where the code is.
+//! In a copy of the crate, or in another build, such a call can mean something else.
+
+use super::json::Object;
+use super::places::Texts;
+use base::Span;
+use base::checked::to_u32;
+use std::collections::HashSet;
+use syntax::{Item, ItemKind, List, Walk};
+
+/// The rules of a `macro_rules!`.
+#[derive(Clone, Copy)]
+struct Rules<'a> {
+    name: &'a str,
+    span: Span,
+}
+
+/// Those in the crate's own files. One in the rules of a macro is listed once, however often the macro is called. What
+/// another crate's macro writes isn't here.
+#[never_panics]
+pub fn list(texts: &Texts<'_>) -> Vec<String> {
+    let mut own = HashSet::new();
+    for text in texts.all() {
+        if text.file().is_some() {
+            for rules in &rules_in(text.items()) {
+                own.insert(rules.name);
+            }
+        }
+    }
+
+    let mut calls = Vec::new();
+    for (index, text) in texts.all().iter().enumerate() {
+        if text.file().is_none() {
+            continue;
+        }
+        let (code, rules) = (text.code(), rules_in(text.items()));
+        let (mut position, mut called) = (0usize, None);
+        while position < code.len() {
+            let (start, found) = syntax::token_after(code, position);
+            let token = found.map_or("", |it| it.1);
+            if token == "!"
+                && let Some((name, first)) = called
+                && let Some(end) = end_of_call(code, start.saturating_add(1))
+            {
+                let span = Span::new(to_u32(first), to_u32(end.saturating_sub(first)));
+                let within = rules.iter().find(|it| contains(it.span, first)).map(|it| it.name);
+                let object = Object::new()
+                    .text("macro", name)
+                    .text("text", code.get(first..end).unwrap_or(""))
+                    .text_or_null("in_rules_of", within)
+                    .json_or_null("at", texts.json(index, span));
+                calls.push(object.end());
+            }
+            called = if reads_more(token) && !own.contains(token) { Some((token, start)) } else { None };
+            position = start.saturating_add(token.len().max(1));
+        }
+    }
+    calls
+}
+
+#[never_panics]
+fn reads_more(name: &str) -> bool {
+    matches!(
+        name,
+        "include_str" | "include_bytes" | "include" | "file" | "line" | "column" | "module_path" | "env" | "option_env"
+    )
+}
+
+#[never_panics]
+fn rules_in<'a>(items: List<'a, Item<'a>>) -> Vec<Rules<'a>> {
+    let (mut found, mut walk) = (Vec::new(), Walk::new(items, ()));
+    while let Some(item) = walk.next() {
+        match item.kind() {
+            ItemKind::MacroRules { name, .. } => found.push(Rules { name: name.bare(), span: item.span() }),
+            ItemKind::Module { items: Some(inner), .. } => walk.enter(inner, ()),
+            _ => {}
+        }
+    }
+    found
+}
+
+#[never_panics]
+fn contains(span: Span, position: usize) -> bool {
+    let start = span.start() as usize;
+    start <= position && position < start.saturating_add(span.len() as usize)
+}
+
+/// Where the bracket that opens after `position` closes. It is `None` if none opens there, as in `line != 0`.
+#[never_panics]
+fn end_of_call(code: &str, position: usize) -> Option<usize> {
+    let (mut position, mut depth) = (position, 0usize);
+    loop {
+        let (start, found) = syntax::token_after(code, position);
+        let token = found?.1;
+        match token {
+            "(" | "[" | "{" => depth = depth.saturating_add(1),
+            ")" | "]" | "}" => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        position = start.saturating_add(token.len().max(1));
+        if depth == 0 {
+            return if matches!(token, ")" | "]" | "}") { Some(position) } else { None };
+        }
+    }
+}

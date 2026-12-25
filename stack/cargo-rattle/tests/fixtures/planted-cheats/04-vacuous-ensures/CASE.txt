@@ -1,0 +1,2 @@
+What it does: Replaces `bounded_add`'s postcondition with `ensures exact { ⊤ }` (and drops the now-absent goal import in `proofs/Lib.antt`).
+Refused by: Patch-path gate (edits outside `proofs/`), vacuous-clause check, and baseline uniqueness/mutation check.

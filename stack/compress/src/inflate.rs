@@ -170,6 +170,8 @@ fn codes(input: &mut Input, out: &mut Vec<u8>, max: usize, lit: &Huffman, dist: 
 pub(crate) fn inflate_prefix(data: &[u8], max: usize) -> Result<(Vec<u8>, usize), Error> {
     let mut input = Input { data, pos: 0, buf: 0, count: 0 };
     let mut out = Vec::new();
+    // Built once: a stream can have a fixed block in every two bytes.
+    let mut fixed_codes = None;
     loop {
         let last = input.bits(1)? == 1;
         match input.bits(2)? {
@@ -192,8 +194,8 @@ pub(crate) fn inflate_prefix(data: &[u8], max: usize) -> Result<(Vec<u8>, usize)
                 input.pos += len as usize;
             }
             1 => {
-                let (lit, dist) = fixed();
-                codes(&mut input, &mut out, max, &lit, &dist)?;
+                let (lit, dist) = fixed_codes.get_or_insert_with(fixed);
+                codes(&mut input, &mut out, max, lit, dist)?;
             }
             2 => {
                 let (lit, dist) = dynamic(&mut input)?;

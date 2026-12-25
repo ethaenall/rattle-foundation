@@ -19,7 +19,8 @@
 //! different pixels, whichever comes out smaller; rows of 8 or more bits a
 //! pixel are filtered with the filter whose output has the least sum of
 //! absolute values, as libpng does. The ICC profile, if any, goes in an
-//! `iCCP` chunk. The same picture always gives the same bytes.
+//! `iCCP` chunk, which the standard ties to the layout: a grey one takes a
+//! profile of a grey space and every other one a profile of an RGB space. The same picture always gives the same bytes.
 
 use std::collections::HashMap;
 
@@ -591,12 +592,18 @@ fn write(image: &Image, layout: &Layout) -> Vec<u8> {
 
 /// The bytes of a PNG file that reads back as exactly `image`: the smaller
 /// of its direct layout and, when it has at most 256 different pixels, its
-/// palette layout.
+/// palette layout, of those that its ICC profile goes with.
 pub fn encode(image: &Image) -> Vec<u8> {
     let pixels = image.pixels().chunks_exact(4);
     let grey = pixels.clone().all(|p| p[0] == p[1] && p[1] == p[2]);
+    // The space that a profile is for is in the bytes 16 to 19 of its head.
+    let of_grey = image.icc().map(|icc| icc.get(16..20) == Some(b"GRAY"));
+    let grey = grey && of_grey != Some(false);
     let opaque = image.is_opaque();
     let plain = write(image, &direct(image, grey, opaque));
+    if grey && of_grey == Some(true) {
+        return plain;
+    }
     match indexed(image).map(|layout| write(image, &layout)) {
         Some(palette) if palette.len() < plain.len() => palette,
         _ => plain,

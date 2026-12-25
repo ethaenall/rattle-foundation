@@ -238,7 +238,7 @@ pub fn read(text: &str) -> Source {
             for token in line_tokens(text) {
                 tokens.push(Placed { token, file, line, packed: packing != 0 && packing < 8 });
             }
-            line += 1;
+            line = line.saturating_add(1);  // a marker can name any line
             continue;
         };
         let rest = rest.trim_start();
@@ -271,7 +271,7 @@ pub fn read(text: &str) -> Source {
                 pack(&words, &mut packing, &mut saved);
             }
         }
-        line += 1;
+        line = line.saturating_add(1);
     }
     let mut macros: Vec<(usize, Macro)> = macros.into_values().collect();
     macros.sort_by_key(|(order, _)| *order);

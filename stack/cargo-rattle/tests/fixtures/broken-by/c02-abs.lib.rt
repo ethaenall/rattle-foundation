@@ -1,0 +1,9 @@
+#![targets("x86_64-linux")]
+
+/// The absolute value.
+#[total]
+pub fn abs(x: i32) -> i32
+    ensures { pos 0 ≤ℤ result }
+{
+    if x < 0 { -x } else { x }
+}

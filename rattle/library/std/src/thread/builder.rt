@@ -1,6 +1,7 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
+use crate::fmt::Debug;
 use crate::io;
 use crate::string::String;
 use crate::thread::scoped::{Scope, ScopedJoinHandle};
@@ -9,7 +10,7 @@ use crate::thread::{JoinHandle, try_spawn};
 const TRY_AGAIN: i32 = 11;
 
 /// How to start a thread. If Linux refuses it, the closure is dropped and the result is `Err`.
-#[derive(Drop)]
+#[derive(Debug, Drop)]
 pub struct Builder {
     stack_size: usize,
 }

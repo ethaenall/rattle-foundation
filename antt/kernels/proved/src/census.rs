@@ -28,14 +28,27 @@ impl Kernel {
                 ..Census::default()
             };
         };
-        let t = shared.lock();
-        let asked = items
-            .iter()
-            .map(|&(table, id)| key([DEF, DATA, RECORD][usize::from(table)], id.into()));
+        // (a table that is torn, or poisoned, has nothing that can be asked)
+        let Ok(t) = within(|| shared.lock()) else {
+            return Census {
+                absent: items.len().max(1),
+                ..Census::default()
+            };
+        };
+        let kinds = [DEF, DATA, RECORD];
+        let asked = Vec::from_iter(items.iter().filter_map(|&(table, id)| {
+            let kind = *kinds.get(usize::from(table))?;
+            Some(key(kind, id.into()))
+        }));
+        let unknown = items.len() - asked.len();
         let sorts = t.items.sorts.into_iter().flatten().map(|id| key(DATA, id));
-        let (mut todo, mut met) = (Vec::from_iter(asked.chain(sorts)), Met::default());
+        let (mut todo, mut met) = (
+            Vec::from_iter(asked.into_iter().chain(sorts)),
+            Met::default(),
+        );
         let mut it = Census {
             on_trust: t.items.trusted,
+            absent: unknown,
             ..Census::default()
         };
         while let Some(k) = todo.pop() {
@@ -54,5 +67,25 @@ impl Kernel {
         }
         it.without_a_body.sort_unstable();
         it
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_torn_table_is_all_absent_and_not_a_panic() {
+        let kernel = Kernel::open();
+        kernel.0.as_ref().expect("open").table.lock().unwrap().torn = true;
+        let census = std::panic::catch_unwind(|| kernel.census(&[(0, 5), (1, 6)]));
+        assert_eq!(census.expect("no panic").absent, 2);
+    }
+
+    #[test]
+    fn a_table_that_does_not_exist_is_absent() {
+        let kernel = Kernel::open();
+        let census = std::panic::catch_unwind(|| kernel.census(&[(3, 0)]));
+        assert_eq!(census.expect("no panic").absent, 1);
     }
 }

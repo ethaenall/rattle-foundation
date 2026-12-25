@@ -41,6 +41,12 @@ fn expand(secret: &[u8; HASH_LEN], label: &[u8], context: &[u8], out: &mut [u8])
         0 < length label.now → length label.now ≤ 249 → length context.now ≤ 255 → length out.old ≤ 8160
         → out.new ≡ hkdf_expand_label secret.now label.now context.now (length out.old)
     }
+    total_if {
+        (0 < length label.now) × (length label.now ≤ 249) × (length context.now ≤ 255) × (length out.old ≤ 8160)
+    }
+    panics_only_if {
+        ¬ ((0 < length label.now) × (length label.now ≤ 249) × (length context.now ≤ 255) × (length out.old ≤ 8160))
+    }
 {
     hkdf::expand_label(secret, label, context, out).expect(FIXED_LENGTHS);
 }
@@ -52,6 +58,8 @@ fn derive_secret(secret: &[u8; HASH_LEN], label: &[u8], transcript_hash: &Hash) 
         0 < length label.now → length label.now ≤ 249
         → result ≡ specs.derive_secret secret.now label.now transcript_hash.now
     }
+    total_if { (0 < length label.now) × (length label.now ≤ 249) }
+    panics_only_if { ¬ ((0 < length label.now) × (length label.now ≤ 249)) }
 {
     let mut out = [0u8; HASH_LEN];
     expand(secret, label, transcript_hash, &mut out);
@@ -59,6 +67,7 @@ fn derive_secret(secret: &[u8; HASH_LEN], label: &[u8], transcript_hash: &Hash) 
 }
 
 /// `HKDF-Extract(salt, ikm)` where both are 32 bytes.
+#[total]
 fn extract(salt: &[u8; HASH_LEN], ikm: &[u8; HASH_LEN]) -> [u8; HASH_LEN]
     ensures { result ≡ hkdf_extract salt.now ikm.now }
 {
@@ -66,6 +75,7 @@ fn extract(salt: &[u8; HASH_LEN], ikm: &[u8; HASH_LEN]) -> [u8; HASH_LEN]
 }
 
 /// The hash of the empty string, the context of the `derived` secrets.
+#[total]
 fn empty_hash() -> Hash
     ensures { result ≡ sha256_of [] }
 {
@@ -77,6 +87,7 @@ pub struct EarlySecret([u8; HASH_LEN]);
 
 impl EarlySecret {
     /// The early secret of a handshake without a PSK.
+    #[total]
     pub fn without_psk() -> EarlySecret
         ensures { result.field-0 ≡ specs.early_secret }
     {
@@ -91,6 +102,7 @@ impl EarlySecret {
     /// abort if so" (RFC 7748 section 6.1). `crypto::x25519::shared_secret` does that and returns
     /// `Error::LowOrderPoint`, and a secret that comes from anywhere else has to pass the same check. This
     /// function does not look at the value.
+    #[total]
     pub fn into_handshake(self, shared_secret: &[u8; HASH_LEN]) -> HandshakeSecret
         ensures { result.field-0 ≡ specs.handshake_secret self.field-0 shared_secret.now }
     {
@@ -104,6 +116,7 @@ pub struct HandshakeSecret([u8; HASH_LEN]);
 
 impl HandshakeSecret {
     /// `client_handshake_traffic_secret`: `hash` is the transcript hash from ClientHello to ServerHello.
+    #[total]
     pub fn client_traffic(&self, hash: &Hash) -> TrafficSecret
         ensures { result.field-0 ≡ specs.client_handshake_traffic_secret self.now.field-0 hash.now }
     {
@@ -111,6 +124,7 @@ impl HandshakeSecret {
     }
 
     /// `server_handshake_traffic_secret`: `hash` is the transcript hash from ClientHello to ServerHello.
+    #[total]
     pub fn server_traffic(&self, hash: &Hash) -> TrafficSecret
         ensures { result.field-0 ≡ specs.server_handshake_traffic_secret self.now.field-0 hash.now }
     {
@@ -118,6 +132,7 @@ impl HandshakeSecret {
     }
 
     /// The main secret. The handshake secret is used up.
+    #[total]
     pub fn into_main(self) -> MainSecret
         ensures { result.field-0 ≡ specs.main_secret self.field-0 }
     {
@@ -132,6 +147,7 @@ pub struct MainSecret([u8; HASH_LEN]);
 impl MainSecret {
     /// `client_application_traffic_secret_0`: `hash` is the transcript hash from ClientHello to the server's
     /// Finished.
+    #[total]
     pub fn client_traffic(&self, hash: &Hash) -> TrafficSecret
         ensures { result.field-0 ≡ specs.client_application_traffic_secret_0 self.now.field-0 hash.now }
     {
@@ -140,6 +156,7 @@ impl MainSecret {
 
     /// `server_application_traffic_secret_0`: `hash` is the transcript hash from ClientHello to the server's
     /// Finished.
+    #[total]
     pub fn server_traffic(&self, hash: &Hash) -> TrafficSecret
         ensures { result.field-0 ≡ specs.server_application_traffic_secret_0 self.now.field-0 hash.now }
     {
@@ -152,6 +169,7 @@ pub struct TrafficSecret([u8; HASH_LEN]);
 
 impl TrafficSecret {
     /// The key and IV of the records of this secret (section 7.3). Sequence numbers start at 0 with them.
+    #[total]
     pub fn keys(&self) -> Keys
         ensures {
             (result.key ≡ specs.write_key 32 self.now.field-0) × (result.iv ≡ specs.write_iv self.now.field-0)
@@ -165,6 +183,7 @@ impl TrafficSecret {
     }
 
     /// The key that signs this side's Finished (section 4.5.3): from the handshake traffic secret.
+    #[total]
     pub fn finished_key(&self) -> FinishedKey
         ensures { result.field-0 ≡ specs.finished_key self.now.field-0 }
     {
@@ -175,6 +194,7 @@ impl TrafficSecret {
 
     /// The traffic secret after a key update (section 7.2). This one is not used up: the caller decides when to
     /// stop using it, and the sequence number of the new keys starts at 0.
+    #[total]
     pub fn next(&self) -> TrafficSecret
         ensures { result.field-0 ≡ specs.next_traffic_secret self.now.field-0 }
     {

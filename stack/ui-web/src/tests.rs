@@ -252,8 +252,11 @@ fn an_emitted_event_needs_a_name_a_listener_can_use_and_a_new_app_starts_empty()
     for bad in ["", "Value", "value_change", "9lives", "a b"] {
         assert_eq!(emit::emit(bad, Value::Null), Err(emit::EmitError::BadName(bad.into())));
     }
-    // Queued outside any dispatch: the next app must not send it.
-    emit::emit("stale", Value::Null).unwrap();
+    // Outside any event of a page nothing would ever take it, so it is refused, and not sent by the next app.
+    assert_eq!(emit::emit("stale", Value::Null), Err(emit::EmitError::NoPage));
+    assert!(emit::take().is_empty());
+    // Queued inside an event and never taken: the next app must not send it.
+    crate::script::in_page_event(|| emit::emit("stale", Value::Null).unwrap());
     assert!(start::<Dial>(0) > 0);
     let len = dispatch(&custom(&[], "dial-set", r#"{"value":1}"#));
     let text = PAGE.with_borrow(|slot| String::from_utf8(slot.as_ref().unwrap().bytes[..len].to_vec()).unwrap());
@@ -472,4 +475,27 @@ fn an_app_that_is_set_aside_goes_on_where_it_was() {
     assert!(fill(&click));
     ui_event();
     assert_eq!(contents(), br#"[false,false,[["text",[0],"1"]]]"#);
+}
+
+#[test]
+fn hydration_is_handed_every_function_of_the_renderer_that_it_calls() {
+    // Two modules: a name of ui.js that is not handed over stops the app at the first repair.
+    let hydrate: String = include_str!("../hydrate.js").lines().filter(|line| !line.trim_start().starts_with("//")).map(|line| format!("{line}\n")).collect();
+    let between = |text: &str, from: &str| -> Vec<String> {
+        let list = text.split(from).nth(1).and_then(|rest| rest.split('}').next()).expect("the list");
+        list.split(',').map(|name| name.split('=').next().unwrap_or("").trim().to_string()).collect()
+    };
+    let (taken, given) = (between(&hydrate, "hydrate(host, app, {"), between(UI, "hydrate?.(host, app, {"));
+    let is_part = |c: char| c.is_alphanumeric() || c == '_' || c == '$' || c == '.';
+    let mut called = 0;
+    for name in UI.split("function ").skip(1).filter_map(|rest| rest.split('(').next()) {
+        let own = hydrate.contains(&format!("function {name}("));
+        let calls = hydrate.match_indices(&format!("{name}(")).any(|(at, _)| !hydrate[..at].ends_with(is_part));
+        if !name.is_empty() && calls && !own {
+            called += 1;
+            let listed = |list: &[String]| list.iter().any(|it| it == name);
+            assert!(listed(&taken) && listed(&given), "hydrate.js calls {name}: taken {taken:?}, given {given:?}");
+        }
+    }
+    assert!(called >= 4, "{called}");
 }

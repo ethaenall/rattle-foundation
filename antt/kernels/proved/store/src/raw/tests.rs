@@ -255,3 +255,58 @@ fn threads_read_nodes_while_their_neighbors_and_links_are_written() {
         }
     });
 }
+
+/// Windows commits when it maps, and `madvise` gives pages back and takes them again, which other processes can make fail.
+#[cfg(all(windows, not(miri)))]
+mod refused_commit {
+    use super::*;
+
+    /// An arena that was mapped whole. A reset gives back all but its first 16 MiB, and these pages are refused.
+    fn full_arena() -> (Arena, Cells) {
+        let size = 32 << 20;
+        let base = map(0, size).expect("room");
+        let arena = Arena {
+            base,
+            next: base + (16 << 20) + windows::REFUSED,
+            end: base + size,
+            size,
+            limit: size,
+            most: size,
+            grows: false,
+            task: 0,
+        };
+        (
+            arena,
+            Cells {
+                from: base,
+                to: base + size,
+                clean: base,
+            },
+        )
+    }
+
+    #[test]
+    fn a_reset_that_cannot_take_its_pages_again_is_the_limit() {
+        let (mut a, mut c) = full_arena();
+        let past = (a.base + (17 << 20)) as *mut u64;
+        // SAFETY: the arena's own committed memory.
+        unsafe { past.write(7) };
+        let said = catch_unwind(AssertUnwindSafe(|| reset(&mut a, &mut c, 1 << 30)));
+        if said.is_ok() {
+            // SAFETY: a reset that went through says that these pages are there again.
+            unsafe { past.write(8) };
+        }
+        assert!(said.is_err(), "the refusal was not told");
+    }
+
+    #[test]
+    fn an_arena_whose_pages_were_refused_is_given_back_whole() {
+        let (a, _) = full_arena();
+        // SAFETY: the range is within the arena's mapping, which nothing reads.
+        let said = unsafe { madvise(a.base + (16 << 20), windows::REFUSED, 4) };
+        assert_eq!(said, -1);
+        // SAFETY: the mapping is this test's own.
+        assert_eq!(unsafe { munmap(a.base, a.size) }, 0);
+        std::mem::forget(a);
+    }
+}

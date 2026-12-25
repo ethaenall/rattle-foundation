@@ -4,16 +4,37 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Constants {𝓁} ⦃this_target : ThisTarget⦄ where
 from Rattle.elaborate.crate.given {𝓁} use
-    exhaustive-constants-find_variant-given, exhaustive-constants-variant_count_of-given,
+    exhaustive-constants-add_fields-given, exhaustive-constants-find_variant-given,
+    exhaustive-constants-is_matchable-given, exhaustive-constants-promoted_value-given,
+    exhaustive-constants-variant_count_of-given,
     exhaustive-constants-variant_of_value-given
 from Rattle.elaborate.specs.Internal.Typing use Extends
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.typeck.specs.Ids use HasExpr
+from Rattle.typeck.specs.Ids use HasClosure, HasExpr
 from RattleLemmas.Quantifiers use All
+
+abbrev pub exhaustive-constants-add_fields : exhaustive-constants-add_fields-given {0}
+exhaustive-constants-add_fields = record {
+  loop-field = λ now.
+      loops.Counted now.field-iterator-initial now.field-iterator
+        λ field-index. All (λ it. HasExpr now.tree.now it.0) now.parts.old;
+}
 
 abbrev pub exhaustive-constants-find_variant : exhaustive-constants-find_variant-given {0}
 exhaustive-constants-find_variant = record {
   loop-tree = λ now. HasExpr now.tree.now now.part × All (HasExpr now.tree.now) now.fields.old;
+}
+
+abbrev pub exhaustive-constants-is_matchable : exhaustive-constants-is_matchable-given {0}
+exhaustive-constants-is_matchable = record {
+  loop-parts = λ now.
+      Extends now.cx-initial.old.types now.cx.old.types
+      × All (λ it. HasExpr now.tree.now it.0) now.parts;
+}
+
+abbrev pub exhaustive-constants-promoted_value : exhaustive-constants-promoted_value-given {0}
+exhaustive-constants-promoted_value = record {
+  loop-index = λ now. All (HasClosure now.tree.now) now.index-iterator.source;
 }
 
 abbrev pub exhaustive-constants-variant_count_of : exhaustive-constants-variant_count_of-given {0}

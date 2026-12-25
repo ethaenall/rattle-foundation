@@ -1,0 +1,59 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+// Primes below the number in the input file, with a sieve of Eratosthenes on a Vec<bool>.
+// The same algorithm as ../programs/sieve.rs, as plain Rattle: no run-time checks, and `prove` shows that none is needed.
+#![targets("x86_64-linux")]
+
+/// The number of primes up to `n` and their sum. The sum of the primes below 2^32 is below 2^63.
+#[total]
+pub fn sieve(n: usize) -> (u64, u64)
+    requires { n < 4294967296 }
+{
+    let mut is_prime = vec![true; n + 1];
+    is_prime[0] = false;
+    if n >= 1 {
+        is_prime[1] = false;
+    }
+    for i in 2..65536usize {
+        if i * i > n {
+            break;
+        }
+        if is_prime[i] {
+            let mut j = i * i;
+            while j <= n {
+                is_prime[j] = false;
+                j += i;
+            }
+        }
+    }
+    let mut count = 0u64;
+    let mut sum = 0u64;
+    let mut k = 0;
+    while k <= n {
+        if is_prime[k] {
+            count += 1;
+            sum = sum.wrapping_add(k as u64);
+        }
+        k += 1;
+    }
+    (count, sum)
+}
+
+#[unconfined]
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 2 {
+        std::process::exit(2);
+    }
+    let Ok(text) = std::fs::read_to_string(&args[1]) else {
+        std::process::exit(2);
+    };
+    let Ok(n) = text.trim().parse::<usize>() else {
+        std::process::exit(2);
+    };
+    if n >= 4294967296 {
+        std::process::exit(2);
+    }
+    let (count, sum) = sieve(n);
+    println!("{} {}", count, sum);
+}

@@ -14,6 +14,8 @@
 //!   the server's signature has been verified. A server that says "ok" at
 //!   that point has not proved it knows the password.
 //! - Every message that does not fit the moment is a protocol error.
+//! - A server that has not proved who it is cannot fill the memory: a message is at most `MAX_MESSAGE` bytes until
+//!   the sign-in is done, and the parameters it reports are at most `MAX_PARAMETERS` bytes together.
 
 use crate::base64;
 use crate::error::Error;
@@ -21,6 +23,19 @@ use crate::frontend;
 use crate::message::{Backend, TxStatus};
 use crate::scram::{self, Awaiting, Scram};
 use crate::NonceSource;
+
+/// The longest message read while signing in, in bytes, unless `Options::max_message` is less. libpq reads no
+/// longer one either (`MAX_ERRLEN` in `fe-connect.c`), and a real one is far under 1 KB: an error, a list of two
+/// mechanisms, a parameter. The limit for rows would let anyone who answers on the port have it for the asking, and
+/// many times over, since a list of short mechanism names costs far more in memory than on the wire.
+pub const MAX_MESSAGE: usize = 30_000;
+
+/// The most bytes that the parameters of the server take in memory, each counted as its name, its value and
+/// `PARAMETER_BYTES`. PostgreSQL 18 reports 15 of them, about 1 KB together.
+pub const MAX_PARAMETERS: usize = 256 * 1024;
+
+/// What a parameter costs besides its text: the two `String`s.
+const PARAMETER_BYTES: usize = std::mem::size_of::<(String, String)>();
 
 enum State {
     /// Waiting for the first authentication message.
@@ -40,6 +55,8 @@ pub struct Login {
     password: Option<String>,
     nonce: NonceSource,
     max_iterations: u32,
+    /// The fewest iterations taken from the server, `scram::MIN_ITERATIONS` unless the caller sets another.
+    pub min_iterations: u32,
     state: State,
     pub params: Vec<(String, String)>,
     pub key: Option<(i32, Vec<u8>)>,
@@ -61,7 +78,16 @@ pub enum Step {
 
 impl Login {
     pub fn new(password: Option<String>, nonce: NonceSource, max_iterations: u32) -> Login {
-        Login { password, nonce, max_iterations, state: State::Start, params: Vec::new(), key: None, proved: false }
+        Login {
+            password,
+            nonce,
+            max_iterations,
+            min_iterations: scram::MIN_ITERATIONS,
+            state: State::Start,
+            params: Vec::new(),
+            key: None,
+            proved: false,
+        }
     }
 
     pub fn on_message(&mut self, message: Backend) -> Result<Step, Error> {
@@ -103,7 +129,7 @@ impl Login {
                 (self.nonce)(&mut random).map_err(|e| Error::Io(e.kind()))?;
                 // 18 bytes make 24 base64 characters, with no comma.
                 let (scram, first) = Scram::start("", &base64::encode(&random));
-                self.state = State::SaslSent(scram);
+                self.state = State::SaslSent(scram.at_least(self.min_iterations));
                 Ok(Step::Send(frontend::sasl_initial(scram::MECHANISM, first.as_bytes())?))
             }
             (State::SaslSent(scram), Backend::AuthSaslContinue(data)) => {
@@ -126,6 +152,12 @@ impl Login {
             }
             (State::SignedIn, Backend::ParameterStatus { name, value }) => {
                 self.state = State::SignedIn;
+                // A second value for a name takes the place of the first, as in libpq.
+                self.params.retain(|(known, _)| *known != name);
+                let kept: usize = self.params.iter().map(|(n, v)| PARAMETER_BYTES + n.len() + v.len()).sum();
+                if kept + PARAMETER_BYTES + name.len() + value.len() > MAX_PARAMETERS {
+                    return Err(Error::TooLarge("the parameters that the server reports"));
+                }
                 self.params.push((name, value));
                 Ok(Step::Continue)
             }

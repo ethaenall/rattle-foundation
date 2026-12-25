@@ -73,6 +73,22 @@ class Selection(unittest.TestCase):
         for f in ("stack/postgres/README.md", "stack/log/src/lib.rs"):
             self.assertFalse(plan([f])["antt"]["lib"], f)
 
+    def test_the_postgres_rule_and_the_quiet_stack_rule_meet_without_taking_from_each_other(self):
+        # stack/cargo-rattle is outside every crate and control: no stack job, and no library check either
+        p = plan(["stack/cargo-rattle/cargo-rattle"])
+        self.assertFalse(p["antt"]["lib"])
+        self.assertFalse(p["stack"]["run"])
+        # the prose of stack/postgres leaves out the library check, but not its crate's own tests (it is a crate of test.sh)
+        p = plan(["stack/postgres/README.md"])
+        self.assertFalse(p["antt"]["lib"])
+        self.assertTrue(p["stack"]["run"])
+        # its source selects both, also beside a change that is quiet
+        for files in (["stack/postgres/src/message.rs"], ["stack/cargo-rattle/cargo-rattle", "stack/postgres/src/message.rs"]):
+            p = plan(files)
+            self.assertTrue(p["antt"]["lib"], files)
+            self.assertTrue(p["stack"]["run"], files)
+            self.assertIn("antt-proofs", p["required"], files)
+
     def test_a_change_to_the_checker_or_its_library_requires_the_job_that_checks_the_framing_proof(self):
         for f in ("antt/crates/core/src/lib.rs", "antt/kernels/judge/src/lib.rs", "antt/lib/std/Nat.antt", "antt/Cargo.lock"):
             for event in ("pull_request", "merge_group"):
@@ -97,8 +113,8 @@ class Selection(unittest.TestCase):
         self.assertTrue(p["full"])
         self.assertTrue(p["antt"]["all"])
 
-    def test_the_winget_script_runs_the_scripts_job(self):
-        for path in ("rattle/bootstrap/release/winget.py", "rattle/bootstrap/release/test_winget.py"):
+    def test_the_release_scripts_run_the_scripts_job(self):
+        for path in ("rattle/bootstrap/release/winget.py", "rattle/bootstrap/release/test_winget.py", "rattle/bootstrap/release.sh"):
             with self.subTest(path=path):
                 self.assertTrue(plan([path])["scripts"])
 
@@ -161,6 +177,54 @@ class Stack(unittest.TestCase):
 
     def test_a_shared_file_runs_everything(self):
         self.assertTrue(plan(["stack/test.sh"])["stack"]["all"])
+
+    def test_a_change_that_only_adds_a_control_runs_the_controls_of_its_crate(self):
+        import tempfile
+        text = (ROOT / "stack/controls.py").read_text(encoding="utf-8")
+        row = repr(("http", "http/src/lib.rs", "a", "b", "t")) + ",\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "stack").mkdir()
+            (root / "stack/test.sh").write_text((ROOT / "stack/test.sh").read_text(encoding="utf-8"), encoding="utf-8")
+            (root / "stack/controls.py").write_text(text.replace("CONTROLS = [\n", "CONTROLS = [\n    " + row, 1), encoding="utf-8")
+            p = P.build(["stack/controls.py"], "pull_request", GRAPH, root=root, timings=TIMINGS, pinned=False, controls_before=text)["stack"]
+            self.assertTrue(p["run"] and p["controls"] and not p["all"])
+            self.assertEqual(p["crates"], ["http"])
+            self.assertEqual(p["parts"], [1])
+            # without the base's text, or in the merge queue, the file is a shared one
+            self.assertTrue(P.build(["stack/controls.py"], "pull_request", GRAPH, root=root, timings=TIMINGS, pinned=False)["stack"]["all"])
+            q = P.build(["stack/controls.py"], "merge_group", GRAPH, root=root, timings=TIMINGS, pinned=False, controls_before=text)["stack"]
+            self.assertTrue(q["all"] and q["controls"])
+            # a change to the code of the file runs everything
+            (root / "stack/controls.py").write_text(text + "\nX = 1\n", encoding="utf-8")
+            self.assertTrue(P.build(["stack/controls.py"], "pull_request", GRAPH, root=root, timings=TIMINGS, pinned=False,
+                                    controls_before=text)["stack"]["all"])
+
+    def test_a_change_that_only_touches_cargo_rattle_runs_no_stack_job(self):
+        # Its tests run in the first stage (stage1-scripts); no crate is built from it and no control plants a bug in it.
+        for event in ("pull_request", "merge_group"):
+            p = plan(["stack/cargo-rattle/cargo-rattle", "stack/cargo-rattle/tests/test_status.py"], event=event)
+            self.assertFalse(p["stack"]["run"] or p["stack"]["controls"], event)
+            self.assertFalse({"stack-tests", "stack-controls"} & set(p["required"]), event)
+            self.assertEqual(p["areas"]["stack/cargo-rattle/cargo-rattle"].split(",")[0], "stack")
+
+    def test_a_crate_beside_cargo_rattle_still_runs_its_controls(self):
+        p = plan(["stack/cargo-rattle/cargo-rattle", "stack/log/src/lib.rs"])["stack"]
+        self.assertTrue(p["run"] and p["controls"])
+        self.assertIn("log", p["crates"])
+
+    def test_a_file_that_a_crate_includes_runs_everything_even_in_a_quiet_folder(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "stack").mkdir()
+            for name in ("test.sh", "controls.py"):
+                (root / "stack" / name).write_text((ROOT / "stack" / name).read_text(encoding="utf-8"), encoding="utf-8")
+            (root / "stack/lsp/src").mkdir(parents=True)
+            (root / "stack/lsp/src/tests.rs").write_text('let page = include_str!("../../cargo-rattle/PROVE-JSON.md");\n', encoding="utf-8")
+            p = plan(["stack/cargo-rattle/PROVE-JSON.md"], root=root)["stack"]
+            self.assertTrue(p["run"] and p["controls"] and p["all"])
+            self.assertFalse(plan(["stack/cargo-rattle/cargo-rattle"], root=root)["stack"]["run"])
 
 
 class Other(unittest.TestCase):
@@ -230,7 +294,8 @@ class Workflow(unittest.TestCase):
 
     def test_ci_ok_runs_even_when_a_job_failed_or_was_cancelled(self):
         block = self.text[self.text.index("\n  ci-ok:\n"):]
-        self.assertRegex(block, r"if: \$\{\{ always\(\) \}\}")
+        # always() alone, but for the run that an edit of the text starts (see BaseChange in test_workflow_rules.py)
+        self.assertRegex(block, r"if: \$\{\{ always\(\) && \(github\.event\.action != 'edited' \|\| github\.event\.changes\.base != null\) \}\}")
 
     def test_the_planner_and_the_gate_come_from_the_base_of_the_change(self):
         plan_job = self.text[self.text.index("\n  plan:\n"):self.text.index("\n  stage1-repo:\n")]
@@ -251,7 +316,9 @@ class Workflow(unittest.TestCase):
         self.assertIn("ref: ${{ needs.plan.outputs.tools_sha || github.event.pull_request.base.ref || github.event.merge_group.base_sha || github.sha }}", gate_ref)
         rest = self.text[self.text.index("\n  stage1-repo:\n"):]
         # only the gate falls back to the base branch (a gate from the change itself would judge the change), and only after tools_sha
-        self.assertEqual(rest.count("pull_request.base.ref"), 1)
+        gate = rest[rest.index("\n  ci-ok:\n"):]
+        self.assertEqual(rest.replace(gate, "").count("pull_request.base.ref"), 0)
+        self.assertEqual(gate.count("ref: ${{ needs.plan.outputs.tools_sha || github.event.pull_request.base.ref"), 1)
         self.assertEqual(rest.count("ref: ${{ needs.plan.outputs.tools_sha }}"), 5)    # select, stamp, compiler, tests, proofs
         self.assertEqual(rest.count("ref: ${{ needs.plan.outputs.tools_sha || github.event.pull_request.base.ref"), 1)    # ci-ok
         self.assertEqual(self.text.count("path: trusted"), 7)
@@ -386,6 +453,56 @@ class Rattle(unittest.TestCase):
             self.assertEqual(gate.judge(n), [])
             n[skipped]["result"] = "skipped"
             self.assertTrue(any(skipped in t for t in gate.judge(n)), skipped)
+
+    def test_a_new_folder_with_no_build_file_under_rattle_selects_no_bazel_target(self):
+        from test_unread import make_repo
+        root_build = 'genrule(name = "b", srcs = ["build/rattle"], outs = ["r"], cmd = "cp $< $@")\n'
+        tmp, root = make_repo({"rattle/BUILD.bazel": root_build, "rattle/library/std/BUILD.bazel": "", "rattle/library/std/a.rt": "1"})
+        with tmp:
+            def bazel(files, base="HEAD^1"):
+                return P.build(files, "pull_request", GRAPH, root=root, timings=TIMINGS, pinned=True, base=base)
+            p = bazel(["rattle/benchmarks/rust/bench.py", "rattle/benchmarks/rust/Dockerfile"])
+            self.assertFalse(p["bazel"]["run"] or p["bazel"]["all"] or p["bazel"]["packages"], p["bazel"])
+            self.assertFalse([j for j in p["required"] if j.startswith("rattle-")])
+            self.assertIn("no target reads it", p["areas"]["rattle/benchmarks/rust/bench.py"])
+            # a file of a package, and the files every rule reads, still select
+            self.assertEqual(bazel(["rattle/library/std/a.rt"])["bazel"]["packages"], ["rattle/library/std"])
+            self.assertTrue(bazel(["rattle/bootstrap/steps.sh"])["bazel"]["all"])
+            self.assertTrue(bazel(["rattle/bootstrap/release/pack.py"])["bazel"]["all"])
+            # Bazel's own files are never skipped, deleted or not
+            for f in ("rattle/gone/BUILD.bazel", "rattle/gone/rules.bzl", "rattle/gone/MODULE.bazel"):
+                self.assertTrue(bazel([f])["bazel"]["run"], f)
+            # a change that also edits a file Bazel loads may change what is read: nothing is skipped
+            for other in ("rattle/library/std/BUILD.bazel", "rattle/x/rules.bzl", "rattle/.bazelignore", "rattle/new/BUILD"):
+                p = bazel(["rattle/benchmarks/rust/bench.py", other])
+                self.assertTrue(p["bazel"]["run"], other)
+                self.assertNotIn("no target reads it", p["areas"]["rattle/benchmarks/rust/bench.py"], other)
+            # the prose of the bootstrap folder is read by none
+            self.assertFalse(bazel(["rattle/bootstrap/release/README-linux.md"])["bazel"]["run"])
+            # without a base nothing is known, so nothing is skipped
+            self.assertTrue(bazel(["rattle/benchmarks/rust/bench.py"], base=None)["bazel"]["run"])
+            # a root BUILD file that reads the folder brings the selection back
+            (root / "rattle/BUILD.bazel").write_text('filegroup(name = "f", srcs = glob(["benchmarks/**"]))\n', encoding="utf-8")
+            self.assertTrue(bazel(["rattle/benchmarks/rust/bench.py"])["bazel"]["run"])
+            # no root BUILD file at all: in doubt, selected
+            (root / "rattle/BUILD.bazel").unlink()
+            self.assertTrue(bazel(["rattle/benchmarks/rust/bench.py"])["bazel"]["run"])
+
+    def test_the_target_of_a_link_and_a_file_of_a_deleted_package_are_selected(self):
+        from test_unread import make_repo
+        root_build = 'genrule(name = "b", srcs = ["build/rattle"], outs = ["r"], cmd = "cp $< $@")\n'
+        base = {"rattle/BUILD.bazel": root_build, "rattle/library/alloc/BUILD.bazel": "", "rattle/x/BUILD.bazel": "", "rattle/x/src/a.rt": "1",
+                "rattle/library/third_party/rust/alloc/src/vec/buffer.rt": "1", "rattle/library/third_party/rust/alloc/src/vec/raw.rt": "1"}
+        head = {k: v for k, v in base.items() if not k.startswith("rattle/x/")}
+        link = {"rattle/library/alloc/src/vec/buffer.rt": "../../../third_party/rust/alloc/src/vec/buffer.rt"}
+        tmp, root = make_repo(base, head, links=link, base_links=link)
+        with tmp:
+            def bazel(f):
+                return P.build([f], "pull_request", GRAPH, root=root, timings=TIMINGS, pinned=True, base="HEAD^1")["bazel"]
+            self.assertTrue(bazel("rattle/library/third_party/rust/alloc/src/vec/buffer.rt")["run"])
+            self.assertFalse(bazel("rattle/library/third_party/rust/alloc/src/vec/raw.rt")["run"])
+            self.assertTrue(bazel("rattle/x/BUILD.bazel")["run"])
+            self.assertTrue(bazel("rattle/x/src/a.rt")["run"])
 
     def test_a_change_that_reaches_no_bazel_package_requires_none_of_them(self):
         p = P.build(["docs/a.md"], "pull_request", GRAPH, root=ROOT, timings=TIMINGS, pinned=True)

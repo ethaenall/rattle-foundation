@@ -323,8 +323,9 @@ pub(crate) fn is_token(s: &str) -> bool {
         && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
 }
 
-/// `Host = uri-host [ ":" port ]`, as `check_host` reads it.
-fn is_host_value(value: &[u8]) -> bool {
+/// Whether `value` is a host with an optional port, `Host = uri-host [ ":" port ]` (RFC 9110 section 7.2), or empty.
+/// The reader of HTTP/1.1 holds `Host` to it, and a server has to hold `:authority` of HTTP/2 and HTTP/3 to the same.
+pub fn is_host_value(value: &[u8]) -> bool {
     let is_name = |b: &u8| b.is_ascii_alphanumeric() || b"-._~".contains(b);
     let is_address = |b: &u8| b.is_ascii_hexdigit() || *b == b':' || *b == b'.';
     // `[:digits]` or nothing; the port may be empty (`port = *DIGIT`).

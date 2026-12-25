@@ -3,7 +3,7 @@
 //! Owns: the grammar of TOML 1.0 and the limits (`MAX_SIZE`, `MAX_DEPTH`).
 //! Never absorbs: writing, which no crate here does.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use crate::datetime;
 use crate::{Document, Refused, Value, MAX_DEPTH, MAX_SIZE};
 
@@ -91,13 +91,14 @@ struct Node {
     /// The keys in the order they were written.
     entries: Vec<(String, V)>,
     /// Where each key is in `entries`, so that a table of many keys is read
-    /// in linear time.
-    index: HashMap<String, usize>,
+    /// without a scan of all the earlier ones for each. Ordered and not
+    /// hashed, so that no choice of keys makes it slow.
+    index: BTreeMap<String, usize>,
 }
 
 impl Node {
     fn new(form: Form) -> Node {
-        Node { form, entries: Vec::new(), index: HashMap::new() }
+        Node { form, entries: Vec::new(), index: BTreeMap::new() }
     }
 
     fn find(&self, key: &str) -> Option<usize> {

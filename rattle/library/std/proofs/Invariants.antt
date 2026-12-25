@@ -9,11 +9,13 @@ pub mod Compared
 pub mod Components
 pub mod Deque
 pub mod Dns
+pub mod Extending
 pub mod Fmt
 pub mod Fs
 pub mod Hashed
 pub mod Heap
 pub mod Net
+pub mod OwnedParts
 pub mod Ordered
 pub mod Path
 pub mod Positions
@@ -51,6 +53,15 @@ pub from Rattle.std.crate.invariants.Streams {𝓁} use
     io-adapters-impl-Iterator-for-Bytes-R-next, io-buf_read-advance, io-buf_writer-keep_last,
     io-output-write_from, io-read-append_rest, io-read-fill_by_reading, io-to_end-read_to_end,
     io-to_end-read_to_end-io, io-util-copy, io-vectored-lists-split_after_lines, io-write_all-io
+pub from Rattle.std.crate.invariants.OwnedParts {𝓁} use
+    slice-owned_parts-impl-Concat-for-a-CowSlice-T-concat,
+    slice-owned_parts-impl-JoinSlices-S-for-a-CowSlice-T-join,
+    slice-owned_parts-impl-Concat-for-a-BoxSlice-T-concat,
+    slice-owned_parts-impl-JoinSlices-S-for-a-BoxSlice-T-join,
+    slice-owned_parts-impl-Concat-for-a-RcSlice-T-concat,
+    slice-owned_parts-impl-JoinSlices-S-for-a-RcSlice-T-join,
+    slice-owned_parts-impl-Concat-for-a-ArcSlice-T-concat,
+    slice-owned_parts-impl-JoinSlices-S-for-a-ArcSlice-T-join
 pub from Rattle.std.crate.invariants.Signals {𝓁} use signal-impl-Signals-wait-io, signal-set_of
 pub from Rattle.std.crate.invariants.Deque {𝓁} use
     collections-vec_deque-editing-impl-VecDeque-T-2-resize,
@@ -75,6 +86,11 @@ pub from Rattle.std.crate.invariants.Net {𝓁} use
 pub from Rattle.std.crate.invariants.Dns {𝓁} use
     net-dns-message-addresses, net-dns-message-after_name, net-dns-message-are_same_labels,
     net-dns-message-are_same_names, net-dns-message-label_at, net-dns-message-repeats_question
+pub from Rattle.std.crate.invariants.Extending {𝓁} use
+    collections-binary_heap-extending-add_items,
+    collections-binary_heap-extending-add_items-loop-rest-bound,
+    collections-extending-impl-LinkedList-T-extend,
+    collections-extending-impl-LinkedList-T-extend-loop-items-bound
 pub from Rattle.std.crate.invariants.Fmt {𝓁} use
     fmt-float-plain-write_zeros, fmt-formatter-impl-Formatter-W-put,
     fmt-formatter-impl-Formatter-W-put_each, fmt-formatter-impl-Formatter-W-repeat,
@@ -239,6 +255,7 @@ pub from Rattle.std.crate.invariants.Ring {𝓁} use
     collections-vec_deque-ring-move_down, collections-vec_deque-ring-move_in,
     collections-vec_deque-ring-move_up
 pub from Rattle.std.crate.invariants.String {𝓁} use
+    string-decoding-impl-String-from_utf8_lossy,
     string-from_str-impl-Join-for-S-join, string-from_str-joined_len, string-from_str-join_parts,
     string-from_str-impl-StrExt-for-str-to_lowercase,
     string-from_str-impl-StrExt-for-str-to_uppercase, string-from_str-push_all, string-splicing-sift

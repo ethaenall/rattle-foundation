@@ -1,0 +1,16 @@
+#![targets("x86_64-linux")]
+
+/// Twice `n`, by adding up.
+#[total]
+pub fn twice(n: u32) -> u32
+    requires { n < 1000 }
+    ensures { result ≡ 2 * n }
+{
+    let mut s = 0;
+    let mut i = 0;
+    while i < n {
+        s += 3;
+        i += 1;
+    }
+    s
+}

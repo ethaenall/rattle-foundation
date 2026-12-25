@@ -197,13 +197,13 @@ class Bot:
                 continue
             hit = rules.shared_paths(v["files"], o["files"])
             if hit:
-                out.append(f"task #{o['number']} (held by {', '.join(o['assignees']) or 'a claim'}) on `{rules.defang(hit[0], 80)}`")
+                out.append(f"task #{o['number']} (held by {', '.join(o['assignees']) or 'a claim'}) on `{rules.defang(hit[0], 80, markdown=False)}`")
         for p in self.prs()[: self.cfg["overlap_pr_limit"]]:
             if p["user"]["login"] == who or p["number"] in covering:
                 continue
             hit = rules.shared_paths(v["files"], self.pr_files(p["number"]))
             if hit:
-                out.append(f"pull request #{p['number']} by {p['user']['login']} on `{rules.defang(hit[0], 80)}`")
+                out.append(f"pull request #{p['number']} by {p['user']['login']} on `{rules.defang(hit[0], 80, markdown=False)}`")
         return out
 
     def refuse_if_closed(self, v, who):
@@ -385,8 +385,8 @@ class Bot:
             s = have.get(i)
             if s is None:
                 files = ", ".join(p.files)
-                body = f"Split from #{n}.\n\n" + (f"Files: {rules.defang(files, 600)}\n\n" if files else "") + f"<!-- tasks:part parent={n} cid={cid} n={i} -->"
-                make = {"title": rules.defang(p.title), "body": body,
+                body = f"Split from #{n}.\n\n" + (f"Files: {rules.defang(files, 3 * rules.MAX_FILES * rules.MAX_PATH)}\n\n" if files else "") + f"<!-- tasks:part parent={n} cid={cid} n={i} -->"
+                make = {"title": rules.defang(p.title, markdown=False), "body": body,
                         "labels": [x for x in free.labels_of(raw) if x.startswith("area:")] + ([f"size: {p.size}"] if p.size else [])}
                 if raw.get("milestone"):
                     make["milestone"] = raw["milestone"]["number"]

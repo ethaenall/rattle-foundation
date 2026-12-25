@@ -25,7 +25,7 @@ pub type CowCStr<'a> = Cow<RefCStr<'a>, CString>;
 
 impl<'a> RefCStr<'a> {
     /// The last byte has to be the only zero.
-    pub fn from_bytes_with_nul(bytes: &'a [u8]) -> Result<RefCStr<'a>, FromBytesWithNulError>
+    pub const fn from_bytes_with_nul(bytes: &'a [u8]) -> Result<RefCStr<'a>, FromBytesWithNulError>
         ensures {
             elim result [
               | Ok text ↦ (text.now ≡ bytes.now) × specs.c_strings.IsTerminated bytes.now
@@ -43,7 +43,7 @@ impl<'a> RefCStr<'a> {
         }
     }
 
-    pub fn from_bytes_until_nul(bytes: &'a [u8]) -> Result<RefCStr<'a>, FromBytesUntilNulError>
+    pub const fn from_bytes_until_nul(bytes: &'a [u8]) -> Result<RefCStr<'a>, FromBytesUntilNulError>
         ensures {
             elim result [
               | Ok text ↦ (position : ℕ)
@@ -54,7 +54,7 @@ impl<'a> RefCStr<'a> {
         }
     {
         match find_byte(0, bytes) {
-            Some(position) => Ok(RefCStr { bytes: &bytes[..=position] }),
+            Some(position) => Ok(RefCStr { bytes: bytes.split_at(position + 1).0 }),
             None => Err(FromBytesUntilNulError(())),
         }
     }
@@ -68,7 +68,7 @@ impl<'a> RefCStr<'a> {
     }
 
     /// It reads one byte at a time, since nothing past the zero is the caller's to lend.
-    pub unsafe fn from_ptr(start: *const c_char) -> RefCStr<'a>
+    pub const unsafe fn from_ptr(start: *const c_char) -> RefCStr<'a>
         ghost bytes: { List ℕ }
         requires { specs.c_strings.IsTerminated bytes }
         requires* { specs.c_pointers.shared_at lifetime-a start bytes }
@@ -107,7 +107,7 @@ impl<'a> RefCStr<'a> {
     }
 
     #[inline]
-    pub fn to_bytes(self) -> &'a [u8]
+    pub const fn to_bytes(self) -> &'a [u8]
         ensures { result.now ++ [ 0 ] ≡ self.now }
     {
         self.bytes.split_at(self.count_bytes()).0
@@ -122,24 +122,34 @@ impl<'a> RefCStr<'a> {
     }
 
     #[inline]
-    pub fn count_bytes(self) -> usize
+    pub const fn count_bytes(self) -> usize
         ensures { result + 1 ≡ length self.now }
     {
         self.bytes.len() - 1
     }
 
     #[inline]
-    pub fn is_empty(self) -> bool
+    pub const fn is_empty(self) -> bool
         ensures { result ≡ eqb (length self.now) 1 }
     {
         self.bytes.len() == 1
     }
 
-    pub fn to_str(self) -> Result<&'a str, Utf8Error> {
+    pub const fn to_str(self) -> Result<&'a str, Utf8Error>
+        ensures {
+            elim result [
+              | Ok text ↦ text.now ++ [ 0 ] ≡ self.now
+              | Err error ↦ (bytes : List ℕ) × (bytes ++ [ 0 ] ≡ self.now) × ¬ (specs.utf8.IsUtf8 bytes)
+                  × specs.utf8_error.IsError bytes error.valid_up_to error.error_len
+            ]
+        }
+    {
         from_utf8(self.to_bytes())
     }
 
-    pub fn to_string_lossy(self) -> CowStr<'a> {
+    pub fn to_string_lossy(self) -> CowStr<'a>
+        ensures { (bytes : List ℕ) × (bytes ++ [ 0 ] ≡ self.now) × specs.IsMarked bytes result }
+    {
         String::from_utf8_lossy(self.to_bytes())
     }
 
@@ -303,7 +313,16 @@ impl CString {
         bytes
     }
 
-    pub fn into_string(self) -> Result<String, IntoStringError> {
+    pub fn into_string(self) -> Result<String, IntoStringError>
+        ensures {
+            elim result [
+              | Ok text ↦ text ++ [ 0 ] ≡ self
+              | Err error ↦ (error.inner ≡ self)
+                  × (bytes : List ℕ) × (bytes ++ [ 0 ] ≡ self) × ¬ (specs.utf8.IsUtf8 bytes)
+                  × specs.utf8_error.IsError bytes error.error.valid_up_to error.error.error_len
+            ]
+        }
+    {
         let error = match self.as_c_str().to_str() {
             Ok(text) => return Ok(String::from(text)),
             Err(error) => error,
@@ -565,11 +584,15 @@ pub struct IntoStringError {
 }
 
 impl IntoStringError {
-    pub fn into_cstring(self) -> CString {
+    pub fn into_cstring(self) -> CString
+        ensures { result ≡ self.inner }
+    {
         self.inner
     }
 
-    pub fn utf8_error(&self) -> Utf8Error {
+    pub fn utf8_error(&self) -> Utf8Error
+        ensures { result ≡ self.now.error }
+    {
         self.error
     }
 }

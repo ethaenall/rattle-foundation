@@ -1,0 +1,13 @@
+// Copyright 2026 The Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+#![dialect(Rust)]
+
+use std::any::Any;
+
+fn main() {
+    let text: &str = "a";
+    let bytes: &[u8] = &[1, 2];
+    println!("{}", text.type_id() == (&text).type_id());
+    println!("{}", bytes.type_id() == (&bytes).type_id());
+}

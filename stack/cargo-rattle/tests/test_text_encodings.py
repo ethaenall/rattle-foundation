@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Tests for text that is not the UTF-8 or the ASCII that one hopes for, as it is on Windows: a
-folder whose name the code page of a pipe cannot show, and a `.gitignore` in UTF-16.
+folder whose name the code page of a pipe cannot show, a `.gitignore` in UTF-16, and a `Rattle.json` with a byte order mark.
 
 Run: python3 -m unittest discover -s tests -v
 """
@@ -14,6 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from test_build import Base
 from test_cargo_rattle import run_cargo_rattle
 
 SCRIPT = Path(__file__).resolve().parents[1] / "cargo-rattle"
@@ -49,6 +50,17 @@ class TextEncodingTests(unittest.TestCase):
         self.assertIn("UTF-8", err)
         self.assertEqual(ignore.read_bytes(), before)
         self.assertEqual([p.name for p in folder.iterdir()], [".gitignore"])
+
+
+class ByteOrderMark(Base):
+    def test_a_manifest_that_powershell_wrote_is_read(self):
+        folder = self.project()
+        manifest = folder / "Rattle.json"
+        manifest.write_bytes(b"\xef\xbb\xbf" + manifest.read_bytes())  # Set-Content -Encoding UTF8 of PowerShell 5
+        compiler = ("--compiler", str(self.compiler))
+        for argv in (("build", *compiler), ("check", *compiler), ("status", *compiler), ("metadata",), ("tree",), ("pack",)):
+            status, _, err = self.run_in(folder, *argv)
+            self.assertEqual(status, 0, err)
 
 
 if __name__ == "__main__":

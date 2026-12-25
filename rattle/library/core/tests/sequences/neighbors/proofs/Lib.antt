@@ -1,0 +1,17 @@
+-- Copyright 2026 The Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.core.specs.Lemmas.Traits.Sortedness use sorted_by
+from Rattle.neighbors.crate.closures {𝓁} use never_falls-closure-1-FnMut-members as asking
+from Rattle.neighbors.crate.needs {𝓁} use never_falls-returns-goal
+from native.Bool use leb
+
+pub ruleset default_tactic = (with_elements)
+
+pub never_falls-returns : never_falls-returns-goal
+never_falls-returns known =
+    sorted_by leb (asking _).post known.args.prices.now _ _
+      known.is_sorted_by.ensures.value λ _ _ _ _ _ gave. gave.lower

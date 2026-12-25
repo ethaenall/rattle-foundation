@@ -1,0 +1,49 @@
+# Says, in artifacts that only a run on main can make look like this, which compiler main built for a tree.
+#
+# Why: the cache holds main's compilers under a key, and a pull request run reads what its own earlier runs stored before it reads
+# main's. An entry that it stored under main's key would be taken for main's. So a compiler that comes out of the cache is used only
+# if its sha256 is named by an artifact of a run of compiler.yml on main (tools/ci/compiler.py verify looks at where each artifact
+# came from). Two artifacts: one whose name holds the stamp of the trees (what is looked up), one whose name holds the stamp and the sum.
+name: publish
+description: Uploads main-compiler-STAMP and main-compiler-sha-STAMP-SUM for the compiler that is at the given file. Only on a push to main.
+inputs:
+  key:
+    description: The cache key of the compiler (tools/ci/compiler.py key), which ends in the stamp of its trees.
+    required: true
+  file:
+    description: The compiler.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: The sum, and the stamp that the key ends in
+      id: sum
+      if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      shell: bash
+      env:
+        KEY: ${{ inputs.key }}
+        FILE: ${{ inputs.file }}
+      run: |
+        stamp="${KEY##*-}"
+        case "$stamp" in *[!0-9a-f]*|"") echo "::error::the key $KEY does not end in a stamp"; exit 1;; esac
+        [ "${#stamp}" = 64 ] || { echo "::error::the key $KEY does not end in a stamp"; exit 1; }
+        sum=$(sha256sum "$FILE" | cut -d' ' -f1)
+        mkdir -p "$RUNNER_TEMP/published"
+        printf '%s\n' "$sum" > "$RUNNER_TEMP/published/sha256"
+        echo "stamp=$stamp" >> "$GITHUB_OUTPUT"
+        echo "sum=$sum" >> "$GITHUB_OUTPUT"
+        echo "Published for main: compiler $sum for the trees $stamp" >> "$GITHUB_STEP_SUMMARY"
+    - if: ${{ steps.sum.outputs.sum != '' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: main-compiler-${{ steps.sum.outputs.stamp }}
+        path: ${{ runner.temp }}/published/sha256
+        retention-days: 90
+        if-no-files-found: error
+    - if: ${{ steps.sum.outputs.sum != '' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: main-compiler-sha-${{ steps.sum.outputs.stamp }}-${{ steps.sum.outputs.sum }}
+        path: ${{ runner.temp }}/published/sha256
+        retention-days: 90
+        if-no-files-found: error

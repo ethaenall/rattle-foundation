@@ -167,6 +167,35 @@ class Sealing(SealBase):
             self.assertTrue(self.loads_whole())
             self.assertEqual(self.sealed(), [])
 
+    def test_doctor_reads_every_file_and_does_not_trust_the_seal(self):
+        """A seal that the file system's times cannot contradict (here: the change time is left out, as it would be
+        by somebody who sets the clock) says yes to a damaged file; `doctor` reads the files and does not."""
+        def key(st):
+            return (st.st_size, st.st_mtime_ns, st.st_ino, st.st_dev)
+        with mock.patch.object(cargo_rattle, "_stat_key", key):
+            self.load()
+            self.load()  # sealed now: a load reads nothing
+            self.assertEqual(self.hashed, [])
+            status, _, detail, _ = cargo_rattle._doctor_check_prove_kit(self.compiler_object())
+            self.assertEqual(status, "ok")
+            self.assertIn("each read and hashed", detail)
+            self.rewrite("prebuilt/library/core/core.contracts", b"x" * len("core contracts"))
+            self.load()  # `prove` still says yes by size and time ...
+            self.assertEqual(self.hashed, [])
+            status, label, detail, _ = cargo_rattle._doctor_check_prove_kit(self.compiler_object())
+            self.assertEqual((status, label), ("error", "Proof kit"), detail)  # ... doctor does not
+
+    def test_doctor_quick_takes_the_seal_and_says_that_it_did_not_read_the_files(self):
+        self.load()
+        self.load()
+        self.hashed.clear()
+        status, _, detail, _ = cargo_rattle._doctor_check_prove_kit(self.compiler_object(), quick=True)
+        self.assertEqual(status, "ok")
+        self.assertEqual(self.hashed, [])
+        self.assertIn("not read again", detail)
+        self.assertNotIn("each read and hashed", detail)
+        self.assertNotIn("as listed", detail)
+
     def test_a_seal_that_others_can_write_is_not_believed(self):
         self.load()
         os.chmod(self.sealed()[0], 0o666)

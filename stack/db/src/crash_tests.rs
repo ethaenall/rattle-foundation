@@ -295,6 +295,22 @@ fn a_rollback_after_a_commit_that_may_not_be_durable_undoes_the_file() {
     assert_eq!(in_the_file(&folder), Vec::<i64>::new());
 }
 
+/// A rename that fails may have changed the name all the same, so ROLLBACK writes
+/// the file then too. This one fails for there is a folder of that name.
+#[cfg(unix)]
+#[test]
+fn a_rollback_after_a_rename_that_failed_writes_the_file() {
+    let (folder, mut db) = with_table("rename");
+    db.execute("BEGIN", &[]).unwrap();
+    db.execute("INSERT INTO a VALUES (1)", &[]).unwrap();
+    std::fs::remove_file(folder.file()).unwrap();
+    std::fs::create_dir(folder.file()).unwrap();
+    db.execute("COMMIT", &[]).unwrap_err();
+    std::fs::remove_dir(folder.file()).unwrap();
+    db.execute("ROLLBACK", &[]).unwrap();
+    assert_eq!(in_the_file(&folder), Vec::<i64>::new());
+}
+
 /// If the file can't be written back, ROLLBACK says so, and still ends the
 /// transaction, so that a caller who ignores the error isn't left in it. The
 /// next write puts the file right.
@@ -353,11 +369,7 @@ fn a_file_that_is_cut_short_or_has_zeros_in_it_is_refused() {
         db.execute("INSERT INTO a VALUES (?, ?)", &[Value::Int(n), Value::Text(format!("row {n}"))]).unwrap();
     }
     let whole = std::fs::read(&path).unwrap();
-    let tables = crate::file::decode(&whole).unwrap();
-    let refused = |bytes: &[u8], what: String| match crate::file::decode(bytes) {
-        Err(_) => {}
-        Ok(read) => assert!(bytes == whole.as_slice() || read == tables, "{what}: read other tables"),
-    };
+    crate::file::decode(&whole).unwrap(); // the whole file reads
     for len in 0..whole.len() {
         let result = crate::file::decode(&whole[..len]);
         assert!(result.is_err(), "cut to {len} bytes was read");
@@ -370,7 +382,6 @@ fn a_file_that_is_cut_short_or_has_zeros_in_it_is_refused() {
             if torn != whole {
                 assert!(crate::file::decode(&torn).is_err(), "zeros at {from}..{to} were read");
             }
-            refused(&torn, format!("zeros at {from}..{to}"));
         }
     }
     let _ = std::fs::remove_dir_all(&dir);

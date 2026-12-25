@@ -1,0 +1,9 @@
+#![targets("x86_64-linux")]
+
+/// The distance between `a` and `b`.
+#[total]
+pub fn distance(a: u32, b: u32) -> u32
+    ensures { result + min a b ≡ max a b }
+{
+    if a < b { a - b } else { a - b }
+}

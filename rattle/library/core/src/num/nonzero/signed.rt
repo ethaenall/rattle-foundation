@@ -34,6 +34,20 @@ macro_rules! signed {
             }
 
             #[inline]
+            pub const fn isolate_lowest_one(self) -> Self
+                ensures { $at usize_bits λ bits. result ≡ specs.int.signed bits (specs.bits.lowest_bit (specs.int.unsigned bits self)) }
+            {
+                self.cast_unsigned().isolate_lowest_one().cast_signed()
+            }
+
+            #[inline]
+            pub const fn isolate_highest_one(self) -> Self
+                ensures { $at usize_bits λ bits. result ≡ specs.int.signed bits (specs.bits.highest_bit (specs.int.unsigned bits self)) }
+            {
+                self.cast_unsigned().isolate_highest_one().cast_signed()
+            }
+
+            #[inline]
             pub const fn is_positive(self) -> bool
                 ensures { result ≡ specs.int.is_below (pos 0) self }
             {

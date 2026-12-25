@@ -1,0 +1,26 @@
+zero
+one
+other
+other
+other
+other
+neutral
+other
+true false
+true false
+true false
+true false
+true false
+false
+true
+other
+other
+other
+other
+other
+neutral
+other
+nothing
+true false
+true false
+2

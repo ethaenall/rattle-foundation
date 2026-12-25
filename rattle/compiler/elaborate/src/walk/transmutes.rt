@@ -70,7 +70,7 @@ impl<'a> Walk<'a> {
     fn differs_in_form(&self, left: Ty, right: Ty) -> bool
         requires known { IsReady self.now × HasTy self.now left × HasTy self.now right }
     {
-        left != right && (self.has_own_form(left) || self.has_own_form(right))
+        (self.has_own_form(left) || self.has_own_form(right)) && !self.cx.types.are_equal(left, right)
     }
 
     /// Whether a type is passed by rules of its own, and not as a number or an address.

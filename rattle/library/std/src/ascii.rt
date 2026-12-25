@@ -1,0 +1,76 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! `core`'s module, and a trait whose methods the types themselves have now.
+
+pub use core::ascii::*;
+
+/// Rust deprecated this in 1.26, and code that imports it still builds. Text and slices have the methods too, but
+/// no impl, since they aren't types.
+pub trait AsciiExt {
+    type Owned;
+
+    ghost tests: { Self → Bool };
+    ghost lowercase: { Self → Self-Owned };
+    ghost uppercase: { Self → Self-Owned };
+    ghost lowered: { Self → Self };
+    ghost raised: { Self → Self };
+
+    fn is_ascii(&self) -> bool
+        ensures { result ≡ tests self.now };
+
+    fn to_ascii_lowercase(&self) -> Self::Owned
+        ensures { result ≡ lowercase self.now };
+
+    fn to_ascii_uppercase(&self) -> Self::Owned
+        ensures { result ≡ uppercase self.now };
+
+    fn eq_ignore_ascii_case(&self, other: &Self) -> bool
+        ensures { result ≡ true ↔ lowercase self.now ≡ lowercase other.now };
+
+    fn make_ascii_lowercase(&mut self)
+        ensures { self.new ≡ lowered self.old };
+
+    fn make_ascii_uppercase(&mut self)
+        ensures { self.new ≡ raised self.old };
+}
+
+macro_rules! by_own_methods {
+    ($($T:ident)*) => {$(
+        impl AsciiExt for $T {
+            type Owned = $T;
+
+            ghost tests = { specs.char.is_ascii };
+            ghost lowercase = { specs.char.to_ascii_lowercase };
+            ghost uppercase = { specs.char.to_ascii_uppercase };
+            ghost lowered = { specs.char.to_ascii_lowercase };
+            ghost raised = { specs.char.to_ascii_uppercase };
+
+            fn is_ascii(&self) -> bool {
+                $T::is_ascii(self)
+            }
+
+            fn to_ascii_lowercase(&self) -> $T {
+                $T::to_ascii_lowercase(self)
+            }
+
+            fn to_ascii_uppercase(&self) -> $T {
+                $T::to_ascii_uppercase(self)
+            }
+
+            fn eq_ignore_ascii_case(&self, other: &$T) -> bool {
+                $T::eq_ignore_ascii_case(self, other)
+            }
+
+            fn make_ascii_lowercase(&mut self) {
+                $T::make_ascii_lowercase(self)
+            }
+
+            fn make_ascii_uppercase(&mut self) {
+                $T::make_ascii_uppercase(self)
+            }
+        }
+    )*};
+}
+
+by_own_methods!(u8 char);

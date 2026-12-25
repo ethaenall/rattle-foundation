@@ -1,0 +1,20 @@
+error: `sum3` has goals that its tactic doesn't prove
+ --> src/lib.rt:5:1
+  |
+5 | pub fn sum3(a: u8, b: u8, c: u8) -> u16
+  | ^
+      this-call : ThisCall
+      args : { a : ℕ; b : ℕ; c : ℕ; }
+      ranges : { a : args.a < (2 ^ 8); b : args.b < (2 ^ 8); c : args.c < (2 ^ 8); }
+    goal returns, line 8 : ⟦result ≡ a + b + c⟧ where a = args.a, b = args.b, c = args.c, result = (args.a + args.b) + args.a
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `Rattle.c06.contracts.sum3-ensures-as-written {𝓁} record {} known.this-call known.args.a known.args.b known.args.c (Prim.Native.Nat.◌+◌ (Prim.Native.Nat.◌+◌ known.args.a known.args.b) known.args.a)`
+      -- at `known.args.a` = `1`, `known.args.b` = `0`, `known.args.c` = `0`
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.c06.crate.needs use sum3-returns-goal
+      pub sum3-returns {𝓁} : sum3-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      sum3-returns known = grind_qf

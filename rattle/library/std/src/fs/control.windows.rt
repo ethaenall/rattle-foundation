@@ -72,7 +72,9 @@ impl File {
         Ok(Metadata::of(&status))
     }
 
-    // ---- A lock keeps out only others who lock, and ends when the file closes.
+    // ---- A lock ends when the file closes. On Windows it keeps out more than others who lock: no other open file can
+    // read or write a file that is locked, and nobody can write one that is locked for sharing, not even who locked it.
+    // `read_at` and `write_at` open the file again for each call, so a lock keeps them out for its own `File` too.
 
     #[partial]
     #[never_panics]

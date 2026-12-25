@@ -16,12 +16,15 @@
 //! `REPEATABLE READ` or `SERIALIZABLE` (a stricter default of the database or
 //! of the role) the snapshot is taken by the first statement, the lock
 //! itself, before the wait, and a second process would not see what the
-//! first one wrote. Statements that PostgreSQL refuses inside a transaction
+//! first one wrote. The table is taken only from this role, the database's
+//! owner or a superuser (`postgres::migrate::trusted_table`), before it is
+//! read and again before it is written. Statements that PostgreSQL refuses inside a transaction
 //! (`CREATE INDEX CONCURRENTLY`, for one) cannot be a migration.
 
 use db::engine::Output;
 use db::store::Database;
 use db::value::Value;
+use postgres::migrate::{lock_trusted_table, trusted_table};
 
 use crate::run::{Applied, Backend, TABLE};
 
@@ -98,7 +101,7 @@ impl Backend for Database {
 impl Backend for postgres::Connection {
     fn begin(&mut self) -> Result<(), String> {
         self.execute(BEGIN_POSTGRES, &[]).map_err(|e| e.to_string())?;
-        self.execute("SELECT pg_advisory_xact_lock($1::bigint)", &[&LOCK_KEY]).map(|_| ()).map_err(|e| e.to_string())
+        self.execute("SELECT pg_catalog.pg_advisory_xact_lock($1::pg_catalog.int8)", &[&LOCK_KEY]).map(|_| ()).map_err(|e| e.to_string())
     }
 
     fn commit(&mut self) -> Result<(), String> {
@@ -119,15 +122,8 @@ impl Backend for postgres::Connection {
 
     fn applied(&mut self) -> Result<Vec<Applied>, String> {
         let shown = |e: postgres::Error| e.to_string();
-        let found = self.query(&format!("SELECT to_regclass('{TABLE}')::text"), &[]).map_err(shown)?;
-        let there = match found.get(0) {
-            Some(row) => row.get_text(0).map_err(shown)?.is_some(),
-            None => false,
-        };
-        if !there {
-            return Ok(Vec::new());
-        }
-        let rows = self.query(&format!("SELECT version, name, checksum, applied_at FROM {TABLE} ORDER BY version"), &[]).map_err(shown)?;
+        let Some(table) = trusted_table(self, TABLE).map_err(shown)? else { return Ok(Vec::new()) };
+        let rows = self.query(&format!("SELECT version, name, checksum, applied_at FROM {table} ORDER BY version"), &[]).map_err(shown)?;
         let mut out = Vec::new();
         for row in &rows {
             let version = row.get_i64(0).map_err(shown)?.and_then(|v| u64::try_from(v).ok()).ok_or_else(|| bad("version"))?;
@@ -141,7 +137,8 @@ impl Backend for postgres::Connection {
 
     fn record(&mut self, applied: &Applied) -> Result<(), String> {
         let version = i64::try_from(applied.version).map_err(|_| bad("version"))?;
-        let sql = format!("INSERT INTO {TABLE} (version, name, checksum, applied_at) VALUES ($1, $2, $3, $4)");
+        let table = lock_trusted_table(self, TABLE).map_err(|e| e.to_string())?;
+        let sql = format!("INSERT INTO {table} (version, name, checksum, applied_at) VALUES ($1, $2, $3, $4)");
         self.execute(&sql, &[&version, &applied.name, &applied.checksum, &applied.applied_at]).map(|_| ()).map_err(|e| e.to_string())
     }
 

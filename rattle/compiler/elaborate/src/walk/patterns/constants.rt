@@ -21,7 +21,7 @@ use crate::walk::tasks::{Tasks, then};
 use base::Span;
 use base::checked::to_u32;
 use body::BinaryOp;
-use typeck::Expr;
+use typeck::{Expr, ExprKind};
 use types::{Access, Head, LangItem, Origin, Ty};
 use walk::{Preorder, Seen};
 
@@ -50,36 +50,83 @@ impl<'a> Walk<'a> {
         self.go_on_if(todo, span, Name::None, Value::Move(holds), target);
     }
 
+    /// A NaN equals nothing, not even itself, so such a pattern would never match.
+    pub(super) fn refuse_nan(&mut self, constant: Option<Expr>)
+        requires known { IsReady self.old × IfSome constant (HasExpr self.old) }
+        ensures { Keeps self.old self.new }
+    {
+        if let Some(it) = constant
+            && self.cx.is_nan(self.tree, it)
+        {
+            self.cx.report(self.tree.span(it), Error::UnmatchableConstant);
+        }
+    }
+
     /// An `==` that compares field by field, as a pattern does. This doesn't look inside a derived impl.
-    fn structural_equality(&mut self, span: Span, ty: Ty) -> Option<Callee>
-        requires known { IsReady self.old × HasTy self.old ty }
+    fn structural_equality(&mut self, span: Span, constant: Expr) -> Option<Callee>
+        requires known { IsReady self.old × HasExpr self.old constant }
         ensures keeps { Keeps self.old self.new }
         ensures has { IfSome result (HasCallee self.new) }
     {
-        let boolean = self.cx.types.boolean();
-        if self.has_written_part(ty) {
+        let (ty, boolean) = (self.tree.ty(constant), self.cx.types.boolean());
+        let known = match self.tree.kind(constant) {
+            ExprKind::Const(id, _) => self.cx.types.item(id).is_matchable(),
+            _ => None,
+        };
+        let is_matchable = match known {
+            Some(true) => true,
+            Some(false) if !self.tree.settings().comparing_patterns => false,
+            _ => !self.has_written_part(ty),
+        };
+        if !is_matchable {
             self.cx.report(span, Error::UnmatchableConstant);
             return None;
         }
         if self.cx.witness(LangItem::PartialEq, ty).is_some() {
             let (_, lawful) = self.find_method(span, LangItem::PartialEq, ty, None, boolean)?;
-            return self.unless_written(span, lawful);
+            return if matches!(known, Some(true)) {
+                Some(lawful)
+            } else {
+                self.unless_written(span, lawful)
+            };
         }
         let (_, loose) = self.find_method(span, LangItem::LoosePartialEq, ty, Some(ty), boolean)?;
-        self.unless_written(span, loose)
+        if matches!(known, Some(true)) || !self.tree.settings().comparing_patterns {
+            Some(loose)
+        } else {
+            self.unless_written(span, loose)
+        }
     }
 
-    /// Whether a type that the constant holds, however deep in its fields, has an `==` that was written by hand.
-    /// A pattern compares field by field, so rustc refuses such a constant, and a derived `==` on the whole is no help.
+    /// Whether a type that the constant can hold, however deep in its fields, has an `==` that was written by hand.
+    /// A pattern compares field by field, and a derived `==` on the whole is no help.
+    ///
+    /// This is for a constant whose value isn't known here. Rust decides by that, so this counts only an impl with
+    /// laws. With each loose one it would refuse right programs.
+    ///
+    /// There may be no end to the types, as a `Nested<T>` may hold a `Nested<(T, T)>`. So this looks only at so many
+    /// that together they are no larger than one type may be.
     fn has_written_part(&mut self, ty: Ty) -> bool
         requires known { IsReady self.old × HasTy self.old ty }
         ensures keeps { Keeps self.old self.new }
     {
-        let (mut walk, mut seen) = (Preorder::new(ty), Seen::new());
+        let (mut walk, mut seen, mut definitions) = (Preorder::new(ty), Seen::new(), Seen::new());
+        let mut most = self.cx.types.limits().max_type_size();
         while let Some(part) = walk.next() {
-            if !seen.is_new(part) {
+            // Each use of a field makes its type anew, so one that leads back to itself is told by its definition.
+            let is_repeated = match self.cx.types.head(part) {
+                // It is compared by its address.
+                Head::Pointer { .. } => true,
+                Head::Named(id) if self.cx.types.children(part).is_empty() => !definitions.is_new(id),
+                _ => !seen.is_new(part),
+            };
+            if is_repeated {
                 continue;
             }
+            let Some(left) = self.nodes_left(part, most) else {
+                return false;
+            };
+            most = left;
             if let Some(witness) = self.cx.witness(LangItem::PartialEq, part)
                 && self.has_written_impl(&[witness])
             {
@@ -96,6 +143,21 @@ impl<'a> Walk<'a> {
         false
     }
 
+    /// What is left of this many nodes without those of a type, unless it has more.
+    fn nodes_left(&self, ty: Ty, most: u32) -> Option<u32>
+        requires known { IsReady self.now × HasTy self.now ty }
+    {
+        let (mut left, mut walk) = (most, Preorder::new(ty));
+        while let Some(part) = walk.next() {
+            if left == 0 {
+                return None;
+            }
+            left -= 1;
+            walk.enter(self.cx.types.children(part));
+        }
+        Some(left)
+    }
+
     fn unless_written(&mut self, span: Span, equals: Callee) -> Option<Callee>
         requires known { IsReady self.old × HasCallee self.old equals }
         ensures keeps { Keeps self.old self.new }
@@ -110,7 +172,7 @@ impl<'a> Walk<'a> {
         Some(equals)
     }
 
-    /// Of `core`'s, only the one for function pointers counts, since a function may have several addresses.
+    /// Of the library's, only the one for function pointers counts, since a function may have several addresses.
     fn has_written_impl(&self, arguments: &[Ty]) -> bool
         requires known { IsReady self.now × HasTys self.now arguments.now }
     {
@@ -140,7 +202,7 @@ impl<'a> Walk<'a> {
             return (Some(trait_id) == self.cx.types.lang(LangItem::PartialEq)
                 || Some(trait_id) == self.cx.types.lang(LangItem::LoosePartialEq))
                 && it.origin() != Origin::Derived
-                && Some(item.krate()) != self.cx.crate_of(LangItem::PartialEq);
+                && !item.is_in_library();
         }
         false
     }
@@ -159,11 +221,8 @@ impl<'a> Walk<'a> {
         requires todo { IsSettled self.old todo.old }
         ensures { Settles self.old self.new todo.new }
     {
-        let (ty, holds) = (
-            self.tree.ty(constant),
-            self.temporary(span, self.cx.types.boolean()),
-        );
-        let Some(equals) = self.structural_equality(span, ty) else {
+        let holds = self.temporary(span, self.cx.types.boolean());
+        let Some(equals) = self.structural_equality(span, constant) else {
             return;
         };
 

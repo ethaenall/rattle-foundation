@@ -201,6 +201,7 @@ _WINDOWS_FILE_DEVICES = _WINDOWS_DEVICES | frozenset(["conin$", "conout$"])
 # Characters that Windows has no file name with (the backslash and the controls are refused before), and the names of files
 # that `crates.bzl` refuses (`_BUILD_FILES`, in lowercase).
 _WINDOWS_CHARACTERS = re.compile(r'[<>:"|?*]')
+_PROOF_FOLDERS = frozenset(["specs", "lemmas", "proofs"])
 _BAZEL_FILES = frozenset(["build", "build.bazel", "module.bazel", "repo.bazel", "workspace", "workspace.bazel"])
 
 
@@ -1059,6 +1060,24 @@ def lint(tree):
 # The record builder.
 
 
+def _other_computer(data):
+    """The first path in a manifest that names a share on another computer on Windows, or None. cargo-rattle reads no
+    manifest with one (`refuse_network_paths`), so nobody could install the package."""
+    todo = [data]
+    while todo:
+        it = todo.pop()
+        if type(it) is dict:
+            for key in ("path", "members", "exclude"):
+                here = it.get(key)
+                for text in here if type(here) is list else [here]:
+                    if type(text) is str and text.replace("\\", "/").startswith(("//", "/??/")):
+                        return text
+            todo.extend(it.values())
+        elif type(it) is list:
+            todo.extend(it)
+    return None
+
+
 def read_manifest(text):
     """A manifest (the `Rattle.json` of an archive) as a dictionary, read strictly."""
     try:
@@ -1069,6 +1088,9 @@ def read_manifest(text):
         raise refuse(bad.code, "the manifest: " + bad.detail) from None
     if type(value) is not dict:
         raise refuse("manifest-form", "the manifest is not a JSON object")
+    path = _other_computer(value)
+    if path is not None:
+        raise refuse("manifest-form", "the manifest has %s, a path on another computer" % q(path))
     return value
 
 
@@ -1159,6 +1181,8 @@ ARCHIVE_CODES = {
     "zip-name-prefix": ("V5", "refuse", "an entry name that does not start with NAME-VERS/"),
     "zip-name-windows": ("V5", "refuse", "an entry name that Windows cannot have: a device name (CON, NUL, COM1), one of < > : \" | ? *, or a part that starts with a space"),
     "zip-name-bazel": ("V5", "refuse", "an entry named like a file for Bazel: BUILD, BUILD.bazel, MODULE.bazel, REPO.bazel, WORKSPACE, WORKSPACE.bazel or *.bzl"),
+    "zip-name-git": ("V5", "refuse", "an entry that makes Git take a folder as a repository: .git, .gitmodules, git~N, gitmod~N, or HEAD beside commondir or beside objects and refs"),
+    "zip-name-proof": ("V5", "refuse", "a proof file (`.antt` below specs/, lemmas/ or proofs/) whose name there has an equals sign or a part that starts with `-` or `@`: the compiler cannot take it"),
     "zip-name-depth": ("V5", "refuse", "an entry more than 16 folders below NAME-VERS/"),
     "zip-name-duplicate": ("V5", "refuse", "two entries with one name, also after case folding"),
     "zip-name-conflict": ("V5", "refuse", "an entry that is a file and also a folder of another entry"),
@@ -1310,8 +1334,14 @@ def _name_parts(entry, prefix):
             raise _no("zip-name-form", "%s has a part of %d bytes, and a part has at most %d" % (entry.where(), len(part), most))
         if _WINDOWS_CHARACTERS.search(part) or part[0] == " " or part.split(".")[0].rstrip(" ").lower() in _WINDOWS_FILE_DEVICES:
             raise _no("zip-name-windows", "%s has the part %s, which Windows cannot have in a name" % (entry.where(), q(part)))
+        if part.lower() in (".git", ".gitmodules") or part.lower().startswith(("git~", "gitmod~")):  # as cargo-rattle refuses them
+            raise _no("zip-name-git", "%s has the part %s, a name that Git reads as a repository" % (entry.where(), q(part)))
         if part.lower() in _BAZEL_FILES or part.lower().endswith(".bzl"):
             raise _no("zip-name-bazel", "%s has the part %s, a name that Bazel reads as a build file" % (entry.where(), q(part)))
+    # A step of a proof gets such a file as the word NAME=PATH (`proof_file_problem` of stack/cargo-rattle is the same rule).
+    at = next((i for i, part in enumerate(parts[1:-1], 1) if part in _PROOF_FOLDERS), None)
+    if at is not None and parts[-1].lower().endswith(".antt") and any("=" in part or part[0] in "-@" for part in parts[at + 1:]):
+        raise _no("zip-name-proof", "%s is a proof file with an equals sign in its name, or a part that starts with `-` or `@`, and the compiler cannot take it" % entry.where())
     if len(parts) - 1 - (0 if entry.is_dir else 1) > MOST_FOLDERS_DEEP:
         raise _no("zip-name-depth", "%s is more than %d folders deep" % (entry.where(), MOST_FOLDERS_DEEP))
     return parts
@@ -1383,6 +1413,19 @@ def _names(entries):
         below = bisect.bisect_left(keys, key + "/")
         if below < len(keys) and keys[below].startswith(key + "/"):
             raise _no("zip-name-conflict", "%s is a file, and also the folder of %s" % (entry.where(), seen[keys[below]].where()))
+
+    def there(name):
+        """Whether there is an entry of this name, or one below it."""
+        below = bisect.bisect_left(keys, name + "/")
+        return name in seen or (below < len(keys) and keys[below].startswith(name + "/"))
+
+    # A bare repository needs no `.git` in its name. Git on Windows takes files called objects and refs too, and a file
+    # commondir names another folder that has them.
+    for key, entry in seen.items():
+        home, _, last = key.rpartition("/")
+        if last == "head" and not entry.is_dir and (
+                there(home + "/commondir") or (there(home + "/objects") and there(home + "/refs"))):
+            raise _no("zip-name-git", "%s is the HEAD of a folder that Git takes as a repository" % entry.where())
 
 
 def _local(data, entries, directory):

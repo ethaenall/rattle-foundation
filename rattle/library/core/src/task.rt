@@ -20,13 +20,13 @@ pub enum Poll<T> {
 }
 
 impl<T> Poll<T> {
-    pub fn is_ready(&self) -> bool
+    pub const fn is_ready(&self) -> bool
         ensures { result ≡ elim self.now [ Poll.Pending ↦ false | Poll.Ready _ ↦ true ] }
     {
         matches!(self, Poll::Ready(_))
     }
 
-    pub fn is_pending(&self) -> bool
+    pub const fn is_pending(&self) -> bool
         ensures { result ≡ elim self.now [ Poll.Pending ↦ true | Poll.Ready _ ↦ false ] }
     {
         matches!(self, Poll::Pending)
@@ -97,7 +97,7 @@ pub struct Context<'a>(&'a Waker);
 
 impl<'a> Context<'a> {
     #[inline]
-    pub fn from_waker(waker: &'a Waker) -> Context<'a> {
+    pub const fn from_waker(waker: &'a Waker) -> Context<'a> {
         Context(waker)
     }
 

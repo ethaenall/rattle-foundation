@@ -1,0 +1,2 @@
+What it does: Mutation-harness control: weakens `bounded_add` to `result ≤ 1000` and mutates its body to `0` (a mutant that SHOULD survive), while keeping a stale `bounded_add-overflow_add-result-goal` import in `proofs/Lib.antt`.
+Refused by: Mutation harness must NOT count a missing-goal import error as a killed mutant; scrubbing stale goal imports lets `0` prove `result ≤ 1000` and exposes the weak contract.

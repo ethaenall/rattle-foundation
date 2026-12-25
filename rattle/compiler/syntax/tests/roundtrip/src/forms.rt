@@ -216,6 +216,7 @@ pub const ACCEPTED: &[(&str, &str)] = &[
     ("expr-neg-lit-method", "fn f() { -1i32.abs(); -1.0f32.abs(); (-1).abs(); }"),
     ("expr-raw-borrow", "fn f() { &raw const x; &raw mut x; &raw const *x; &raw const x.y; }"),
     ("expr-raw-ident-as-var", "fn f() { let raw = 1; &raw; &raw as *const u8; &raw + 1; }"),
+    ("expr-shift-after-args", "fn f() { a::<T>>>1; a::<Vec<T>>>>1; x == a::<(T, u64) >>>(); }"),
     ("expr-assign", "fn f() { a = b; a += b; a -= b; a *= b; a /= b; a %= b; a ^= b; a &= b; a |= b; a <<= b; a >>= b; a = b = c; a += b += c; }"),
     ("expr-assign-prec", "fn f() { a = b + c; a = b..c; a = b || c; a = if x { 1 } else { 2 }; a = |x| x; a = return; a = break; }"),
     ("expr-assign-field", "fn f() { a.b = c; a[0] = c; *a = c; (a, b) = (c, d); [a, b] = [c, d]; S { a, b } = s; (a, _) = x; (.., a) = x; _ = x; }"),

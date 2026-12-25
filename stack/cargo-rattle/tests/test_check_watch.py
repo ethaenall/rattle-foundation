@@ -14,6 +14,7 @@ import argparse
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -40,6 +41,33 @@ class Typo(Fake):
                 text = "".join(ERROR.replace("found 1 error\n", "") for _ in range(found)) + "found %d errors\n" % found
                 return 1, "", text
         return super().__call__(command, cwd)
+
+
+def warning(line, name="x", what="warning"):
+    return ("%s: unused variable: `%s` [unused_variables]\n --> src/main.rt:%d:9\n  |\n%d |     let %s = 1;\n"
+            "  |         ^\n\n" % (what, name, line, line, name))
+
+
+class Lints(Typo):
+    """Its `lint` finds a warning on each line that says UNUSED, and an error on each that says DENIED. Like the real
+    step, it writes to its output what it prints, and nothing when it fails."""
+
+    refuses = None  # what `lint` says when it cannot run
+
+    def __call__(self, command, cwd):
+        if command[1] != "lint":
+            return super().__call__(command, cwd)
+        self.calls.append((list(command), Path(cwd)))
+        if self.refuses:
+            return 1, "", self.refuses
+        lines = (Path(cwd) / command[-1]).read_text(encoding="utf-8").splitlines()
+        said = "".join(warning(n, what="error" if "DENIED" in l else "warning")
+                       for n, l in enumerate(lines, 1) if "UNUSED" in l or "DENIED" in l)
+        if "DENIED" in "".join(lines):
+            return 1, "", said + "found 1 error\n"
+        said += "found %d warnings\n" % said.count("warning: ") if said else ""
+        (Path(cwd) / command[command.index("--output") + 1]).write_bytes(said.encode("utf-8"))
+        return 0, "", said
 
 
 class Case(Base):
@@ -129,6 +157,138 @@ class CheckTests(Case):
         self.assertIn("not readable", err)
 
 
+class WarningTests(Case):
+    def setUp(self):
+        super().setUp()
+        self.fake = Lints()
+        mock.patch.object(cargo_rattle, "run_compiler", self.fake).start()
+        self.edit("fn main() {\n    UNUSED\n    UNUSED\n}\n")
+
+    def check(self, *more):
+        return self.run_in(self.folder, "check", "--compiler", str(self.compiler), *more)
+
+    def test_a_check_shows_the_warnings_of_lint_and_still_succeeds(self):
+        code, _, err = self.check()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(err.count("warning: unused variable: `x` [unused_variables]"), 2)
+        self.assertIn(" --> src/main.rt:3:9", err)
+        self.assertIn("found 2 warnings", err)
+        self.assertLess(err.index("found 2 warnings"), err.index("Finished"))
+        command, = self.fake.commands("lint")
+        self.assertEqual(command[-1], "src/main.rt")
+        self.assertEqual(command[command.index("--crate-name") + 1], "hello")
+
+    def test_a_second_check_shows_them_again_and_runs_nothing(self):
+        _, _, first = self.check()
+        calls = len(self.fake.calls)
+        code, _, err = self.check()
+        self.assertEqual(code, 0)
+        self.assertEqual(len(self.fake.calls), calls)
+        self.assertEqual(err.count("unused variable"), 2)
+        self.edit("fn main() {\n    UNUSED\n}\n")
+        self.assertEqual(self.check()[2].count("unused variable"), 1)
+        self.edit("fn main() {\n}\n")
+        self.assertNotIn("warning", self.check()[2])
+
+    def test_a_file_that_somebody_else_wrote_is_not_shown_as_the_warnings(self):
+        self.check()
+        (self.folder / "target/check/hello.lints").write_text("warning: not from here\n", encoding="utf-8")
+        _, _, err = self.check()
+        self.assertNotIn("not from here", err)
+        self.assertEqual(err.count("unused variable"), 2)
+
+    def test_allow_leaves_them_out_and_does_not_run_lint(self):
+        code, _, err = self.check("--warnings", "allow")
+        self.assertEqual(code, 0)
+        self.assertNotIn("unused", err)
+        self.assertEqual(self.fake.commands("lint"), [])
+
+    def test_deny_fails_and_shows_them_the_second_time_too(self):
+        for more in ([], ["-q"]):
+            code, _, err = self.check("--warnings", "deny", *more)
+            self.assertEqual(code, 101)
+            self.assertEqual(err.count("unused variable"), 2)
+            self.assertIn("error: there are 2 warnings, and `--warnings deny`", err)
+        self.edit("fn main() {\n}\n")
+        self.assertEqual(self.check("--warnings", "deny")[0], 0)
+
+    def test_quiet_hides_a_warning_and_not_one_that_is_denied(self):
+        code, _, err = self.check("-q")
+        self.assertEqual(code, 0)
+        self.assertNotIn("unused", err)
+        self.edit("fn main() {\n    DENIED\n}\n")
+        code, _, err = self.check("-q")
+        self.assertEqual(code, 101)
+        self.assertIn("error: unused variable", err)
+
+    def test_a_denied_lint_fails_the_check_each_time(self):
+        self.edit("fn main() {\n    UNUSED\n    DENIED\n}\n")
+        for _ in range(2):
+            code, _, err = self.check()
+            self.assertEqual(code, 101)
+            self.assertIn("warning: unused variable", err)
+            self.assertIn("error: unused variable", err)
+            self.assertIn("could not compile `hello`", err)
+
+    def test_a_crate_with_an_error_gets_no_warnings(self):
+        self.edit("fn main() {\n    UNUSED\n    BAD\n}\n")
+        code, _, err = self.check()
+        self.assertEqual(code, 101)
+        self.assertNotIn("unused", err)
+
+    def test_a_lint_step_that_cannot_run_is_a_note_and_the_check_succeeds(self):
+        self.fake.refuses = "error: unknown step `lint`\n"
+        code, _, err = self.check()
+        self.assertEqual(code, 0, err)
+        self.assertIn("note: `rattle lint` could not run on `hello`", err)
+        self.assertIn("unknown step", err)
+        self.fake.refuses = None  # and nothing was kept of it
+        self.assertEqual(self.check()[2].count("unused variable"), 2)
+
+    def test_a_package_in_a_folder_of_yours_is_looked_at_and_a_downloaded_one_is_not(self):
+        source = self.work / "extra"
+        write(source / "Rattle.json", json.dumps({"name": "extra", "version": "1.2.3", "crates": {
+            "extra": {"path": ".", "deps": ["std"]}}}))
+        write(source / "src/lib.rt", "UNUSED\n")
+        with _cwd(self.tmp):
+            archive = self.tmp / cargo_rattle.pack_folder(source)[0]
+        near = {"version": "1.2.3", "path": "../extra"}
+        far = {"version": "1.2.3", "url": "file:///" + archive.resolve().as_posix().lstrip("/"),
+               "sha256": cargo_rattle.sha256_file(archive)}
+        for entry, looked_at in ((near, ["extra", "hello"]), (far, ["hello"])):
+            manifest = json.loads((self.folder / "Rattle.json").read_text(encoding="utf-8"))
+            manifest["packages"] = {"extra": entry}
+            manifest["crates"]["hello"]["deps"] = ["std", "extra"]
+            write(self.folder / "Rattle.json", json.dumps(manifest))
+            shutil.rmtree(self.folder / "target", ignore_errors=True)
+            self.fake.calls.clear()
+            code, _, err = self.check()
+            self.assertEqual(code, 0, err)
+            self.assertEqual([c[c.index("--crate-name") + 1] for c in self.fake.commands("lint")], looked_at)
+
+    def test_json_has_a_line_for_each_with_the_name_of_the_lint(self):
+        code, out, _ = self.check("--message-format", "json")
+        self.assertEqual(code, 0)
+        first, second, end = [json.loads(l) for l in out.splitlines()]
+        self.assertEqual((first["reason"], first["severity"], first["code"], first["line"]),
+                         ("error", "warning", "unused_variables", 2))
+        self.assertEqual(second["line"], 3)
+        self.assertEqual((end["verdict"], end["errors"], end["warnings"], end["exit_status"]), ("checks", 0, 2, 0))
+        code, out, _ = self.check("--message-format", "json", "--warnings", "deny")
+        end = json.loads(out.splitlines()[-1])
+        self.assertEqual((code, end["verdict"], end["errors"], end["warnings"]), (101, "refused", 1, 2))
+
+    def test_watch_shows_them_below_a_check_that_is_ok_and_counts_them(self):
+        w, shown, _ = self.watch([lambda: self.edit("fn main() {\n}\n")])
+        first, last = shown.split("cargo rattle watch")[1:3]
+        self.assertIn("check  ok", first)
+        self.assertIn("not a proof  2 warnings", first)
+        self.assertIn(" --> src/main.rt:2:9", first)
+        self.assertNotIn("warning", last)
+        self.edit("fn main() {\n    UNUSED\n}\n")
+        self.assertNotIn("warning", self.watch([], warnings="allow")[1])
+
+
 class WatchTests(Case):
     def test_the_first_screen_says_check_and_never_says_proved(self):
         w, shown, code = self.watch([])
@@ -208,6 +368,21 @@ class WatchTests(Case):
             self.assertIn("another `cargo rattle watch` is running in this package", str(caught.exception))
             first.close()
             cargo_rattle.watch_lock(self.ns()).close()  # the lock went with the file; nothing was removed by hand
+
+    def test_a_link_or_a_pipe_in_the_place_of_the_lock_is_told(self):
+        lock, elsewhere = self.folder / "target/watch.lock", self.tmp / "elsewhere"
+        lock.parent.mkdir(exist_ok=True)
+        makers = [lambda: os.symlink(elsewhere, lock)] + ([lambda: os.mkfifo(lock)] if hasattr(os, "mkfifo") else [])
+        for make in makers:
+            try:
+                make()
+            except OSError:
+                self.skipTest("this system does not allow a link here")
+            with _cwd(self.folder), self.assertRaises(SystemExit) as caught:
+                cargo_rattle.watch_lock(self.ns())
+            self.assertIn("watch.lock is ", str(caught.exception))
+            lock.unlink()
+        self.assertFalse(elsewhere.exists())
 
     def test_a_watch_in_another_target_folder_runs_beside_it(self):
         with _cwd(self.folder):
@@ -525,6 +700,45 @@ class ForeignTextTests(Case):
                 self.assertLessEqual(len(bare), width, line)
                 opens = len(cargo_rattle._OUR_SGR.findall(line)) - 2 * line.count(self.ESC + "[0m")
                 self.assertLessEqual(opens, 0, line)  # every color that was opened is closed
+
+
+class ProofWordsTests(Case):
+    """`watch` says what `status` says: a function that is proved up to assumptions is not called proved."""
+
+    SUMMARY = {"proved": 3, "proved-up-to": 2, "unproved": 0, "no-contract": 1, "foreign": 2, "not-compiled": 0,
+               "tests": 0}
+
+    def scanned(self, summary):
+        w = cargo_rattle.Watch(self.ns(color="never"), io.StringIO())
+        w.result = cargo_rattle.CheckResult()
+        w.result.ok, w.title = True, "hello v0.1.0"
+        report = {"summary": summary, "crates": [], "assumptions": []}
+        with mock.patch.object(cargo_rattle, "status_report", lambda *a, **k: report), \
+                mock.patch.object(cargo_rattle, "target_dir", lambda *a: self.folder / "target"), \
+                mock.patch.object(cargo_rattle, "_function_hashes", lambda *a: {}):
+            w._scan(w.scan_id, None)
+        return w
+
+    def test_a_count_that_has_functions_up_to_assumptions_says_so(self):
+        w = self.scanned(self.SUMMARY)
+        self.assertEqual((w.proof["functions"], w.proof["up_to"]), (5, 2))
+        line = [l for l in w.screen() if l.startswith("proof")][0]
+        self.assertIn("5 functions, 2 of them proved up to assumptions", line)
+
+    def test_a_count_with_none_up_to_assumptions_says_nothing_of_them(self):
+        w = self.scanned(dict(self.SUMMARY, **{"proved-up-to": 0}))
+        line = [l for l in w.screen() if l.startswith("proof")][0]
+        self.assertIn("3 functions", line)
+        self.assertNotIn("assumptions", line)
+
+    def test_after_the_proof_of_the_watch_itself_the_counts_come_from_the_files(self):
+        w = self.scanned(self.SUMMARY)
+        w.proof = {"state": "proved", "functions": None, "up_to": 0, "seconds": 1.0}
+        report = {"summary": self.SUMMARY, "crates": [], "assumptions": []}
+        with mock.patch.object(cargo_rattle, "status_report", lambda *a, **k: report), \
+                mock.patch.object(cargo_rattle, "target_dir", lambda *a: self.folder / "target"):
+            w._count_proved(w.scan_id, None)
+        self.assertEqual((w.proof["functions"], w.proof["up_to"]), (5, 2))
 
 
 class ClockTests(Case):

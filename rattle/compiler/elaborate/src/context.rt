@@ -32,7 +32,7 @@ use crate::{Error, Flaw};
 use base::{Diagnostics, ItemId, SmallVec, Span};
 pub(crate) use erasing::{erased_whole, is_bare};
 use typeck::{ClosedTree, Expr, ExprKind};
-use types::{Head, Inference, Item, ItemKind, LangItem, Ty};
+use types::{FloatTy, Head, Inference, Item, ItemKind, LangItem, Scalar, Ty};
 use walk::{Preorder, Seen};
 
 /// Whether a type is `Copy`.
@@ -416,6 +416,22 @@ impl<'a> Context<'a> {
             ExprKind::Constant(bits) => Some(bits),
             ExprKind::Const(id, _) => self.types.literal(id),
             _ => None,
+        }
+    }
+
+    /// Whether an expression is known to be a NaN, which equals nothing.
+    pub fn is_nan(&self, tree: &ClosedTree<'_>, expr: Expr) -> bool
+        requires known { Agree self.now.types tree.now × HasExpr tree.now expr }
+    {
+        let Head::Scalar(Scalar::Float(ty) | Scalar::MaybeNan(ty)) = self.types.head(tree.ty(expr)) else {
+            return false;
+        };
+        let Some(bits) = self.bits_of(tree, expr) else {
+            return false;
+        };
+        match ty {
+            FloatTy::Binary32 => bits & 0x7fff_ffff > 0x7f80_0000,
+            FloatTy::Binary64 => bits & 0x7fff_ffff_ffff_ffff > 0x7ff0_0000_0000_0000,
         }
     }
 }

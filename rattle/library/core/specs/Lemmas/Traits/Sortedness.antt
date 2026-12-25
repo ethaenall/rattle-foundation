@@ -1,0 +1,62 @@
+-- Copyright 2026 The Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- What `is_sorted_by` and `is_sorted_by_key` of a slice return, for a function that computes the same in any state.
+from Rattle.core.specs.Lemmas.Traits.Iterator use runs_keep
+from Rattle.core.specs.Traits.Cmp use Ordering, is_le
+from Rattle.core.specs.Traits.Iterator use AtRef, Lifted, YieldsFirst
+from Rattle.core.specs.Traits.Iterator.Results use ChecksOrder, ChecksSorted, ChecksSortedByKey, InOrderBy, InOrderByKey
+from RattleOwnership.References use RefValue
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use List, [], map, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- Whether each element and the one after it pass the test, where `first` comes before the list.
+abbrev pub is_chain : {A : Type 0} (test : A → A → Bool) (first : A) → List A → Bool
+is_chain _ _ [] = true
+is_chain test first (x ∷ rest) = test first x && is_chain test x rest
+
+abbrev pub is_in_order : {A : Type 0} (test : A → A → Bool) → List A → Bool
+is_in_order _ [] = true
+is_in_order test (first ∷ rest) = is_chain test first rest
+
+mod _ {ℓ} {A F : Type 0} (test : A → A → Bool) (post : F → RefValue A × RefValue A → Bool → F → Type ℓ)
+    (computes : (f : F) (x y : RefValue A) (is : Bool) (g : F) → post f (x, y) is g → is ≡ test x.now y.now) where
+  chain_checked : (first : A) (list : List A) (f : F) (result : Bool)
+      → ChecksOrder (Lifted {ℓ} YieldsFirst) (InOrderBy post) list f first result
+      → result ≡ is_chain test first list
+  chain_checked first list f result (rest, g, last, runs, how) =
+      let stays : is_chain test first list ≡ is_chain test last rest =
+        runs_keep (Lifted {ℓ} YieldsFirst) (InOrderBy post true) list f first
+          (λ rest _ kept. is_chain test first list ≡ is_chain test kept rest) refl
+          (λ before f kept x after g next same step turned.
+            let passes : true ≡ test kept x = computes f _ _ true g turned.1 in
+            grind_qf only (same, step.lower, turned.0, passes))
+          runs in
+      elim how [
+        | inl ended ↦ grind_qf only (stays, ended.0.1.lower, ended.1.lower)
+        | inr (x, (after, step), (is_false, _, h, (_, answered))) ↦
+            let fails : false ≡ test last x = computes g _ _ false h answered in
+            grind_qf only (stays, step.lower, is_false, fails)
+      ]
+
+  checked : (list : List A) (f : F) (result : Bool)
+      → ChecksSorted (Lifted {ℓ} YieldsFirst) (InOrderBy post) list f result
+      → result ≡ is_in_order test list
+  checked [] _ _ (inl (_, is_true)) = is_true
+  checked [] _ _ (inr (_, _, step, _)) = absurd (grind_qf only step.lower)
+  checked (_ ∷ _) _ _ (inl ((_, step), _)) = absurd (grind_qf only step.lower)
+  checked (x ∷ list) f result (inr (first, rest, step, checks)) =
+      let is_rest : rest ≡ list = grind_qf only step.lower in
+      let is_first : first ≡ x = grind_qf only step.lower in
+      chain_checked first rest f result checks ∙ ap (is_chain test first) is_rest ∙ ap (λ it. is_chain test it list) is_first
+
+-- A proof gives `test`, and at the end that this is what the function computes.
+pub sorted_by {ℓ} : {A F : Type 0} (test : A → A → Bool) (post : F → RefValue A × RefValue A → Bool → F → Type ℓ)
+    (list : List A) (f : F) (result : Bool)
+    → ChecksSorted (Lifted {ℓ} YieldsFirst) (InOrderBy post) list f result
+    → ((f : F) (x y : RefValue A) (is : Bool) (g : F) → post f (x, y) is g → is ≡ test x.now y.now)
+    → result ≡ is_in_order test list
+sorted_by test post list f result checks computes = checked test post computes list f result checks

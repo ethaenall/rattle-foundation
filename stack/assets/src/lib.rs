@@ -41,7 +41,8 @@
 //!   folder, is refused, and nothing is written;
 //! - each file is written beside its place and then moved there, and the
 //!   manifest last, so a host never serves half a file or a manifest that
-//!   names a file not yet written.
+//!   names a file not yet written;
+//! - nothing is written through a link that came with the project (`place`).
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -52,6 +53,7 @@ use json::Value;
 
 pub mod css;
 pub mod js;
+pub mod place;
 
 /// The manifest's file name in the output folder.
 pub const MANIFEST: &str = "assets.json";
@@ -68,6 +70,8 @@ pub enum AssetError {
     BadPath { path: String },
     /// A folder reached through a link, which could lead in a circle.
     LinkedFolder { path: String },
+    /// A link to a file, which could lead to one that is not of the site.
+    LinkedFile { path: String },
     /// The output folder is the source folder, or one holds the other.
     Overlap,
     /// A file could not be read.
@@ -272,6 +276,8 @@ fn gather(source: &Path) -> Result<BTreeMap<String, Vec<u8>>, AssetError> {
                     return Err(AssetError::LinkedFolder { path });
                 }
                 folders.push((full, path));
+            } else if kind.is_symlink() {
+                return Err(AssetError::LinkedFile { path });
             } else if meta.is_file() {
                 let bytes = fs::read(&full).map_err(error)?;
                 found.insert(path, bytes);
@@ -566,20 +572,9 @@ fn visit(
     Ok(())
 }
 
-/// Write `bytes` beside `path` and move them into place.
-fn put(path: &Path, bytes: &[u8]) -> Result<(), AssetError> {
-    let error = |e: std::io::Error| AssetError::Write { path: path.to_path_buf(), error: e.to_string() };
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(error)?;
-    }
-    let mut beside = path.as_os_str().to_owned();
-    beside.push(".partial");
-    let beside = PathBuf::from(beside);
-    fs::write(&beside, bytes).map_err(error)?;
-    fs::rename(&beside, path).map_err(|e| {
-        let _ = fs::remove_file(&beside);
-        error(e)
-    })
+/// Write `bytes` to `name` below `output`.
+fn put(output: &Path, name: &str, bytes: &[u8]) -> Result<(), AssetError> {
+    place::write(output, Path::new(name), bytes).map_err(|e| AssetError::Write { path: output.join(name), error: e.to_string() })
 }
 
 /// Copy every file under `source` into `output` under its hashed name, with
@@ -596,8 +591,11 @@ pub fn build_with(source: &Path, output: &Path, options: Options) -> Result<Mani
         let path = path.to_path_buf();
         move |e: std::io::Error| AssetError::Read { path: path.display().to_string(), error: e.to_string() }
     };
+    let named = std::path::absolute(source).map_err(read(source))?;
     let source = fs::canonicalize(source).map_err(read(source))?;
-    fs::create_dir_all(output).map_err(|e| AssetError::Write { path: output.to_path_buf(), error: e.to_string() })?;
+    place::no_link(named.parent().unwrap_or(&named), output)
+        .and_then(|()| fs::create_dir_all(output))
+        .map_err(|e| AssetError::Write { path: output.to_path_buf(), error: e.to_string() })?;
     let output = fs::canonicalize(output).map_err(read(output))?;
     if source.starts_with(&output) || output.starts_with(&source) {
         return Err(AssetError::Overlap);
@@ -607,14 +605,14 @@ pub fn build_with(source: &Path, output: &Path, options: Options) -> Result<Mani
     files.extend(copies);
     let hashed = hash_all(&files, &options)?;
     for (hashed_path, bytes) in hashed.values() {
-        put(&output.join(hashed_path), bytes)?;
+        put(&output, hashed_path, bytes)?;
     }
     let mut names: BTreeMap<String, String> = hashed.into_iter().map(|(name, (hashed, _))| (name, hashed)).collect();
     for (name, picture) in own {
         names.insert(name, names[&picture].clone());
     }
     let manifest = Manifest { names };
-    put(&output.join(MANIFEST), manifest.to_json().as_bytes())?;
+    put(&output, MANIFEST, manifest.to_json().as_bytes())?;
     Ok(manifest)
 }
 

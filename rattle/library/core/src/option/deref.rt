@@ -144,7 +144,7 @@ impl<T> Option<T> {
 }
 
 impl<T> Option<&mut T> {
-    pub fn copied(self) -> Option<T>
+    pub const fn copied(self) -> Option<T>
     where
         T: Copy,
         ensures {

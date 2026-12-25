@@ -5,7 +5,7 @@
 //! The process-level system calls that std does not offer safely: an exit status in place of an abort where memory runs out
 //! ([`exit_where_memory_ran_out`]), no huge pages ([`no_huge_pages`]), an exit that runs nothing more ([`exit_now`]), two
 //! questions about processes, on Windows what a process and the machine hold of memory (`working_set_bytes`, `committed_bytes`, `machine_memory`), who an open file or folder is (`file_id`) and how many names it has (`link_count`), and on macOS the resident and physical memory sizes (`resident_bytes`, `physical_memory`)
-//! and the load commands of the running executable (`own_load_commands`). Each unsafe block carries its safety argument; nothing here touches antt's own data.
+//! and the load commands of the image that the caller is in and of the main program (`own_load_commands`). Each unsafe block carries its safety argument; nothing here touches antt's own data.
 #![allow(unsafe_code)]
 #![deny(unsafe_op_in_unsafe_fn, clippy::undocumented_unsafe_blocks)]
 
@@ -121,33 +121,48 @@ pub mod wasm_memory {
         std::process::abort()
     }
 
-    // SAFETY: every call goes to the system allocator with the arguments it was given, after a look at a number.
+    /// The system allocator asked first, and the module's memory looked at after: a request that a block that was given back can hold is answered, and the run ends only when the
+    /// allocator has nothing (it returns null) or the memory had to grow past [`MOST`]. (Looking before, at what the memory would come to, refused such a request though the
+    /// allocator could have served it from a free block.) What is free inside the memory is not known to this code, which is why the allocator is asked and not computed.
+    // SAFETY: every call goes to the system allocator with the arguments it was given; the module's memory size is read before and after.
     unsafe impl GlobalAlloc for Watch {
         unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-            if held() + layout.size() > MOST {
+            let before = held();
+            // SAFETY: the caller's.
+            let p = unsafe { System.alloc(layout) };
+            if p.is_null() || grew_past(before) {
                 over(layout.size());
             }
-            // SAFETY: the caller's.
-            unsafe { System.alloc(layout) }
+            p
         }
         unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-            if held() + layout.size() > MOST {
+            let before = held();
+            // SAFETY: the caller's.
+            let p = unsafe { System.alloc_zeroed(layout) };
+            if p.is_null() || grew_past(before) {
                 over(layout.size());
             }
-            // SAFETY: the caller's.
-            unsafe { System.alloc_zeroed(layout) }
+            p
         }
         unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
             // SAFETY: the caller's.
             unsafe { System.dealloc(ptr, layout) }
         }
         unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-            if new_size > layout.size() && held() + (new_size - layout.size()) > MOST {
+            let before = held();
+            // SAFETY: the caller's.
+            let p = unsafe { System.realloc(ptr, layout, new_size) };
+            if p.is_null() || grew_past(before) {
                 over(new_size);
             }
-            // SAFETY: the caller's.
-            unsafe { System.realloc(ptr, layout, new_size) }
+            p
         }
+    }
+
+    /// Whether the memory has grown, since `before`, to more than [`MOST`].
+    fn grew_past(before: usize) -> bool {
+        let now = held();
+        now > before && now > MOST
     }
 }
 
@@ -298,30 +313,61 @@ pub fn physical_memory() -> Option<u64> {
     (pages as u64).checked_mul(size as u64)
 }
 
-/// The load commands of the running executable, as the loader mapped them into this process: the
-/// bytes after the 64-bit Mach-O header, `sizeofcmds` long. They are the ones of the file that was
-/// started, even if a rebuild has since put another file at its path. `None` where the loader gives
-/// no header, or one that is not a 64-bit program's.
+/// The load commands of the image that holds `code`, a function of the caller's, and those of the main program where that is
+/// another image: a program can have its code in a dynamic library. Each is what [`load_commands_at`] copies. They are the
+/// ones of the files that were loaded, even if a rebuild has since put others at their paths. `None` where the loader does not
+/// know one of the two images, or one is not of the kind that it has to be.
 #[cfg(target_os = "macos")]
-pub fn own_load_commands() -> Option<&'static [u8]> {
+pub fn own_load_commands(code: fn()) -> Option<(Vec<u8>, Option<Vec<u8>>)> {
     // (libc's binding of this call is deprecated in favor of the crate mach2; one declaration
     // here costs less than a dependency)
     unsafe extern "C" {
         /// dyld's header of loaded image `index`, or null: `<mach-o/dyld.h>`.
         fn _dyld_get_image_header(index: u32) -> *const u8;
     }
-    // MH_MAGIC_64: a 64-bit header, in this machine's byte order; MH_EXECUTE: a program, not a
-    // library; and the 64-bit header's length
+    // MH_EXECUTE, a program; MH_DYLIB and MH_BUNDLE, the kinds of library that dyld loads
+    const EXECUTE: &[u32] = &[2];
+    const LIBRARY: &[u32] = &[6, 8];
+    let mut found = std::mem::MaybeUninit::<libc::Dl_info>::zeroed();
+    // SAFETY: dladdr only compares the address with those of the loaded images, and writes a Dl_info into `found`, which is a
+    // valid place for one.
+    if unsafe { libc::dladdr(code as *const libc::c_void, found.as_mut_ptr()) } == 0 {
+        return None;
+    }
+    // SAFETY: all zeros is a Dl_info (null pointers and an address of 0), and the call wrote over it.
+    let own = unsafe { found.assume_init() }
+        .dli_fbase
+        .cast_const()
+        .cast::<u8>();
+    // SAFETY: the call takes a number and returns a pointer that the loader owns, or null.
+    let program = unsafe { _dyld_get_image_header(0) };
+    // Image 0 is the main executable, unless DYLD_INSERT_LIBRARIES put a library before it. Such a library can change what the
+    // program does and no id covers it, so there the kind check gives nothing.
+    // SAFETY: null, or the header of an image that was loaded at the launch: the main executable or an inserted library.
+    // Neither is unloaded while the process runs.
+    let commands = unsafe { load_commands_at(program, EXECUTE) }?;
+    if own == program {
+        return Some((commands, None));
+    }
+    // SAFETY: null, or the header of the image that holds `code`. That one stays loaded while there is a `fn()` into it.
+    let of_library = unsafe { load_commands_at(own, LIBRARY) }?;
+    Some((of_library, Some(commands)))
+}
+
+/// A copy of the load commands behind a 64-bit Mach-O header: the bytes after it, `sizeofcmds` long. `None` if the header is
+/// null, not a 64-bit one, or of a file type that is not among `kinds`.
+///
+/// # Safety
+/// `header` is null, or points at the header of an image that dyld has mapped and does not unload during the call.
+#[cfg(target_os = "macos")]
+unsafe fn load_commands_at(header: *const u8, kinds: &[u32]) -> Option<Vec<u8>> {
+    // MH_MAGIC_64: a 64-bit header, in this machine's byte order; and that header's length
     const MAGIC_64: u32 = 0xfeed_facf;
-    const EXECUTE: u32 = 2;
     const HEADER_64: usize = 32;
-    // SAFETY: the call takes a number and returns a pointer that the loader owns, or null. Image 0
-    // is the main executable.
-    let header = unsafe { _dyld_get_image_header(0) };
     if header.is_null() {
         return None;
     }
-    // SAFETY: a non-null result points at a mapped Mach-O header, at least 28 bytes, aligned to
+    // SAFETY: a non-null `header` points at a mapped Mach-O header, at least 28 bytes, aligned to
     // 4. Its first field is `magic`, `filetype` is at byte 12 and `sizeofcmds` at byte 20, in the
     // 32-bit and the 64-bit header alike.
     let (magic, kind, size) = unsafe {
@@ -331,25 +377,59 @@ pub fn own_load_commands() -> Option<&'static [u8]> {
             header.add(20).cast::<u32>().read(),
         )
     };
-    // (image 0 is the main executable in every dyld; this makes it a check, not an assumption)
-    if magic != MAGIC_64 || kind != EXECUTE {
+    if magic != MAGIC_64 || !kinds.contains(&kind) {
         return None;
     }
     // SAFETY: in a 64-bit image the load commands follow the 32-byte header directly, `sizeofcmds`
-    // bytes in all, and the linker maps them with the header in the first segment. The main
-    // executable is never unloaded, and nothing writes to that segment, so the bytes are there,
-    // unchanged, for the rest of the process.
-    Some(unsafe { std::slice::from_raw_parts(header.add(HEADER_64), size as usize) })
+    // bytes in all, and the linker maps them with the header in the first segment. The image stays
+    // loaded during the call, and nothing writes to that segment.
+    Some(unsafe { std::slice::from_raw_parts(header.add(HEADER_64), size as usize) }.to_vec())
 }
 
-/// `len` bytes of the running executable, `at` bytes from where the loader mapped it into this process. They are the ones
-/// of the file that was started, even if a rebuild has since put another file at its path. `None` if not all of them are there.
+/// A module that the loader mapped into this process: the program, or a DLL ([`own_modules`]).
 #[cfg(windows)]
-pub fn own_image(at: u32, len: usize) -> Option<Vec<u8>> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Module(usize);
+
+/// The module that holds `code`, a function of the caller's, and the main program where that is another module: a program can
+/// have its code in a DLL. `None` where the loader does not know one of them.
+#[cfg(windows)]
+pub fn own_modules(code: fn()) -> Option<(Module, Option<Module>)> {
     use std::ffi::c_void;
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn GetModuleHandleW(name: *const u16) -> *const c_void;
+        fn GetModuleHandleW(name: *const u16) -> *mut c_void;
+        fn GetModuleHandleExW(flags: u32, address: *const u16, module: *mut *mut c_void) -> i32;
+    }
+    // GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS: the second argument is an address in the module, not a name;
+    // GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT: the call counts no use of it
+    const FROM_ADDRESS: u32 = 4;
+    const UNCHANGED_REFCOUNT: u32 = 2;
+    // SAFETY: with no name it gives the address of the program's own image, and counts no use of it.
+    let program = unsafe { GetModuleHandleW(std::ptr::null()) };
+    let mut own = std::ptr::null_mut();
+    // SAFETY: with FROM_ADDRESS the call only looks up which module holds the address. It writes a handle, or null, into `own`.
+    let found = unsafe {
+        GetModuleHandleExW(
+            FROM_ADDRESS | UNCHANGED_REFCOUNT,
+            code as *const u16,
+            &mut own,
+        )
+    };
+    if found == 0 || own.is_null() || program.is_null() {
+        return None;
+    }
+    let module = |it: *mut c_void| Module(it.expose_provenance());
+    Some((module(own), (own != program).then(|| module(program))))
+}
+
+/// `len` bytes of a module, `at` bytes from where the loader mapped it into this process. They are the ones
+/// of the file that was loaded, even if a rebuild has since put another file at its path. `None` if not all of them are there.
+#[cfg(windows)]
+pub fn image_of(module: Module, at: u32, len: usize) -> Option<Vec<u8>> {
+    use std::ffi::c_void;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
         fn GetCurrentProcess() -> *mut c_void;
         fn ReadProcessMemory(
             process: *mut c_void,
@@ -359,11 +439,7 @@ pub fn own_image(at: u32, len: usize) -> Option<Vec<u8>> {
             read: *mut usize,
         ) -> i32;
     }
-    // SAFETY: with no name it gives the address of the program's own image, and counts no use of it.
-    let base = unsafe { GetModuleHandleW(std::ptr::null()) };
-    if base.is_null() {
-        return None;
-    }
+    let base = std::ptr::with_exposed_provenance::<c_void>(module.0);
     let (mut bytes, mut read) = (vec![0; len], 0);
     // SAFETY: the system copies `len` bytes into `bytes`, which has so many, and fails where the source cannot be read.
     let done = unsafe {
@@ -644,6 +720,40 @@ mod tests {
         open.open(path)
     }
 
+    /// A function of this program is in the program, so there is one module. One of a DLL is in that DLL, and the program comes beside it.
+    #[test]
+    fn a_function_is_in_the_module_that_holds_its_code() {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetProcAddress(module: *mut std::ffi::c_void, name: *const u8) -> *const ();
+            fn GetModuleHandleA(name: *const u8) -> *mut std::ffi::c_void;
+        }
+        fn here() {}
+        let (program, other) = super::own_modules(here).expect("the program's module");
+        assert_eq!(other, None);
+        // SAFETY: both names end with a zero byte, and every process has kernel32.
+        let code = unsafe {
+            GetProcAddress(
+                GetModuleHandleA(c"kernel32.dll".as_ptr().cast()),
+                c"GetTickCount".as_ptr().cast(),
+            )
+        };
+        assert!(!code.is_null());
+        // SAFETY: it is the address of a function, and nobody calls it by this type.
+        let code = unsafe { std::mem::transmute::<*const (), fn()>(code) };
+        let (dll, other) = super::own_modules(code).expect("the DLL's module");
+        assert_ne!(dll, program);
+        assert_eq!(other, Some(program));
+
+        // Each begins as an image does, and nothing is read from beyond it.
+        for module in [program, dll] {
+            assert_eq!(super::image_of(module, 0, 2).as_deref(), Some(&b"MZ"[..]));
+        }
+        let headers = |module| super::image_of(module, 0, 0x400).expect("its headers");
+        assert_ne!(headers(program), headers(dll));
+        assert_eq!(super::image_of(super::Module(0), 0, 2), None);
+    }
+
     /// What the volume and the id must say. A FAT volume gives no id at all, and a share on the network has the id but not the flag (both measured).
     #[test]
     fn an_id_counts_only_where_the_volume_says_that_ids_stand_still() {
@@ -741,5 +851,70 @@ mod tests_unix {
     #[test]
     fn a_pid_too_large_is_refused() {
         assert!(!super::pid_alive(u32::MAX));
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests_macos {
+    use super::own_load_commands;
+
+    fn here() {}
+
+    /// The address of a function in a library. It is never called: only its address is looked up.
+    fn in_libc() -> fn() {
+        // SAFETY: both are pointers to functions.
+        unsafe { std::mem::transmute::<unsafe extern "C" fn() -> libc::pid_t, fn()>(libc::getpid) }
+    }
+
+    /// The code of a test is in the program itself: one image, and no second one.
+    #[test]
+    fn a_function_of_the_program_gives_the_programs_commands_alone() {
+        let (own, program) = own_load_commands(here).expect("the program's header");
+        assert!(!own.is_empty());
+        assert_eq!(program, None);
+    }
+
+    /// A function in a dynamic library gives the commands of that library, and the program's beside them.
+    #[test]
+    fn a_function_of_a_library_gives_the_librarys_commands_and_the_programs() {
+        let (library, program) = own_load_commands(in_libc()).expect("both headers");
+        let (alone, _) = own_load_commands(here).expect("the program's header");
+        assert!(!library.is_empty());
+        assert_ne!(library, alone);
+        assert_eq!(program, Some(alone));
+    }
+
+    /// With a library that DYLD_INSERT_LIBRARIES put before the program there is no answer: nothing else tells of that library.
+    /// (The test starts itself again, with one that is on every Mac.)
+    #[test]
+    fn an_inserted_library_leaves_no_answer() {
+        const NAME: &str = "tests_macos::an_inserted_library_leaves_no_answer";
+        const INSERT: &str = "DYLD_INSERT_LIBRARIES";
+        if std::env::var_os(INSERT).is_some() {
+            assert_eq!(own_load_commands(here), None);
+            // nor for code in a library: the inserted one is not taken for the main program
+            assert_eq!(own_load_commands(in_libc()), None);
+            return;
+        }
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([NAME, "--exact"])
+            .env(INSERT, "/usr/lib/libz.1.dylib")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&run.stdout);
+        assert!(run.status.success() && said.contains("1 passed"), "{said}");
+    }
+
+    /// Null, another magic number, and a kind that was not asked for give nothing.
+    #[test]
+    fn a_header_that_is_not_of_the_kind_gives_nothing() {
+        let image = |magic: u32, kind: u32| [magic, 0, 0, kind, 1, 8, 0, 0, 7, 9];
+        // SAFETY: each header is null, or an array laid out as a 64-bit header with 8 bytes of commands.
+        let read = |it: *const u32| unsafe { super::load_commands_at(it.cast(), &[6, 8]) };
+        let bytes = [7u32, 9].map(u32::to_ne_bytes).concat();
+        assert_eq!(read(image(0xfeed_facf, 6).as_ptr()), Some(bytes));
+        assert_eq!(read(std::ptr::null()), None);
+        assert_eq!(read(image(0xfeed_face, 6).as_ptr()), None);
+        assert_eq!(read(image(0xfeed_facf, 2).as_ptr()), None);
     }
 }

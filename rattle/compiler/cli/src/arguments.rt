@@ -43,9 +43,11 @@ steps:
   arm64-link MIR...       compile MIR crates directly to a native arm64 Mach-O or aarch64-linux ELF executable
   interpret MIR...        interpret the crate's main, print its output and write how it ended
   expand ROOT             write what the crate's macros write outside its bodies, for a reader
-  lint ROOT               warn about variables and private items that the crate never uses, print the
-                          warnings and write them too; `#[allow(..)]`, `#[deny(..)]` and the like
-                          set each lint, and a denied one fails the step
+  lint ROOT [NAME=ROOT]...
+                          warn about unused code, code that never runs and deprecated items, print the
+                          warnings and write them too; each NAME=ROOT is the source of a crate that
+                          this one uses, which the lints then know; `#[allow(..)]`, `#[deny(..)]` and
+                          the like set each lint, and a denied one fails the step
   logic                   check the logic into a folder, for the steps below
   contracts ROOT          check the crate's specs/, and write what other crates' proofs rely on
   theorem ROOT            check the crate's proofs/ and any --spec, and write its theorem
@@ -53,6 +55,9 @@ steps:
                           proved without this, though a verdict does it if it is missing
   verdict THEOREM...      link the theorems, with dependencies first, and compile their MIR
   test-list ROOT          write each test's id and name, and how it has to end
+  contract-list ROOT      write each function's signature and contract, as a line of JSON each, for a
+                          tool that reads contracts (docs/CONTRACTS-JSON.md); it needs no proof, and
+                          with --tests it says which functions only the test build has
 
 options:
   --unproved                allow an executable with no verdict; build and link require this
@@ -189,7 +194,7 @@ options of link and verdict:
   --table-space BYTES  room for the tables that generic code builds (default: 256 MiB)
 
 option of the steps that read source and write no proof (interface, codegen-interface, shims,
-mir, bodies, expand, test-list, and object with --baseline or -O3), and of link:
+mir, bodies, expand, test-list, contract-list, and object with --baseline or -O3), and of link:
   --target NAME     x86_64-linux (default), or x86_64-windows, for which a file NAME.windows.rt
                     takes the place of NAME.rt where both are there. A step that makes or checks
                     a proof refuses it, since nothing models Windows yet. build takes it only in a
@@ -234,6 +239,7 @@ pub enum Step {
     Typing,
     Verdict,
     TestList,
+    ContractList,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -478,12 +484,7 @@ impl<'a> Arguments<'a> {
                 "error: this step makes or checks a proof, so it takes no `--lossy-casts`",
             ));
         }
-        if !arguments.checks.is_empty()
-            && matches!(
-                arguments.step,
-                Step::Logic | Step::Contracts | Step::Theorem | Step::Typing | Step::Verdict
-            )
-        {
+        if !arguments.checks.is_empty() && checks_proofs {
             return Err(String::from(
                 "error: this step makes or checks a proof, so it takes no `--checks`",
             ));
@@ -701,7 +702,8 @@ impl<'a> Arguments<'a> {
             | Step::Lint
             | Step::Contracts
             | Step::Theorem
-            | Step::TestList => true,
+            | Step::TestList
+            | Step::ContractList => true,
             Step::Object => matches!(self.level(), Level::Baseline),
             Step::Export
             | Step::Imports
@@ -736,7 +738,8 @@ impl<'a> Arguments<'a> {
             | Step::Bodies
             | Step::Expand
             | Step::Lint
-            | Step::TestList => true,
+            | Step::TestList
+            | Step::ContractList => true,
             Step::Object => matches!(self.level(), Level::Baseline | Level::O3),
             Step::Export
             | Step::Imports
@@ -1116,7 +1119,8 @@ fn writes_unproved(step: Step) -> bool {
         | Step::Theorem
         | Step::Typing
         | Step::Verdict
-        | Step::TestList => false,
+        | Step::TestList
+        | Step::ContractList => false,
     }
 }
 
@@ -1127,8 +1131,18 @@ fn is_of_a_built_crate(path: &str) -> bool {
     )
 }
 
+/// The name and the path of a NAME=PATH word. A word with a second `=` is refused: it can't be told whether the name or the
+/// path has it, and a name that is read as another one makes the compiler read another file than the one that is shown.
 pub fn name_and_path(word: &str) -> Result<(&str, &str), String> {
-    word.split_once("=").ok_or_else(|| format!("error: expected NAME=PATH, and found `{word}`"))
+    let Some((name, path)) = word.split_once("=") else {
+        return Err(format!("error: expected NAME=PATH, and found `{word}`"));
+    };
+    if path.contains('=') {
+        return Err(format!(
+            "error: `{word}` has more than one `=`, so the name can't be told from the path; rename the file or the folder"
+        ));
+    }
+    Ok((name, path))
 }
 
 fn parse_step(word: &str) -> Result<Step, String> {
@@ -1153,6 +1167,7 @@ fn parse_step(word: &str) -> Result<Step, String> {
         "typing" => Ok(Step::Typing),
         "verdict" => Ok(Step::Verdict),
         "test-list" => Ok(Step::TestList),
+        "contract-list" => Ok(Step::ContractList),
         _ => Err(String::from(USAGE)),
     }
 }

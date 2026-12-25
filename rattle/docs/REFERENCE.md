@@ -581,19 +581,28 @@ Code that is generic in the count needs `LaneCount<N>: SupportedLaneCount`. Code
 
 The READMEs of [`core`](../library/core/README.md) and [`std`](../library/std/README.md) describe the libraries.
 
+### Contracts for a tool
+
+`cargo rattle contracts` prints each function with its signature and its contract, and with `--message-format json` as data. [The page of the format](CONTRACTS-JSON.md) says what each line holds.
+
 ### Warnings
 
-`rattle lint ROOT --crate-name NAME --output FILE` warns about:
+`rattle lint ROOT [NAME=ROOT].. --crate-name NAME --output FILE` warns about:
 
 - `unused_variables`: a variable or a parameter that its function never uses.
 - `dead_code`: a private or `pub(crate)` item that the crate never uses.
 - `unused_imports`: a private import that nothing names in its file or in the modules below it. A trait and a named impl work without being named. So it is silent about a name with a capital from another crate, except for some types of `std`.
 - `unused_mut`: a `mut` variable that nothing changes. It knows no types, so a call of nearly any method counts as a change.
-- `unused_must_use`: a call `name(..);`, `self.name(..);` or `Self::name(..);` of the crate's own function that returns a `Result` or is `#[must_use]`. It is silent about any other method, and about functions of other crates.
+- `unused_must_use`: a call `name(..);`, `self.name(..);`, `Self::name(..);` or `Type::name(..);` that gives a `Result`, or whose function or result's type is `#[must_use]`. A `Box` around the result changes nothing. It is silent about any other method, since it doesn't know what the method is called on.
+- `unreachable_code`: the first statement after one that always leaves. That is a `return`, a `break`, a `continue`, a `loop` without a `break`, a `panic!` or the like, a call of `std::process::exit` or of a function that returns `!`, and an `if` or a `match` whose branches all leave. It is silent about a method that never returns, and about what a macro of your own does.
+- `deprecated`: a use or an import of something `#[deprecated]`, with the note of its author. What `since` says changes nothing. Something deprecated may use itself. It is silent about a field, and about a method unless `self` or its type is before it.
+- `unfulfilled_lint_expectations`: an `#[expect(..)]` of one of these lints that surely nothing fulfills. The lints miss some of what rustc's find, so this one is silent where rustc might find something.
 
-No other step warns. It only parses the crate, so it needs no `--interface`. A name counts as used if its word is anywhere else in the function, or in the crate for an item, even in a string, a contract or a macro's arguments. So it misses some unused things, such as a variable that another one with its name hides. A use in a `proofs/` file doesn't count.
+No other step warns, and `cargo rattle check` runs this one for your own crates. It only parses the crate, so it needs no `--interface`. It knows of other crates what their source says: each `NAME=ROOT` is the root file of a crate that this one uses, such as `std=library/std/src/lib.rt`. About any other crate's items it is silent. `cargo rattle check` gives it no such source yet.
 
-`#[allow(..)]`, `#[warn(..)]`, `#[deny(..)]` and `#[forbid(..)]` set these lints for an item, a statement or a parameter, and with `#![..]` for a file or a module and the files below it. They also take `unused`, for all of them, and `warnings`. The step fails if it finds what a `deny` or a `forbid` is about. An `#[expect(..)]` is the same as an `allow`, and nothing says that it expects too much. A lint of any other name is ignored.
+A name counts as used if its word is anywhere else in the function, or in the crate for an item, even in a string, a contract or a macro's arguments. So it misses some unused things, such as a variable that another one with its name hides. A use in a `proofs/` file doesn't count.
+
+`#[allow(..)]`, `#[warn(..)]`, `#[deny(..)]` and `#[forbid(..)]` set these lints for an item, a statement or a parameter, and with `#![..]` for a file or a module and the files below it. They also take `unused`, for all of them but the last two, and `warnings`. The step fails if it finds what a `deny` or a `forbid` is about. An `#[expect(..)]` is an `allow` that warns once nothing fulfills it, unless it is of `unused` or `warnings`. A lint of any other name is ignored.
 
 ## What is missing
 

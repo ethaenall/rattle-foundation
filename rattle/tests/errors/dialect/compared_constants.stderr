@@ -1,0 +1,49 @@
+error: a constant in a pattern can hold no NaN and no function pointer, and only types that derive `PartialEq`
+  --> compared_constants.rs:30:21
+   |
+30 |     matches!(value, HOLDS)
+   |                     ^^^^^
+
+error: a constant in a pattern can hold no NaN and no function pointer, and only types that derive `PartialEq`
+  --> compared_constants.rs:34:21
+   |
+34 |     matches!(value, CALLS)
+   |                     ^^^^^
+
+error: a constant in a pattern can hold no NaN and no function pointer, and only types that derive `PartialEq`
+  --> compared_constants.rs:38:21
+   |
+38 |     matches!(value, COPY)
+   |                     ^^^^
+
+error: a constant in a pattern can hold no NaN and no function pointer, and only types that derive `PartialEq`
+  --> compared_constants.rs:50:21
+   |
+50 |     matches!(value, MARKS)
+   |                     ^^^^^
+
+error: a constant in a pattern can hold no NaN and no function pointer, and only types that derive `PartialEq`
+  --> compared_constants.rs:63:21
+   |
+63 |     matches!(value, NOTHING)
+   |                     ^^^^^^^
+
+error: a constant in a pattern can hold no NaN and no function pointer, and only types that derive `PartialEq`
+  --> compared_constants.rs:67:21
+   |
+67 |     matches!(value, NOTHING..)
+   |                     ^^^^^^^
+
+error: a constant in a pattern can hold no NaN and no function pointer, and only types that derive `PartialEq`
+  --> compared_constants.rs:71:21
+   |
+71 |     matches!(value, UNKNOWN)
+   |                     ^^^^^^^
+
+error: a constant in a pattern can hold no NaN and no function pointer, and only types that derive `PartialEq`
+  --> compared_constants.rs:77:21
+   |
+77 |     matches!(value, BEHIND)
+   |                     ^^^^^^
+
+found 8 errors

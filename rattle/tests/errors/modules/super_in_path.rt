@@ -1,0 +1,25 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// `super` names the module around one that the path is in, so it can follow only `self` or another `super`. After
+// any other module it would reach a parent that this path could not name itself.
+
+mod vault {
+    mod hidden {
+        pub fn secret() {}
+
+        pub trait Sealed {}
+
+        pub mod exposed {}
+    }
+
+    pub use hidden::exposed;
+}
+
+mod caller {
+    pub use crate::vault::exposed::super::secret;
+    pub use crate::vault::exposed::super::Sealed;
+
+    pub use self::super::vault::exposed;
+    pub use super::vault::exposed as again;
+}

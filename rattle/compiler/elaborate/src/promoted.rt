@@ -59,6 +59,7 @@ pub fn elaborate_number<'a>(
         holdings: Holdings::new(item),
         assumed_at: Vec::new(),
         variant: None,
+        is_matchable: None,
     };
     add_promoted(&mut walk, emitter, tree, &mut all);
     crate::add_dyn_calls(&mut walk.cx, emitter, &mut all);

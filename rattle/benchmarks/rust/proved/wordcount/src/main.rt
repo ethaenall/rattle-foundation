@@ -1,0 +1,29 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+// The same algorithm as ../programs/wordcount.rs, as plain Rattle: no run-time checks, and prove shows that none is needed.
+// Count the words of a text file in a HashMap and print the ten most frequent.
+#![targets("x86_64-linux")]
+
+use std::collections::HashMap;
+
+#[unconfined]
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 2 {
+        std::process::exit(2);
+    }
+    let Ok(text) = std::fs::read_to_string(&args[1]) else {
+        std::process::exit(2);
+    };
+    let mut counts: HashMap<String, u32> = HashMap::new();
+    for word in text.split_whitespace() {
+        let count = counts.entry(word.to_string()).or_insert(0);
+        *count = count.wrapping_add(1);
+    }
+    let mut pairs: Vec<(&String, &u32)> = counts.iter().collect();
+    pairs.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    println!("{} distinct", pairs.len());
+    for (w, n) in pairs.iter().take(10) {
+        println!("{} {}", w, n);
+    }
+}

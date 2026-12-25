@@ -1149,3 +1149,24 @@ fn no_handler_can_panic_by_construction() {
         assert!(found.is_empty(), "{file}: the code can panic here, return an error instead: {found:?}");
     }
 }
+
+/// The header of a proxy names a client as the peer's address does: a host
+/// that owns a whole IPv6 network has one bucket and not one per address.
+#[test]
+fn an_address_in_the_client_header_counts_as_the_same_address_of_a_peer() {
+    let site = Site::tuned(|config| {
+        config.attempts = 2;
+        config.attempts_per = Duration::from_secs(60);
+        config.client_header = Some("X-Real-IP".to_string());
+    });
+    // A new name each time, so that the delay for a name never gets in the way.
+    let n = std::cell::Cell::new(0);
+    let sign_in = |client: &str| {
+        n.set(n.get() + 1);
+        site.from("10.0.0.1:1000", "POST", "/api/login", &[("X-Real-IP", client)], &login(&format!("user{}", n.get()), "wrong horse")).status
+    };
+    assert_eq!((sign_in("2001:db8:1:2::1"), sign_in("2001:db8:1:2::2"), sign_in("2001:db8:1:2:a:b:c:d")), (401, 401, 429));
+    assert_eq!(sign_in("2001:0DB8:0001:0002:0000:0000:0000:0001"), 429, "another spelling");
+    assert_eq!(sign_in("2001:db8:1:3::1"), 401, "the next network is another client");
+    assert_eq!((sign_in("198.51.100.7"), sign_in("::ffff:198.51.100.7"), sign_in("198.51.100.7")), (401, 401, 429));
+}

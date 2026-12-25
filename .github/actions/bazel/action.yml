@@ -5,7 +5,8 @@
 #   artifact  built earlier in this very run (the job `rattle-compiler`), downloaded;
 #   cache     the newest compiler that a run on main built and stored; else the pinned seed;
 # and the seed is the release asset named in tools/ci/compiler.json, checked by its sha256.
-# A pull request can read the cache but never write it (see docs/ci.md, "The compiler").
+# A pull request can write a cache entry of its own that only its own later runs read, before they read main's: so a compiler that comes
+# out of the cache is used only if main published its sum (tools/ci/compiler.py verify; see docs/ci.md, "The compiler").
 name: bazel
 description: Installs the pinned Bazel and puts a compiler at rattle/build/rattle.
 inputs:
@@ -107,6 +108,29 @@ runs:
       run: |
         echo "::error::no compiler of main was stored under $KEY: the one that exists was built from other trees (or is the seed), and tests run against it would judge nothing"
         exit 1
+    - name: A compiler from the cache is used only if main published it (the cache may hold one that this pull request stored)
+      if: ${{ inputs.compiler == 'cache' && steps.restore.outputs.cache-matched-key != '' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+      shell: bash
+      env:
+        TOOLS: ${{ steps.pick.outputs.dir }}
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        KEY: ${{ steps.restore.outputs.cache-matched-key }}
+        EXACT: ${{ inputs.compiler-key != '' }}
+      run: |
+        # A base whose compiler.py cannot ask yet (the change that brings the question) is the one case in which this is skipped.
+        if ! grep -q '"verify"' "$TOOLS/tools/ci/compiler.py"; then
+          echo "::warning::the base's compiler.py cannot ask what main published: the cached compiler is not verified (this change brings it)"
+          exit 0
+        fi
+        if ! python3 -B "$TOOLS/tools/ci/compiler.py" verify --key "$KEY" --repo "$REPO" --file "$RUNNER_TEMP/compiler/rattle"; then
+          if [ "$EXACT" = true ]; then
+            echo "::error::the compiler in the cache under $KEY is not one that main published, so it is not used: tests run against it would judge nothing. Run compiler.yml on main, or let this run build its own."
+            exit 1
+          fi
+          echo "::warning::the newest cached compiler is not one that main published: it is not used, the seed is"
+          rm -rf "$RUNNER_TEMP/compiler"
+        fi
     - name: The seed, kept without its archive (643 MB) by a run on main
       id: seedcache
       if: ${{ inputs.compiler != 'artifact' }}

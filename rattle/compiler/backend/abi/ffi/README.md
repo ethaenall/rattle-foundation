@@ -174,6 +174,7 @@ rattle_join(name = "app", crate = ":parser", image = ":image")
 - Only a crate with `main` gets the default allocator, so a library that uses `std` marks a `#[global_allocator]`.
 - Each shared object has its own heap, so free memory through the one that allocated it. Nothing catches a free through another.
 - A shared object has to stay loaded, so link it with `-z nodelete`.
+- A Rust program can call a library through a shared object: [`examples/from-rust`](../../../../examples/from-rust/README.md) does it with `cargo rattle build --lib --shared`, and says what that proves.
 - A library starts first among the constructors in its image's `.init_array`. A call panics if it comes earlier, as from `.preinit_array`, `.init` or a constructor of a shared object that the image needs. A library has no arguments or environment, takes its sizes only from the link, and leaves `SIGPIPE` alone.
 
 ### Calls from foreign code

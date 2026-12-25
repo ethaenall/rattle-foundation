@@ -1,0 +1,177 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Lists each function of a crate with its signature and its contract, for tools. `docs/CONTRACTS-JSON.md` has the
+//! format.
+//!
+//! It asks for names and headers, which is what a contract is made of, and reads no body and no proof. No theorem reads
+//! the list.
+
+mod functions;
+mod json;
+mod names;
+mod places;
+mod reads;
+mod structs;
+
+use base::ItemId;
+use cli::arguments::Arguments;
+use cli::steps::{check_layouts, open_lazily};
+use cli::{disk, render};
+use driver::{Session, Tests};
+use json::Object;
+use places::{Texts, Written};
+use pool::Pool;
+use resolve::Interface;
+use std::collections::{BTreeMap, HashSet};
+use syntax::ItemKind;
+use types::{ClosedItems, Implementation, KindRef, TypeRef};
+
+/// Of the format. It changes when a key goes away or means something else.
+const VERSION: &str = "1";
+
+#[never_panics]
+#[unconfined]
+pub fn run(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String> {
+    let session = resolved(arguments, arguments.tests, pool)?;
+    let shipped = match arguments.tests {
+        Tests::Erased => None,
+        _ => Some(ids_of(&resolved(arguments, Tests::Erased, pool)?)),
+    };
+    let mut shown = HashSet::new();
+    for &id in Interface::new(session.definitions(), pool).ids() {
+        shown.insert(id);
+    }
+    let list = list_of(arguments, &session, &shipped, &shown)?;
+    // The process is about to exit, so freeing this would only waste time.
+    std::mem::forget(session);
+    disk::write(arguments.output, list.as_bytes())
+}
+
+#[never_panics]
+#[unconfined]
+fn resolved(arguments: &Arguments<'_>, tests: Tests, pool: &Pool) -> Result<Session, String> {
+    let mut session = open_lazily(arguments, tests, pool)?;
+    let outcome = session.resolve(pool);
+    check_layouts(arguments, &session)?;
+    match outcome {
+        Ok(()) => Ok(session),
+        Err(errors) => Err(render::errors(&session, &errors)),
+    }
+}
+
+#[never_panics]
+fn ids_of(session: &Session) -> HashSet<ItemId> {
+    let mut ids = HashSet::new();
+    for text in Texts::new("", session).all() {
+        for (id, _) in &session.items_in(text.id) {
+            ids.insert(*id);
+        }
+    }
+    ids
+}
+
+/// What the parts of the list read.
+#[derive(Clone, Copy)]
+struct Crate<'a> {
+    items: ClosedItems<'a>,
+    texts: &'a Texts<'a>,
+    /// Each item as it is written. One that nobody wrote has the syntax of what it comes from.
+    written: &'a BTreeMap<ItemId, Written>,
+    /// What other crates can reach by the crate's public names, or need for it.
+    shown: &'a HashSet<ItemId>,
+}
+
+#[never_panics]
+fn list_of(
+    arguments: &Arguments<'_>,
+    session: &Session,
+    shipped: &Option<HashSet<ItemId>>,
+    shown: &HashSet<ItemId>,
+) -> Result<String, String> {
+    let Ok(items) = ClosedItems::new(session.items()) else {
+        return Err(String::from(
+            "error: internal: an item of the crate mentions something that is missing; please report it",
+        ));
+    };
+    let (texts, mut written) = (Texts::new(arguments.crate_name, session), BTreeMap::new());
+    for (text, it) in texts.all().iter().enumerate() {
+        for (id, item) in session.items_in(it.id) {
+            written.insert(id, Written { item, text });
+        }
+    }
+    let krate = Crate { items, texts: &texts, written: &written, shown };
+
+    let mut functions = Vec::new();
+    for (&id, it) in &written {
+        if let ItemKind::Function(_) = it.item.item().kind()
+            && let Some(item) = items.find(id)
+            && let KindRef::Function(function) = item.kind()
+            // What the compiler adds to an `async fn` has the syntax of that function.
+            && !matches!(function.get().implementation(), Implementation::Derived)
+        {
+            functions.push((texts.order(it.text, it.item.item().span()), function));
+        }
+    }
+    functions.sort_by_key(|it| (it.0, it.1.id()));
+
+    let (mut lines, mut clauses) = (Vec::new(), 0usize);
+    let mut mentioned: Vec<TypeRef<'_>> = Vec::new();
+    for &(_, function) in &functions {
+        let is_test_only = matches!(shipped, Some(ids) if !ids.contains(&function.id()));
+        if let Some((line, count)) = functions::line(krate, function, is_test_only, &mut mentioned) {
+            lines.push(line);
+            clauses = clauses.saturating_add(count);
+        }
+    }
+    let structs = structs::lines(krate, mentioned);
+
+    let mut out = crate_line(arguments, session, &texts);
+    let (structs_count, functions_count) = (structs.len(), lines.len());
+    for line in structs.iter().chain(lines.iter()) {
+        out.push('\n');
+        out.push_str(line);
+    }
+    let end = Object::line("contracts-finished")
+        .text("crate", arguments.crate_name)
+        .number("types", structs_count)
+        .number("functions", functions_count)
+        .number("clauses", clauses);
+    out.push('\n');
+    out.push_str(&end.end());
+    out.push('\n');
+    Ok(out)
+}
+
+#[never_panics]
+fn crate_line(arguments: &Arguments<'_>, session: &Session, texts: &Texts<'_>) -> String {
+    let (mut files, mut included) = (Vec::new(), Vec::new());
+    for text in texts.all() {
+        if let Some((path, module)) = text.file() {
+            files.push(Object::new().text("path", path).text_or_null("module", module).end());
+            included.extend_from_slice(text.included());
+        }
+    }
+    let mut marks = Vec::new();
+    if let Some(root) = session.modules().first() {
+        let items = root.file().file().items();
+        for index in 0..items.len() {
+            if let Some(item) = items.get(index)
+                && let ItemKind::InnerAttribute(attribute) = item.kind()
+                && syntax::is_contract_attribute(attribute.name().as_str())
+            {
+                marks.push(functions::mark_text(texts, 0, attribute));
+            }
+        }
+    }
+    Object::line("crate")
+        .text("crate", arguments.crate_name)
+        .text("target", if arguments.is_windows { "x86_64-windows" } else { "x86_64-linux" })
+        .flag("tests", !matches!(arguments.tests, Tests::Erased))
+        .texts("marks", &marks)
+        .flag("unconfined", session.definitions().is_unconfined())
+        .list("files", &files)
+        .texts("included_files", &included)
+        .list("built_in_reads", &reads::list(texts))
+        .end()
+}

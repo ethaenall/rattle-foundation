@@ -110,10 +110,12 @@ fn cover(text: &str, walked: &Walked) -> Result<(), String> {
 fn print(text: &str, found: &[(usize, usize, TokenKind)], splits: Option<&[usize]>) -> String {
     let mut out = String::with_capacity(text.len() + found.len());
     let mut at = 0;
+    let mut was_split = false;
     for (index, &(start, end, _)) in found.iter().enumerate() {
         if index > 0 {
-            // The parser reads `...` and `<-` as two tokens that touch.
-            let touches = start == at && is_joint(found[index - 1].2, found[index].2);
+            // The parser reads `...` and `<-` as two tokens that touch. The rest of a token that it split goes on
+            // into the next one: in `f::<T>>>(1)`, `>>` and `>` are the end of the arguments and a shift.
+            let touches = start == at && (was_split || is_joint(found[index - 1].2, found[index].2));
             match splits {
                 Some(_) if touches => {}
                 Some(_) => out.push(' '),
@@ -139,6 +141,7 @@ fn print(text: &str, found: &[(usize, usize, TokenKind)], splits: Option<&[usize
             }
         }
         out.push_str(&text[from..end]);
+        was_split = from != start;
         at = end;
     }
     out.push('\n');

@@ -3,10 +3,11 @@
 //!
 //! The data is in PostgreSQL when `PGHOST` is set, with `PGPORT` (5432),
 //! `PGUSER`, `PGPASSWORD` and `PGDATABASE` as `psql` reads them, and in
-//! memory otherwise. `GUIDE_PLAIN_HTTP=1` turns off the `Secure` flag of
-//! the session cookie, for a try on `http://127.0.0.1`.
+//! memory otherwise. `PGSSLMODE=verify-full` with `PGSSLROOTCERT=FILE` adds
+//! TLS (see `database::config_from`). `GUIDE_PLAIN_HTTP=1` turns off the
+//! `Secure` flag of the session cookie, for a try on `http://127.0.0.1`.
 
-use guide::database::Database;
+use guide::database::{config_from, Database};
 use guide::store::{Memory, Store};
 use guide::Settings;
 use session::signed::Keys;
@@ -14,19 +15,12 @@ use std::net::TcpListener;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn store() -> Result<Box<dyn Store>, String> {
-    let Ok(host) = std::env::var("PGHOST") else {
+    let var = |name: &str| std::env::var(name).ok();
+    let read = |path: &str| std::fs::read_to_string(path).map_err(|why| why.to_string());
+    let Some(config) = config_from(&var, &read)? else {
         eprintln!("guide: no PGHOST, so the data stays in memory");
         return Ok(Box::new(Memory::default()));
     };
-    let port = std::env::var("PGPORT").ok().map_or(Ok(5432), |port| port.parse()).map_err(|_| "PGPORT is not a port")?;
-    let user = std::env::var("PGUSER").map_err(|_| "PGHOST is set, so PGUSER has to be")?;
-    let mut config = postgres::Config::new(&host, port, &user);
-    if let Ok(password) = std::env::var("PGPASSWORD") {
-        config = config.password(&password);
-    }
-    if let Ok(database) = std::env::var("PGDATABASE") {
-        config = config.database(&database);
-    }
     Ok(Box::new(Database::connect(config).map_err(|why| why.0)?))
 }
 

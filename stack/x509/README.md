@@ -63,7 +63,7 @@ verified.leaf_spki();      // the key that signs the handshake
 
 **Decisions**, each tested: a certificate that says it is a CA is not a server's certificate (as in `webpki`), and one without that flag is, even if its key usage also has `keyCertSign`; a certificate without key usage and extended key usage is allowed; RSA under 2048 bits is refused with no way to turn that off; the common name is never read; the time is a number of seconds that the caller reads once for each handshake.
 
-**Not here:** the roots themselves (reading them is the job of a crate that reads files), the TLS handshake's own signature (`CertificateVerify`), and revocation. A key that is revoked is refused only if the caller puts its hash on the list.
+**Not here:** the roots themselves (reading them is the job of a crate that reads files) and revocation. `verify` does not check the TLS handshake's own signature (`CertificateVerify`); `RootVerifier` in `trust` does. A key that is revoked is refused only if the caller puts its hash on the list that `Verifier::new` takes. `RootVerifier` passes an empty list, so a caller who needs one uses `verify` directly.
 
 ## What is refused (the parser)
 
@@ -107,7 +107,7 @@ Certificate (`certificate`, `extensions`, `name`, `algorithm`, `time`):
 
 - *Critical means understood.* The precertificate poison of RFC 6962 and the policy extensions are critical in the wild, and none is processed here, so a certificate with one is refused. A non-critical extension that is not read is skipped without a look at its value.
 - *A name type that is not read is not dropped.* `otherName`, `x400Address`, `ediPartyName` and `registeredID` have their own `GeneralName` variants, so a verifier that applies name constraints can see that a constraint or a name of a type it does not check is there, and fail closed.
-- *Policy is not here.* An RSA key under 2048 bits, an exponent under 65,537, SHA-1 (an `Unknown` algorithm) and a leaf with serial 0 all parse. The verifier refuses them.
+- *Policy is not here.* An RSA key under 2048 bits, an exponent under 65,537, SHA-1 (an `Unknown` algorithm) and a leaf with serial 0 all parse. The verifier refuses them. A trust anchor is taken with a serial of 0 or a smaller exponent: public roots have both.
 - *No point check.* An EC key is only checked for its form. That the point is on the curve is checked by the crypto code when the key is used.
 
 ## Tests
@@ -118,7 +118,7 @@ Certificate (`certificate`, `extensions`, `name`, `algorithm`, `time`):
 - **System roots.** `x509-tests --ignored the_system_roots_all_parse` reads every certificate of a PEM bundle (`X509_ROOTS`, default `/etc/ssl/certs/ca-certificates.crt`). It is ignored in the normal run because it needs a bundle.
 - **The verifier against OpenSSL.** `src/testdata/openssl-verify.txt` is what `openssl verify` said about each recorded chain: as recorded, with a wrong name, a second before it starts, a second after it ends, a signature byte changed in the first or the second certificate, and with another root. The verifier must say the same (accepted or refused) for all 56, and the right error for each. `openssl_verify.py` makes the file.
 - **Built chains.** Chains of P-256 certificates, made and signed in the test, break one rule at a time: a CA flag, a key usage, a path length, a purpose, a limit.
-- **x509-limbo.** `src/testdata/limbo.txt` has 127 cases of [x509-limbo](https://github.com/C2SP/x509-limbo) (Apache-2.0), made by `limbo.py`: the rules and decisions below, name constraints and path building included. `X509_LIMBO=FILE x509-tests --ignored the_whole_limbo` runs the 9,769 cases of the whole suite that a server check can run (`limbo.py` writes the file), in about 4 seconds. Of those, 9,715 agree and 54 differ **for a reason that the test names**; a difference without a reason fails the test. All 9,572 BetterTLS cases agree (2,117 of the cases agree by a name constraint that refuses them, and 915 by being accepted). The 54 are choices: key identifiers are not required, the common name is not read, a root's own extensions are not read, no list of public suffixes, ML-DSA, and the like.
+- **x509-limbo.** `src/testdata/limbo.txt` has 127 cases of [x509-limbo](https://github.com/C2SP/x509-limbo) (Apache-2.0), made by `limbo.py`: the rules and decisions below, name constraints and path building included. `X509_LIMBO=FILE x509-tests --ignored the_whole_limbo` runs the 9,769 cases of the whole suite that a server check can run (`limbo.py` writes the file), in about 4 seconds. Of those, 9,716 agree and 53 differ **for a reason that the test names**; a difference without a reason fails the test. All 9,572 BetterTLS cases agree (2,117 of the cases agree by a name constraint that refuses them, and 915 by being accepted). The 53 are choices: key identifiers are not required, the common name is not read, a root's own extensions are not read, no list of public suffixes, ML-DSA, and the like.
 - **Controls.** `controls.py` plants 149 bugs, one at a time, and requires that exactly the named tests fail.
 
 ## Run

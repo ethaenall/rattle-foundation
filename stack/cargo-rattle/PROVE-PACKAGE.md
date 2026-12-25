@@ -21,8 +21,10 @@ and a hole each give the compiler's message, no `Proved`, and exit status 101.
 ## What a yes rests on
 
 - This compiler (`rattle`), which links AnTT. Neither is itself verified.
-- The logic (`prove/source`, 41 AnTT libraries whose hashes the compiler knows) and the standard library's contracts
-  and proofs. `prove/prebuilt` holds the results that Bazel's steps made when this package was made, and
+- The logic (the AnTT libraries in `prove/source`: 41, and one more for a program on Linux) and the standard
+  library's contracts and proofs. The compiler knows the hashes of the first 37 libraries, which say what MIR, a
+  contract and a verdict mean. It does not have the hashes of the others built in. `prove/logic.hashes` and
+  `prove/linux_logic.hashes` list them. `prove/prebuilt` holds the results that Bazel's steps made when this package was made, and
   `prove/KIT.json` lists each file of `prove/` with its size and sha256. `prove` checks them all before it starts: the first
   time it reads and hashes every file, and it then keeps a seal in your own folder (`kit-seal`, beside the records of
   `status`) of what the file system says of each file (size, modification time, change time, inode). The next runs
@@ -56,5 +58,9 @@ The folder is trusted, as AnTT's own cache is: do not use one that comes from so
 is shared, and make a verdict that others rely on with `cargo rattle prove --no-cache`. When a run took results
 from an earlier one, its last lines and `cargo rattle status` say how many steps did. The entries live in
 `proof-cache` beside the records of `status`; delete that folder by hand to forget all of them.
+
+Two runs of `prove` can't work in one target folder at the same time: the second one stops at once. A run locks
+`target/prove.lock`, and an empty file in `proof-locks`, beside `proof-cache`, that is still there if you delete
+`target` meanwhile. If its own lock file disappears, a run ends with status 4 and proves nothing: run it again.
 
 `std/`, `build.sh` and `hello.rt` are as in the plain compiler package: `build.sh` builds a program with no proofs.

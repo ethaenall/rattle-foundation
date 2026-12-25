@@ -5,7 +5,7 @@
 use crate::intrinsics::{self, MaybeUninit, size_of};
 
 #[inline]
-pub unsafe fn read_unaligned<T>(source: *const T) -> T
+pub const unsafe fn read_unaligned<T>(source: *const T) -> T
     ghost share: { specs.Share }
     ghost bytes: { specs.Bytes }
     ghost model: { specs.Model }
@@ -18,7 +18,7 @@ pub unsafe fn read_unaligned<T>(source: *const T) -> T
 }
 
 #[inline]
-pub unsafe fn write_unaligned<T>(target: *mut T, value: T)
+pub const unsafe fn write_unaligned<T>(target: *mut T, value: T)
     requires* { specs.bytes_at target (specs.size_of T-name) }
     ensures* { specs.stored_at T-name target value-model }
 {
@@ -26,7 +26,7 @@ pub unsafe fn write_unaligned<T>(target: *mut T, value: T)
 }
 
 /// It copies bytes. In unproved code the two may overlap in part, and then `other` is written last.
-pub unsafe fn swap<T>(one: *mut T, other: *mut T)
+pub const unsafe fn swap<T>(one: *mut T, other: *mut T)
     ghost is_one: { Bool }
     ghost models: { specs.Model × specs.Model }
     requires* { specs.values_in_both T-name is_one one other models.0 models.1 }
@@ -46,7 +46,7 @@ macro_rules! reading {
     ($($pointer:ty),*) => {$(
         impl<T> $pointer {
             #[inline]
-            pub unsafe fn read_unaligned(self) -> T
+            pub const unsafe fn read_unaligned(self) -> T
                 ghost share: { specs.Share }
                 ghost bytes: { specs.Bytes }
                 ghost model: { specs.Model }
@@ -65,7 +65,7 @@ reading!(*const T, *mut T);
 
 impl<T> *mut T {
     #[inline]
-    pub unsafe fn write_unaligned(self, value: T)
+    pub const unsafe fn write_unaligned(self, value: T)
         requires* { specs.bytes_at self (specs.size_of T-name) }
         ensures* { specs.stored_at T-name self value-model }
     {
@@ -73,7 +73,7 @@ impl<T> *mut T {
     }
 
     #[inline]
-    pub unsafe fn swap(self, other: *mut T)
+    pub const unsafe fn swap(self, other: *mut T)
         ghost is_one: { Bool }
         ghost models: { specs.Model × specs.Model }
         requires* { specs.values_in_both T-name is_one self other models.0 models.1 }

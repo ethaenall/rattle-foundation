@@ -429,8 +429,8 @@ const SOURCE_STAMP_CRATES: &str = antt_source_stamp::SOURCE_STAMP_CRATES;
 
 /// Which build this process is, for the cache, and why it could not be told if it could not: a
 /// hash of the sources this crate was compiled from (`build.rs`) joined with the LINKER'S BUILD ID
-/// of the running executable ([`linker_build_id`]), so that no program linked
-/// from other code shares it, and every copy of one executable does. When there is no build id
+/// of the running executable ([`linker_build_id`]; on macOS and Windows also that of the dynamic library this code is in,
+/// if it is in one), so that no program linked from other code shares it, and every copy of one executable does. When there is no build id
 /// to read, a stamp of this one process. Computed once per process.
 fn build_stamp() -> &'static (String, Option<String>) {
     static STAMP: std::sync::OnceLock<(String, Option<String>)> = std::sync::OnceLock::new();
@@ -470,18 +470,32 @@ fn linker_build_id() -> Result<String, String> {
     Ok("wasm32-wasip1".to_string())
 }
 
-/// The running executable's build id on macOS, in hex: the UUID that the linker writes
-/// into the executable's `LC_UUID` load command ([`uuid_among`]). Read from the image the loader
-/// mapped, so it is the one of the file the process was started from, even after a rebuild has put
-/// another at its path. `Err`: why there is none to read, and what to do about it.
+/// The build id on macOS, in hex: the UUID that the linker writes into the `LC_UUID` load command
+/// ([`uuid_among`]) of the image that holds this code. That is the executable, or a dynamic library that a host
+/// loads, as `rattle` does: then the executable's own UUID follows ([`id_of_images`]). Read from the images the loader
+/// mapped, so they are the ones of the files the process was started from, even after a rebuild has put
+/// others at their paths. `Err`: why there is none to read, and what to do about it.
 #[cfg(target_os = "macos")]
 fn linker_build_id() -> Result<String, String> {
-    let commands = antt_process_sys::own_load_commands().ok_or_else(|| {
-        "the loader gives no 64-bit Mach-O header for its executable, where antt reads the build id on macOS: there is no cache".to_string()
+    /// Its address says which image this crate was linked into.
+    fn here() {}
+    let (own, program) = antt_process_sys::own_load_commands(here).ok_or_else(|| {
+        "the loader gives no 64-bit Mach-O header for its executable, or for the dynamic library that antt is in, where antt reads the build id on macOS: there is no cache".to_string()
     })?;
-    uuid_among(commands).ok_or_else(|| {
-        "its executable has no build id that antt can read, which is the UUID that Apple's linker writes into an LC_UUID load command. The linker writes one unless it is told -no_uuid: link without that flag".to_string()
+    id_of_images(&own, program.as_deref()).ok_or_else(|| {
+        "its executable, or the dynamic library that antt is in, has no build id that antt can read, which is the UUID that Apple's linker writes into an LC_UUID load command. The linker writes one unless it is told -no_uuid: link without that flag".to_string()
     })
+}
+
+/// The build id of a process with these load commands: `own` are those of the image that antt's code is in, and `program` those of
+/// the main program if that is another image. One UUID, or both in that order; `None` if either image has none.
+#[cfg(any(target_os = "macos", test))]
+fn id_of_images(own: &[u8], program: Option<&[u8]>) -> Option<String> {
+    let mut id = uuid_among(own)?;
+    if let Some(program) = program {
+        id += &uuid_among(program)?;
+    }
+    Some(id)
 }
 
 /// The UUID of an `LC_UUID` command among the 64-bit Mach-O load commands `commands`, in hex;
@@ -514,14 +528,22 @@ fn uuid_among(commands: &[u8]) -> Option<String> {
     None
 }
 
-/// The running executable's build id on Windows, in hex: the hash of the file that the linker writes into the debug
-/// directory under `/Brepro` ([`repro_hash_of`]). Read from the image the loader mapped, so it is the one of the file the
-/// process was started from, even after a rebuild has put another at its path. `Err`: why there is none to read, and what
-/// to do about it.
+/// The build id on Windows, in hex, of the module that holds this code, followed by the main program's where that is another
+/// module (`rattle.exe` has antt in a DLL). It is as good as the hashes are. Each is the hash of the file that the linker
+/// writes into the debug directory under `/Brepro` ([`repro_hash_of`]). Read from the images the loader mapped, so they are
+/// the ones of the files that this process runs, even after a rebuild has put others at their paths. `Err`: why there is none
+/// to read, and what to do about it.
 #[cfg(windows)]
 fn linker_build_id() -> Result<String, String> {
-    repro_hash_of(antt_process_sys::own_image).ok_or_else(|| {
-        "its executable has no build id that antt can read, which is the hash that Microsoft's linker writes into a 64-bit program under /Brepro. antt's cargo build asks for it (crates/antt/build.rs); under another build system, pass /Brepro to link.exe".to_string()
+    fn here() {}
+    let hash_of = |module| repro_hash_of(|at, len| antt_process_sys::image_of(module, at, len));
+    let id = || {
+        let (own, program) = antt_process_sys::own_modules(here)?;
+        let program = program.map_or(Some(String::new()), hash_of)?;
+        Some(hash_of(own)? + &program)
+    };
+    id().ok_or_else(|| {
+        "its executable, or the DLL that antt's code is in, has no build id that antt can read, which is the hash that Microsoft's linker writes into a 64-bit file under /Brepro. antt's cargo build asks for it (crates/antt/build.rs), and so does that of rattle_host.dll (its .cargo/config.toml, which a RUSTFLAGS variable replaces); under another build system, pass /Brepro to link.exe".to_string()
     })
 }
 
@@ -6640,6 +6662,22 @@ mod header_tests {
         long[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
         long.extend(&lc_uuid);
         assert_eq!(uuid_among(&long), None);
+        // in a dynamic library: its UUID, then the main program's, and nothing if either lacks one
+        let other = command(0x1b, &[0xab; 16]);
+        let both = format!("{hex}{}", "ab".repeat(16));
+        assert_eq!(id_of_images(&lc_uuid, None).as_deref(), Some(hex));
+        assert_eq!(id_of_images(&lc_uuid, Some(&other)), Some(both));
+        for bad in [
+            &[][..],
+            &zero,
+            &long,
+            &lc_uuid[..20],
+            &command(0x1b, &[0; 16]),
+        ] {
+            assert_eq!(id_of_images(bad, None), None);
+            assert_eq!(id_of_images(bad, Some(&other)), None);
+            assert_eq!(id_of_images(&other, Some(bad)), None);
+        }
     }
 
     /// The build id on Windows is the hash in the debug directory's entry of type 16, wherever among the entries it stands;
@@ -6735,6 +6773,8 @@ mod header_tests {
             exe.len() >= 16 && exe.bytes().all(|b| b.is_ascii_hexdigit()),
             "{stamp}"
         );
+        // (this code is in the executable itself, so on macOS the id is one UUID, as in the `antt` command)
+        assert!(!cfg!(target_os = "macos") || exe.len() == 32, "{stamp}");
         assert!(kernel_id().ends_with(stamp.as_str()));
         // (on macOS the build id is read through antt-process-sys, so the crate depends on it there)
         let sys = if cfg!(target_os = "macos") {

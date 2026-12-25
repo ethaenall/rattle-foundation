@@ -31,14 +31,14 @@ pub fn from_fn<T, const N: usize, F: FnMut(usize) -> T + Drop>(mut f: F) -> [T; 
 }
 
 #[inline]
-pub fn from_ref<T>(item: &T) -> &[T; 1]
+pub const fn from_ref<T>(item: &T) -> &[T; 1]
     ensures { result.now ≡ [ item.now ] }
 {
     crate::slice::from_ref(item).as_array().unwrap()
 }
 
 #[inline]
-pub fn from_mut<T>(item: &mut T) -> &mut [T; 1] {
+pub const fn from_mut<T>(item: &mut T) -> &mut [T; 1] {
     crate::slice::array_of_one(item)
 }
 
@@ -77,14 +77,14 @@ fn following(index: usize, end: usize) -> usize
 
 impl<T, const N: usize> [T; N] {
     #[inline]
-    pub fn as_slice(&self) -> &[T]
+    pub const fn as_slice(&self) -> &[T]
         ensures { result.now ≡ self.now }
     {
         self
     }
 
     #[inline]
-    pub fn as_mut_slice(&mut self) -> &mut [T]
+    pub const fn as_mut_slice(&mut self) -> &mut [T]
         ensures before { result.old ≡ self.old }
         ensures after { self.new ≡ result.new }
     {

@@ -22,7 +22,7 @@ error: `fn(&u8) -> ()` doesn't implement `PartialEq`
 11 | fn bad_comparison(f: fn(&u8)) -> bool { f == f }
    |                                         ^^^^^^
 
-error: a constant in a pattern needs a type that derives `PartialEq`
+error: a constant in a pattern can hold no NaN and no function pointer, and only types that derive `PartialEq`
   --> fn_ptr.rt:15:47
    |
 15 | fn bad_pattern(f: fn()) -> bool { matches!(f, NOTHING) }

@@ -8,8 +8,8 @@
 //!
 //! The properties it keeps, tested in `tests/style.rs`: a class list keeps
 //! each true name once, in order; no value can end its declaration or
-//! rule, or close the `<style>` it sits in; a scoped rule only reaches
-//! inside an element that carries its scope; a sheet attached by many
+//! rule, or close the `<style>` it sits in; each part of a scoped rule's
+//! selector names the scope; a sheet attached by many
 //! instances is written into the head once.
 
 use crate::element::{is_name, Element};
@@ -56,8 +56,45 @@ fn is_property(name: &str) -> bool {
 }
 
 /// Characters that would end a declaration, a rule or the style element.
-fn breaks_out(text: &str) -> bool {
+fn ends_early(text: &str) -> bool {
     text.chars().any(|c| matches!(c, ';' | '{' | '}' | '<' | '\\') || c.is_control())
+}
+
+/// Whether `text` closes each quote, bracket and comment that it opens. Else it would swallow what comes after it.
+fn closes_all(text: &str) -> bool {
+    let (b, mut open, mut at) = (text.as_bytes(), Vec::new(), 0);
+    while let Some(&c) = b.get(at) {
+        at += 1;
+        match c {
+            b'"' | b'\'' => match b[at..].iter().position(|&x| x == c) {
+                Some(end) => at += end + 1,
+                None => return false,
+            },
+            b'/' if b.get(at) == Some(&b'*') => match b[at + 1..].windows(2).position(|end| end == b"*/") {
+                Some(end) => at += end + 3,
+                None => return false,
+            },
+            b'(' => {
+                let name = b[..at - 1].iter().rev().take_while(|c| c.is_ascii_alphanumeric() || b"-_".contains(c) || !c.is_ascii());
+                // (`#url` and `@url` are names of another kind, with a plain bracket after them)
+                let is_url = name.count() == 3 && b[at - 4..at - 1].eq_ignore_ascii_case(b"url") && !(at > 4 && b"#@".contains(&b[at - 5]));
+                let start = b[at..].iter().position(|&x| x != b' ').map_or(b.len(), |n| at + n);
+                if is_url && !matches!(b.get(start), Some(b'"' | b'\'')) {
+                    // An address without quotes ends at the first `)`, and no quote or bracket may stand in it.
+                    match b[at..].iter().position(|x| b"\"'()".contains(x)) {
+                        Some(end) if b[at + end] == b')' => at += end + 1,
+                        _ => return false,
+                    }
+                } else {
+                    open.push(b')');
+                }
+            }
+            b'[' => open.push(b']'),
+            b')' | b']' if open.pop() != Some(c) => return false,
+            _ => {}
+        }
+    }
+    open.is_empty()
 }
 
 pub(crate) fn declarations(list: &[(&str, &str)]) -> Result<String, StyleError> {
@@ -66,7 +103,7 @@ pub(crate) fn declarations(list: &[(&str, &str)]) -> Result<String, StyleError> 
         if !is_property(property) {
             return Err(StyleError::BadProperty(property.to_string()));
         }
-        if value.trim().is_empty() || breaks_out(value) {
+        if value.trim().is_empty() || ends_early(value) || !closes_all(value) {
             return Err(StyleError::BadValue(value.to_string()));
         }
         if !out.is_empty() {
@@ -93,9 +130,10 @@ pub fn scope(name: &str) -> Result<String, StyleError> {
     if is_name(name) { Ok(name.to_string()) } else { Err(StyleError::BadScope(name.to_string())) }
 }
 
-/// A style sheet of rules scoped to one component. Each selector reaches
-/// only inside an element carrying `data-scope="NAME"`; `&` stands for
-/// that element itself.
+/// A style sheet of rules scoped to one component. A selector is taken to
+/// be inside an element carrying `data-scope="NAME"`; `&` stands for that
+/// element itself. This helps the author of a style and holds nobody back:
+/// `p:not(&)` or `& ~ p` select what is outside.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sheet {
     scope: String,
@@ -107,13 +145,18 @@ impl Sheet {
         Ok(Sheet { scope: scope(scope_name)?, css: String::new() })
     }
 
-    /// Adds a rule. A selector list (`a, b`) is scoped part by part.
+    /// Adds a rule. A selector list (`a, b`) is scoped part by part. It
+    /// can hold no string and no comment.
     pub fn rule(mut self, selectors: &str, list: &[(&str, &str)]) -> Result<Sheet, StyleError> {
         let root = format!("[{SCOPE_ATTR}=\"{}\"]", self.scope);
         let mut scoped = Vec::new();
+        // (an `&` in a comment is no place for the scope, and nor is a comma there the end of a part)
+        if !closes_all(selectors) || selectors.contains("/*") {
+            return Err(StyleError::BadValue(selectors.to_string()));
+        }
         for part in selectors.split(',') {
             let part = part.trim();
-            if part.is_empty() || breaks_out(part) || part.contains(['"', '\'']) {
+            if part.is_empty() || ends_early(part) || part.contains(['"', '\'']) {
                 return Err(StyleError::BadValue(selectors.to_string()));
             }
             scoped.push(if part.contains('&') { part.replace('&', &root) } else { format!("{root} {part}") });

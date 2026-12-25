@@ -88,7 +88,7 @@ pub fn diagnostic(path: &str, source: &SourceFile, span: Span, message: &str) ->
 }
 
 /// The length of the attributes that the text starts with, up to the next token.
-fn attributes_len(text: &[u8]) -> usize {
+pub fn attributes_len(text: &[u8]) -> usize {
     let (mut len, mut depth) = (0usize, 0usize);
     while let Some(rest) = text.get(len..)
         && (depth > 0 || rest.starts_with(b"#["))
@@ -112,21 +112,65 @@ fn attributes_len(text: &[u8]) -> usize {
 /// Where a span is, and its first line, underlined. Only an error's own place has an arrow.
 pub fn excerpt(path: &str, source: &SourceFile, span: Span, note: Option<&str>) -> String {
     let line = source.line(0, span);
-    let column = source.column(0, span);
-    let text = printable(
-        source
-            .as_str()
-            .lines()
-            .nth(line.saturating_sub(1))
-            .unwrap_or(""),
-    );
+    let text = source
+        .as_str()
+        .lines()
+        .nth(line.saturating_sub(1))
+        .unwrap_or("");
+    excerpt_of(path, (line, source.column(0, span)), text, span.len(), note)
+}
 
+/// The excerpts of one file, for spans in its order. It counts each line once, however many
+/// spans there are.
+#[derive(Drop)]
+pub struct Excerpts<'a> {
+    path: &'a str,
+    source: &'a SourceFile,
+    /// The line of the last span, and where that starts.
+    line: usize,
+    start: usize,
+}
+
+impl<'a> Excerpts<'a> {
+    pub fn new(path: &'a str, source: &'a SourceFile) -> Self {
+        Excerpts {
+            path,
+            source,
+            line: 1,
+            start: 0,
+        }
+    }
+
+    /// What `excerpt` gives for that span, which doesn't start before the last one.
+    pub fn next(&mut self, span: Span) -> String {
+        let text = self.source.as_str();
+        let position = text.len().min(span.start() as usize);
+        while let Some(before) = text.as_bytes().get(self.start..position)
+            && let Some(len) = before.iter().position(|&byte| byte == b'\n')
+        {
+            self.line = self.line.saturating_add(1);
+            self.start = self.start.saturating_add(len).saturating_add(1);
+        }
+        let line = text.get(self.start..).unwrap_or("").lines().next().unwrap_or("");
+        let column = self.source.column(0, span);
+        excerpt_of(self.path, (self.line, column), line, span.len(), None)
+    }
+}
+
+fn excerpt_of(
+    path: &str,
+    (line, column): (usize, usize),
+    text: &str,
+    bytes: u32,
+    note: Option<&str>,
+) -> String {
+    let text = printable(text);
     let margin = " ".repeat(line.to_string().len());
     let lead = match note {
         Some(words) => format!("note: {words} at"),
         None => format!("{margin}-->"),
     };
-    let underline = underline(&text, column, span.len());
+    let underline = underline(&text, column, bytes);
     format!(
         "{lead} {path}:{line}:{column}\n\
          {margin} |\n\

@@ -161,7 +161,8 @@ fn read(reader: &mut Reader, depth: usize) -> Result<Value, Malformed> {
         _ => return Err(Malformed { at: start, why: "ext or a byte MessagePack does not use" }),
     };
     if let Some(n) = items {
-        let mut out = Vec::with_capacity(reader.count(n)?);
+        reader.count(n)?;
+        let mut out = Vec::new();
         for _ in 0..n {
             out.push(read(reader, depth + 1)?);
         }

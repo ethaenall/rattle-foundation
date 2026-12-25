@@ -110,6 +110,15 @@ impl Kernel {
     }
 }
 
+/// A frame is in progress while this lives.
+struct InProgress<'a>(&'a std::sync::atomic::AtomicU32);
+
+impl Drop for InProgress<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+    }
+}
+
 impl Door {
     /// Runs on the caller's thread, and does not go below the address `floor` of its stack (0: no limit).
     /// `false`: the bytes are no frame, or the kernel broke; the door is not used again. It never unwinds.
@@ -118,6 +127,12 @@ impl Door {
             answer.extend([3, Limit::Memory as u8, 0, 0, 0, 0, 0, 0, 0]);
             return true;
         };
+        // (a binding asks that no other frame is in progress: `wire.md`; `bind` asserts it in every build)
+        session
+            .g
+            .busy
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        let _busy = InProgress(&session.g.busy);
         let (told, last, from) = (&mut self.told, &mut self.last, answer.len());
         let whole = || {
             let deep = stack_address() < floor.saturating_add(1 << 19);
@@ -730,5 +745,12 @@ mod tests {
             });
             assert!(matches!(said, Ok(Said::Yes)), "{d}");
         }
+    }
+
+    /// The kernel's arithmetic relies on overflow checks, which the host sets (docs/overview.md).
+    #[test]
+    fn an_overflow_panics() {
+        let successor = |n: u8| n + 1;
+        assert!(std::panic::catch_unwind(|| successor(std::hint::black_box(255))).is_err());
     }
 }

@@ -6,8 +6,9 @@
 
 use super::levels::Lint;
 use super::page::Page;
-use super::tokens::{Tokens, is_name};
+use super::tokens::{Tokens, bare, is_name};
 use super::{Finding, may_be_variable, span_of};
+use std::collections::HashMap;
 
 #[never_panics]
 pub fn add_unused_mut(page: &Page<'_>, tokens: &Tokens<'_>, findings: &mut Vec<Finding>) {
@@ -17,6 +18,7 @@ pub fn add_unused_mut(page: &Page<'_>, tokens: &Tokens<'_>, findings: &mut Vec<F
             return;
         }
     }
+    let mut unchanged = HashMap::<&str, bool>::new();
     for index in 0..tokens.len() {
         if !binds(tokens, index) || tokens.is_in_macro(index) {
             continue;
@@ -24,8 +26,7 @@ pub fn add_unused_mut(page: &Page<'_>, tokens: &Tokens<'_>, findings: &mut Vec<F
         let name_at = index.saturating_add(1);
         let name = bare(tokens.text(name_at));
         if may_be_variable(name)
-            && is_used(tokens, name)
-            && !is_changed(tokens, name)
+            && *unchanged.entry(name).or_insert_with(|| is_unchanged(tokens, &tokens.named(page, name)))
             && let Some(token) = tokens.get(name_at)
             && page.has_at(name, token.start)
         {
@@ -40,7 +41,7 @@ pub fn add_unused_mut(page: &Page<'_>, tokens: &Tokens<'_>, findings: &mut Vec<F
 
 /// Whether a `mut` is there that starts a pattern. In `&pin mut it` it borrows, and in `let pin mut it` it is needed.
 #[never_panics]
-fn binds(tokens: &Tokens<'_>, index: usize) -> bool {
+pub fn binds(tokens: &Tokens<'_>, index: usize) -> bool {
     let before = tokens.before(index, 1);
     tokens.text(index) == "mut"
         && is_name(tokens.text(index.saturating_add(1)))
@@ -48,15 +49,11 @@ fn binds(tokens: &Tokens<'_>, index: usize) -> bool {
         && !before.starts_with('\'')
 }
 
+/// Whether none of those tokens, which all name it, may change the variable. If it has just one, it is an
+/// unused variable, and one warning is enough.
 #[never_panics]
-fn is_changed(tokens: &Tokens<'_>, name: &str) -> bool {
-    (0..tokens.len()).any(|at| bare(tokens.text(at)) == name && may_change(tokens, at))
-}
-
-/// If not, it is an unused variable, and one warning is enough.
-#[never_panics]
-fn is_used(tokens: &Tokens<'_>, name: &str) -> bool {
-    (0..tokens.len()).filter(|&at| bare(tokens.text(at)) == name).count() > 1
+fn is_unchanged(tokens: &Tokens<'_>, named: &[usize]) -> bool {
+    named.len() > 1 && !named.iter().any(|&at| may_change(tokens, at))
 }
 
 /// Whether the variable's name there may stand for a change to it.
@@ -128,7 +125,7 @@ fn is_borrowed_mutably(tokens: &Tokens<'_>, at: usize) -> bool {
 }
 
 #[never_panics]
-fn assigns(token: &str) -> bool {
+pub fn assigns(token: &str) -> bool {
     matches!(token, "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=")
 }
 
@@ -139,9 +136,4 @@ fn takes_shared(method: &str) -> bool {
         method,
         "as_bytes" | "as_str" | "clone" | "is_empty" | "iter" | "len" | "to_owned" | "to_string" | "to_vec"
     )
-}
-
-#[never_panics]
-fn bare(text: &str) -> &str {
-    text.strip_prefix("r#").unwrap_or(text)
 }

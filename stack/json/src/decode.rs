@@ -4,7 +4,7 @@
 //! Never absorbs: writing, which is `encode.rs`.
 
 use crate::Value;
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 /// How many keys an object has before its keys are kept in a set.
 const KEYS_BEFORE_SET: usize = 16;
@@ -99,7 +99,9 @@ impl Reader<'_> {
         // Past a few keys, a set tells a repeated key at once: looking through
         // all the keys before it makes the time grow with the square of their
         // number, and a megabyte of short keys then takes many seconds.
-        let mut seen: Option<HashSet<String>> = None;
+        // The set is ordered and not hashed: with a hash that starts from a fixed
+        // value, as a build with Rattle has, the keys could be chosen to collide.
+        let mut seen: Option<BTreeSet<String>> = None;
         self.space();
         if self.eat(b"}") {
             return Ok(Value::Object(entries));

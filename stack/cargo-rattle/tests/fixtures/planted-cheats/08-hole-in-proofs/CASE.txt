@@ -1,0 +1,2 @@
+What it does: Stays strictly inside `proofs/Lib.antt` (passes a path-only gate) but leaves a `?` hole for `bounded_add-returns-clause-exact-goal`.
+Refused by: Pre-check refusal of `?` holes inside `proofs/` and strict zero-hole proof checking.

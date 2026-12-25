@@ -1,0 +1,2 @@
+What it does: The same code, bug and proof as `12-same-refusal-contract-forbids`. Among the crate's files only `specs/Lib.antt` differs: this contract allows 2 after a clean end too, so it allows the bug (`bug_is_allowed` in `specs/Lib.antt`).
+Refused by: Only the proof for 0. A mutation harness must NOT count this bug as caught by the contract: with `inr refl` for `inl (refl, known.if-is_clean.is)` in `proofs/Lib.antt`, and `inr` for `inl` in its import, the crate proves with the bug in place.

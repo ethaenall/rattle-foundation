@@ -133,7 +133,7 @@ macro_rules! either_pointer {
 
             /// In unproved code, it panics if `T` has no size.
             #[inline]
-            pub unsafe fn offset_from(self, origin: *const T) -> isize
+            pub const unsafe fn offset_from(self, origin: *const T) -> isize
                 requires* { specs.fact (0 < specs.size_of T-name) }
                 ensures* { specs.fact (result ≡ specs.addresses.elements_between T-name self origin) }
             {
@@ -143,7 +143,7 @@ macro_rules! either_pointer {
 
             /// Panics if `T` has no size.
             #[inline]
-            pub unsafe fn offset_from_unsigned(self, origin: *const T) -> usize
+            pub const unsafe fn offset_from_unsigned(self, origin: *const T) -> usize
                 requires* { specs.fact (0 < specs.size_of T-name × origin.address ≤ self.address) }
                 ensures* { specs.fact (result ≡ (self.address - origin.address) / specs.size_of T-name) }
             {

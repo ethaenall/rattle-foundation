@@ -85,6 +85,7 @@ pub struct Elaborated {
     holdings: Holdings,
     assumed_at: Vec<Span>,
     variant: Option<(u32, u32)>,
+    is_matchable: Option<bool>,
 }
 
 impl Elaborated {
@@ -156,6 +157,11 @@ impl Elaborated {
     /// What `Item::variant` should give, if this is a constant.
     pub fn variant(&self) -> Option<(u32, u32)> {
         self.variant
+    }
+
+    /// What `Item::is_matchable` should give, if this is a constant.
+    pub fn is_matchable(&self) -> Option<bool> {
+        self.is_matchable
     }
 
     /// The static that holds each string literal.
@@ -234,10 +240,12 @@ fn write_all(
         holdings: Holdings::new(header.id()),
         assumed_at: Vec::new(),
         variant: None,
+        is_matchable: None,
     };
     if !walk.cx.is_function() {
         promoted::refuse_claims(&mut walk.cx, &all.clauses);
         all.variant = exhaustive::variant_of_value(&mut walk.cx, tree, function.body());
+        all.is_matchable = exhaustive::is_matchable(&mut walk.cx, tree, function.body());
     }
     if walk.cx.errors.is_empty() {
         let span = tree.span(function.body());
@@ -346,6 +354,7 @@ pub fn derive<'a>(
         holdings: Holdings::new(method),
         assumed_at: Vec::new(),
         variant: None,
+        is_matchable: None,
     };
     if cx.errors.is_empty() {
         let header = cx.header();

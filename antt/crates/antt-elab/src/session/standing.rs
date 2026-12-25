@@ -1847,6 +1847,17 @@ impl Front {
                 .and_then(|waits| {
                     Unread::stated(head, of_head, (m.list.get(), waits, m.has_tactics()))
                 });
+            // (A module that passes a module on whole by a public row, and has no `unread` text, has no line at all: the rows that name what it passes on are in that text alone, so a line without it would say "nothing" for "not stated" (C104). It is visited each time, and its cached file is still taken.)
+            if unread.is_none()
+                && head
+                    .passes()
+                    .iter()
+                    .any(|row| row.public && matches!(row.denotes, Denotes::Module(_)))
+            {
+                deep[k] = None;
+                dropped.extend(record.number(name).filter(|&r| record.has_a_line(r)));
+                continue;
+            }
             let says_the_same = |was: Option<[&str; crate::artifact::SAID]>| match (was, &said) {
                 (None, None) => true,
                 (Some(was), Some(said)) => was.iter().zip(said).all(|(was, said)| was == said),

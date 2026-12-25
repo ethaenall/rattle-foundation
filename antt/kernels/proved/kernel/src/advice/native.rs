@@ -11,8 +11,8 @@ pub struct State {
     /// the aux of the sorts of the three extensions
     sorts: [u64; 3],
     used: u128,
-    /// of each operation, a definition whose reads this task has noted
-    noted: [u32; 15],
+    /// of each operation, a definition whose reads this task has noted, by its id and 1 (0: none)
+    noted: [u64; 15],
     seen: HashSet<u64>,
     ways: VecDeque<(usize, usize)>,
     now: (usize, usize),
@@ -25,6 +25,11 @@ pub struct State {
 impl State {
     pub fn begin_task(&mut self) {
         self.noted = [0; 15]
+    }
+
+    /// Whether this task has not yet noted the reads of the definition `def` for the operation, which it does now.
+    fn first_note(&mut self, op: u8, def: u64) -> bool {
+        std::mem::replace(&mut self.noted[op as usize], def + 1) != def + 1
     }
 }
 
@@ -141,8 +146,7 @@ pub fn at_sight(a: &mut Advice, c: T, bound: u64, x: T, y: T) -> bool {
     let op = (bound % 32) as u8;
     let cheap =
         tag(x) == NAT && tag(y) == NAT && is_short(op, aux(x), aux(y)) || is_cheap(a, op, x, y);
-    if cheap && std::mem::replace(&mut a.native.noted[op as usize], aux(c) as u32) != aux(c) as u32
-    {
+    if cheap && a.native.first_note(op, aux(c)) {
         answered(a, c, c);
     }
     cheap
@@ -286,5 +290,21 @@ pub fn search(a: &mut Advice, s: &Vec<u64>, t: &Vec<u64>) {
         if alike == t.len() {
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_definition_is_noted_once_in_a_task() {
+        let mut state = State::default();
+        assert!(state.first_note(0, 0));
+        assert!(!state.first_note(0, 0));
+        assert!(state.first_note(1, 0));
+        assert!(state.first_note(0, 7));
+        state.begin_task();
+        assert!(state.first_note(0, 0));
     }
 }

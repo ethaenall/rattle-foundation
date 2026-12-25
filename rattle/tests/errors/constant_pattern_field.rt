@@ -1,8 +1,8 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-// A pattern compares a constant field by field, so every type inside it needs a derived `PartialEq`.
-// A hand-written `==` in a field makes the constant unusable as a pattern, as in rustc.
+// A pattern compares a constant field by field, so every part of its value needs a derived `PartialEq`.
+// A hand-written `==` in one makes the constant unusable as a pattern, as in rustc.
 
 #[derive(Clone, Copy)]
 struct Written(u8);
@@ -26,7 +26,8 @@ enum Either {
 struct Derived(u8, bool);
 
 const HOLDS: Holds = Holds(Written(1));
-const EITHER: Either = Either::Plain(1);
+const EITHER: Either = Either::Nested((1, HOLDS));
+const PLAIN: Either = Either::Plain(1);
 const DERIVED: Derived = Derived(1, true);
 
 fn bad_struct(value: Holds) -> bool {
@@ -35,6 +36,11 @@ fn bad_struct(value: Holds) -> bool {
 
 fn bad_enum(value: Either) -> bool {
     matches!(value, EITHER)
+}
+
+/// No part of this value has the written `==`, though its type does.
+fn fine_enum(value: Either) -> bool {
+    matches!(value, PLAIN)
 }
 
 fn fine(value: Derived) -> bool {

@@ -12,7 +12,7 @@ With `MIR` and `LISTING` set, step 2 takes the modules from a file of MIR. That 
 
 The proof has to be for the compiler's default type depth, unless `MAX_TYPE_DEPTH` names another.
 
-Set `KERNEL=both` for a release too. By default only the kernel that AnTT itself uses runs, so proofs or caches that were crafted against a fault in it could pass. `both` adds AnTT's proved kernel, whose theorem doesn't cover sealing.
+Set `KERNEL=both` for a release too. By default only AnTT's proved kernel runs, whose theorem doesn't cover sealing. `both` adds the kernel that AnTT itself uses, so that proofs or caches crafted against a fault in one of them do not pass. `KERNEL=new` runs that other kernel alone.
 
 ## From source to a proved compiler
 
@@ -24,6 +24,8 @@ bootstrap/recheck/mir.sh build/listing compiler/cli/verified > build/verified.mi
 MIR=$PWD/build/verified.mir LISTING=$PWD/build/listing RUN_UNDER= \
   bootstrap/recheck/recheck.sh verified build/verified $(bootstrap/recheck/caches.sh compiler/cli/verified)
 ```
+
+Build `verified` without `--config=small-disk` (see [Less disk](../../README.md#less-disk)): that option drops the caches that `caches.sh` lists, and it refuses to list none.
 
 Each step has passed, but with other scripts in place of Bazel and `listing.sh`. These commands use no sandbox. To rule out a hostile stage, set `KERNEL=both`, set `RUN_UNDER` to a sandbox for steps 1, 4 and 5, and run step 2 in one. It has to end all of a step's processes before it returns. Even so, Cargo runs outside the sandbox on two files that stage 1 writes, `antt.shims` and `rattle.imports`. So a hostile stage 1 can have the compiler's binary include any file that you can read.
 

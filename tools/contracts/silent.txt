@@ -1,0 +1,1084 @@
+# Public functions of rattle/library whose contract leaves unsaid what they give back: after the colon, `result` or
+# the `&mut` parameter that no `ensures` speaks of. A new function should have a contract instead. If it can't, add its
+# line in the order of the alphabet, with the reason: `core::cell::new: result  # a clause sees nothing of a Cell`.
+# `python3 -B tools/contracts/library.py --write` takes off what is no longer true, and runs with each release.
+access::thread_local!::<$name::LocalKey>::replace: result
+alloc::alloc::unproved::<Box<MaybeUninit<T>>>::assume_init: result
+alloc::alloc::unproved::<Box<MaybeUninit<T>>>::write: result
+alloc::alloc::unproved::<Box<T>>::new_uninit: result
+alloc::alloc::unproved::<Box<T>>::new_zeroed: result
+alloc::object::calls::calls!::<Box<dyn Fn<A, Output = R> + Unconditional + Drop + $marker + 'a> as Fn<A>>::call: result
+alloc::object::calls::calls!::<Box<dyn FnMut<A, Output = R> + Unconditional + Drop + $marker + 'a> as FnMut<A>>::call_mut: result, self
+alloc::object::calls::calls!::<Box<dyn FnOnce<A, Output = R> + Unconditional + Drop + $marker + 'a> as FnOnce<A>>::call_once: result
+alloc::object::iterators::<BoxDyn<D> as DoubleEndedIterator>::next_back: result, self
+alloc::object::iterators::<BoxDyn<D> as ExactSizeIterator>::len: result
+alloc::object::iterators::<BoxDyn<D> as Iterator>::next: result, self
+alloc::object::unproved::downcast!::<Box<dyn Any + $bound + 'b>>::downcast: result
+alloc::object::unproved::into_parts: result
+alloc::vec::<Vec<T, A> as Extend<T>>::extend: self
+alloc::vec::<Vec<T, A>>::allocator: result
+alloc::vec::bounds::<Vec<T> as Index<usize>>::index: result
+alloc::vec::bounds::<Vec<T> as IndexMut<usize>>::index_mut: result, self
+alloc::vec::extending::<Vec<T, A> as Extend<&'a T>>::extend: self
+alloc::vec::growing::<Vec<[T; N]>>::into_flattened: result
+alloc::vec::unproved::<Vec<T, A>>::spare_capacity_mut: result, self
+arena::<Arena<P> as Deref>::deref: result
+arena::<Arena<P>>::new_in: result
+arena::<Arena<P>>::reset: self
+arena::given::<Arena<NoParent>>::from_block: result
+arena::local::<Arena<P> as Deref>::deref: result
+arena::local::<Arena<P>>::new_in: result
+arena::local::<Arena<P>>::reset: self
+core::any::Any::as_unknown: result
+core::any::Any::as_unknown_mut: result, self
+core::any::Any::type_id: result
+core::any::TypeId::fingerprint: result
+core::any::TypeId::of: result
+core::any::downcasts!::<&'a mut(dyn Any + $bound + 'b)>::downcast_mut: result
+core::any::downcasts!::<&'a(dyn Any + $bound + 'b)>::downcast_ref: result
+core::any::downcasts!::<&'a(dyn Any + $bound + 'b)>::is: result
+core::any::outline::Outline::of: result
+core::any::outline::unproved::Outline::is: result
+core::array::from_mut: result, item
+core::array::iter::<IntoIter<T, N> as Clone>::clone: result
+core::array::repeat: result
+core::cell::<UnsafeCell<T>>::get_mut: result, self
+core::cell::<UnsafeCell<T>>::raw_get: result
+core::cell::lazy_cell::<LazyCell<T, F> as Deref>::deref: result
+core::cell::lazy_cell::<LazyCell<T, F>>::force: result
+core::cell::lazy_cell::<LazyCell<T, F>>::new: result
+core::cell::once_cell::<OnceCell<T>>::get: result
+core::cell::once_cell::<OnceCell<T>>::get_mut: result, self
+core::cell::once_cell::<OnceCell<T>>::get_or_init: result
+core::cell::once_cell::<OnceCell<T>>::get_or_insert: result
+core::cell::once_cell::<OnceCell<T>>::into_inner: result
+core::cell::once_cell::<OnceCell<T>>::new: result
+core::cell::once_cell::<OnceCell<T>>::take: result, self
+core::cell::plain_cell::<Cell<T>>::as_ptr: result
+core::cell::plain_cell::<Cell<T>>::from_mut: result, value
+core::cell::plain_cell::<Cell<T>>::get: result
+core::cell::plain_cell::<Cell<T>>::get_mut: result, self
+core::cell::plain_cell::<Cell<T>>::into_inner: result
+core::cell::plain_cell::<Cell<T>>::new: result
+core::cell::plain_cell::<Cell<T>>::replace: result
+core::cell::plain_cell::<Cell<T>>::take: result
+core::cell::ref_cell::<Ref<'b, T>>::filter_map: result
+core::cell::ref_cell::<Ref<'b, T>>::map: result
+core::cell::ref_cell::<RefCell<T>>::borrow: result
+core::cell::ref_cell::<RefCell<T>>::borrow_mut: result
+core::cell::ref_cell::<RefCell<T>>::get_mut: result, self
+core::cell::ref_cell::<RefCell<T>>::into_inner: result
+core::cell::ref_cell::<RefCell<T>>::new: result
+core::cell::ref_cell::<RefCell<T>>::replace: result
+core::cell::ref_cell::<RefCell<T>>::replace_with: result
+core::cell::ref_cell::<RefCell<T>>::take: result
+core::cell::ref_cell::<RefCell<T>>::try_borrow: result
+core::cell::ref_cell::<RefCell<T>>::try_borrow_mut: result
+core::cell::ref_cell::<RefMut<'b, T>>::map: result
+core::cell::ref_cell::<RefMut<'b, T>>::map_split: result
+core::cell::ref_cell::object::<CellRefDyn<'b, D> as DerefUnsized<'a>>::deref: result
+core::cell::ref_cell::object::<CellRefMutDyn<'b, D> as DerefUnsized<'a>>::deref: result
+core::cell::ref_cell::object::<RefRefCell<'a, D> as FromSized<&'a RefCell<T>>>::from_sized: result
+core::cell::ref_cell::object::<RefRefCell<'a, D>>::borrow: result
+core::cell::ref_cell::object::<RefRefCell<'a, D>>::borrow_mut: result
+core::cell::ref_cell::object::<RefRefCell<'a, D>>::try_borrow: result
+core::cell::ref_cell::object::<RefRefCell<'a, D>>::try_borrow_mut: result
+core::cell::ref_cell::object::<RefRefCell<'b, D> as DerefUnsized<'a>>::deref: result
+core::cell::traits::<Cell<T> as Default>::default: result
+core::cell::traits::<Cell<T> as From<T>>::from: result
+core::cell::traits::<OnceCell<T> as Default>::default: result
+core::cell::traits::<OnceCell<T> as From<T>>::from: result
+core::cell::traits::<RefCell<T> as Default>::default: result
+core::cell::traits::<RefCell<T> as From<T>>::from: result
+core::char::char::encode_utf8: buffer
+core::char::convert::ParseCharError::was_empty: result
+core::char::unicode::<CaseMapping as ExactSizeIterator>::len: result
+core::char::unicode::is_escaped: result
+core::char::unicode::is_final_sigma: result
+core::convert::fallible::<TryFromIntError as From<Infallible>>::from: result
+core::convert::fallible::<TryFromSliceError as From<Infallible>>::from: result
+core::convert::fallible::by_from!::<$To as TryFrom<$From>>::try_from: result
+core::convert::references::AsMut::as_mut: result, self
+core::convert::references::AsMutSlice::as_mut: result, self
+core::convert::references::AsRef::as_ref: result
+core::convert::references::objects::dyn_views!::<&(dyn AsSlice<T> + $marker + '_) as AsSlice<T>>::as_ref: result
+core::convert::references::objects::dyn_views!::<&(dyn AsStr + $marker + '_) as AsStr>::as_ref: result
+core::default::<() as Default>::default: result
+core::default::<PhantomData<T> as Default>::default: result
+core::future::DynFuture::poll: result, context
+core::future::Future::poll: context
+core::future::sources::pending: result
+core::future::sources::poll_fn: result
+core::hash::build::<BuildHasherDefault<H> as Default>::default: result
+core::hash::build::<BuildHasherDefault<H>>::new: result
+core::hash::build::BuildHasher::hash_one: result
+core::hash::sip::<DefaultHasher as Default>::default: result
+core::hash::sip::DefaultHasher::new: result
+core::hash::sip::DefaultHasher::new_with_keys: result
+core::iter::accumulate::Product::product: result
+core::iter::accumulate::Sum::sum: result
+core::iter::collect::<() as Extend<()>>::extend: self
+core::iter::collect::<() as Extend<()>>::extend_one: collection
+core::iter::collect::<(L, R) as Extend<(A, B)>>::extend: self
+core::iter::collect::FromIterator::from_iter: result
+core::iter::iterator::DynIterator::next: result
+core::iter::iterator::DynIterator::size_hint: result
+core::iter::parts::array_windows: result
+core::iter::parts::bytes: result
+core::iter::parts::chunks_exact: result
+core::iter::parts::cutting!::$function: result
+core::iter::parts::parts!::$function: result
+core::iter::parts::rchunks_exact: result
+core::iter::parts::ready: result
+core::iter::parts::splitting!::$function: result
+core::iter::sources::<Empty<T> as Default>::default: result
+core::iter::sources::empty: result
+core::iter::step::Step::greatest: result
+core::iter::traits::<MutDyn<'_, D> as DoubleEndedIterator>::next_back: result, self
+core::iter::traits::<MutDyn<'_, D> as ExactSizeIterator>::len: result
+core::iter::traits::<MutDyn<'_, D> as Iterator>::next: result, self
+core::iter::traits::DynDoubleEndedIterator::next_back: result
+core::iter::traits::DynExactSizeIterator::len: result
+core::mem::discriminant::discriminant: result
+core::mem::maybe_uninit::<MaybeUninit<T>>::as_ptr: result
+core::mem::unproved::<ManuallyDrop<T>>::drop: slot
+core::mem::unproved::<ManuallyDrop<T>>::take: result, slot
+core::mem::unproved::<MaybeUninit<T>>::assume_init_read: result
+core::mem::unproved::<MaybeUninit<T>>::zeroed: result
+core::num::float_parts::float_parts!::<$T>::abs_sub: result
+core::num::float_parts::float_parts!::<$T>::algebraic_add: result
+core::num::float_parts::float_parts!::<$T>::algebraic_div: result
+core::num::float_parts::float_parts!::<$T>::algebraic_mul: result
+core::num::float_parts::float_parts!::<$T>::algebraic_rem: result
+core::num::float_parts::float_parts!::<$T>::algebraic_sub: result
+core::num::float_parts::float_parts!::<$T>::is_normal: result
+core::num::float_parts::float_parts!::<$T>::is_subnormal: result
+core::num::float_parts::float_parts!::<$T>::to_int_unchecked: result
+core::num::floats::floats!::<$T>::to_degrees: result
+core::num::floats::floats!::<$T>::to_radians: result
+core::num::limits::functions!::<$T>::max_value: result
+core::num::limits::functions!::<$T>::min_value: result
+core::num::nonzero::unsigned::unsigned!::<NonZero<$T>>::isolate_highest_one: result
+core::num::nonzero::unsigned::unsigned!::<NonZero<$T>>::isolate_lowest_one: result
+core::num::signed::ones::ones!::<$T>::isolate_highest_one: result
+core::num::signed::ones::ones!::<$T>::isolate_lowest_one: result
+core::num::unsigned::ones::ones!::<$T>::isolate_highest_one: result
+core::num::unsigned::ones::ones!::<$T>::isolate_lowest_one: result
+core::num::wrappers::bitwise!::<$Wrapper<T> as Not>::not: result
+core::object::calls::calls!::<&'a mut(dyn FnMut<A, Output = R> + Unconditional + Drop + $marker + 'b) as FnMut<A>>::call_mut: result, self
+core::object::calls::calls!::<&'a(dyn Fn<A, Output = R> + Unconditional + Drop + $marker + 'b) as Fn<A>>::call: result
+core::object::tail::<RefTail<'a, D, C>>::data: result
+core::object::tail::<RefTail<'a, D, C>>::new: result
+core::object::tail::<RefTail<'a, D, C>>::table: result
+core::object::tail::FromSizedCell::tail: result
+core::object::tail::LendCell::lend: result
+core::object::tail::align_from: result
+core::object::tail::field_from: result
+core::object::tail::size_from: result
+core::object::tail::value_from: result
+core::object::unproved::address_of_hidden: result
+core::ops::index::DerefUnsizedMut::deref_mut: result, self
+core::option::deref::to_targets!::<$outer as $crate::option::ToTarget>::to_target: result
+core::panicking::Location::text: result
+core::panicking::LocationText::as_bytes: result
+core::panicking::caller: result
+core::patterns::discriminant_with: result
+core::patterns::open: room
+core::patterns::room: result
+core::patterns::simd_shuffle: result
+core::ptr::addresses::either_pointer!::<$pointer>::align_offset: result
+core::ptr::casts::from_mut: result, item
+core::ptr::casts::from_ref: result
+core::ptr::functions::fn_addr: result
+core::ptr::functions::fn_addr_eq: result
+core::ptr::hash: state
+core::ptr::non_null::<NonNull<T>>::from_mut: result, value
+core::ptr::non_null::<NonNull<T>>::from_ref: result
+core::ptr::references::<NonNull<T> as From<&T>>::from: result
+core::ptr::references::<NonNull<T> as From<&mut T>>::from: result
+core::simd::vector::<Simd<T, N> as Default>::default: result
+core::slice::disjoint::unproved::<MutSlice<'a, T>>::align_to_mut: result
+core::slice::disjoint::unproved::<RefSlice<'a, T>>::align_to: result
+core::slice::places::<MutSlice<'a, T>>::as_mut_ptr_range: result
+core::slice::places::<RefSlice<'a, T>>::as_ptr_range: result
+core::slice::slots::clones_in_bulk: result
+core::slice::sort::stable::sort_stably: spare
+core::str::edges::<RefStr<'a>>::as_ptr: result
+core::sync::atomic::plain::operations!::<Atomic<$T>>::get_mut: result, self
+core::sync::atomic::plain::operations!::<Atomic<$T>>::swap: result
+core::sync::atomic::plain::sums!::<Atomic<$T>>::fetch_add: result
+core::sync::atomic::updates::<Atomic<bool>>::fetch_not: result
+core::sync::atomic::updates::every_atomic!::<Atomic<$T> as Default>::default: result
+core::sync::atomic::updates::every_atomic!::<Atomic<$T> as From<$T>>::from: result
+core::sync::atomic::updates::every_atomic!::<Atomic<$T>>::compare_exchange_weak: result
+core::sync::atomic::updates::every_atomic!::<Atomic<$T>>::fetch_update: result
+core::sync::atomic::updates::every_atomic!::<Atomic<$T>>::try_update: result
+core::sync::atomic::updates::integers!::<Atomic<$T>>::fetch_sub: result
+core::sync::atomic::updates::retrying!::<Atomic<$T>>::$name: result
+core::sync::set_once::<SetOnce<T>>::get: result
+core::sync::set_once::<SetOnce<T>>::get_mut: result, self
+core::sync::set_once::<SetOnce<T>>::into_inner: result
+core::sync::set_once::<SetOnce<T>>::new: result
+core::sync::take_once::<TakeOnce<T>>::new: result
+core::sync::take_once::<TakeOnce<T>>::take: result
+core::task::<Context<'a>>::from_waker: result
+core::task::<Context<'a>>::waker: result
+core::task::<Waker as Clone>::clone: result
+core::task::Task::id: result
+core::task::Task::wake: self
+core::task::Task::waker: result
+core::task::Waker::new: result
+core::task::Waker::noop: result
+core::task::Waker::will_wake: result
+heap::alloc::kept::has: result
+os::lock::try_acquire: result
+os::semaphore::try_acquire: result
+os::thread_local::<Lent<T>>::with: result
+os::thread_local::lend: result
+os::thread_local::replace: result
+os::thread_local::stage: result
+std::any::type_name: result
+std::any::type_name_of_val: result
+std::backtrace::<Backtrace as Debug>::fmt: result, f
+std::backtrace::Backtrace::capture: result
+std::backtrace::Backtrace::disabled: result
+std::backtrace::Backtrace::force_capture: result
+std::backtrace::Backtrace::status: result
+std::borrow::cow::<BoxSlice<T> as From<CowSlice<'a, T>>>::from: result
+std::borrow::cow::<Cow<R, O> as Debug>::fmt: result, f
+std::borrow::cow::<String as Extend<CowStr<'a>>>::extend: self
+std::boxed::<BoxSlice<T> as Debug>::fmt: result, f
+std::boxed::<BoxStr as Debug>::fmt: result, f
+std::collections::binary_heap::<BinaryHeap<T> as Debug>::fmt: result, f
+std::collections::binary_heap::<BinaryHeap<T> as Extend<&'a T>>::extend: self
+std::collections::binary_heap::<BinaryHeap<T> as Extend<T>>::extend: self
+std::collections::binary_heap::drain::<Drain<'_, T> as Debug>::fmt: result, f
+std::collections::binary_heap::methods::<BinaryHeap<T>>::retain: self
+std::collections::btree_map::<BTreeMap<K, V> as Debug>::fmt: result, f
+std::collections::btree_map::iter::shows!::<$Name<'_, K, V> as Debug>::fmt: result, f
+std::collections::btree_map::raw_entry::<Entry<'a, K, V>>::and_modify: result
+std::collections::btree_map::raw_entry::<Entry<'a, K, V>>::insert_entry: result
+std::collections::btree_map::raw_entry::<Entry<'a, K, V>>::key: result
+std::collections::btree_map::raw_entry::<Entry<'a, K, V>>::or_default: result
+std::collections::btree_map::raw_entry::<Entry<'a, K, V>>::or_insert: result
+std::collections::btree_map::raw_entry::<Entry<'a, K, V>>::or_insert_with: result
+std::collections::btree_map::raw_entry::<Entry<'a, K, V>>::or_insert_with_key: result
+std::collections::btree_map::raw_entry::<OccupiedEntry<'a, K, V>>::get: result
+std::collections::btree_map::raw_entry::<OccupiedEntry<'a, K, V>>::get_mut: result, self
+std::collections::btree_map::raw_entry::<OccupiedEntry<'a, K, V>>::insert: result, self
+std::collections::btree_map::raw_entry::<OccupiedEntry<'a, K, V>>::into_mut: result
+std::collections::btree_map::raw_entry::<OccupiedEntry<'a, K, V>>::key: result
+std::collections::btree_map::raw_entry::<OccupiedEntry<'a, K, V>>::remove: result
+std::collections::btree_map::raw_entry::<OccupiedEntry<'a, K, V>>::remove_entry: result
+std::collections::btree_map::raw_entry::<VacantEntry<'a, K, V>>::insert: result
+std::collections::btree_map::raw_entry::<VacantEntry<'a, K, V>>::insert_entry: result
+std::collections::btree_map::raw_entry::<VacantEntry<'a, K, V>>::into_key: result
+std::collections::btree_map::raw_entry::<VacantEntry<'a, K, V>>::key: result
+std::collections::btree_set::<BTreeSet<K> as Debug>::fmt: result, f
+std::collections::btree_set::<Iter<'_, K> as Debug>::fmt: result, f
+std::collections::btree_set::<Range<'_, K> as Debug>::fmt: result, f
+std::collections::hash_map::iter::<Iter<'_, K, V> as Debug>::fmt: result, f
+std::collections::hash_map::iter::<Keys<'_, K, V> as Debug>::fmt: result, f
+std::collections::hash_map::iter::<Values<'_, K, V> as Debug>::fmt: result, f
+std::collections::hash_map::loose::<Entry<'a, K, V>>::and_modify: result
+std::collections::hash_map::loose::<Entry<'a, K, V>>::or_default: result
+std::collections::hash_map::loose::<Entry<'a, K, V>>::or_insert: result
+std::collections::hash_map::loose::<Entry<'a, K, V>>::or_insert_with: result
+std::collections::hash_map::loose::<OccupiedEntry<'a, K, V>>::get: result
+std::collections::hash_map::loose::<OccupiedEntry<'a, K, V>>::get_mut: result, self
+std::collections::hash_map::loose::<OccupiedEntry<'a, K, V>>::insert: result, self
+std::collections::hash_map::loose::<OccupiedEntry<'a, K, V>>::key: result
+std::collections::hash_map::loose::<OccupiedEntry<'a, K, V>>::remove: result
+std::collections::hash_map::loose::<VacantEntry<'a, K, V>>::insert: result
+std::collections::hash_map::loose::<VacantEntry<'a, K, V>>::key: result
+std::collections::hash_map::map::<HashMap<K, V, S> as Debug>::fmt: result, f
+std::collections::hash_map::map::<HashMap<K, V, S>>::hasher: result
+std::collections::hash_map::map::<HashMap<K, V, S>>::try_reserve: result
+std::collections::hash_map::methods::<Entry<'a, K, V>>::insert_entry: result
+std::collections::hash_map::methods::<Entry<'a, K, V>>::key: result
+std::collections::hash_map::methods::<Entry<'a, K, V>>::or_insert_with_key: result
+std::collections::hash_map::methods::<ExtractIf<'_, K, V, F> as Iterator>::next: result, self
+std::collections::hash_map::methods::<VacantEntry<'a, K, V>>::into_key: result
+std::collections::hash_map::random_state::<BuildHasherDefault<H> as Debug>::fmt: result, f
+std::collections::hash_map::random_state::<FoldState as Debug>::fmt: result, f
+std::collections::hash_map::random_state::<RandomState as BuildHasher>::build_hasher: result
+std::collections::hash_map::random_state::<RandomState as Debug>::fmt: result, f
+std::collections::hash_map::random_state::<RandomState as Default>::default: result
+std::collections::hash_map::random_state::RandomState::new: result
+std::collections::hash_set::<HashSet<K, S> as Debug>::fmt: result, f
+std::collections::hash_set::<HashSet<K, S>>::hasher: result
+std::collections::hash_set::<HashSet<K, S>>::try_reserve: result
+std::collections::linked_list::extracting::<ExtractIf<'_, T, F> as Iterator>::next: result, self
+std::collections::linked_list::extracting::<LinkedList<T>>::extract_if: result, self
+std::collections::linked_list::iter::<IntoIter<T> as Debug>::fmt: result, f
+std::collections::linked_list::iter::<Iter<'_, T> as Debug>::fmt: result, f
+std::collections::linked_list::traits::<LinkedList<T> as Debug>::fmt: result, f
+std::collections::linked_list::traits::<LinkedList<T> as Extend<&'a T>>::extend: self
+std::collections::linked_list::traits::<LinkedList<T> as Extend<T>>::extend: self
+std::collections::set_operations::<Merged<'_, K> as Debug>::fmt: result, f
+std::collections::set_operations::<Selected<'_, K, S> as Debug>::fmt: result, f
+std::collections::vec_deque::<VecDeque<T> as Debug>::fmt: result, f
+std::collections::vec_deque::<VecDeque<T> as Extend<&'a T>>::extend: self
+std::collections::vec_deque::<VecDeque<T> as Extend<T>>::extend: self
+std::collections::vec_deque::drain::<Drain<'_, T> as Debug>::fmt: result, f
+std::collections::vec_deque::iter::<IntoIter<T> as Debug>::fmt: result, f
+std::collections::vec_deque::iter::<Iter<'_, T> as Debug>::fmt: result, f
+std::collections::vec_deque::iter::<IterMut<'_, T> as Debug>::fmt: result, f
+std::env::<VarError as Debug>::fmt: result, f
+std::env::strings::home_dir: result
+std::env::strings::join_paths: result
+std::env::strings::temp_dir: result
+std::env::try_args: result
+std::error::<Box<dyn Error + Drop + Send + Sync> as From<E>>::from: result
+std::error::<Box<dyn Error + Drop> as From<E>>::from: result
+std::error::DynError::cause: result
+std::error::DynError::description: result
+std::error::DynError::source: result
+std::error::Error::cause: result
+std::error::Error::description: result
+std::error::Error::error_outline: result
+std::error::Error::source: result
+std::error::from_text!::<$boxed as From<&str>>::from: result
+std::error::from_text!::<$boxed as From<CowStr<'_>>>::from: result
+std::error::from_text!::<$boxed as From<String>>::from: result
+std::error::unproved::Downcast::downcast: result
+std::error::unproved::DowncastMut::downcast_mut: result
+std::error::unproved::DowncastRef::downcast_ref: result
+std::error::unproved::DowncastRef::is: result
+std::ffi::c_string::<CString as Debug>::fmt: result, f
+std::ffi::c_string::<CString as DerefUnsized<'a>>::deref: result
+std::ffi::c_string::<CowCStr<'b> as DerefUnsized<'a>>::deref: result
+std::ffi::c_string::<FromVecWithNulError as Debug>::fmt: result, f
+std::ffi::c_string::<IntoStringError as Debug>::fmt: result, f
+std::ffi::c_string::<RefCStr<'_> as Debug>::fmt: result, f
+std::ffi::c_string::<RefCStr<'a>>::as_ptr: result
+std::ffi::c_string::<RefCStr<'b> as DerefUnsized<'a>>::deref: result
+std::ffi::c_string::<crate::io::Error as From<NulError>>::from: result
+std::ffi::os_string::<Display<'_> as Debug>::fmt: result, f
+std::ffi::os_string::<OsString as Debug>::fmt: result, f
+std::ffi::os_string::<OsString as DerefUnsized<'a>>::deref: result
+std::ffi::os_string::<RefOsStr<'_> as Debug>::fmt: result, f
+std::ffi::os_string::<RefOsStr<'a>>::display: result
+std::ffi::os_string::<RefOsStr<'b> as DerefUnsized<'a>>::deref: result
+std::fmt::<&mut[T] as Debug>::fmt: result, f
+std::fmt::<BorrowError as Debug>::fmt: result, f
+std::fmt::<BorrowMutError as Debug>::fmt: result, f
+std::fmt::<Bound<T> as Debug>::fmt: result, f
+std::fmt::<Cell<T> as Debug>::fmt: result, f
+std::fmt::<Mask<T, N> as Debug>::fmt: result, f
+std::fmt::<OnceCell<T> as Debug>::fmt: result, f
+std::fmt::<Ordering as Debug>::fmt: result, f
+std::fmt::<Range<T> as Debug>::fmt: result, f
+std::fmt::<RangeFrom<T> as Debug>::fmt: result, f
+std::fmt::<RangeFull as Debug>::fmt: result, f
+std::fmt::<RangeInclusive<T> as Debug>::fmt: result, f
+std::fmt::<RangeTo<T> as Debug>::fmt: result, f
+std::fmt::<RangeToInclusive<T> as Debug>::fmt: result, f
+std::fmt::<RefCell<T> as Debug>::fmt: result, f
+std::fmt::<Reverse<T> as Debug>::fmt: result, f
+std::fmt::<Simd<T, N> as Debug>::fmt: result, f
+std::fmt::<TryFromFloatSecsError as Debug>::fmt: result, f
+std::fmt::<atomic::Ordering as Debug>::fmt: result, f
+std::fmt::<core::any::TypeId as Debug>::fmt: result, f
+std::fmt::DynDebug::fmt: result, f
+std::fmt::DynDisplay::fmt: result, f
+std::fmt::DynWrite::write_char: result
+std::fmt::DynWrite::write_str: result
+std::fmt::Write::joins_pieces: result
+std::fmt::Write::write_char: result, self
+std::fmt::atomics!::<$A as Debug>::fmt: result, f
+std::fmt::builders::<DebugList<'_, '_>>::entries: result, self
+std::fmt::builders::<DebugList<'_, '_>>::finish_non_exhaustive: result, self
+std::fmt::builders::<DebugMap<'_, '_>>::entries: result, self
+std::fmt::builders::<DebugMap<'_, '_>>::entry: result, self
+std::fmt::builders::<DebugMap<'_, '_>>::finish: result, self
+std::fmt::builders::<DebugMap<'_, '_>>::finish_non_exhaustive: result, self
+std::fmt::builders::<DebugMap<'_, '_>>::key: result, self
+std::fmt::builders::<DebugMap<'_, '_>>::value: result, self
+std::fmt::builders::<DebugStruct<'_, '_>>::finish_non_exhaustive: result, self
+std::fmt::builders::<DebugTuple<'_, '_>>::finish_non_exhaustive: result, self
+std::fmt::builders::<Formatter<'b>>::debug_map: result, self
+std::fmt::eager::<Arguments<'a>>::pointer: result
+std::fmt::errors::<FloatErrorKind as Debug>::fmt: result, f
+std::fmt::errors::<FpCategory as Debug>::fmt: result, f
+std::fmt::errors::<FromUtf8Error as Debug>::fmt: result, f
+std::fmt::errors::<Infallible as Debug>::fmt: result, f
+std::fmt::errors::<IntErrorKind as Debug>::fmt: result, f
+std::fmt::errors::<ParseFloatError as Debug>::fmt: result, f
+std::fmt::errors::<ParseIntError as Debug>::fmt: result, f
+std::fmt::errors::<TryFromIntError as Debug>::fmt: result, f
+std::fmt::errors::<TryFromSliceError as Debug>::fmt: result, f
+std::fmt::errors::<Utf8Error as Debug>::fmt: result, f
+std::fmt::formatter::<Formatter<'a, W>>::align: result
+std::fmt::formatter::<Formatter<'a, W>>::fill: result
+std::fmt::formatter::<Formatter<'a, W>>::sign_aware_zero_pad: result
+std::fmt::functions::<FromFn<F> as Debug>::fmt: result, f
+std::fmt::functions::from_fn: result
+std::fmt::functions::write: result, out
+std::fmt::iterators::<ArrayWindows<'_, T, N> as Debug>::fmt: result, f
+std::fmt::iterators::<Bytes<'_> as Debug>::fmt: result, f
+std::fmt::iterators::<ChunkBy<'_, T, P> as Debug>::fmt: result, f
+std::fmt::iterators::<Flatten<I, U> as Debug>::fmt: result, f
+std::fmt::iterators::<OnceWith<F> as Debug>::fmt: result, f
+std::fmt::iterators::<StepBy<I> as Debug>::fmt: result, f
+std::fmt::iterators::<array::IntoIter<T, N> as Debug>::fmt: result, f
+std::fmt::iterators::<option::IntoIter<T> as Debug>::fmt: result, f
+std::fmt::iterators::by_fields!::<$Type<$parameter> as Debug>::fmt: result, f
+std::fmt::iterators::cutting!::<$Type<'_, T> as Debug>::fmt: result, f
+std::fmt::iterators::splitting!::<$Type<'_, T, P> as Debug>::fmt: result, f
+std::fmt::pieces::<&dyn AnyArguments as Debug>::fmt: result, f
+std::fmt::pieces::<Arguments<P> as Debug>::fmt: result, f
+std::fmt::pieces::AnyArguments::as_str: result
+std::fmt::pieces::AnyArguments::write_all_pieces: result, f
+std::fmt::pointers::<F as Debug>::fmt: result, f
+std::fmt::pointers::Pointer::fmt: result, f
+std::fmt::printing::Printer::display: result, self
+std::fmt::printing::Printer::print: self
+std::fmt::printing::show_by!::Printer::$method: result, self
+std::fmt::shown_by_field!::<($ty, $rest) as Debug>::fmt: result, f
+std::fmt::slices::<core::alloc::AllocError as Debug>::fmt: result, f
+std::fmt::slices::<core::slice::GetDisjointMutError as Debug>::fmt: result, f
+std::fmt::slices::<core::slice::Iter<'_, T> as Debug>::fmt: result, f
+std::fmt::slices::<core::slice::IterMut<'_, T> as Debug>::fmt: result, f
+std::fmt::targets::<&pin const T as Debug>::fmt: result, f
+std::fmt::targets::shown_as_target!::<$pointer as Debug>::fmt: result, f
+std::fmt::text::<CharIndices<'_> as Debug>::fmt: result, f
+std::fmt::text::<Chars<'_> as Debug>::fmt: result, f
+std::fmt::text::<DecodeUtf16Error as Debug>::fmt: result, f
+std::fmt::text::<ParseCharError as Debug>::fmt: result, f
+std::fmt::text::shown_as!::<$type as Debug>::fmt: result, f
+std::fmt::values::<ControlFlow<B, C> as Debug>::fmt: result, f
+std::fmt::values::<Discriminant<T> as Debug>::fmt: result, f
+std::fmt::values::<Layout as Debug>::fmt: result, f
+std::fmt::values::<LayoutError as Debug>::fmt: result, f
+std::fmt::values::<ManuallyDrop<T> as Debug>::fmt: result, f
+std::fmt::values::<PhantomData<T> as Debug>::fmt: result, f
+std::fmt::values::<PhantomPinned as Debug>::fmt: result, f
+std::fmt::values::<Poll<T> as Debug>::fmt: result, f
+std::fmt::values::<Ready<T> as Debug>::fmt: result, f
+std::fmt::values::as_word!::<$Type<$parameter> as Debug>::fmt: result, f
+std::fmt::values::by_name!::<$type as Debug>::fmt: result, f
+std::fs::arguments::AsBytes::as_bytes: result
+std::fs::attributes::<FileType as Debug>::fmt: result, f
+std::fs::attributes::FileType::is_dir: result
+std::fs::attributes::FileType::is_file: result
+std::fs::attributes::FileType::is_symlink: result
+std::fs::attributes::FileTypeExt::is_block_device: result
+std::fs::attributes::FileTypeExt::is_char_device: result
+std::fs::attributes::FileTypeExt::is_fifo: result
+std::fs::attributes::FileTypeExt::is_socket: result
+std::fs::attributes::Permissions::readonly: result
+std::fs::attributes::Permissions::set_readonly: self
+std::fs::attributes::PermissionsExt::from_mode: result
+std::fs::attributes::PermissionsExt::mode: result
+std::fs::attributes::PermissionsExt::set_mode: self
+std::fs::attributes::set_permissions: result
+std::fs::control::<Error as From<TryLockError>>::from: result
+std::fs::control::<TryLockError as Debug>::fmt: result, f
+std::fs::control::File::lock: result
+std::fs::control::File::lock_shared: result
+std::fs::control::File::set_len: result
+std::fs::control::File::set_permissions: result
+std::fs::control::File::sync_all: result
+std::fs::control::File::sync_data: result
+std::fs::control::File::try_lock: result
+std::fs::control::File::try_lock_shared: result
+std::fs::control::File::unlock: result
+std::fs::control::copy: result
+std::fs::directory::<DirEntry as Debug>::fmt: result, f
+std::fs::directory::<Names<'a> as Iterator>::next: result, self
+std::fs::directory::<Names<'a>>::new: result
+std::fs::directory::<ReadDir as Debug>::fmt: result, f
+std::fs::directory::<ReadDir as Iterator>::next: result, self
+std::fs::directory::DirEntry::file_name: result
+std::fs::directory::DirEntry::file_type: result
+std::fs::directory::DirEntry::metadata: result
+std::fs::directory::DirEntry::path: result
+std::fs::directory::DirEntryExt::ino: result
+std::fs::directory::read_dir: result
+std::fs::file::<File as Debug>::fmt: result, f
+std::fs::file::<File as Read>::read_exact: result, self, buffer
+std::fs::file::<File as Seek>::seek: result, self
+std::fs::file::<File as Write>::flush: result, self
+std::fs::file::<File as Write>::write_all: result, self
+std::fs::file::File::metadata: result
+std::fs::file::offsets::FileExt::read_at: result, buffer
+std::fs::file::offsets::FileExt::read_exact_at: result, buffer
+std::fs::file::offsets::FileExt::write_all_at: result
+std::fs::file::offsets::FileExt::write_at: result
+std::fs::file::shared::<&File as Read>::read_exact: result, self, buffer
+std::fs::file::shared::<&File as Seek>::seek: result, self
+std::fs::file::shared::<&File as Write>::flush: result, self
+std::fs::file::shared::<&File as Write>::write_all: result, self
+std::fs::file::shared::<Arc<File> as Read>::read_exact: result, self, buffer
+std::fs::file::shared::<Arc<File> as Seek>::seek: result, self
+std::fs::file::shared::<Arc<File> as Write>::flush: result, self
+std::fs::file::shared::<Arc<File> as Write>::write_all: result, self
+std::fs::links::canonicalize: result
+std::fs::links::exists: result
+std::fs::links::hard_link: result
+std::fs::links::read_link: result
+std::fs::links::symlink: result
+std::fs::links::symlink_metadata: result
+std::fs::metadata::metadata: result
+std::fs::options::File::create_new: result
+std::fs::ownership::chown: result
+std::fs::ownership::fchown: result
+std::fs::ownership::lchown: result
+std::fs::read: result
+std::fs::read_to_string: result
+std::fs::remove::remove_file: result
+std::fs::rename::rename: result
+std::fs::status::<Metadata as Debug>::fmt: result, f
+std::fs::status::Metadata::accessed: result
+std::fs::status::Metadata::created: result
+std::fs::status::Metadata::file_type: result
+std::fs::status::Metadata::is_symlink: result
+std::fs::status::Metadata::modified: result
+std::fs::status::Metadata::permissions: result
+std::fs::times::<FileTimes as Debug>::fmt: result, f
+std::fs::times::File::set_modified: result
+std::fs::times::File::set_times: result
+std::fs::times::FileTimes::new: result
+std::fs::times::FileTimes::set_accessed: result
+std::fs::times::FileTimes::set_modified: result
+std::fs::tree::DirBuilder::create: result
+std::fs::tree::DirBuilder::new: result
+std::fs::tree::DirBuilder::recursive: result, self
+std::fs::tree::DirBuilderExt::mode: result, self
+std::fs::tree::create_dir: result
+std::fs::tree::create_dir_all: result
+std::fs::tree::remove_dir: result
+std::fs::tree::remove_dir_all: result
+std::fs::working::current_dir: result
+std::fs::working::current_exe: result
+std::fs::working::set_current_dir: result
+std::fs::write: result
+std::io::buf_read::DynBufRead::fill_buf: result
+std::io::buf_read::DynBufRead::read_line: result, text
+std::io::buf_read::DynBufRead::read_until: result, bytes
+std::io::buf_read::DynBufRead::skip_until: result
+std::io::buf_reader::<BufReader<R> as Debug>::fmt: result, f
+std::io::buf_writer::<BufWriter<W> as Debug>::fmt: result, f
+std::io::buf_writer::<Error as From<IntoInnerError<W>>>::from: result
+std::io::buf_writer::WriterPanicked::into_inner: result
+std::io::error::<Error as Debug>::fmt: result, f
+std::io::error::<Error as From<AllocError>>::from: result
+std::io::input::<Stdin as Debug>::fmt: result, f
+std::io::input::<Stdin as Read>::read_exact: result, self, buffer
+std::io::input::<StdinLock<'_> as BufRead>::consume: self
+std::io::input::<StdinLock<'_> as BufRead>::fill_buf: result, self
+std::io::input::<StdinLock<'_> as BufRead>::read_line: result, self, text
+std::io::input::<StdinLock<'_> as BufRead>::read_until: result, self, bytes
+std::io::input::<StdinLock<'_> as BufRead>::skip_until: result, self
+std::io::input::<StdinLock<'_> as Debug>::fmt: result, f
+std::io::input::<StdinLock<'_> as Read>::read_exact: result, self, buffer
+std::io::input::Stdin::lines: result
+std::io::input::Stdin::lock: result
+std::io::input::Stdin::read_line: result, text
+std::io::input::stdin: result
+std::io::output::DynWrite::flush: result
+std::io::output::DynWrite::write: result
+std::io::output::DynWrite::write_all: result
+std::io::output::DynWrite::write_vectored: result
+std::io::output::Write::write_fmt: result, self
+std::io::output::Write::write_vectored: result, self
+std::io::pipe::<&PipeReader as Read>::read_exact: result, self, buffer
+std::io::pipe::<&PipeWriter as Write>::flush: result, self
+std::io::pipe::<&PipeWriter as Write>::write_all: result, self
+std::io::pipe::<PipeReader as Debug>::fmt: result, f
+std::io::pipe::<PipeReader as Read>::read_exact: result, self, buffer
+std::io::pipe::<PipeWriter as Debug>::fmt: result, f
+std::io::pipe::<PipeWriter as Write>::flush: result, self
+std::io::pipe::<PipeWriter as Write>::write_all: result, self
+std::io::pipe::PipeReader::try_clone: result
+std::io::pipe::PipeWriter::try_clone: result
+std::io::pipe::pipe: result
+std::io::read::DynRead::read: result, buffer
+std::io::read::DynRead::read_exact: result, buffer
+std::io::read::DynRead::read_to_end: result, bytes
+std::io::read::DynRead::read_to_string: result, text
+std::io::read::DynRead::read_vectored: result, buffers
+std::io::read::Read::read_vectored: result, self, buffers
+std::io::seek::DynSeek::rewind: result
+std::io::seek::DynSeek::seek: result
+std::io::seek::DynSeek::seek_relative: result
+std::io::seek::DynSeek::stream_position: result
+std::io::streams::handle!::<$Handle as Debug>::fmt: result, f
+std::io::streams::handle!::<$Handle>::write_fmt: result, self
+std::io::streams::stream!::$function: result
+std::io::streams::stream!::<$Handle>::lock: result
+std::io::streams::writer!::<$Handle as Write>::flush: result, self
+std::io::streams::writer!::<$Handle as Write>::write_all: result, self
+std::io::terminal::IsTerminal::is_terminal: result
+std::io::util::<Empty as BufRead>::consume: self
+std::io::util::empty: result
+std::io::util::sink: result
+std::io::vectored::slices::either_slice!::<$Slice<'_> as Debug>::fmt: result, f
+std::io::vectored::slices::either_slice!::<$Slice<'a>>::advance_slices: buffers
+std::net::dns::Resolver::look_up: result
+std::net::dns::message::Name::new: result
+std::net::dns::message::Name::question: result
+std::net::dns::message::answer_to: result
+std::net::dns::settings::Resolver::of_system: result
+std::net::dns::settings::Resolver::parse: result
+std::net::ip::<IpAddr as Debug>::fmt: result, f
+std::net::ipv4::<Ipv4Addr as Debug>::fmt: result, f
+std::net::ipv6::<Ipv6Addr as Debug>::fmt: result, f
+std::net::lookup::ToSocketAddrs::to_socket_addrs: result
+std::net::socket::<&Socket as Write>::flush: result, self
+std::net::socket::<&Socket as Write>::write_all: result, self
+std::net::socket_addr::<SocketAddr as Debug>::fmt: result, f
+std::net::socket_addr::<SocketAddrV4 as Debug>::fmt: result, f
+std::net::socket_addr::<SocketAddrV6 as Debug>::fmt: result, f
+std::net::tcp::<&TcpStream as Read>::read_exact: result, self, buffer
+std::net::tcp::<&TcpStream as Write>::flush: result, self
+std::net::tcp::<&TcpStream as Write>::write_all: result, self
+std::net::tcp::<Incoming<'_> as Iterator>::next: result, self
+std::net::tcp::<TcpListener as Debug>::fmt: result, f
+std::net::tcp::<TcpStream as Debug>::fmt: result, f
+std::net::tcp::<TcpStream as Read>::read_exact: result, self, buffer
+std::net::tcp::<TcpStream as Write>::flush: result, self
+std::net::tcp::<TcpStream as Write>::write_all: result, self
+std::net::tcp::TcpListener::accept: result
+std::net::tcp::TcpListener::bind: result
+std::net::tcp::TcpListener::incoming: result
+std::net::tcp::TcpListener::local_addr: result
+std::net::tcp::TcpListener::set_nonblocking: result
+std::net::tcp::TcpListener::set_ttl: result
+std::net::tcp::TcpListener::take_error: result
+std::net::tcp::TcpListener::try_clone: result
+std::net::tcp::TcpListener::ttl: result
+std::net::tcp::TcpStream::connect: result
+std::net::tcp::TcpStream::connect_timeout: result
+std::net::tcp::TcpStream::local_addr: result
+std::net::tcp::TcpStream::nodelay: result
+std::net::tcp::TcpStream::peek: result, buffer
+std::net::tcp::TcpStream::peer_addr: result
+std::net::tcp::TcpStream::read_timeout: result
+std::net::tcp::TcpStream::set_nodelay: result
+std::net::tcp::TcpStream::set_nonblocking: result
+std::net::tcp::TcpStream::set_read_timeout: result
+std::net::tcp::TcpStream::set_ttl: result
+std::net::tcp::TcpStream::set_write_timeout: result
+std::net::tcp::TcpStream::shutdown: result
+std::net::tcp::TcpStream::take_error: result
+std::net::tcp::TcpStream::try_clone: result
+std::net::tcp::TcpStream::ttl: result
+std::net::tcp::TcpStream::write_timeout: result
+std::net::udp::<UdpSocket as Debug>::fmt: result, f
+std::net::udp::UdpSocket::bind: result
+std::net::udp::UdpSocket::broadcast: result
+std::net::udp::UdpSocket::connect: result
+std::net::udp::UdpSocket::join_multicast_v4: result
+std::net::udp::UdpSocket::join_multicast_v6: result
+std::net::udp::UdpSocket::leave_multicast_v4: result
+std::net::udp::UdpSocket::leave_multicast_v6: result
+std::net::udp::UdpSocket::local_addr: result
+std::net::udp::UdpSocket::multicast_loop_v4: result
+std::net::udp::UdpSocket::multicast_loop_v6: result
+std::net::udp::UdpSocket::multicast_ttl_v4: result
+std::net::udp::UdpSocket::peek: result, buffer
+std::net::udp::UdpSocket::peek_from: result, buffer
+std::net::udp::UdpSocket::peer_addr: result
+std::net::udp::UdpSocket::read_timeout: result
+std::net::udp::UdpSocket::recv: result, buffer
+std::net::udp::UdpSocket::recv_from: result, buffer
+std::net::udp::UdpSocket::send: result
+std::net::udp::UdpSocket::send_to: result
+std::net::udp::UdpSocket::set_broadcast: result
+std::net::udp::UdpSocket::set_multicast_loop_v4: result
+std::net::udp::UdpSocket::set_multicast_loop_v6: result
+std::net::udp::UdpSocket::set_multicast_ttl_v4: result
+std::net::udp::UdpSocket::set_nonblocking: result
+std::net::udp::UdpSocket::set_read_timeout: result
+std::net::udp::UdpSocket::set_ttl: result
+std::net::udp::UdpSocket::set_write_timeout: result
+std::net::udp::UdpSocket::take_error: result
+std::net::udp::UdpSocket::try_clone: result
+std::net::udp::UdpSocket::ttl: result
+std::net::udp::UdpSocket::write_timeout: result
+std::object::cells::<RefMutex<'_, D> as Debug>::fmt: result, f
+std::object::cells::<RefRefCell<'_, D> as Debug>::fmt: result, f
+std::object::cells::<RefRwLock<'_, D> as Debug>::fmt: result, f
+std::object::cells::show_guards!::<$guard<'_, D> as Debug>::fmt: result, f
+std::object::cells::show_pointers!::<crate::rc::RcTail<D, $cell<D>, O> as Debug>::fmt: result, f
+std::object::cells::show_pointers!::<crate::sync::ArcTail<D, $cell<D>, O> as Debug>::fmt: result, f
+std::object::streams::<BoxDyn<D> as BufRead>::consume: self
+std::object::streams::<BoxDyn<D> as BufRead>::fill_buf: result, self
+std::object::streams::<BoxDyn<D> as BufRead>::read_line: result, self, text
+std::object::streams::<BoxDyn<D> as BufRead>::read_until: result, self, bytes
+std::object::streams::<BoxDyn<D> as BufRead>::skip_until: result, self
+std::object::streams::<BoxDyn<D> as Read>::read: result, self, buffer
+std::object::streams::<BoxDyn<D> as Read>::read_exact: result, self, buffer
+std::object::streams::<BoxDyn<D> as Read>::read_to_end: result, self, bytes
+std::object::streams::<BoxDyn<D> as Read>::read_to_string: result, self, text
+std::object::streams::<BoxDyn<D> as Seek>::rewind: result, self
+std::object::streams::<BoxDyn<D> as Seek>::seek: result, self
+std::object::streams::<BoxDyn<D> as Seek>::seek_relative: result, self
+std::object::streams::<BoxDyn<D> as Seek>::stream_position: result, self
+std::object::streams::<BoxDyn<D> as Write>::flush: result, self
+std::object::streams::<BoxDyn<D> as Write>::write: result, self
+std::object::streams::<BoxDyn<D> as Write>::write_all: result, self
+std::object::streams::<MutDyn<'_, D> as BufRead>::consume: self
+std::object::streams::<MutDyn<'_, D> as BufRead>::fill_buf: result, self
+std::object::streams::<MutDyn<'_, D> as BufRead>::read_line: result, self, text
+std::object::streams::<MutDyn<'_, D> as BufRead>::read_until: result, self, bytes
+std::object::streams::<MutDyn<'_, D> as BufRead>::skip_until: result, self
+std::object::streams::<MutDyn<'_, D> as Read>::read: result, self, buffer
+std::object::streams::<MutDyn<'_, D> as Read>::read_exact: result, self, buffer
+std::object::streams::<MutDyn<'_, D> as Read>::read_to_end: result, self, bytes
+std::object::streams::<MutDyn<'_, D> as Read>::read_to_string: result, self, text
+std::object::streams::<MutDyn<'_, D> as Seek>::rewind: result, self
+std::object::streams::<MutDyn<'_, D> as Seek>::seek: result, self
+std::object::streams::<MutDyn<'_, D> as Seek>::seek_relative: result, self
+std::object::streams::<MutDyn<'_, D> as Seek>::stream_position: result, self
+std::object::streams::<MutDyn<'_, D> as Write>::flush: result, self
+std::object::streams::<MutDyn<'_, D> as Write>::write: result, self
+std::object::streams::<MutDyn<'_, D> as Write>::write_all: result, self
+std::object::text::any_is_opaque!::<$pointer as Debug>::fmt: result, f
+std::os::fd::<BorrowedFd<'_> as Debug>::fmt: result, f
+std::os::fd::<BorrowedFd<'a>>::borrow_raw: result
+std::os::fd::<BorrowedFd<'a>>::try_clone_to_owned: result
+std::os::fd::AsFd::as_fd: result
+std::os::fd::AsRawFd::as_raw_fd: result
+std::os::fd::FromRawFd::from_raw_fd: result
+std::os::fd::IntoRawFd::into_raw_fd: result
+std::os::fd::descriptor_impls!::<$T as From<OwnedFd>>::from: result
+std::os::fd::descriptor_impls!::<OwnedFd as From<$T>>::from: result
+std::os::fd::files::<File as From<OwnedFd>>::from: result
+std::os::fd::files::<OwnedFd as From<File>>::from: result
+std::os::fd::files::File::try_clone: result
+std::os::fd::owned::<OwnedFd as Debug>::fmt: result, f
+std::os::fd::owned::OwnedFd::try_clone: result
+std::os::unix::fs::MetadataExt::atime: result
+std::os::unix::fs::MetadataExt::atime_nsec: result
+std::os::unix::fs::MetadataExt::blksize: result
+std::os::unix::fs::MetadataExt::blocks: result
+std::os::unix::fs::MetadataExt::gid: result
+std::os::unix::fs::MetadataExt::nlink: result
+std::os::unix::fs::MetadataExt::rdev: result
+std::os::unix::fs::MetadataExt::uid: result
+std::os::unix::fs::OpenOptionsExt::custom_flags: result, self
+std::os::unix::fs::OpenOptionsExt::mode: result, self
+std::os::unix::net::<&UnixStream as Read>::read_exact: result, self, buffer
+std::os::unix::net::<&UnixStream as Write>::flush: result, self
+std::os::unix::net::<&UnixStream as Write>::write_all: result, self
+std::os::unix::net::<Incoming<'_> as Iterator>::next: result, self
+std::os::unix::net::<UnixDatagram as Debug>::fmt: result, f
+std::os::unix::net::<UnixListener as Debug>::fmt: result, f
+std::os::unix::net::<UnixStream as Debug>::fmt: result, f
+std::os::unix::net::<UnixStream as Read>::read_exact: result, self, buffer
+std::os::unix::net::<UnixStream as Write>::flush: result, self
+std::os::unix::net::<UnixStream as Write>::write_all: result, self
+std::os::unix::net::UnixDatagram::bind: result
+std::os::unix::net::UnixDatagram::bind_addr: result
+std::os::unix::net::UnixDatagram::connect: result
+std::os::unix::net::UnixDatagram::connect_addr: result
+std::os::unix::net::UnixDatagram::local_addr: result
+std::os::unix::net::UnixDatagram::pair: result
+std::os::unix::net::UnixDatagram::peer_addr: result
+std::os::unix::net::UnixDatagram::read_timeout: result
+std::os::unix::net::UnixDatagram::recv: result, buffer
+std::os::unix::net::UnixDatagram::recv_from: result, buffer
+std::os::unix::net::UnixDatagram::send: result
+std::os::unix::net::UnixDatagram::send_to: result
+std::os::unix::net::UnixDatagram::send_to_addr: result
+std::os::unix::net::UnixDatagram::set_nonblocking: result
+std::os::unix::net::UnixDatagram::set_read_timeout: result
+std::os::unix::net::UnixDatagram::set_write_timeout: result
+std::os::unix::net::UnixDatagram::shutdown: result
+std::os::unix::net::UnixDatagram::take_error: result
+std::os::unix::net::UnixDatagram::try_clone: result
+std::os::unix::net::UnixDatagram::unbound: result
+std::os::unix::net::UnixDatagram::write_timeout: result
+std::os::unix::net::UnixListener::accept: result
+std::os::unix::net::UnixListener::bind: result
+std::os::unix::net::UnixListener::bind_addr: result
+std::os::unix::net::UnixListener::incoming: result
+std::os::unix::net::UnixListener::local_addr: result
+std::os::unix::net::UnixListener::set_nonblocking: result
+std::os::unix::net::UnixListener::take_error: result
+std::os::unix::net::UnixListener::try_clone: result
+std::os::unix::net::UnixStream::connect: result
+std::os::unix::net::UnixStream::connect_addr: result
+std::os::unix::net::UnixStream::local_addr: result
+std::os::unix::net::UnixStream::pair: result
+std::os::unix::net::UnixStream::peer_addr: result
+std::os::unix::net::UnixStream::read_timeout: result
+std::os::unix::net::UnixStream::set_nonblocking: result
+std::os::unix::net::UnixStream::set_read_timeout: result
+std::os::unix::net::UnixStream::set_write_timeout: result
+std::os::unix::net::UnixStream::shutdown: result
+std::os::unix::net::UnixStream::take_error: result
+std::os::unix::net::UnixStream::try_clone: result
+std::os::unix::net::UnixStream::write_timeout: result
+std::os::unix::net::address::<SocketAddr as Debug>::fmt: result, f
+std::os::unix::net::address::SocketAddr::as_pathname: result
+std::os::unix::net::address::SocketAddr::from_pathname: result
+std::os::unix::net::address::SocketAddr::is_unnamed: result
+std::os::unix::net::address::SocketAddrExt::as_abstract_name: result
+std::os::unix::net::address::SocketAddrExt::from_abstract_name: result
+std::os::unix::process::ExitStatusExt::continued: result
+std::os::unix::process::ExitStatusExt::core_dumped: result
+std::os::unix::process::ExitStatusExt::from_raw: result
+std::os::unix::process::ExitStatusExt::into_raw: result
+std::os::unix::process::ExitStatusExt::signal: result
+std::os::unix::process::ExitStatusExt::stopped_signal: result
+std::os::unproved::execve: result
+std::os::unproved::fork: result
+std::os::unproved::kill: result
+std::os::unproved::set_signal_action: result
+std::os::unproved::set_signal_mask: result
+std::os::unproved::wait4: result, status
+std::panic::<AssertUnwindSafe<T> as Debug>::fmt: result, f
+std::panic::hook::<PanicHookInfo<'a>>::location: result
+std::panic::hook::<PanicHookInfo<'a>>::payload: result
+std::panic::hook::<PanicHookInfo<'a>>::payload_as_str: result
+std::panic::hook::take_hook: result
+std::panic::location::<Location<'_> as Debug>::fmt: result, f
+std::panic::location::<Location<'a>>::caller: result
+std::panic::location::<Location<'a>>::column: result
+std::panic::location::<Location<'a>>::file: result
+std::panic::location::<Location<'a>>::line: result
+std::path::<RefPath<'_> as Debug>::fmt: result, f
+std::path::<RefPath<'a>>::display: result
+std::path::<RefPath<'a>>::file_prefix: result
+std::path::<RefPath<'a>>::to_string_lossy: result
+std::path::<RefPath<'b> as DerefUnsized<'a>>::deref: result
+std::path::boxed::<BoxPath as Debug>::fmt: result, f
+std::path::boxed::<BoxPath as DerefUnsized<'a>>::deref: result
+std::path::buffer::<PathBuf as Debug>::fmt: result, f
+std::path::buffer::<PathBuf as DerefUnsized<'a>>::deref: result
+std::path::buffer::<PathBuf as Extend<P>>::extend: self
+std::path::buffer::PathBuf::capacity: result
+std::path::components::<Ancestors<'_> as Debug>::fmt: result, f
+std::path::components::<Component<'_> as Debug>::fmt: result, f
+std::path::components::<Components<'_> as Debug>::fmt: result, f
+std::path::components::<Iter<'_> as Debug>::fmt: result, f
+std::path::cow::<CowPath<'b> as DerefUnsized<'a>>::deref: result
+std::path::is_separator: result
+std::path::queries::<RefPath<'_>>::canonicalize: result
+std::path::queries::<RefPath<'_>>::exists: result
+std::path::queries::<RefPath<'_>>::is_dir: result
+std::path::queries::<RefPath<'_>>::is_file: result
+std::path::queries::<RefPath<'_>>::is_symlink: result
+std::path::queries::<RefPath<'_>>::metadata: result
+std::path::queries::<RefPath<'_>>::read_dir: result
+std::path::queries::<RefPath<'_>>::read_link: result
+std::path::queries::<RefPath<'_>>::symlink_metadata: result
+std::path::queries::<RefPath<'_>>::try_exists: result
+std::path::queries::absolute: result
+std::path::shared::shared_path!::<$Path as Debug>::fmt: result, f
+std::path::shared::shared_path!::<$Path as DerefUnsized<'a>>::deref: result
+std::path::shared::shared_path!::<$Path>::ptr_eq: result
+std::path::shared::shared_path!::<$Path>::strong_count: result
+std::process::<ExitCode as Debug>::fmt: result, f
+std::process::child::<Child as Debug>::fmt: result, f
+std::process::child::<ChildStderr as Debug>::fmt: result, f
+std::process::child::<ChildStderr as Read>::read: result, self, buffer
+std::process::child::<ChildStdin as Debug>::fmt: result, f
+std::process::child::<ChildStdin as Write>::flush: result, self
+std::process::child::<ChildStdin as Write>::write: result, self
+std::process::child::<ChildStdout as Debug>::fmt: result, f
+std::process::child::<ChildStdout as Read>::read: result, self, buffer
+std::process::child::Child::id: result
+std::process::child::Child::kill: result, self
+std::process::child::Child::try_wait: result, self
+std::process::child::Child::wait: result, self
+std::process::child::Child::wait_with_output: result
+std::process::command::<CommandArgs<'a> as Iterator>::next: result, self
+std::process::command::<CommandEnvs<'a> as Iterator>::next: result, self
+std::process::command::Command::arg: result, self
+std::process::command::Command::args: result, self
+std::process::command::Command::current_dir: result, self
+std::process::command::Command::env: result, self
+std::process::command::Command::env_clear: result, self
+std::process::command::Command::env_remove: result, self
+std::process::command::Command::envs: result, self
+std::process::command::Command::get_args: result
+std::process::command::Command::get_current_dir: result
+std::process::command::Command::get_envs: result
+std::process::command::Command::get_program: result
+std::process::command::Command::new: result
+std::process::command::Command::stderr: result, self
+std::process::command::Command::stdin: result, self
+std::process::command::Command::stdout: result, self
+std::process::command::Stdio::inherit: result
+std::process::command::Stdio::null: result
+std::process::command::Stdio::piped: result
+std::process::id: result
+std::process::launch::Command::output: result, self
+std::process::launch::Command::spawn: result, self
+std::process::launch::Command::status: result, self
+std::process::status::<ExitStatus as Debug>::fmt: result, f
+std::process::status::<ExitStatus as Default>::default: result
+std::rc::object::counts::unproved::downcast!::<Rc<dyn Any + $bound + 'b>>::downcast: result
+std::rc::weak::<Rc<T>>::as_ptr: result
+std::rc::weak::<Rc<T>>::downgrade: result
+std::rc::weak::<Rc<T>>::strong_count: result
+std::rc::weak::<Rc<T>>::weak_count: result
+std::rc::weak::<Weak<T> as Clone>::clone: result
+std::rc::weak::<Weak<T> as Debug>::fmt: result, f
+std::rc::weak::<Weak<T> as Default>::default: result
+std::rc::weak::<Weak<T>>::as_ptr: result
+std::rc::weak::<Weak<T>>::new: result
+std::rc::weak::<Weak<T>>::ptr_eq: result
+std::rc::weak::<Weak<T>>::strong_count: result
+std::rc::weak::<Weak<T>>::upgrade: result
+std::rc::weak::<Weak<T>>::weak_count: result
+std::shared::<ArcSlice<T> as Debug>::fmt: result, f
+std::shared::<ArcStr as Debug>::fmt: result, f
+std::shared::<RcSlice<T> as Debug>::fmt: result, f
+std::shared::<RcStr as Debug>::fmt: result, f
+std::shared::shared_slice!::<$Slice<T> as From<CowSlice<'a, T>>>::from: result
+std::shared::shared_slice!::<$Slice<T>>::strong_count: result
+std::shared::shared_text!::<$Text>::strong_count: result
+std::shared::weak::<ArcWeakSlice<T>>::upgrade: result
+std::shared::weak::<RcWeakSlice<T>>::upgrade: result
+std::shared::weak::ArcWeakStr::upgrade: result
+std::shared::weak::RcWeakStr::upgrade: result
+std::shared::weak::weak_form!::<$Strong<$T>>::downgrade: result
+std::shared::weak::weak_form!::<$Strong<$T>>::weak_count: result
+std::shared::weak::weak_form!::<$Weak<$T> as Clone>::clone: result
+std::shared::weak::weak_form!::<$Weak<$T> as Debug>::fmt: result, f
+std::shared::weak::weak_form!::<$Weak<$T>>::ptr_eq: result
+std::shared::weak::weak_form!::<$Weak<$T>>::strong_count: result
+std::shared::weak::weak_form!::<$Weak<$T>>::weak_count: result
+std::string::<String as Extend<&'a char>>::extend: self
+std::string::<String as Extend<&'a str>>::extend: self
+std::string::<String as Extend<String>>::extend: self
+std::string::<String as Extend<char>>::extend: self
+std::string::FromUtf8Error::utf8_error: result
+std::string::box_str::<String as Extend<BoxStr>>::extend: self
+std::string::byte_order::String::from_utf16be: result
+std::string::byte_order::String::from_utf16be_lossy: result
+std::string::byte_order::String::from_utf16le: result
+std::string::byte_order::String::from_utf16le_lossy: result
+std::string::decoding::String::from_utf16: result
+std::string::decoding::String::from_utf16_lossy: result
+std::string::drain::<Drain<'_> as Debug>::fmt: result, f
+std::string::unproved::String::as_mut_vec: result, self
+std::sync::arc::object::counts::unproved::downcast!::<Arc<dyn Any + $bound + 'b>>::downcast: result
+std::sync::arc::object::forms::counted_pointers!::<$strong<D, $cell>>::downgrade: result
+std::sync::arc::object::forms::counted_pointers!::<$strong<D, $cell>>::ptr_eq: result
+std::sync::arc::object::forms::counted_pointers!::<$strong<D, $cell>>::strong_count: result
+std::sync::arc::object::forms::counted_pointers!::<$strong<D, $cell>>::weak_count: result
+std::sync::arc::object::forms::counted_pointers!::<$weak<D, $cell> as Clone>::clone: result
+std::sync::arc::object::forms::counted_pointers!::<$weak<D, $cell>>::new: result
+std::sync::arc::object::forms::counted_pointers!::<$weak<D, $cell>>::ptr_eq: result
+std::sync::arc::object::forms::counted_pointers!::<$weak<D, $cell>>::strong_count: result
+std::sync::arc::object::forms::counted_pointers!::<$weak<D, $cell>>::upgrade: result
+std::sync::arc::object::forms::counted_pointers!::<$weak<D, $cell>>::weak_count: result
+std::sync::arc::object::forms::from_boxed_dyn!::<$plain<D> as From<BoxDyn<D>>>::from: result
+std::sync::arc::weak::<Arc<T>>::as_ptr: result
+std::sync::arc::weak::<Arc<T>>::downgrade: result
+std::sync::arc::weak::<Arc<T>>::strong_count: result
+std::sync::arc::weak::<Arc<T>>::weak_count: result
+std::sync::arc::weak::<Weak<T> as Clone>::clone: result
+std::sync::arc::weak::<Weak<T> as Debug>::fmt: result, f
+std::sync::arc::weak::<Weak<T> as Default>::default: result
+std::sync::arc::weak::<Weak<T>>::as_ptr: result
+std::sync::arc::weak::<Weak<T>>::new: result
+std::sync::arc::weak::<Weak<T>>::ptr_eq: result
+std::sync::arc::weak::<Weak<T>>::strong_count: result
+std::sync::arc::weak::<Weak<T>>::upgrade: result
+std::sync::arc::weak::<Weak<T>>::weak_count: result
+std::sync::barrier::<Barrier as Debug>::fmt: result, f
+std::sync::barrier::Barrier::new: result
+std::sync::barrier::Barrier::wait: result
+std::sync::barrier::BarrierWaitResult::is_leader: result
+std::sync::lazy_lock::<LazyLock<T, F> as Debug>::fmt: result, f
+std::sync::lazy_lock::<LazyLock<T, F> as Deref>::deref: result
+std::sync::lazy_lock::<LazyLock<T, F>>::force: result
+std::sync::lazy_lock::<LazyLock<T, F>>::new: result
+std::sync::mutex::<Mutex<T, L> as Debug>::fmt: result, f
+std::sync::mutex::<Mutex<T, L>>::into_inner: result
+std::sync::mutex::<Mutex<T> as Default>::default: result
+std::sync::mutex::<Mutex<T> as From<T>>::from: result
+std::sync::mutex::<Mutex<T>>::new: result
+std::sync::mutex::at_once::<Mutex<T, L>>::get_mut: result, self
+std::sync::mutex::at_once::<Mutex<T>>::try_lock: result
+std::sync::mutex::condvar::<Condvar as Debug>::fmt: result, f
+std::sync::mutex::condvar::Condvar::listen: result
+std::sync::mutex::condvar::Condvar::new: result
+std::sync::mutex::object::<MutexGuardDyn<'b, D> as DerefUnsized<'a>>::deref: result
+std::sync::mutex::object::<RefMutex<'_, D> as Clone>::clone: result
+std::sync::mutex::object::<RefMutex<'a, D> as FromSized<&'a Mutex<T>>>::from_sized: result
+std::sync::mutex::object::<RefMutex<'a, D>>::lock: result
+std::sync::mutex::object::<RefMutex<'a, D>>::try_lock: result
+std::sync::mutex::object::<RefMutex<'b, D> as DerefUnsized<'a>>::deref: result
+std::sync::once::<Once as Debug>::fmt: result, f
+std::sync::once::Once::is_completed: result
+std::sync::once::Once::new: result
+std::sync::once_lock::<OnceLock<T> as Clone>::clone: result
+std::sync::once_lock::<OnceLock<T> as Debug>::fmt: result, f
+std::sync::once_lock::<OnceLock<T> as Default>::default: result
+std::sync::once_lock::<OnceLock<T> as From<T>>::from: result
+std::sync::once_lock::<OnceLock<T>>::get: result
+std::sync::once_lock::<OnceLock<T>>::get_mut: result, self
+std::sync::once_lock::<OnceLock<T>>::get_or_init: result
+std::sync::once_lock::<OnceLock<T>>::into_inner: result
+std::sync::once_lock::<OnceLock<T>>::new: result
+std::sync::once_lock::<OnceLock<T>>::take: result, self
+std::sync::once_lock::<OnceLock<T>>::wait: result
+std::sync::promise::<Promise<'_, B>>::notify_all: flag
+std::sync::rw_lock::<RwLock<T, L>>::get_mut: result, self
+std::sync::rw_lock::<RwLock<T, L>>::into_inner: result
+std::sync::rw_lock::<RwLock<T> as Debug>::fmt: result, f
+std::sync::rw_lock::<RwLock<T> as Default>::default: result
+std::sync::rw_lock::<RwLock<T> as From<T>>::from: result
+std::sync::rw_lock::<RwLock<T>>::new: result
+std::sync::rw_lock::<RwLock<T>>::try_read: result
+std::sync::rw_lock::<RwLock<T>>::try_write: result
+std::sync::rw_lock::object::<RefRwLock<'_, D> as Clone>::clone: result
+std::sync::rw_lock::object::<RefRwLock<'a, D> as FromSized<&'a RwLock<T>>>::from_sized: result
+std::sync::rw_lock::object::<RefRwLock<'a, D>>::read: result
+std::sync::rw_lock::object::<RefRwLock<'a, D>>::try_read: result
+std::sync::rw_lock::object::<RefRwLock<'a, D>>::try_write: result
+std::sync::rw_lock::object::<RefRwLock<'a, D>>::write: result
+std::sync::rw_lock::object::<RefRwLock<'b, D> as DerefUnsized<'a>>::deref: result
+std::sync::rw_lock::object::<RwLockReadGuardDyn<'b, D> as DerefUnsized<'a>>::deref: result
+std::sync::rw_lock::object::<RwLockWriteGuardDyn<'b, D> as DerefUnsized<'a>>::deref: result
+std::task::<Waker as From<Arc<W>>>::from: result
+std::task::raw::<RawWaker as Debug>::fmt: result, f
+std::task::raw::<RawWakerVTable as Debug>::fmt: result, f
+std::task::raw::FromRawWaker::from_raw: result
+std::task::raw::RawWaker::new: result
+std::task::raw::RawWakerVTable::new: result
+std::third_party::equivalent::traits::LooseComparable::compare: result
+std::third_party::equivalent::traits::LooseEquivalent::equivalent: result
+std::thread::builder::Builder::name: result
+std::thread::builder::Builder::new: result
+std::thread::builder::Builder::stack_size: result
+std::thread::current::<Thread as Debug>::fmt: result, f
+std::thread::current::Thread::id: result
+std::thread::current::Thread::name: result
+std::thread::current::current: result
+std::thread::local_key::<AccessError as Debug>::fmt: result, f
+std::thread::local_key::<LocalKey<Cell<T>, D>>::get: result
+std::thread::local_key::<LocalKey<Cell<T>, D>>::replace: result
+std::thread::local_key::<LocalKey<Cell<T>, D>>::take: result
+std::thread::local_key::<LocalKey<RefCell<T>, D>>::replace: result
+std::thread::local_key::<LocalKey<RefCell<T>, D>>::take: result
+std::thread::local_key::<LocalKey<RefCell<T>, D>>::with_borrow: result
+std::thread::local_key::<LocalKey<RefCell<T>, D>>::with_borrow_mut: result
+std::thread::local_key::<LocalKey<T, D> as Clone>::clone: result
+std::thread::local_key::<LocalKey<T, D>>::new: result
+std::thread::local_key::<LocalKey<T, D>>::try_with: result
+std::thread::local_key::<LocalKey<T, D>>::with: result
+std::thread::local_key::Declaration::initial: result
+std::thread::local_key::Declaration::is_const: result
+std::thread::local_key::Declaration::lent: result
+std::thread::local_key::Declaration::store: result
+std::thread::panicking: result
+std::thread::parallelism::available_parallelism: result
+std::thread::scoped::<Scope<'env>>::defer: result
+std::thread::scoped::handle::<ScopedJoinHandle<'env, T>>::is_finished: result
+std::thread::sleeping::try_sleep: result
+std::time::instant::<Instant as Debug>::fmt: result, f
+std::time::instant::Instant::try_now: result
+std::time::system::<SystemTime as Debug>::fmt: result, f
+std::time::system::<SystemTimeError as Debug>::fmt: result, f
+std::vec::<Drain<'_, T> as Debug>::fmt: result, f
+std::vec::<IntoIter<T, A> as Debug>::fmt: result, f

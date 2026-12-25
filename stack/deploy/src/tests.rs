@@ -652,6 +652,26 @@ fn actions_workflows_pin_shas_validate_inputs_and_use_oidc() {
 }
 
 #[test]
+fn a_workflow_builds_before_it_logs_in_and_deploys_one_branch() {
+    let cfg = CiDeploy::new(notes(), "registry.example.com", "role").unwrap().branch("release/v1").unwrap();
+    for (yaml, login) in [
+        (actions::gcp_workflow_yaml(&cfg), "uses: google-github-actions/auth@"),
+        (actions::aws_workflow_yaml(&cfg), "uses: aws-actions/configure-aws-credentials@"),
+        (actions::azure_workflow_yaml(&cfg), "uses: azure/login@"),
+    ] {
+        let at = |text: &str| {
+            assert_eq!(yaml.matches(text).count(), 1, "{text} in\n{yaml}");
+            yaml.find(text).unwrap()
+        };
+        // What the build copies or runs has nothing to steal: no token of the checkout, no login yet.
+        assert!(at("          persist-credentials: false\n") < at("docker build "), "{yaml}");
+        assert!(at("docker build ") < at(login) && at(login) < at("docker push "), "{yaml}");
+        // A run by hand can be started from any branch; the job then does nothing unless it is this one.
+        assert!(at("workflow_dispatch:") < at("  deploy:\n    if: \"github.ref == 'refs/heads/release/v1'\"\n"), "{yaml}");
+    }
+}
+
+#[test]
 fn actions_rejects_unsafe_fields() {
     assert_eq!(
         CiDeploy::new(notes(), "", "role"),

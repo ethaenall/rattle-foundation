@@ -357,6 +357,57 @@ fn binary_formats_write_the_bytes_of_their_specifications() {
     }
 }
 
+/// What a run holds in memory. (Not under Rattle: the program that runs the tests there has an allocator, and there is one
+/// in a program.)
+#[cfg(panic = "unwind")]
+mod memory {
+    use super::*;
+
+    /// Counts what each thread has allocated and not freed.
+    struct Counting;
+
+    thread_local! {
+        /// The bytes that this thread holds, and the most it has held.
+        static HELD: std::cell::Cell<(isize, isize)> = const { std::cell::Cell::new((0, 0)) };
+    }
+
+    // SAFETY: every call goes to `System` as it came; beside it only a cell of the thread changes.
+    unsafe impl std::alloc::GlobalAlloc for Counting {
+        unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+            let _ = HELD.try_with(|held| {
+                let now = held.get().0 + layout.size() as isize;
+                held.set((now, held.get().1.max(now)));
+            });
+            // SAFETY: the caller's promise about `layout`.
+            unsafe { std::alloc::System.alloc(layout) }
+        }
+
+        unsafe fn dealloc(&self, at: *mut u8, layout: std::alloc::Layout) {
+            let _ = HELD.try_with(|held| held.set((held.get().0 - layout.size() as isize, held.get().1)));
+            // SAFETY: the caller's promise about `at` and `layout`.
+            unsafe { std::alloc::System.dealloc(at, layout) }
+        }
+    }
+
+    #[global_allocator]
+    static ALLOCATOR: Counting = Counting;
+
+    #[test]
+    fn an_array_takes_memory_for_the_items_it_has_and_not_for_those_it_claims() {
+        // Arrays in arrays, each of which says that it has 4,000 items, and 4,000 bytes that no item begins with.
+        for (format, head, junk) in [(Format::Cbor, [0x99, 0x0f, 0xa0], 0xff), (Format::MessagePack, [0xdc, 0x0f, 0xa0], 0xc1)] {
+            let bytes = [head.repeat(json::MAX_DEPTH), vec![junk; 4000]].concat();
+            let before = HELD.with(|held| {
+                held.set((held.get().0, held.get().0));
+                held.get().0
+            });
+            assert!(format.decode(&bytes).is_err());
+            let most = HELD.with(|held| held.get().1) - before;
+            assert!(most < 100_000, "{format:?} took {most} bytes for {}", bytes.len());
+        }
+    }
+}
+
 #[test]
 fn decoders_refuse_what_is_not_one_value() {
     let refused = [
@@ -564,4 +615,16 @@ fn a_protected_function_answers_401_until_the_caller_signs_in() {
         assert!(response.headers().iter().any(|(n, v)| n == "x-layer" && v == "balance"));
     }
     assert_eq!(BALANCE_RUNS.load(Ordering::SeqCst), 1);
+}
+
+/// The keys come from whoever wrote the input. A `HashMap` or `HashSet` made with its default hasher starts from a
+/// fixed value in a build with Rattle (rattle/library/std/README.md), so keys that collide can be chosen in advance.
+#[test]
+fn keys_from_the_wire_are_kept_in_no_set_with_a_fixed_hash() {
+    for (file, source) in [("format.rs", include_str!("format.rs"))] {
+        for (n, line) in source.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or("");
+            assert!(!code.contains("HashMap") && !code.contains("HashSet"), "{file}:{}: {line}", n + 1);
+        }
+    }
 }

@@ -45,14 +45,14 @@ impl char {
     }
 
     #[inline]
-    pub fn is_lowercase(self) -> bool
+    pub const fn is_lowercase(self) -> bool
         ensures { self < 0x80 → result ≡ specs.char.is_ascii_lowercase self }
     {
         if self.is_ascii() { self.is_ascii_lowercase() } else { has(self, LOWERCASE) }
     }
 
     #[inline]
-    pub fn is_uppercase(self) -> bool
+    pub const fn is_uppercase(self) -> bool
         ensures { self < 0x80 → result ≡ specs.char.is_ascii_uppercase self }
     {
         if self.is_ascii() { self.is_ascii_uppercase() } else { has(self, UPPERCASE) }
@@ -173,7 +173,7 @@ impl ExactSizeIterator for CaseMapping {
 }
 
 #[inline]
-fn has(character: char, property: u8) -> bool {
+const fn has(character: char, property: u8) -> bool {
     properties(character) & property != 0
 }
 

@@ -23,6 +23,7 @@ impl<T, I: Iterator<Item = T>> Iterator for Enumerate<I> {
 
     ghost next_gives = { specs.iter.Enumerates I-Iterator.next_gives };
     ghost remaining = { specs.remaining.enumerating I-Iterator.remaining };
+    ghost has_left = { λ it. I-Iterator.has_left it.source };
 
     #[inline]
     fn next(&mut self) -> Option<(usize, T)>
@@ -92,6 +93,7 @@ impl<T, I: Iterator<Item = T>> Iterator for Take<I> {
 
     ghost next_gives = { specs.iter.Limits I-Iterator.next_gives };
     ghost remaining = { specs.remaining.limiting I-Iterator.next_gives };
+    ghost has_left = { λ it. specs.hints.mapped (λ all. min all it.count) (I-Iterator.has_left it.source) };
 
     #[inline]
     fn next(&mut self) -> Option<T> {
@@ -169,6 +171,7 @@ impl<T: Drop, I: Iterator<Item = T>> Iterator for Skip<I> {
 
     ghost next_gives = { specs.iter.Skips I-Iterator.next_gives };
     ghost remaining = { specs.remaining.skipping I-Iterator.remaining };
+    ghost has_left = { λ it. specs.hints.mapped (λ all. all - it.count) (I-Iterator.has_left it.source) };
 
     #[inline]
     fn next(&mut self) -> Option<T> {
@@ -186,11 +189,12 @@ impl<T: Drop, I: Iterator<Item = T>> Iterator for Skip<I> {
         if self.count == 0 {
             return self.nth_of_rest(index);
         }
+        if let Some(all) = self.count.checked_add(index) {
+            self.count = 0;
+            return self.iter.nth(all);
+        }
 
         let first = Self::next(self);
-        if index == 0 {
-            return first;
-        }
         first?;
         let later = index - 1;
         self.nth_of_rest(later)
@@ -259,16 +263,67 @@ impl<I: ExactSizeIterator> StepBy<I> {
     }
 }
 
+impl<T: Drop, I: Iterator<Item = T>> StepBy<I> {
+    /// `next`, but it takes the first item of all by the source's `next`.
+    #[inline]
+    pub(super) fn next_by_next(&mut self) -> Option<T>
+        ensures { specs.iter.StepsBy I-Iterator.next_gives self.old result self.new }
+    {
+        if replace(&mut self.has_started, true) { self.iter.nth(self.gap) } else { first(&mut self.iter) }
+    }
+
+    /// One jump, unless its length is too large for a `usize`.
+    fn nth_of_started(&mut self, index: usize) -> Option<T>
+        requires { self.old.has_started ≡ true }
+        ensures {
+            specs.iter.SkipsThenYields (specs.iter.StepsBy I-Iterator.next_gives) self.old index result self.new
+        }
+    {
+        if let Some(step) = self.gap.checked_add(1) {
+            if let Some(count) = index.checked_add(1) {
+                if let Some(all) = count.checked_mul(step) {
+                    return self.iter.nth(all - 1);
+                }
+            }
+        }
+        let mut left = index;
+        loop {
+            let item = Self::next(self)?;
+            if left == 0 {
+                return Some(item);
+            }
+            left -= 1;
+        }
+    }
+}
+
 impl<T: Drop, I: Iterator<Item = T>> Iterator for StepBy<I> {
     type Item = T;
 
     ghost next_gives = { specs.iter.StepsBy I-Iterator.next_gives };
     ghost remaining = { specs.remaining.stepping I-Iterator.remaining };
+    ghost has_left = {
+        λ it. specs.hints.mapped (specs.hints.kept (cond it.has_started it.gap 0) it.gap) (I-Iterator.has_left it.source)
+    };
 
     #[inline]
     fn next(&mut self) -> Option<T> {
         let gap = if replace(&mut self.has_started, true) { self.gap } else { 0 };
         self.iter.nth(gap)
+    }
+
+    /// It takes the first item by `next`, as rustc's does.
+    fn nth(&mut self, index: usize) -> Option<T> {
+        if !self.has_started {
+            let first = self.next_by_next();
+            if index == 0 {
+                return first;
+            }
+            first?;
+            let later = index - 1;
+            return self.nth_of_started(later);
+        }
+        self.nth_of_started(index)
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {

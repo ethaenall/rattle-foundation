@@ -91,12 +91,15 @@ impl<'a> Walk<'a> {
                 self.compare_by_impl(todo, span, place, constant, target)
             }
             PatternKind::Equal(constant) => {
+                self.refuse_nan(Some(constant));
                 then!(self, todo, after self.operand(todo, constant), [
                     Task::Compare(span, place, BinaryOp::Eq, target)
                 ]);
             }
             PatternKind::Between(low, high, is_inclusive) => {
                 crate::exhaustive::check_range(&mut self.cx, self.tree, pattern);
+                self.refuse_nan(low);
+                self.refuse_nan(high);
                 let below = if is_inclusive {
                     BinaryOp::Le
                 } else {

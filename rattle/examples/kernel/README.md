@@ -78,7 +78,7 @@ What is `unsupported`: a declaration that takes a name under `Prim`, which `antt
 `BUILD SOURCE OUTPUT` is a command that builds the program from a copy of this folder.
 
 ```sh
-cd ../..; bazel build //examples/kernel/cli                        # with its proofs, about 30 seconds after the standard library's
+(cd ../..; bazel build //examples/kernel/cli)                      # with its proofs, about 30 seconds after the standard library's
 python3 tools/round_trip.py ../../bazel-bin/examples/kernel/cli/cli
 ```
 

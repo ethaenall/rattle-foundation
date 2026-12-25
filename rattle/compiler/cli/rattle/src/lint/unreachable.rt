@@ -1,0 +1,316 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Finds code after something that always leaves, such as a `return`.
+//! No type is known here, so a method that never returns counts as one that may.
+
+use super::Finding;
+use super::crate_items::{CrateItems, Found, Want};
+use super::levels::{Lint, token_from};
+use super::page::{Page, line_of, start_of};
+use super::tokens::only_reads;
+use base::{ItemId, Span};
+use std::collections::HashSet;
+use syntax::{AnyNode, Form, ItemKind, TypeKind};
+
+/// What happens after a piece of code.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Flow<'a> {
+    /// It may go on.
+    On,
+    /// It never does, because of what has this name and starts there.
+    Left(&'a str, usize),
+    /// The same, and a warning says so already.
+    Told,
+}
+
+/// How the code in a node may leave it.
+#[derive(Clone, Copy)]
+struct Ways {
+    /// Whether anything in it does.
+    any: bool,
+    /// By a `break` with no label.
+    breaks: bool,
+    /// By one with a label, or by a macro's text.
+    may_break_more: bool,
+}
+
+const NONE: Ways = Ways { any: false, breaks: false, may_break_more: false };
+
+#[derive(Drop)]
+pub struct Code<'a, 'p> {
+    pub page: &'p Page<'a>,
+    pub items: &'p CrateItems<'a>,
+    /// The module that the function is in.
+    pub module: ItemId,
+    /// Where its body starts.
+    pub start: usize,
+    /// The names that the body has for itself.
+    pub local: &'p HashSet<&'a str>,
+}
+
+/// Each node comes with the place of its first child in the list, which the others follow.
+type Nodes<'t> = Vec<(AnyNode<'t>, usize)>;
+
+#[never_panics]
+pub fn add_unreachable(code: &Code<'_, '_>, root: AnyNode<'_>, findings: &mut Vec<Finding>) {
+    let mut nodes: Nodes<'_> = vec![(root, 0)];
+    let mut next = 0usize;
+    while let Some(&(node, _)) = nodes.get(next) {
+        let first = nodes.len();
+        if let Some(it) = nodes.get_mut(next) {
+            it.1 = first;
+        }
+        let children = node.children();
+        for index in 0..children.len() {
+            if let Some(child) = children.get(index) {
+                nodes.push((child, 0));
+            }
+        }
+        next = next.saturating_add(1);
+    }
+
+    // Each node comes after the one that it is in, so the last come first.
+    let (mut flows, mut ways) = (vec![Flow::On; nodes.len()], vec![NONE; nodes.len()]);
+    for index in (0..nodes.len()).rev() {
+        let Some(&(node, first)) = nodes.get(index) else {
+            continue;
+        };
+        let end = first.saturating_add(node.children().len());
+        let inner = flows.get(first..end).unwrap_or(&[]).to_vec();
+        let leaving = ways_of(code, node, ways.get(first..end).unwrap_or(&[]));
+        let flow = if node.form() == Form::Block {
+            after_block(code, node, &inner, findings)
+        } else {
+            flow_after(code, node, &inner, leaving)
+        };
+        if let (Some(all), Some(one)) = (ways.get_mut(index), flows.get_mut(index)) {
+            // A `break` in a loop is that loop's.
+            let is_loop = matches!(node.form(), Form::Loop | Form::While | Form::For);
+            *all = Ways {
+                any: leaving.any,
+                breaks: leaving.breaks && !is_loop,
+                may_break_more: leaving.may_break_more,
+            };
+            *one = flow;
+        }
+    }
+}
+
+#[never_panics]
+fn ways_of(code: &Code<'_, '_>, node: AnyNode<'_>, inner: &[Ways]) -> Ways {
+    match node.form() {
+        // No `break` leaves these.
+        Form::Closure | Form::AsyncClosure | Form::Async | Form::ItemStatement => return NONE,
+        Form::Macro => {
+            let name = known_macro(code, node);
+            return Ways {
+                any: name.is_none_or(panics),
+                breaks: false,
+                may_break_more: name.is_none(),
+            };
+        }
+        _ => {}
+    }
+    let mut all = NONE;
+    for it in inner {
+        all.any |= it.any;
+        all.breaks |= it.breaks;
+        all.may_break_more |= it.may_break_more;
+    }
+    all.any |= matches!(node.form(), Form::Break | Form::Continue | Form::Loop | Form::Return);
+    if node.form() == Form::Break {
+        let has_label = node.children().get(0).is_some_and(|it| it.form() != Form::Absent);
+        all.breaks |= !has_label;
+        all.may_break_more |= has_label;
+    }
+    all
+}
+
+/// Adds a finding for the first statement after one that leaves.
+#[never_panics]
+fn after_block<'a>(
+    code: &Code<'a, '_>,
+    block: AnyNode<'_>,
+    inner: &[Flow<'a>],
+    findings: &mut Vec<Finding>,
+) -> Flow<'a> {
+    let Some(at) = inner.iter().position(|it| *it != Flow::On) else {
+        return Flow::On;
+    };
+    let Some(&Flow::Left(what, start)) = inner.get(at) else {
+        return Flow::Told;
+    };
+    let statements = block.children();
+    for index in at.saturating_add(1)..statements.len() {
+        let Some(it) = statements.get(index) else {
+            break;
+        };
+        // An item isn't run, and neither is a proof.
+        let form = if it.form() == Form::Statement { form_in(it, 0) } else { it.form() };
+        if matches!(form, Form::ItemStatement | Form::GhostMacro)
+            || token_from(code.page.text, code.start_of(it)).1 == ";"
+        {
+            continue;
+        }
+        let (line, mark) = (line_of(code.page, start), if panics(what) { "!" } else { "" });
+        findings.push(Finding {
+            lint: Lint::UnreachableCode,
+            span: code.span_of(it),
+            message: format!(
+                "unreachable code: nothing runs after the `{what}{mark}` on line {line}, so remove one of the two"
+            ),
+        });
+        return Flow::Told;
+    }
+    Flow::Left(what, start)
+}
+
+#[never_panics]
+fn flow_after<'a>(
+    code: &Code<'a, '_>,
+    node: AnyNode<'_>,
+    inner: &[Flow<'a>],
+    ways: Ways,
+) -> Flow<'a> {
+    let flow_of = |index: usize| inner.get(index).copied().unwrap_or(Flow::On);
+    let start = code.start_of(node);
+    match node.form() {
+        Form::Return => Flow::Left("return", start),
+        Form::Break => Flow::Left("break", start),
+        Form::Continue => Flow::Left("continue", start),
+        Form::Macro => match known_macro(code, node) {
+            Some(name) if panics(name) => Flow::Left(name, start),
+            _ => Flow::On,
+        },
+        // A jump in an argument comes before the call.
+        Form::Call if ways.any => Flow::On,
+        Form::Call => match called(code, node) {
+            Some(name) => Flow::Left(name, start),
+            None => Flow::On,
+        },
+
+        Form::Statement | Form::Unsafe => flow_of(0),
+        Form::LetStatement | Form::Arm => flow_of(2),
+        Form::Labeled if !ways.may_break_more => flow_of(1),
+        Form::Loop if flow_of(1) == Flow::Told => Flow::Told,
+        Form::Loop if !ways.breaks && !ways.may_break_more => Flow::Left("loop", start),
+        // What it would choose from is what can't be reached.
+        Form::If | Form::Match if flow_of(0) != Flow::On => Flow::Told,
+        Form::If => both(flow_of(1), flow_of(2), Flow::Left("if", start)),
+        Form::Match if flow_of(1) == Flow::Told => Flow::Told,
+        Form::Match if flow_of(1) != Flow::On => Flow::Left("match", start),
+        // Only a `match` asks for the flow of its arms.
+        Form::List => {
+            let mut all = Flow::On;
+            for (index, it) in inner.iter().enumerate() {
+                all = if index == 0 { *it } else { both(all, *it, *it) };
+            }
+            all
+        }
+        _ => Flow::On,
+    }
+}
+
+/// `left` is for when both leave.
+#[never_panics]
+fn both<'a>(one: Flow<'a>, other: Flow<'a>, left: Flow<'a>) -> Flow<'a> {
+    if one == Flow::On || other == Flow::On {
+        Flow::On
+    } else if one == Flow::Told || other == Flow::Told {
+        Flow::Told
+    } else {
+        left
+    }
+}
+
+#[never_panics]
+fn form_in(node: AnyNode<'_>, index: usize) -> Form {
+    node.children().get(index).map_or(Form::Absent, |it| it.form())
+}
+
+#[never_panics]
+pub fn panics(name: &str) -> bool {
+    matches!(name, "panic" | "todo" | "unimplemented" | "unreachable")
+}
+
+/// The name of a macro of the library that is called there, if it surely does what it does in Rust.
+#[never_panics]
+pub fn known_macro<'a>(code: &Code<'a, '_>, node: AnyNode<'_>) -> Option<&'a str> {
+    let path = code.path_of(node.children().get(0)?);
+    let name = match path.as_slice() {
+        &[name] | &["core" | "std", name] => name,
+        _ => return None,
+    };
+    let is_own = code.items.names.contains(name) || code.local.contains(name);
+    if !is_own && (panics(name) || only_reads(name)) { Some(name) } else { None }
+}
+
+/// The name of the function that is called there, if it never returns.
+#[never_panics]
+fn called<'a>(code: &Code<'a, '_>, node: AnyNode<'_>) -> Option<&'a str> {
+    let path = code.path_of(node.children().get(0)?);
+    let (first, last) = (*path.first()?, *path.last()?);
+    if code.local.contains(first) {
+        return None;
+    }
+    if let Found::Outside(whole) = code.items.find(code.module, &path, Want::Function) {
+        let ends = matches!(
+            whole.as_slice(),
+            ["core" | "std", "process", "abort"]
+                | ["std", "process", "exit"]
+                | ["std", "panic", "panic_any" | "resume_unwind"]
+        );
+        return if ends { Some(last) } else { None };
+    }
+    let all = code.items.functions_at(code.module, &path);
+    let mut never_returns = !all.is_empty();
+    for it in all {
+        never_returns &= match it.item.kind() {
+            ItemKind::Function(function) => {
+                !it.item.is_async()
+                    && function.result().is_some_and(|ty| matches!(ty.kind(), TypeKind::Never))
+            }
+            _ => false,
+        };
+    }
+    if never_returns { Some(last) } else { None }
+}
+
+impl<'a> Code<'a, '_> {
+    #[never_panics]
+    pub fn start_of(&self, node: AnyNode<'_>) -> usize {
+        self.start.saturating_add(start_of(node.span()))
+    }
+
+    #[never_panics]
+    pub fn span_of(&self, node: AnyNode<'_>) -> Span {
+        Span::new(u32::try_from(self.start_of(node)).unwrap_or(u32::MAX), node.span().len())
+    }
+
+    /// The names of the path there, without any arguments. It is empty for anything else.
+    #[never_panics]
+    pub fn path_of(&self, node: AnyNode<'_>) -> Vec<&'a str> {
+        let mut names = Vec::new();
+        if !matches!(node.form(), Form::Path | Form::Token) {
+            return names;
+        }
+        let (text, mut position) = (self.page.text, self.start_of(node));
+        let end = position.saturating_add(node.span().len() as usize);
+        while position < end {
+            let (start, token) = token_from(text, position);
+            position = start.saturating_add(token.len().max(1));
+            if !super::tokens::is_name(token) {
+                // It starts with `::` or with `<`, or its arguments come next.
+                return if names.is_empty() { Vec::new() } else { names };
+            }
+            names.push(super::tokens::bare(token));
+            let (start, token) = token_from(text, position);
+            if token != "::" {
+                break;
+            }
+            position = start.saturating_add(token.len());
+        }
+        names
+    }
+}

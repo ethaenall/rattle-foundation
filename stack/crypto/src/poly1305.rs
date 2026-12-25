@@ -67,10 +67,9 @@
 //! `END poly1305/src/poly1305.rt` is that of `poly1305/src/poly1305.rt`
 //! without its contracts, which Rattle proves equal to RFC 8439, section 2.5
 //! (`poly1305/specs/Lib.antt`): `mac` gives the RFC's tag, and so do `new`,
-//! any sequence of `update`s and `finish`, however the message is split. The
-//! proof says what holds when a function returns; that the bounds above keep
-//! every sum below 2^64, so that the code never stops, is argued here and
-//! tested, not proved. The README says what the proof covers. It has had no
+//! any sequence of `update`s and `finish`, however the message is split. That
+//! the limbs stay small enough for every sum to fit in 64 bits, so that the code
+//! never stops, is proved too. The README says what the proof covers. It has had no
 //! outside review, and nothing checks by machine that its running time is
 //! independent of the secrets.
 
@@ -580,7 +579,9 @@ mod proved {
             if depth > 0 {
                 depth += braces;
                 after_clause = depth == 0;
-            } else if text.starts_with("requires ") || text.starts_with("ensures ") {
+            } else if text == "#[total]" || (text.starts_with("ghost ") && text.ends_with("},")) {
+                // A mark, or the invariant of the state, both for Rattle alone.
+            } else if ["requires ", "ensures ", "total_if ", "panics_only_if "].iter().any(|w| text.starts_with(w)) {
                 depth = braces;
                 after_clause = depth == 0;
             } else if after_clause && text == "{" {

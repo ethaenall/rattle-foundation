@@ -1,0 +1,6 @@
+from RattleGenerated.Prelude use ◌/◌, ℕ
+pub from Rattle.core.specs.Unsafe.Memory use bytes_at
+pub from Rattle.std.specs.System.Io use Own
+
+abbrev pub half : ℕ → ℕ
+half n = n / 2

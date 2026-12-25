@@ -3,14 +3,19 @@
 
 -- What a number's highest and lowest bits say of it.
 
-from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use bit_and, log2, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌, ◌∣◌
 from RattleLanguage.Bits use count_places
-from native.Bits use bit_and-two-pow-sub-one, two-pow-lt-two-pow, two-pow-pos
-from native.Bool use eqb
-from native.Nat use div-eq_of_lt, lt-div-mul-add, mod-eq_of_lt, pow-add, pow-suc
-from std.Bool use cond, false
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+from native.Bits use
+    bit_and-bit_not-add, bit_and-le_left, bit_and-two-pow, bit_and-two-pow-sub-one, bit_not, bit_not_of_lt,
+    log2_self-le, lt-log2_self, test_bit, test_bit_def, two-pow-lt-two-pow, two-pow-pos, zero-bit_and
+from native.Bool use eqb, eqb-eq-false_iff
+from native.Nat use
+    add-mod-mod, add-zero, div-eq_of_lt, div-eq-sub-div, dvd-sub, dvd_of_mod-eq-zero, dvd_refl,
+    le_of_dvd, lt-div-mul-add, mod-eq-zero_of_dvd, mod-eq_of_lt, one-mul, pow-add, pow-suc
+from Rattle.core.specs.Numbers.Bits use highest_bit, lowest_bit
+from std.Bool use cond, false, true
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 abbrev pub leading_zeros : (bits x : ℕ) → ℕ
 leading_zeros bits x = count_places bits λ place. eqb (x / 2 ^ place) 0
@@ -78,3 +83,97 @@ pub one_shifted : (place bits : ℕ) → place < bits → 1 * 2 ^ place % 2 ^ bi
 one_shifted place bits inside =
     let once : 1 * 2 ^ place ≡ 2 ^ place = omega only in
     ap (λ it. it % 2 ^ bits) once ∙ mod-eq_of_lt (two-pow-lt-two-pow place bits inside)
+
+-- The two's-complement identity behind `isolate_lowest_one`.
+pub lowest_bit-wrapping_neg : (w n : ℕ) → n < 2 ^ w
+    → bit_and n ((2 ^ w - n) % 2 ^ w) ≡ lowest_bit n
+lowest_bit-wrapping_neg w n fits =
+    let either : (n ≡ 0) ⊎ (0 < n) = grind in
+    elim either [
+      | inl is_zero ↦
+          let left : bit_and 0 ((2 ^ w - 0) % 2 ^ w) ≡ 0 = zero-bit_and ((2 ^ w - 0) % 2 ^ w) in
+          let right : bit_and 0 (0 - 1) ≡ 0 = zero-bit_and (0 - 1) in
+          rw is_zero (rw (left, right) omega)
+      | inr positive ↦
+          let pred : n - 1 < 2 ^ w = omega in
+          let complement : bit_not w (n - 1) ≡ 2 ^ w - n =
+            bit_not_of_lt w (n - 1) pred ∙ omega only positive in
+          let reduced : (2 ^ w - n) % 2 ^ w ≡ 2 ^ w - n =
+            mod-eq_of_lt (omega only (positive, fits)) in
+          let b_reduced : bit_and n (n - 1) % 2 ^ w ≡ bit_and n (n - 1) =
+            mod-eq_of_lt {n = bit_and n (n - 1)} {m = 2 ^ w}
+              (omega (bit_and-le_left n (n - 1), fits)) in
+          let n_reduced : n % 2 ^ w ≡ n = mod-eq_of_lt {n = n} {m = 2 ^ w} fits in
+          let left : bit_and n (2 ^ w - n) + bit_and n (n - 1) ≡ n =
+            omega (bit_and-bit_not-add w n (n - 1),
+              ap (λ x. bit_and n x) complement, b_reduced, n_reduced) in
+          let isolated : bit_and n ((2 ^ w - n) % 2 ^ w) ≡ bit_and n (2 ^ w - n) =
+            ap (bit_and n) reduced in
+          let is_lowest : lowest_bit n ≡ n - bit_and n (n - 1) = refl in
+          omega (isolated, left, is_lowest, bit_and-le_left n (n - 1))
+    ]
+
+-- The highest set bit at a known position.
+pub highest_bit_and_place : (place x : ℕ) → 2 ^ place ≤ x → x < 2 ^ place * 2
+    → bit_and x (2 ^ place) ≡ 2 ^ place
+highest_bit_and_place place x low high =
+    let quotient : x / 2 ^ place ≡ 1 =
+        let small : x - 2 ^ place < 2 ^ place = omega only high in
+        rw (div-eq-sub-div (two-pow-pos place) low, div-eq_of_lt small) grind_qf in
+    let odd : x / 2 ^ place % 2 ≡ 1 = ap (λ it. it % 2) quotient ∙ refl in
+    let tested : test_bit x place ≡ true =
+        rw (test_bit_def x place, odd) grind_qf in
+    rw (bit_and-two-pow place x, tested) grind_qf
+
+pub highest_bit_zero : highest_bit 0 ≡ 0
+highest_bit_zero = refl
+
+-- The shift amount reduces modulo w to log2 n when 2^32 is a multiple of w.
+pub wrapping-shl-shift : (w ℓ count : ℕ)
+    → 2 ^ 32 % w ≡ 0
+    → ℓ + 1 + count ≡ w
+    → ((2 ^ 32 - 1 - count) % w) ≡ ℓ
+wrapping-shl-shift w ℓ count pow_mod rec =
+    let small : ℓ < w = omega only rec in
+    let wd : w ∣ 2 ^ 32 = dvd_of_mod-eq-zero w pow_mod in
+    let w_le : w ≤ 2 ^ 32 = le_of_dvd (two-pow-pos 32) wd in
+    let wdsub : w ∣ 2 ^ 32 - w = dvd-sub w wd (dvd_refl w) in
+    let minus : (2 ^ 32 - w) % w ≡ 0 = mod-eq-zero_of_dvd w wdsub in
+    let rearr : 2 ^ 32 - 1 - count ≡ ℓ + (2 ^ 32 - w) = omega (rec, small, w_le) in
+    let modded : (ℓ + (2 ^ 32 - w)) % w ≡ ℓ =
+        sym (add-mod-mod ℓ (2 ^ 32 - w) w) ∙ ap (λ t. (ℓ + t) % w) minus
+        ∙ ap (λ t. t % w) (add-zero ℓ) ∙ mod-eq_of_lt small in
+    ap (λ t. t % w) rearr ∙ modded
+
+pub highest_bit_wrapping_shl : (w n count : ℕ)
+    → 2 ^ 32 % w ≡ 0
+    → (n ≡ 0 → count ≡ w)
+    → (0 < n → log2 n + 1 + count ≡ w)
+    → n < 2 ^ w
+    → bit_and n ((1 * 2 ^ (((2 ^ 32) - 1 - count) % w)) % 2 ^ w) ≡ highest_bit n
+highest_bit_wrapping_shl w n count pow_mod of_zero above_one fits =
+    let either : (n ≡ 0) ⊎ (0 < n) = grind in
+    elim either [
+      | inl is_zero ↦
+          let left : bit_and 0 ((1 * 2 ^ (((2 ^ 32) - 1 - count) % w)) % 2 ^ w) ≡ 0 =
+              zero-bit_and ((1 * 2 ^ (((2 ^ 32) - 1 - count) % w)) % 2 ^ w) in
+          let right : highest_bit 0 ≡ 0 = highest_bit_zero in
+          rw is_zero (rw (left, right) omega)
+      | inr positive ↦
+          let shift : ((2 ^ 32 - 1 - count) % w) ≡ log2 n =
+              wrapping-shl-shift w (log2 n) count pow_mod (above_one positive) in
+          let pow_le : 2 ^ log2 n ≤ n = log2_self-le n positive in
+          let pow_lt : 2 ^ log2 n < 2 ^ w = omega (pow_le, fits) in
+          let mod_pow : (2 ^ log2 n) % 2 ^ w ≡ 2 ^ log2 n = mod-eq_of_lt pow_lt in
+          let one : 1 * 2 ^ (((2 ^ 32) - 1 - count) % w) ≡ 2 ^ (((2 ^ 32) - 1 - count) % w) =
+              one-mul (2 ^ (((2 ^ 32) - 1 - count) % w)) in
+          let pow : 2 ^ (((2 ^ 32) - 1 - count) % w) ≡ 2 ^ log2 n = ap (λ t. 2 ^ t) shift in
+          let wrapped : (1 * 2 ^ (((2 ^ 32) - 1 - count) % w)) % 2 ^ w ≡ 2 ^ log2 n =
+              ap (λ t. t % 2 ^ w) (one ∙ pow) ∙ mod_pow in
+          let neq : n ≢ 0 = omega in
+          let eqf : eqb n 0 ≡ false = (eqb-eq-false_iff n 0).1 neq in
+          let hb : highest_bit n ≡ 2 ^ log2 n = rw eqf refl in
+          let band : bit_and n (2 ^ log2 n) ≡ 2 ^ log2 n =
+              highest_bit_and_place (log2 n) n pow_le (omega (lt-log2_self n, pow-suc 2 (log2 n))) in
+          ap (bit_and n) wrapped ∙ band ∙ sym hb
+    ]

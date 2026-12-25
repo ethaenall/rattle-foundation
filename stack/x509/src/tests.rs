@@ -29,6 +29,7 @@ mod constraints;
 mod hostname;
 mod limbo;
 mod name;
+mod neon;
 mod recorded;
 mod robust;
 mod time;

@@ -148,6 +148,28 @@ fn the_head_ends_where_a_search_of_windows_says() {
 }
 
 #[test]
+fn a_length_of_as_many_digits_as_a_head_holds_is_read_on_a_small_stack() {
+    // (an unoptimized build needs the most stack, and a thread that has too little ends the whole program)
+    let zeros = "0".repeat(MAX_HEAD - 70);
+    for (digits, want) in [("5", Some(5)), ("18446744073709551615", usize::try_from(u64::MAX).ok()), ("18446744073709551616", None), ("5x", None)] {
+        let head = format!("POST / HTTP/1.1\r\nHost: a\r\nContent-Length: {zeros}{digits}\r\n\r\n");
+        let length = std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(move || match parse(head.as_bytes()) {
+                Ok(Parsed::Done(request, _)) => match request.framing() {
+                    Ok(Framing::Length(n)) => Some(n),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        assert_eq!(length, want, "{digits}");
+    }
+}
+
+#[test]
 fn responses_carry_the_real_length_and_refuse_split_headers() {
     let response = Response::text(200, "hé").header("X-A", "1").unwrap();
     let text = String::from_utf8(response.to_bytes()).unwrap();

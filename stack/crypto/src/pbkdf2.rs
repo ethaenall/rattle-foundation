@@ -164,7 +164,9 @@ mod proved {
             if depth > 0 {
                 depth += braces;
                 after_clause = depth == 0;
-            } else if text.starts_with("requires ") || text.starts_with("ensures ") {
+            } else if text == "#[total]" || text == "#[never_panics]" {
+                // A mark for Rattle alone.
+            } else if ["requires ", "ensures ", "total_if ", "panics_only_if "].iter().any(|w| text.starts_with(w)) {
                 depth = braces;
                 after_clause = depth == 0;
             } else if after_clause && text == "{" {

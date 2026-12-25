@@ -8,7 +8,9 @@ A declaration is `Harness (model-with-version)`, for example
 
 It judges two things:
   - The PR description: when the "An LLM helped" box is ticked, the Model(s)
-    text on that line must hold at least one declaration, and only declarations.
+    text on that line must hold at least one declaration, anywhere in it; other
+    words around it are fine. A harness with a vague model (`Cursor (auto)`) is refused.
+    The label may be `Model(s):`, `Models:` or `Model:`, in any case, with or without bold.
   - Each commit of the PR made on or after CUTOFF: every `Assisted-by:` trailer
     is a declaration, and a commit with a `Co-authored-by:` from an AI address
     also carries an `Assisted-by:` declaration. A commit with an AI trailer needs
@@ -31,6 +33,18 @@ VAGUE = {"auto", "latest", "default", "unknown", "any", "best", "max", "fast", "
 AI_MAIL = re.compile(r"<[^>]*(anthropic\.com|openai\.com|cursor\.(com|sh)|copilot|codeium|windsurf|"
                      r"antigravity|gemini|google-labs|devin|aider|cognition)[^>]*>", re.I)
 EXAMPLE = "Claude Code (claude-opus-5-5) or Antigravity (gemini-4-neon)"
+TICKED = re.compile(r"^\s*[-*]\s*\[[xX]\]\s*An LLM helped\b(.*)$", re.M | re.I)
+LABEL = re.compile(r"^[\s.:,;-]*\**\s*Models?(?:\(s\))?\s*\**\s*:\s*\**", re.I)
+
+
+def wanted_line(models=()):
+    """The line to paste into the PR description, with the models of the commits' Assisted-by trailers when there are any."""
+    named = ", ".join(dict.fromkeys(models)) or EXAMPLE.split(" or ")[0]
+    return f"- [x] An LLM helped. Model(s): {named} and what it did: code, tests, docs"
+
+
+def hint(models=()):
+    return f"write the line `{wanted_line(models)}`"
 
 
 def declaration_problem(text):
@@ -50,20 +64,76 @@ def declaration_problem(text):
     return None
 
 
-def split_declarations(text):
-    """The comma, 'and' or '+' separated parts of a Model(s) field."""
-    return [p for p in re.split(r"\s*(?:,|;|\band\b|\s\+\s)\s*(?![^()]*\))", text) if p.strip()]
+# Words in front of a parenthesis that are not a harness, and first words of a parenthesis that is not a model.
+STOP = set("a an and or but the this that these those it its is was are were be been as at by for from in into of on to with "
+           "via using use used plus then than also both each first second third last all any some "
+           "file files line lines step steps part parts commit commits issue issues pr prs round phase item "
+           "section page version number see per about around after before over under between wrote written reviewed "
+           "implemented tested checked ran run helped drafted".split())
+# The names of the usual tools, and the words that no trailer takes for a model because they name a family or nothing.
+TOOLS = set("claude codex cursor copilot opencode antigravity aider windsurf cline gemini devin vibe goose junie kilo roo "
+            "qwen grok".split())
+FAMILY = VAGUE | set("claude opus sonnet haiku fable gpt chatgpt gemini llama mistral deepseek codex composer".split())
 
 
-def body_problems(body):
+def harness_before(text):
+    """The tool named right before a parenthesis: up to three words after the last comma, colon or sentence end."""
+    text = re.sub(r"\s+v?\d+(\.\d+)*\s*$", "", text)  # the tool's own version (PrivacyOnion)
+    tail = re.split(r"[,;:()]|[.!?]\s|\s[-\u2013\u2014]\s", text)[-1]
+    words = []
+    for w in reversed(tail.split()):
+        w = w.strip("*_`\"'")
+        ok = re.fullmatch(r"[A-Za-z][\w.+/-]*", w) and w.lower() not in STOP
+        if not ok or (words and not w[0].isupper()) or len(words) == 3:
+            break
+        words.append(w)
+        if not w[0].isupper():
+            break
+    return " ".join(reversed(words))
+
+
+def read_field(field):
+    """(declarations, problems) of the field of a ticked box. Only what stands before `what it did` is read. A declaration
+    is a `Harness (model)` that declaration_problem takes, the same call as for an `Assisted-by` trailer, wherever it stands in
+    the text; the harness is the words in front of the parenthesis. A parenthesis after a tool of TOOLS that holds a vague word
+    (`opencode (auto)`, `Cursor (composer)`) is a problem, and so is a tool named alone between two commas or an `and`."""
+    field = re.split(r"\b(?:and\s+)?what\s+it\s+did\b", field, maxsplit=1, flags=re.I)[0]
+    found, bad = [], []
+    for m in re.finditer(r"\(([^()]*)\)", field):
+        harness = harness_before(field[:m.start()])
+        known = bool({w.lower().strip("._-") for w in harness.split()} & TOOLS)
+        if not harness:
+            continue
+        whole = m.group(1).strip()
+        for part in [whole] if not declaration_problem(f"{harness} ({whole})") else [x.strip() for x in re.split(r"[,;]", whole) if x.strip()]:
+            problem = declaration_problem(f"{harness} ({part})")
+            if problem is None:
+                found.append(f"{harness} ({part})")
+            elif known and part.lower() in FAMILY:
+                bad.append(problem)
+    for part in re.split(r",|;|\band\b|\s\+\s|\.(?:\s|$)", re.sub(r"\([^()]*\)", "()", field)):
+        words = set(re.sub(r"[\s*_`]+", " ", part).lower().split())
+        if words & TOOLS and words <= TOOLS | {"code", "cli"}:
+            bad.append(f"'{part.strip()}' names a tool and no model: write `Harness (model)`, e.g. {EXAMPLE}")
+    return found, bad
+
+
+def body_problems(body, models=()):
     body = re.sub(r"<!--.*?-->", "", body or "", flags=re.S)
-    m = re.search(r"^\s*[-*]\s*\[[xX]\]\s*An LLM helped\.\s*Model\(s\):(.*)$", body, flags=re.M)
+    m = TICKED.search(body)
     if not m:
         return None  # The box is not ticked.
-    field = re.split(r"\band what it did\b", m.group(1), maxsplit=1, flags=re.I)[0].strip()
-    if not field:
-        return [f"the PR ticks 'An LLM helped' but names no model: write Harness (model), e.g. {EXAMPLE}"]
-    return [f"PR description: {p}" for d in split_declarations(field) if (p := declaration_problem(d))]
+    label = LABEL.match(m.group(1))
+    if not label:
+        return [f"the PR ticks 'An LLM helped' but has no `Model(s):` field: {hint(models)}"]
+    field = m.group(1)[label.end():].strip()
+    found, bad = read_field(field)
+    if bad:
+        return [f"PR description: {p}" for p in bad] + [hint(models)]
+    if not found:
+        why = "names no model" if not field or re.fullmatch(r"(?:and what it did:?)?\W*", field, re.I) else "has no `Harness (model)`"
+        return [f"the PR ticks 'An LLM helped' but {why} in the field: {hint(models)}"]
+    return []
 
 
 def trailers(message, key):
@@ -93,16 +163,17 @@ def commits(base, head, cwd=ROOT):
 
 
 def problems(body, log):
-    out, used_ai = [], False
+    out, used_ai, models = [], False, []
     for sha, date, message in log:
         if date < CUTOFF:
             continue
         found, ai = commit_problems(sha, date, message)
         out += found
         used_ai |= ai
-    declared = body_problems(body)
+        models += [v.strip().rstrip(".;,") for v in trailers(message, "Assisted-by") if not declaration_problem(v)]
+    declared = body_problems(body, models)
     if declared is None and used_ai:
-        out.append("commits carry an AI trailer, but the PR does not tick 'An LLM helped' with Harness (model)")
+        out.append(f"commits carry an AI trailer, but the PR does not tick 'An LLM helped' with Harness (model): {hint(models)}")
     return out + (declared or [])
 
 

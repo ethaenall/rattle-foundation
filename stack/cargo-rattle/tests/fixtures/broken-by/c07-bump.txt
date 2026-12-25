@@ -1,0 +1,22 @@
+error: `bump` has goals that its tactic doesn't prove
+ --> src/lib.rt:5:1
+  |
+5 | pub fn bump(x: &mut u32)
+  | ^
+      this-call : ThisCall
+      args : { x : MutValue ℕ; }
+      requires : ⟦x.old < 100⟧ where x = args.x
+      ranges : { x : args.x.old < (2 ^ 32); }
+      end-x : args.x.new ≡ args.x.old + 1
+    goal returns, line 9 : ⟦x.new ≡ x.old + 2⟧ where x = args.x
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `Rattle.c07.contracts.bump-ensures-as-written {𝓁} record {} known.this-call known.args.x record {}`, at `known.args.x.new` = `1`
+      -- `known.args.x.old` = `0`
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.c07.crate.needs use bump-returns-goal
+      pub bump-returns {𝓁} : bump-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      bump-returns known = grind_qf

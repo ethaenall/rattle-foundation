@@ -3,6 +3,7 @@
 //! A priority queue.
 
 mod drain;
+mod extending;
 mod methods;
 pub(crate) mod sifting;
 

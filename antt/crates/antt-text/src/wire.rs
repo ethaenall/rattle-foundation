@@ -179,6 +179,8 @@ impl Wire for u64 {
 
     fn take(from: &mut In<'_>) -> Option<u64> {
         let last = from.bytes.iter().take(10).position(|byte| *byte < 0x80)?;
+        // (the tenth byte has room for one bit, and a bit that would leave the number is not dropped)
+        (last < 9 || from.bytes[9] < 2).then_some(())?;
         let (its, rest) = from.bytes.split_at(last + 1);
         from.bytes = rest;
         Some((its.iter().rev()).fold(0, |n, byte| n << 7 | u64::from(byte & 0x7f)))
@@ -502,6 +504,16 @@ mod tests {
         // (no beginning of the bytes is a value, nor are they with one more)
         assert!((0..bytes.len()).all(|n| value_of::<Tree>(&bytes[..n]).is_none()));
         assert!(value_of::<Tree>(&[&bytes[..], &[0]].concat()).is_none());
+    }
+
+    #[test]
+    fn a_number_of_64_bits_is_read_whole_and_one_of_more_is_refused() {
+        let most = bytes_of(&u64::MAX).expect("carried");
+        assert_eq!(value_of::<u64>(&most), Some(u64::MAX));
+        // 1 + 2^64
+        let mut more = [0x80; 10];
+        (more[0], more[9]) = (0x81, 2);
+        assert_eq!(value_of::<u64>(&more), None);
     }
 
     #[test]

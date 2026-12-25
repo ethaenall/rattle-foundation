@@ -1,0 +1,253 @@
+// Copyright 2026 The Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Each collection's own `extend`.
+//!
+//! `Extend::extend` is generic, so its contract can't say what an iterator gives. These hide it, as `Vec`'s does, and
+//! say it. They take what Rust's impls do, so reach a program's own impl by `Extend::extend`.
+
+use super::hash_map::likely_new;
+use super::{BTreeMap, BTreeSet, HashMap, HashSet, LinkedList};
+use crate::hash::{BuildHasher, Hash};
+use core::iter_extending::extend_each;
+
+/// Has `TakesItem` and `TakesEntry`, for every collection here.
+pub struct AnyCollection;
+
+/// A collection of `T`s takes an `X` for one of them: a `T`, or a reference to one that is `Copy`. `X` is a parameter, and
+/// not the type that has the trait. So where the caller leaves it open, as in `names.extend(words.map(Into::into))`, it
+/// follows from `T`, as it does with `Extend`.
+pub trait TakesItem<X, T> {
+    ghost element: { X → T };
+
+    fn element_of(item: X) -> T
+        ensures { result ≡ element item };
+}
+
+impl<T> TakesItem<T, T> for AnyCollection {
+    ghost element = { λ item. item };
+
+    #[inline]
+    fn element_of(item: T) -> T
+        total_if { ⊤ }
+        panics_only_if { ⊥ }
+    {
+        item
+    }
+}
+
+impl<'a, T: Copy + 'a> TakesItem<&'a T, T> for AnyCollection {
+    ghost element = { λ item. item.now };
+
+    #[inline]
+    fn element_of(item: &'a T) -> T
+        total_if { ⊤ }
+        panics_only_if { ⊥ }
+    {
+        *item
+    }
+}
+
+/// The same of a map: it takes a pair, or a pair of references to what is `Copy`.
+pub trait TakesEntry<X, K, V> {
+    ghost entry: { X → K × V };
+
+    fn entry_of(item: X) -> (K, V)
+        ensures { result ≡ entry item };
+}
+
+impl<K, V> TakesEntry<(K, V), K, V> for AnyCollection {
+    ghost entry = { λ item. item };
+
+    #[inline]
+    fn entry_of(item: (K, V)) -> (K, V)
+        total_if { ⊤ }
+        panics_only_if { ⊥ }
+    {
+        item
+    }
+}
+
+impl<'a, K: Copy + 'a, V: Copy + 'a> TakesEntry<(&'a K, &'a V), K, V> for AnyCollection {
+    ghost entry = { λ item. (item.0.now, item.1.now) };
+
+    #[inline]
+    fn entry_of(item: (&'a K, &'a V)) -> (K, V)
+        total_if { ⊤ }
+        panics_only_if { ⊥ }
+    {
+        (*item.0, *item.1)
+    }
+}
+
+impl<T> LinkedList<T> {
+    /// Adds what the iterator gives at the back.
+    #[inline]
+    #[partial]
+    #[never_panics]
+    pub fn extend<I>(&mut self, items: I)
+    where
+        I: IntoIterator + Drop,
+        I::IntoIter: Drop,
+        AnyCollection: TakesItem<I::Item, T>,
+        ensures {
+            (made : I-IntoIter) × I-IntoIterator.into_iter_gives items made
+            × specs.lists.Extends I-IntoIter-Iterator.next_gives AnyCollection-TakesItem.element made self.old self.new
+        }
+        total_if {
+            I-IntoIterator.into_iter-total_if this-call items
+            × ((made : I-IntoIter) → I-IntoIterator.into_iter_gives items made
+              → specs.running.RunsOut I-IntoIter-Iterator.remaining (I-IntoIter-Iterator.next-total_if this-call) made)
+            × ((x : _) → I-IntoIter-Drop.drop-total_if this-call x)
+            × ((x : _) → AnyCollection-TakesItem.element_of-total_if this-call x)
+        }
+    {
+        let mut items = items.into_iter();
+        while let Some(item) = items.next() {
+            self.push_back(AnyCollection::element_of(item));
+        }
+    }
+}
+
+impl<K: Ord + Drop, V: Drop> BTreeMap<K, V> {
+    /// Inserts each entry in turn. A key that is there stays, and gets the later value.
+    #[inline]
+    #[partial]
+    #[never_panics]
+    pub fn extend<I>(&mut self, items: I)
+    where
+        I: IntoIterator + Drop,
+        I::IntoIter: Drop,
+        AnyCollection: TakesEntry<I::Item, K, V>,
+        ensures {
+            specs.built.KeepsStored K-Ord.cmp (specs.btree.entries self.old) (specs.btree.entries self.new)
+        }
+        ensures adds {
+            (made : I-IntoIter) × I-IntoIterator.into_iter_gives items made
+            × specs.extending.AddsEachAs AnyCollection-TakesEntry.entry
+                (λ start item end. specs.btree.Alters K-Ord.cmp start end (K-Ord.cmp item.0) (Some item) (Some item.1))
+                I-IntoIter-Iterator.next_gives made self.old self.new
+        }
+    {
+        let items = items.into_iter();
+        extend_each(
+            self,
+            items.map(
+                |item: I::Item| -> (K, V)
+                    ensures { result ≡ AnyCollection-TakesEntry.entry item }
+                { AnyCollection::entry_of(item) },
+            ),
+        );
+    }
+}
+
+impl<K: Ord + Drop> BTreeSet<K> {
+    /// Inserts each key in turn. One that is there stays.
+    #[inline]
+    #[partial]
+    #[never_panics]
+    pub fn extend<I>(&mut self, items: I)
+    where
+        I: IntoIterator + Drop,
+        I::IntoIter: Drop,
+        AnyCollection: TakesItem<I::Item, K>,
+        ensures {
+            specs.built.KeepsStored K-Ord.cmp (specs.btree.entries self.old) (specs.btree.entries self.new)
+        }
+        ensures adds {
+            (made : I-IntoIter) × I-IntoIterator.into_iter_gives items made
+            × specs.extending.AddsEachAs AnyCollection-TakesItem.element
+                (λ start key end. specs.btree.Alters K-Ord.cmp start end (K-Ord.cmp key) (Some (key, tt)) (Some tt))
+                I-IntoIter-Iterator.next_gives made self.old self.new
+        }
+    {
+        let items = items.into_iter();
+        extend_each(
+            self,
+            items.map(
+                |item: I::Item| -> K
+                    ensures { result ≡ AnyCollection-TakesItem.element item }
+                { AnyCollection::element_of(item) },
+            ),
+        );
+    }
+}
+
+impl<K: Hash + Eq + Drop, V: Drop, S: BuildHasher> HashMap<K, V, S> {
+    /// Makes room, which leaves the same map, and then inserts each entry in turn. A key that is there stays, and
+    /// gets the later value.
+    #[inline]
+    #[partial]
+    #[never_panics]
+    pub fn extend<I>(&mut self, items: I)
+    where
+        I: IntoIterator + Drop,
+        I::IntoIter: Drop,
+        AnyCollection: TakesEntry<I::Item, K, V>,
+        ensures {
+            specs.hash.IsFunction (specs.hash.Hashes S-BuildHasher.starts K-Hash.hash)
+            → specs.hashed.KeepsStored K-PartialEq.eq self.old self.new
+        }
+        ensures adds {
+            (made : I-IntoIter) × I-IntoIterator.into_iter_gives items made
+            × (start : _)
+            × (let hashes = specs.hash.Hashes S-BuildHasher.starts K-Hash.hash in
+                specs.hash.IsFunction hashes → specs.hashed.IsSameMap K-PartialEq.eq hashes self.old start)
+            × specs.extending.AddsEachAs AnyCollection-TakesEntry.entry
+                (λ start item end.
+                    let hashes = specs.hash.Hashes S-BuildHasher.starts K-Hash.hash in
+                    specs.hash.IsFunction hashes → specs.hashed.Inserts K-PartialEq.eq hashes item start end)
+                I-IntoIter-Iterator.next_gives made start self.new
+        }
+    {
+        let items = items.into_iter();
+        self.reserve(likely_new(items.size_hint().0, self.is_empty()));
+        extend_each(
+            self,
+            items.map(
+                |item: I::Item| -> (K, V)
+                    ensures { result ≡ AnyCollection-TakesEntry.entry item }
+                { AnyCollection::entry_of(item) },
+            ),
+        );
+    }
+}
+
+impl<K: Hash + Eq + Drop, S: BuildHasher> HashSet<K, S> {
+    /// Makes room, which leaves the same set, and then inserts each key in turn. One that is there stays.
+    #[inline]
+    #[partial]
+    #[never_panics]
+    pub fn extend<I>(&mut self, items: I)
+    where
+        I: IntoIterator + Drop,
+        I::IntoIter: Drop,
+        AnyCollection: TakesItem<I::Item, K>,
+        ensures {
+            specs.hash.IsFunction (specs.hash.Hashes S-BuildHasher.starts K-Hash.hash)
+            → specs.hashed.KeepsStored K-PartialEq.eq self.old self.new
+        }
+        ensures adds {
+            (made : I-IntoIter) × I-IntoIterator.into_iter_gives items made
+            × (start : _)
+            × (let hashes = specs.hash.Hashes S-BuildHasher.starts K-Hash.hash in
+                specs.hash.IsFunction hashes → specs.hashed.IsSameMap K-PartialEq.eq hashes self.old start)
+            × specs.extending.AddsEachAs AnyCollection-TakesItem.element
+                (λ start key end.
+                    let hashes = specs.hash.Hashes S-BuildHasher.starts K-Hash.hash in
+                    specs.hash.IsFunction hashes → specs.hashed.Adds K-PartialEq.eq hashes key start end)
+                I-IntoIter-Iterator.next_gives made start self.new
+        }
+    {
+        let items = items.into_iter();
+        self.reserve(likely_new(items.size_hint().0, self.is_empty()));
+        extend_each(
+            self,
+            items.map(
+                |item: I::Item| -> K
+                    ensures { result ≡ AnyCollection-TakesItem.element item }
+                { AnyCollection::element_of(item) },
+            ),
+        );
+    }
+}

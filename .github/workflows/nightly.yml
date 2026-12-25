@@ -1,5 +1,6 @@
 # What is too long for a pull request, once a night on main: the compiler built from the tree, every test and proof of
-# Rattle that fits a free runner, and every Lean model. It runs only if main changed since the last green run (or by hand).
+# Rattle that fits a free runner, every planted bug of stack/ (a pull request runs only those of the crates it reaches),
+# and every Lean model. It runs only if main changed since the last green run (or by hand).
 #
 # A red night opens, or updates, ONE issue (tools/ci/lanes.py); the run that is green again closes it. The summary
 # of each run says which proofs did not run and why: a run that checked nothing is never reported as a success.
@@ -94,6 +95,35 @@ jobs:
         with:
           tools: .
           save: "true"
+
+  # Every Bazel test builds its program with proofs, or as a proved one is built. This builds each as `rattle build --unproved` does, with the
+  # checks at run time and with `--unchecked`, and compares the two (docs/ci.md, "The nightly run").
+  unproved:
+    name: every test program, unproved, with its checks and without
+    needs: [changed, compiler]
+    if: ${{ needs.compiler.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/bazel
+        with:
+          compiler: artifact
+          tools: .
+          root: .
+      - name: Build the library, and each program twice
+        run: |
+          export RATTLE="$PWD/rattle/build/rattle"
+          bash rattle/bootstrap/release/make-std.sh rattle "$RUNNER_TEMP/std"
+          status=0
+          python3 -B rattle/tests/unproved/both_modes.py --rattle "$RATTLE" --std "$RUNNER_TEMP/std" > "$RUNNER_TEMP/both" || status=$?
+          cat "$RUNNER_TEMP/both"
+          tail -n 40 "$RUNNER_TEMP/both" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
 
   select:
     name: the targets of the night
@@ -199,6 +229,57 @@ jobs:
           LIMIT: ${{ matrix.limit }}
         run: python3 -B "$TOOLS/tools/ci/bazel_select.py" run --shards "$RUNNER_TEMP/shards/shards.json" --kind proofs --index "$INDEX" --root . --limit-minutes "$LIMIT" --summary "$GITHUB_STEP_SUMMARY"
 
+  # A pull request runs the planted bugs of the crates its change reaches (tools/ci/stack_scope.py); this is the run of all of
+  # them, so that a bug in a crate that a change did not reach shows the next night. At most 4 parts at a time.
+  stack-plan:
+    name: the planted bugs of the night
+    needs: changed
+    if: ${{ needs.changed.outputs.changed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      parts: ${{ steps.plan.outputs.parts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: |
+          # a schedule event judges everything: no crate is left out of the parts
+          python3 -B tools/ci/plan.py --event schedule --github-output "$RUNNER_TEMP/plan.out"
+          sed -n 's/^stack_parts=/parts=/p' "$RUNNER_TEMP/plan.out" >> "$GITHUB_OUTPUT"
+
+  stack-controls:
+    name: stack, every planted bug, part ${{ matrix.part }} of ${{ strategy.job-total }}
+    needs: stack-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        part: ${{ fromJSON(needs.stack-plan.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          python: "true"
+      - name: Negative controls of every crate
+        env:
+          # Some tests watch a clock; at the default (the CPU count) they failed under load in the first run of a pull request.
+          STACK_JOBS: "2"
+          PART: ${{ matrix.part }}
+          PARTS: ${{ strategy.job-total }}
+        run: python3 -B stack/controls.py --shard "$PART/$PARTS"
+
   lean:
     name: Lean model ${{ matrix.model }}
     needs: changed
@@ -229,7 +310,7 @@ jobs:
   # One issue for the night: opened when it is red, commented while it stays red, closed when it is green again.
   report:
     name: tell people when the night is red
-    needs: [changed, compiler, select, tests, proofs, lean]
+    needs: [changed, compiler, unproved, select, tests, proofs, stack-plan, stack-controls, lean]
     if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.changed.outputs.changed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

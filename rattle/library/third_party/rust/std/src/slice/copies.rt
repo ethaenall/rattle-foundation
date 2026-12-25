@@ -53,7 +53,7 @@ impl<'a, T> Separator<T> for &'a [T] {
     }
 }
 
-fn separate<T: Clone, S: Separator<T>>(all: &mut Vec<T>, separator: S)
+pub(super) fn separate<T: Clone, S: Separator<T>>(all: &mut Vec<T>, separator: S)
     ensures { specs.clone.Appends T-Clone.is_clone all.old (S-Separator.elements separator) all.new }
 {
     match separator.as_elements() {
@@ -62,7 +62,7 @@ fn separate<T: Clone, S: Separator<T>>(all: &mut Vec<T>, separator: S)
     }
 }
 
-fn separator_len<T, S: Separator<T>>(separator: S) -> usize {
+pub(super) fn separator_len<T, S: Separator<T>>(separator: S) -> usize {
     match separator.as_elements() {
         Ok(slice) => slice.len(),
         Err(_) => 1,

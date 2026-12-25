@@ -60,11 +60,13 @@ Without Cargo, leave out the space: where this page says `cargo rattle new hello
 ```console
 $ cargo rattle new hello
      Created binary (application) `hello` package
+       Wrote AGENTS.md, CLAUDE.md, GEMINI.md for coding agents (`--no-agents` leaves them out)
 $ cd hello
 $ cargo rattle run
    Compiling hello v0.1.0 (/home/you/hello)
     Finished `dev` profile target(s) in 0.21s
 note: nothing was proved, so the program comes with no guarantee.
+...
      Running `target/debug/hello`
 Hello, Rattle! Twice 21 is 42.
 ```
@@ -162,7 +164,7 @@ That is a refusal, and the normal answer to a package that lacks something. Read
 
 - `double has goals that proofs/ doesn't answer` says where the checker stopped. A goal is a fact that must be true for your code to be correct. The checker finds the goals by reading the code. You or a tactic have to prove them.
 - `this-call`, `args`, `requires` and `ranges` are what the checker already knows at that point. The checker knows that `x` is below 128 because of your `requires`, and that it is below 2^8 because it is a `u8`.
-- `goal overflow_add-result` asks whether `x + x` fits in a `u8`. This is the check that a normal build skips. The `requires` is there for this goal: `x` is below 128, so `x + x` is below 256.
+- `goal overflow_add-result` asks whether `x + x` fits in a `u8`. A build with no proof checks this too, but only as the program runs and for the numbers that it meets. The `requires` is there for this goal: `x` is below 128, so `x + x` is below 256.
 - `goal returns` asks whether the result is `x + x`. That is the `ensures` clause.
 - `proofs/ doesn't answer` means that the folder `proofs/` holds no proof of these goals.
 - The next lines tell you what to do. The easy way is the default tactic, and its line is printed. The lines after `or answer each goal` show how to prove a goal by hand. You do not need them on this page.
@@ -177,6 +179,7 @@ The contract of `double` says what the code says, so it proves little. A good co
 $ cd ..
 $ cargo rattle new mid
      Created binary (application) `mid` package
+       Wrote AGENTS.md, CLAUDE.md, GEMINI.md for coding agents (`--no-agents` leaves them out)
 $ cd mid
 ```
 
@@ -210,14 +213,18 @@ $ cargo rattle run
    Compiling mid v0.1.0 (/home/you/mid)
     Finished `dev` profile target(s) in 0.21s
 note: nothing was proved, so the program comes with no guarantee.
+...
      Running `target/debug/mid`
 15
 50
 7
-1852516402
+panicked at src/main.rt:8:6:
+attempt to add with overflow
+error: process didn't exit successfully: `target/debug/mid` (signal: 4, SIGILL)
+note: a Rattle program stops with an illegal instruction when it panics: the line above that starts with `panicked` says why
 ```
 
-Three of the four answers are right, and they are the three that you would think of first. The fourth is wrong: it is below `a`. The sum `a + b` is more than 2^32, and this build checks nothing, so the sum wrapped around instead of stopping the program. A test with small numbers never finds this. Now let the checker look at all inputs:
+Three of the four answers are right, and they are the three that you would think of first. The fourth never comes: the sum `a + b` is more than 2^32. A build with no proof checks each index, sum, division and shift as the program runs, so it stopped here. A test with small numbers never gets there. Now let the checker look at all inputs:
 
 ```console
 $ cargo rattle prove
@@ -228,6 +235,7 @@ error: `midpoint` has goals that its tactic doesn't prove
   |
 3 | fn midpoint(a: u32, b: u32) -> u32
   | ^
+    values at this goal: in `midpoint` (src/main.rt:8), "`+` stays in range" does not follow. a = 2147483648, b = 2147483648 fit everything that is known here, and the claim `(a + b) < (2 ^ 32)` is false for them ((2147483648 + 2147483648) < (2 ^ 32)). Either the code is wrong there, or an invariant or a `requires` is missing.
       this-call : ThisCall
       args : { a : ℕ; b : ℕ; }
       requires : ⟦a ≤ b⟧ where a = args.a, b = args.b
@@ -252,10 +260,11 @@ error: the theorem of `mid` failed, so nothing is proved
 Line by line:
 
 - `has goals that its tactic doesn't prove` is different from the message in section 3. There the checker had no tactic. Now the tactic ran, and it could not prove a goal. (The first `prove` on a machine can be slower than the later ones.)
+- `values at this goal` is the short answer, in the names of your code: with `a` and `b` both 2147483648, the sum does not fit. The lines below it are the long one.
 - `requires` and `ranges` are what is known: `a ≤ b`, and both numbers are below 2^32 because they are `u32`.
 - A goal is named after its place in the code. The goal `overflow_add-result` is the addition in the return value. The goals of your `ensures` clauses are named `returns-clause-lower` and `returns-clause-upper`, after their labels.
 - `goal overflow_add-result, line 8` is the open goal: `a + b` must be below 2^32. The sum of two `u32` can be larger, so the checker asks for a proof that it is not.
-- `The hypotheses hold, and the goal fails ... at known.args.a = 2147483648, known.args.b = 2147483648` is a counterexample. Take `a` and `b` as 2147483648. All that you know holds, and the goal does not. The code is wrong for these numbers.
+- `The hypotheses hold, and the goal fails ... at known.args.a = 2147483648, known.args.b = 2147483648` is where `values at this goal` comes from. Here it is a counterexample. Take `a` and `b` as 2147483648. All that you know holds, and the goal does not. The code is wrong for these numbers.
 - `if a goal is false, fix the code, its contract or an invariant` is the advice for this case. The lines after it are for the other case, when the goal is true and the tactic is too weak.
 
 The checker did not need your test. It found the numbers itself. Fix the code, so that the sum is never formed. Since `a ≤ b`, the difference `b - a` cannot go below zero:
@@ -292,6 +301,7 @@ Start a new package. The contract needs a word, `above`, that is not in Rust. `a
 $ cd ..
 $ cargo rattle new spikes
      Created binary (application) `spikes` package
+       Wrote AGENTS.md, CLAUDE.md, GEMINI.md for coding agents (`--no-agents` leaves them out)
 $ cd spikes
 $ mkdir specs
 ```

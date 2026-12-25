@@ -30,24 +30,24 @@ impl<T> Cell<T> {
     }
 
     #[inline]
-    pub fn from_mut(value: &mut T) -> &Cell<T> {
+    pub const fn from_mut(value: &mut T) -> &Cell<T> {
         &as_cells(array_of_one(value))[0]
     }
 
     #[inline]
-    pub fn into_inner(self) -> T {
+    pub const fn into_inner(self) -> T {
         let Cell { value } = self;
         let UnsafeCell(content) = value;
         content
     }
 
     #[inline]
-    pub fn get_mut(&mut self) -> &mut T {
+    pub const fn get_mut(&mut self) -> &mut T {
         unsafe { &mut *(&raw mut self.value as *mut T) }
     }
 
     #[inline]
-    pub fn as_ptr(&self) -> *mut T {
+    pub const fn as_ptr(&self) -> *mut T {
         crate::ptr::from_ref(self) as *mut T
     }
 
@@ -65,7 +65,7 @@ impl<T> Cell<T> {
     }
 
     #[inline]
-    pub fn replace(&self, value: T) -> T {
+    pub const fn replace(&self, value: T) -> T {
         let place = &raw const self.value as *mut T;
         let old = unsafe { intrinsics::load(place) };
         unsafe { intrinsics::store(place, value) };

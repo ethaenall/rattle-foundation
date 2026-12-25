@@ -1086,10 +1086,11 @@ impl<'h> Machine<'h> {
             if to > self.ends[1].0 {
                 limit(self.ends[1].1)
             }
-            self.high = to;
             if LAZY && to + STACK_AHEAD > self.stacked[1] {
                 self.more_stack(1, to);
             }
+            // (after the commit: a refusal unwinds, and `reset` gives back no more than the stack has committed)
+            self.high = to;
             self.pay_rent(1, to);
         }
     }
@@ -1220,5 +1221,41 @@ impl<'h> Machine<'h> {
             let each = 1 + self.terms.levels(args).len() / 16;
             self.meter.tick(words as u64 / 64 * each as u64);
         }
+    }
+}
+
+#[cfg(all(test, windows, not(miri)))]
+mod tests {
+    use super::*;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    #[test]
+    fn a_task_that_finds_no_room_for_its_stack_resets_within_what_is_committed() {
+        // (the limit on commits lasts as long as the process, so a process of its own takes the test)
+        const CHILD: &str = "ANTT_JUDGE_NO_ROOM_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "machine::tests::a_task_that_finds_no_room_for_its_stack_resets_within_what_is_committed";
+            let ran = std::process::Command::new(std::env::current_exe().expect("this test"))
+                .args(["--exact", name, "--nocapture"])
+                .env(CHILD, "1")
+                .output()
+                .expect("a process");
+            assert!(
+                ran.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&ran.stdout),
+                String::from_utf8_lossy(&ran.stderr)
+            );
+            return;
+        }
+        let (g, memory) = (Globals::new(1 << 16), Memory::new(1 << 28).expect("room"));
+        let mut m = Machine::new(&g, &memory);
+        m.begin(u64::MAX, u64::MAX, 0);
+        crate::raw::commit_at_most(200 << 20);
+        let to = m.context + (1 << 25);
+        let said = catch_unwind(AssertUnwindSafe(|| m.raise_sp(to)));
+        assert!(said.is_err(), "the commit of 256 MiB was refused");
+        assert!(m.high <= m.stacked[1]);
+        m.reset();
     }
 }

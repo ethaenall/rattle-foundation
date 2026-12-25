@@ -1,0 +1,11 @@
+#![targets("x86_64-linux")]
+
+/// The number halfway between `a` and `b`.
+#[total]
+pub fn midpoint(a: u32, b: u32) -> u32
+    requires { a ≤ b }
+    ensures lower { a ≤ result }
+    ensures upper { result ≤ b }
+{
+    (a + b) / 2
+}

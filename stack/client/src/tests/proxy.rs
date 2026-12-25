@@ -52,6 +52,16 @@ fn a_proxy_address_is_a_host_and_a_port() {
 }
 
 #[test]
+fn a_proxy_host_that_ends_in_a_number_is_a_dotted_ipv4_address_or_refused() {
+    for bad in ["0x7f.1:3128", "0X7F.0.0.1:3128", "127.1:3128", "0177.0.0.1:3128", "2130706433:3128", "1.2.3.:3128", "proxy.1:3128", "http://0x7f.1:3128/"] {
+        assert!(matches!(Proxy::new(bad), Err(Error::BadUrl(_))), "{bad:?}");
+    }
+    for good in ["127.0.0.1:3128", "proxy1:3128", "1.proxy:3128", "proxy.example.com.:3128", "0x7f.proxy:3128"] {
+        assert!(Proxy::new(good).is_ok(), "{good:?}");
+    }
+}
+
+#[test]
 fn debug_does_not_print_the_proxy_authorization() {
     let proxy = Proxy::with_authorization("proxy:8080", Some("Basic dXNlcjpzZWNyZXQ=")).unwrap();
     let shown = format!("{proxy:?}");

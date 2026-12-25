@@ -9,6 +9,8 @@ An issue is a task when one person can finish it. A bot keeps track of who has w
     python3 tools/tasks/free.py --area web --size small --json
     python3 tools/tasks/who.py stack/http/       # who is working on these paths
 
+On Windows there is no `python3`: write `py -3` in its place.
+
 On the web: [open issues with nobody on them](https://github.com/rattle-foundation/rattle/issues?q=is%3Aissue%20is%3Aopen%20no%3Aassignee%20-label%3Atracking%20-is%3Ablocked). GitHub counts a blocker that was closed as "not planned" as done; `free.py` does not.
 
 ## See who is working on what

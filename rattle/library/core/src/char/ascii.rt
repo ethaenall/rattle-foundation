@@ -108,14 +108,14 @@ impl u8 {
     }
 
     #[inline]
-    pub fn make_ascii_lowercase(&mut self)
+    pub const fn make_ascii_lowercase(&mut self)
         ensures { self.new ≡ specs.char.to_ascii_lowercase self.old }
     {
         *self = self.to_ascii_lowercase();
     }
 
     #[inline]
-    pub fn make_ascii_uppercase(&mut self)
+    pub const fn make_ascii_uppercase(&mut self)
         ensures { self.new ≡ specs.char.to_ascii_uppercase self.old }
     {
         *self = self.to_ascii_uppercase();
@@ -206,14 +206,14 @@ impl char {
     }
 
     #[inline]
-    pub fn make_ascii_lowercase(&mut self)
+    pub const fn make_ascii_lowercase(&mut self)
         ensures { self.new ≡ specs.char.to_ascii_lowercase self.old }
     {
         *self = self.to_ascii_lowercase();
     }
 
     #[inline]
-    pub fn make_ascii_uppercase(&mut self)
+    pub const fn make_ascii_uppercase(&mut self)
         ensures { self.new ≡ specs.char.to_ascii_uppercase self.old }
     {
         *self = self.to_ascii_uppercase();

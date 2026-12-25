@@ -24,6 +24,10 @@
 //! * A client may close its side as soon as it has sent, even in the same flight as its `Finished` (TLS 1.3 allows
 //!   it, RFC 8446 section 6.1): what it sent before its `close_notify` is read, then `Ok(0)`. A client that closes
 //!   before it has sent any data has not made a connection: `accept` says `UnexpectedEof`.
+//! * The socket's read timeout is the most that one `read` waits in all, not for each piece of a record: a client
+//!   that sends a record a byte at a time is cut at the deadline that `server` sets before each read, for HTTP/1.1,
+//!   HTTP/2 and a `101`'s stream alike. A read that has the whole record needs no time, and one whose pieces come
+//!   in time is not cut.
 //! * A timeout, from the socket's read or write timeout, is passed on as it is (`TimedOut` or `WouldBlock`), and
 //!   nothing is lost: the stream keeps the half record that it has read and the bytes that the socket did not take,
 //!   and goes on when the call is made again. So the server's own timeouts and ticks work on it unchanged.
@@ -31,7 +35,9 @@
 //!   written before it returns, unless the socket times out first, then they are written by the next call or by
 //!   `flush`.
 //! * Dropping a stream that was set up says `close_notify` (best effort, with one second to write it), after what is
-//!   still unsent.
+//!   still unsent. An answer that stops short (its body failed, or the client did not take it in time) is not ended
+//!   so but with the alert `internal_error` (`Tls::cut`), or, if the client does not take that either, with
+//!   nothing: it cannot be taken for a whole one, also where only the end of the connection ends it (HTTP/1.0).
 //! * The ALPN list is `h2`, then `http/1.1`: the server picks, and it prefers `h2` (RFC 7301 section 3.2). A
 //!   client that offers `h2` gets HTTP/2 from `server` on the decrypted stream, with no look for the preface
 //!   (RFC 9113 sections 3.2 and 3.4); one that offers `http/1.1` and not `h2` gets HTTP/1.1. A client that offers
@@ -183,6 +189,12 @@ impl Transport for Tls {
     fn speaks_http2(&self, stream: &TlsStream) -> bool {
         stream.http2
     }
+
+    fn cut(&self, stream: &mut TlsStream) {
+        stream.connection.abort("the answer stopped short");
+        // (a drop then has nothing to say)
+        let _ = stream.send(Some(Instant::now() + FAREWELL));
+    }
 }
 
 /// A server with TLS, from a listener and a [`Tls`]. Take a `Stopper` from it, as from a plain `server::Server`.
@@ -329,17 +341,10 @@ impl TlsStream {
     }
 }
 
-impl Read for TlsStream {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if buf.is_empty() {
-            return Ok(0);
-        }
-        if !self.early.is_empty() {
-            let n = buf.len().min(self.early.len());
-            buf[..n].copy_from_slice(&self.early[..n]);
-            self.early.drain(..n);
-            return Ok(n);
-        }
+impl TlsStream {
+    /// One `read` of application data. With a `deadline`, no wait for the socket goes past it, and a read that
+    /// has to wait after it says `TimedOut`, with what it has read kept for the next call.
+    fn read_until(&mut self, buf: &mut [u8], deadline: Option<Instant>) -> io::Result<usize> {
         loop {
             let data = self.connection.read(buf.len());
             if !data.is_empty() {
@@ -358,9 +363,34 @@ impl Read for TlsStream {
             } else if self.eof {
                 return Err(io::Error::new(ErrorKind::UnexpectedEof, "tls: the connection ended without a close_notify"));
             } else {
-                self.fill(None)?;
+                self.fill(deadline)?;
             }
         }
+    }
+}
+
+impl Read for TlsStream {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        if !self.early.is_empty() {
+            let n = buf.len().min(self.early.len());
+            buf[..n].copy_from_slice(&self.early[..n]);
+            self.early.drain(..n);
+            return Ok(n);
+        }
+        // The socket's read timeout is what the caller allows this call to wait, as a total. A record is read in
+        // as many pieces as the client sends it in, and each piece would start a wait of its own: a client that
+        // sends a record a byte at a time would never meet the deadline that the server sets before each read.
+        // Each wait is shortened to what is left, and the timeout is put back when the call is done.
+        let timeout = self.socket.read_timeout().ok().flatten();
+        let deadline = timeout.and_then(|wait| Instant::now().checked_add(wait));
+        let result = self.read_until(buf, deadline);
+        if timeout.is_some() {
+            let _ = self.socket.set_read_timeout(timeout);
+        }
+        result
     }
 }
 

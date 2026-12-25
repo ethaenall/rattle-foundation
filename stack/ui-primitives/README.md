@@ -2,7 +2,14 @@
 
 Accessible primitive components for the Rattle UI library, tracked in [#38](https://github.com/rattle-foundation/rattle/issues/38). It builds on [`ui`](../ui/README.md).
 
-Each component is a plain state value with a `key` method for the keyboard and a view that builds an element tree with the roles, states and relations a screen reader needs. There is no styling: every part carries `data-part` (what it is) and `data-state` (`open`, `closed`, `on`, `off`, `active` ...) for any stylesheet to hook. The views are element trees, so every renderer shows them. Moving focus belongs to the renderer: a key method returns a `Reply` saying where focus goes (`Target::Trigger` or `Target::Item(n)`) and what was chosen.
+Each component is a plain state value with a `key` method for the keyboard and a view that builds an element tree with the roles, states and relations a screen reader needs. There is no styling: every part carries `data-part` (what it is), and some also carry `data-state` (`open`, `closed`, `on`, `off`, `active` ...), for any stylesheet to hook. The views are element trees, so every renderer shows them.
+
+Moving focus belongs to the renderer. What a `key` method returns depends on the component:
+
+- Menu, tabs, accordion, popover, select and tooltip return a `Reply`. It says where focus goes (`Target::Trigger` or `Target::Item(n)`), if anywhere, and what was chosen, if anything.
+- The dialog returns where focus goes as a path in the element tree (`ui::diff::Path`), if anywhere.
+- The switch and the slider return a `bool`: whether the value changed.
+- Toasts return the id of the toast that the key closed, if any.
 
 | File | Owns |
 |---|---|

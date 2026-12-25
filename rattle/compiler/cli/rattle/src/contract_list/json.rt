@@ -1,0 +1,118 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Writes JSON on one line.
+
+/// An object, up to its last key.
+#[derive(Drop)]
+pub struct Object {
+    text: String,
+}
+
+impl Object {
+    #[never_panics]
+    pub fn new() -> Self {
+        Object { text: String::from("{") }
+    }
+
+    /// A line of the list. Each has these two keys first.
+    #[never_panics]
+    pub fn line(reason: &str) -> Self {
+        Object::new().text("reason", reason).json("version", super::VERSION)
+    }
+
+    /// The value has to be JSON.
+    #[never_panics]
+    pub fn json(mut self, key: &str, value: &str) -> Self {
+        if self.text.len() > 1 {
+            self.text.push(',');
+        }
+        self.text.push_str(&quoted(key));
+        self.text.push(':');
+        self.text.push_str(value);
+        self
+    }
+
+    #[never_panics]
+    pub fn text(self, key: &str, value: &str) -> Self {
+        self.json(key, &quoted(value))
+    }
+
+    #[never_panics]
+    pub fn text_or_null(self, key: &str, value: Option<&str>) -> Self {
+        match value {
+            Some(it) => self.text(key, it),
+            None => self.json(key, "null"),
+        }
+    }
+
+    #[never_panics]
+    pub fn json_or_null(self, key: &str, value: Option<String>) -> Self {
+        match value {
+            Some(it) => self.json(key, &it),
+            None => self.json(key, "null"),
+        }
+    }
+
+    #[never_panics]
+    pub fn flag(self, key: &str, value: bool) -> Self {
+        self.json(key, if value { "true" } else { "false" })
+    }
+
+    #[never_panics]
+    pub fn number(self, key: &str, value: usize) -> Self {
+        self.json(key, &value.to_string())
+    }
+
+    /// Each value has to be JSON.
+    #[never_panics]
+    pub fn list(self, key: &str, values: &[String]) -> Self {
+        let mut all = String::from("[");
+        for value in values {
+            if all.len() > 1 {
+                all.push(',');
+            }
+            all.push_str(value);
+        }
+        all.push(']');
+        self.json(key, &all)
+    }
+
+    #[never_panics]
+    pub fn texts(self, key: &str, values: &[String]) -> Self {
+        let mut all = Vec::new();
+        for value in values {
+            all.push(quoted(value));
+        }
+        self.list(key, &all)
+    }
+
+    #[never_panics]
+    pub fn end(self) -> String {
+        let mut text = self.text;
+        text.push('}');
+        text
+    }
+}
+
+/// A string in quotes. Any character but a quote, a backslash and a control character may stand as it is.
+#[never_panics]
+pub fn quoted(text: &str) -> String {
+    let mut out = String::with_capacity(text.len().saturating_add(2));
+    out.push('"');
+    for it in text.chars() {
+        match it {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            _ if (it as u32) < 0x20 || it as u32 == 0x7f => {
+                out.push_str(&format!("\\u{:04x}", it as u32));
+            }
+            _ => out.push(it),
+        }
+    }
+    out.push('"');
+    out
+}

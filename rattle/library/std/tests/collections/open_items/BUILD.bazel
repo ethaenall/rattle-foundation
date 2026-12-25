@@ -1,0 +1,12 @@
+# Copyright 2026 The Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "program_test")
+
+# Only that it compiles, and its output, are of interest, so it has no theorem.
+program_test(
+    name = "open_items",
+    output = "expected.txt",
+    proved = False,
+    deps = ["//library/std"],
+)

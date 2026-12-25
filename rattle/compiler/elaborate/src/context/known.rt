@@ -496,6 +496,13 @@ impl<'a> Known<'a> {
         self.inference.may_unify(left, right)
     }
 
+    /// Whether two types are the same, apart from lifetimes. One type may have several indices.
+    pub fn are_equal(&self, left: Ty, right: Ty) -> bool
+        requires { HasTy self.now left × HasTy self.now right }
+    {
+        traits::proved::are_equal(&self.inference, left, right)
+    }
+
     pub fn unify(&mut self, left: Ty, right: Ty) -> bool
         requires { HasTy self.old left × HasTy self.old right }
         ensures { Extends self.old self.new }

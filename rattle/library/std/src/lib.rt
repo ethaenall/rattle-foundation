@@ -10,6 +10,7 @@
 
 pub mod alloc;
 pub mod any;
+pub mod ascii;
 pub mod backtrace;
 pub mod borrow;
 pub mod boxed;
@@ -55,7 +56,7 @@ pub use core::{
     column, compile_error, concat, env, file, include_bytes, include_str, line, module_path, option_env, stringify,
 };
 pub use core::{
-    array, ascii, cell, char, clone, cmp, convert, default, f32, f64, future, iter, marker,
+    array, cell, char, clone, cmp, convert, default, f32, f64, future, iter, marker,
     matches, mem, num, ops, option, primitive, ptr, result, simd, str,
 };
 pub use core::{i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize};

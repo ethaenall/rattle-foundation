@@ -36,6 +36,8 @@ The answer is `undefined` for these, so nothing is claimed after them.
 - Callbacks: `EnumSystemLocalesEx` calls a program function inside the call, and `SetConsoleCtrlHandler` registers one that
   Windows runs on a thread it starts. The model has no callback, and threads that Windows itself starts are not in it.
 - Console control events: `GenerateConsoleCtrlEvent` sends one, and the model does not cover them.
+- Another process: `CreateProcessW` and `GetExitCodeProcess` start one and ask about it (`TerminateProcess` has a row, for the program's own process; the program ends another with it, which the row does not say), and the three calls of the attribute list (`InitializeProcThreadAttributeList`, `UpdateProcThreadAttribute`, `DeleteProcThreadAttributeList`) make what `CreateProcessW` takes. The model has one process, and what another does is outside every claim. `PeekNamedPipe` asks how much a pipe holds, which the model does not say either, and `GetWindowsDirectoryW` gives a folder, as `GetSystemDirectoryW` does.
+- Names of the network: `GetAddrInfoW` looks one up, and `FreeAddrInfoW` frees its answer. The model does not say what a name means.
 - A thread's exit code: `GetExitCodeThread` gives one, and the model does not keep exit codes.
 - Stacks: their size, their guard page and what happens at their end.
 - The instructions between the calls. Joining this model to `../../../x86-model` is step 5 of the RFC, and so is the entry for the threat model.

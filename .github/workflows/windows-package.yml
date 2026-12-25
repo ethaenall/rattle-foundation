@@ -1,0 +1,220 @@
+# The Windows package (rattle-x86_64-windows.zip), built from the tree on GitHub's runners and tested on a Windows runner.
+# Started by hand, and once a week on main. Not on a pull request: the four jobs need about two hours of runner time, and the queue
+# of pull requests is full. It changes nothing in the repository and publishes nothing: the result is an artifact of the run, with its
+# sha256, and the summary of the run says how it was made. A release package is made and published by the maintainers.
+#
+# The chain, because the compiler is written in Rattle and has a Rust half for Windows (docs in rattle/docs/windows.md):
+#   compiler  (Linux)    bootstrap.sh builds the compiler from the tree; write-shims.sh lists what the Windows DLL has to export
+#   host      (Windows)  build.ps1 builds rattle_host.dll from antt's crates, and rustc builds the launcher cargo-rattle.exe
+#   package   (Linux)    windows.sh cross-compiles rattle.exe and the standard library, windows_package.py lays out and zips them
+#   test      (Windows)  the zip is unpacked as a person would, tests\windows\build runs, and cargo-rattle new, run and build --release
+# No secrets, and the token reads the repository and nothing else. No job checks out anything on Windows: what a Windows job
+# reads (the sources of the DLL with the symlinks resolved, the test programs) is made on Linux and passed on as an artifact.
+name: windows-package
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 2 * * 0"
+
+permissions: {}
+
+concurrency:
+  group: windows-package
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # The version the package says. A release names its own; this one says that it is a build of one commit.
+  PACKAGE_VERSION: 0.1.0-ci
+
+jobs:
+  compiler:
+    name: compiler, shims and sources (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The same compiler that the tests use: the pinned seed (or the last compiler of main) builds the tree, and stages 4 and 5
+      # are compared byte for byte (the action says so). The run keeps rattle/build, which windows.sh reads again below.
+      - uses: ./.github/actions/compiler
+        with:
+          tools: .
+      - name: The shims, and the sources that the DLL is built from
+        env:
+          OUT: ${{ runner.temp }}/handover
+        run: |
+          mkdir -p "$OUT/host"
+          (cd rattle && bash bootstrap/image/windows/write-shims.sh build/rattle "$RUNNER_TEMP/shims" | tail -n 3)
+          cp "$RUNNER_TEMP/shims/antt.shims" "$OUT/host/"
+          [ -f rattle/build/stage2/rattle.imports ] && cp rattle/build/stage2/rattle.imports "$OUT/host/"
+          python3 -B .github/scripts/windows_package.py host-src "$OUT/host"
+          cp stack/cargo-rattle/windows/launcher.rs "$OUT/host/"
+          du -sh "$OUT/host"
+      # What windows.sh reads of the Linux build: the compiler, the antt it was built with, and the sources that bootstrap.sh writes.
+      - name: What windows.sh needs of this build
+        run: |
+          tar -C rattle -cf "$RUNNER_TEMP/handover/linux-build.tar" build/rattle build/cargo/release/antt build/compiler build/call-table build/mounts
+          ls -l "$RUNNER_TEMP/handover"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-package-handover
+          path: ${{ runner.temp }}/handover
+          retention-days: 2
+          if-no-files-found: error
+          compression-level: 1
+
+  host:
+    name: the DLL and the launcher (Windows)
+    needs: [compiler]
+    runs-on: windows-2025
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-package-handover
+          path: handover
+      - name: The pinned toolchain
+        working-directory: handover/host/antt
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustc -Vv
+      - name: Build rattle_host.dll (build.ps1 builds it and checks it against the shims)
+        shell: powershell
+        run: |
+          $host_ = "$PWD\handover\host"
+          $imports = @()
+          if (Test-Path "$host_\rattle.imports") { $imports = @('-Imports', "$host_\rattle.imports") }
+          & "$host_\rattle\bootstrap\image\windows\build.ps1" -Shims "$host_\antt.shims" @imports -Antt "$host_\antt" -Work "$PWD\dll"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-FileHash "$PWD\dll\rattle_host.dll" -Algorithm SHA256 | Format-List
+      # The launcher that lets `cargo rattle` find the script (stack/cargo-rattle/windows/launcher.rs says how it is built).
+      - name: Build cargo-rattle.exe
+        shell: powershell
+        run: |
+          Set-Location handover\host
+          rustc --edition 2021 -O -C panic=abort -C target-feature=+crt-static -C debuginfo=0 -C link-arg=/Brepro -C link-arg=/PDBALTPATH:cargo-rattle.pdb launcher.rs -o "$env:GITHUB_WORKSPACE\dll\cargo-rattle.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-FileHash "$env:GITHUB_WORKSPACE\dll\cargo-rattle.exe" -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-package-host
+          path: |
+            dll/rattle_host.dll
+            dll/cargo-rattle.exe
+          retention-days: 2
+          if-no-files-found: error
+
+  package:
+    name: rattle.exe and the zip (Linux)
+    needs: [compiler, host]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-package-handover
+          path: ${{ runner.temp }}/handover
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-package-host
+          path: ${{ runner.temp }}/host
+      - name: Put the Linux build back where windows.sh reads it
+        run: |
+          tar -C rattle -xf "$RUNNER_TEMP/handover/linux-build.tar"
+          chmod +x rattle/build/rattle rattle/build/cargo/release/antt
+          rattle/build/rattle --version
+      - name: Cross-build rattle.exe and the standard library for Windows
+        working-directory: rattle
+        env:
+          RATTLE_VERSION: ${{ env.PACKAGE_VERSION }}
+          RATTLE_COMMIT: ${{ github.sha }}
+          OUT: ${{ runner.temp }}/windows
+        run: |
+          start=$(date +%s)
+          bash bootstrap/windows.sh "$RUNNER_TEMP/host/rattle_host.dll" 2>&1 | tee "$RUNNER_TEMP/windows.log"
+          echo "windows.sh took $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Lay out the package and zip it
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          python3 -B .github/scripts/windows_package.py pack \
+            --build "$RUNNER_TEMP/windows" --launcher "$RUNNER_TEMP/host/cargo-rattle.exe" \
+            --version "$PACKAGE_VERSION" --commit "$COMMIT" --out "$RUNNER_TEMP/out" \
+            --note "Run=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT), workflow \`windows-package\`" \
+            --note "Made on=GitHub's runners: \`ubuntu-24.04\` for rattle.exe and the zip, \`windows-2025\` for rattle_host.dll and cargo-rattle.exe" \
+            --note "Built by=the compiler that \`bootstrap.sh\` made from this commit, sha256 \`$(sha256sum rattle/build/rattle | cut -d' ' -f1)\`. No theorem covers it" \
+            --note "Not proved=every step of the cross-build is \`--unproved\`, as \`rattle/bootstrap/windows.sh\` says"
+          python3 -B .github/scripts/windows_package.py test-inputs "$RUNNER_TEMP/test-inputs"
+          cat "$RUNNER_TEMP/out/rattle-x86_64-windows.zip.sha256"
+          {
+            echo "## rattle-x86_64-windows.zip"
+            echo
+            echo "commit \`$COMMIT\`, version \`$PACKAGE_VERSION\`"
+            echo
+            echo '```'; cat "$RUNNER_TEMP/out/rattle-x86_64-windows.zip.sha256"; echo '```'
+            echo
+            echo "The zip is the artifact \`rattle-x86_64-windows\` of this run. A CI build for testing a commit, not a release."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rattle-x86_64-windows
+          path: |
+            ${{ runner.temp }}/out/rattle-x86_64-windows.zip
+            ${{ runner.temp }}/out/rattle-x86_64-windows.zip.sha256
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-package-test-inputs
+          path: ${{ runner.temp }}/test-inputs
+          retention-days: 2
+          if-no-files-found: error
+
+  test:
+    name: start it and use it (Windows)
+    needs: [package]
+    runs-on: windows-2025
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rattle-x86_64-windows
+          path: zip
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-package-test-inputs
+          path: inputs
+      - name: Unpack it and use it as a person would
+        shell: powershell
+        run: |
+          & "$PWD\inputs\windows_package_test.ps1" -Zip "$PWD\zip\rattle-x86_64-windows.zip" -Inputs "$PWD\inputs" -Work "$env:RUNNER_TEMP\package-test"
+          exit $LASTEXITCODE
+      # The test has to be able to fail: each of these breaks one thing on purpose, and the test must say so (the exit code is the
+      # number of steps that failed). Without this a test that cannot fail would stay green for ever.
+      - name: Planted faults, each of which the test must refuse
+        shell: powershell
+        run: |
+          foreach ($plant in 'sums', 'greeting', 'broken') {
+              & powershell -NoProfile -ExecutionPolicy Bypass -File "$PWD\inputs\windows_package_test.ps1" -Zip "$PWD\zip\rattle-x86_64-windows.zip" -Inputs "$PWD\inputs" -Work "$env:RUNNER_TEMP\planted-$plant" -Plant $plant -SkipBuildCheck | Out-Null
+              if ($LASTEXITCODE -eq 0) { Write-Host "the test did not notice the planted fault '$plant'"; exit 1 }
+              Write-Host "planted fault '$plant': the test failed, as it must (exit code $LASTEXITCODE)"
+          }

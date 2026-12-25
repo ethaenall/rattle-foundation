@@ -55,5 +55,10 @@ from ours: our rows describe the Rattle compiler and proof checker, not your app
    build the check each file's `enforced_by:` names (see `samples/README.md`).
 10. Tell your user what you filled and what you left open.
 
+The two scripts of steps 4 and 6 do not read your root as they are. Both take
+`PROJECT` from `.github/scripts/project_dir.py`, which says `docs/project`,
+where this repository keeps its own notes. Copy that file too, keep all three
+in `.github/scripts/`, and set `PROJECT = "."` in your copy.
+
 Each file opens with comments saying what goes in it. Lines starting with `#`
 are guidance; delete them once the file is filled, if you like.

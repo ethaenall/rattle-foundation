@@ -1,0 +1,74 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! `std::os::windows::ffi`: a text of the system as the UTF-16 units that Windows' functions take and give, as in Rust.
+//!
+//! An `OsString` holds what `wide::from_wide` makes, so units that are no text (a surrogate with no partner) come back as
+//! they were.
+
+use crate::ffi::{OsStr, OsString};
+use crate::os::windows::wide::{decode_one, from_wide};
+
+pub trait OsStrExt<'a> {
+    /// The units, with no zero at the end: a function of Windows' that wants one needs `.chain(Some(0))`.
+    fn encode_wide(self) -> EncodeWide<'a>;
+}
+
+impl<'a> OsStrExt<'a> for &'a OsStr {
+    fn encode_wide(self) -> EncodeWide<'a> {
+        EncodeWide { rest: self.as_encoded_bytes(), low: 0 }
+    }
+}
+
+pub trait OsStringExt {
+    /// All of `wide`: a zero in it is a unit as any other, and doesn't end the text.
+    fn from_wide(wide: &[u16]) -> Self;
+}
+
+impl OsStringExt for OsString {
+    #[partial]
+    #[unconfined]
+    fn from_wide(wide: &[u16]) -> OsString {
+        OsString::from_vec(from_wide(wide))
+    }
+}
+
+/// The units of an `OsStr`, one by one.
+#[derive(Clone, Drop)]
+pub struct EncodeWide<'a> {
+    rest: &'a [u8],
+    /// The second half of a pair whose first half was the last unit, or 0.
+    low: u16,
+}
+
+impl Iterator for EncodeWide<'_> {
+    type Item = u16;
+
+    fn next(&mut self) -> Option<u16> {
+        if self.low != 0 {
+            let low = self.low;
+            self.low = 0;
+            return Some(low);
+        }
+        if self.rest.len() == 0 {
+            return None;
+        }
+        // Only `as_bytes` of Unix can make an `OsStr` of other bytes. Each of those is U+FFFD.
+        let (value, length) = decode_one(self.rest, 0).unwrap_or((0xFFFD, 1));
+        self.rest = self.rest.split_at(length).1;
+        if value < 0x10000 {
+            return Some(value as u16);
+        }
+        let rest = value - 0x10000;
+        self.low = (0xDC00 + (rest & 0x3FF)) as u16;
+        Some((0xD800 + (rest >> 10)) as u16)
+    }
+
+    /// Three bytes are one unit, and so is one byte.
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let (low, bytes) = ((self.low != 0) as usize, self.rest.len());
+        (low + bytes / 3 + (bytes % 3 != 0) as usize, Some(low + bytes))
+    }
+}
+
+impl core::iter::FusedIterator for EncodeWide<'_> {}

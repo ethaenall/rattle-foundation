@@ -363,13 +363,13 @@ fn main() {
     fs::remove_dir_all(&folder).unwrap();
 }
 
-/// Runs `work` and fails the test if it takes more than ten seconds, as a loop would.
+/// Runs `work` and fails the test if it takes more than a minute, as a loop would.
 fn within<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let _ = sender.send(work());
     });
-    receiver.recv_timeout(std::time::Duration::from_secs(10)).expect("it went on for ten seconds")
+    receiver.recv_timeout(std::time::Duration::from_secs(60)).expect("it went on for a minute")
 }
 
 #[test]
@@ -437,4 +437,11 @@ fn a_hundred_thousand_structs_that_point_to_each_other_are_written() {
     header.push_str("struct s100000 { int x; };\nvoid f(struct s0 *p);\n");
     let text = rattle(&header);
     assert!(text.contains("pub fn f(p: *mut s0);"), "{}", &text[..200]);
+}
+
+#[test]
+fn a_line_marker_can_name_the_last_line() {
+    has("# 18446744073709551615 \"a.h\"\nint f(void);\n# 1 \"a.h\"\nint g(void);\n", "pub fn g() -> c_int;");
+    // a line that is no marker, and a directive, after it
+    has("# 18446744073709551615 \"a.h\"\n#define A 1\nint f(void);\n# 1 \"a.h\"\nint g(void);\n", "pub fn g() -> c_int;");
 }

@@ -561,3 +561,11 @@ fn a_file_that_names_itself_or_is_named_again_and_again_is_stopped() {
     let error = read(&[("src/lib.rs", &root), ("src/big.rs", &big)]).err().unwrap_or_default();
     assert!(error.contains("more than"), "{error}");
 }
+
+#[test]
+fn a_file_that_ends_in_the_middle_is_read_to_its_end() {
+    for text in ["h!=5,", "pub fn", "extern", "x!", "#[", "pub struct S {"] {
+        let _ = read(&[("src/lib.rs", text)]);
+    }
+    assert!(read(&[("src/lib.rs", "h!=5,")]).is_ok());
+}

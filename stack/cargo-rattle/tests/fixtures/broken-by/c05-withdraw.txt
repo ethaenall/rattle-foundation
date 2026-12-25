@@ -1,0 +1,24 @@
+error: `withdraw` has goals that its tactic doesn't prove
+ --> src/lib.rt:5:1
+  |
+5 | pub fn withdraw(balance: &mut u32, amount: u32)
+  | ^
+      this-call : ThisCall
+      args : { balance : MutValue ℕ; amount : ℕ; }
+      ranges : { balance : args.balance.old < (2 ^ 32); amount : args.amount < (2 ^ 32); }
+    goal overflow_sub-balance, line 8 : args.amount ≤ args.balance.old
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `Prim.Native.Nat.◌≤◌ known.args.amount known.args.balance.old`, at `known.args.balance.old` = `0`, `known.args.amount` = `1`
+      end-balance : args.balance.new ≡ args.balance.old - args.amount
+    goal returns, line 8 : ⟦balance.new + amount ≡ balance.old⟧ where balance = args.balance, amount = args.amount
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `Rattle.c05.contracts.withdraw-ensures-as-written {𝓁} record {} known.this-call known.args.balance known.args.amount record {}`
+      -- at `known.args.balance.new` = `0`, `known.args.balance.old` = `0`, `known.args.amount` = `1`, `Prim.Native.Nat.◌-◌ known.args.balance.old known.args.amount` = `0`
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.c05.crate.needs use withdraw-overflow_sub-balance-goal
+      pub withdraw-overflow_sub-balance {𝓁} : withdraw-overflow_sub-balance-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      withdraw-overflow_sub-balance known = grind_qf

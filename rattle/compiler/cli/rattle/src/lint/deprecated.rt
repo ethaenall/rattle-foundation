@@ -1,0 +1,201 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Finds each use of something `#[deprecated]`, in the crate or in one whose source the step got.
+//! No type is known here, so a method counts only after `self` or its type, and a field never does.
+
+use super::Finding;
+use super::crate_items::{CrateItems, Found, Known, Want};
+use super::imports::names_in;
+use super::levels::{Lint, token_from};
+use super::page::{Entry, Page, end_of, start_of};
+use super::span_of;
+use super::tokens::{Tokens, bare};
+use base::Span;
+use cli::render;
+use std::collections::HashSet;
+use syntax::ItemKind;
+
+/// Of an item that isn't a function.
+#[never_panics]
+pub fn add_deprecated_in_item<'a>(
+    page: &Page<'a>,
+    entry: Entry<'a>,
+    items: &CrateItems<'a>,
+    findings: &mut Vec<Finding>,
+) {
+    if !items.has_deprecated() {
+        return;
+    }
+    let (start, end) = (start_of(entry.item.span()), end_of(entry.item.span()));
+    let end = match entry.item.kind() {
+        ItemKind::Use(import) => {
+            for (path, _, _, span) in names_in(import) {
+                let found = in_module(items, entry, &path);
+                add_all(page, entry, items, &found, span, findings);
+            }
+            return;
+        }
+        ItemKind::Const { .. }
+        | ItemKind::Enum(_)
+        | ItemKind::Static { .. }
+        | ItemKind::Struct(_)
+        | ItemKind::TypeAlias { .. } => end,
+        // Their members come on their own.
+        ItemKind::Impl(_) | ItemKind::Trait(_) => end_of_header(page.text, start, end),
+        _ => return,
+    };
+    if let Some(tokens) = Tokens::within(page.text, start, end) {
+        add_deprecated(page, entry, &tokens, &tokens.generic_names(), items, findings);
+    }
+}
+
+/// `local` has the names that the item has for itself.
+#[never_panics]
+pub fn add_deprecated<'a>(
+    page: &Page<'a>,
+    entry: Entry<'a>,
+    tokens: &Tokens<'a>,
+    local: &HashSet<&'a str>,
+    items: &CrateItems<'a>,
+    findings: &mut Vec<Finding>,
+) {
+    if !items.has_deprecated() {
+        return;
+    }
+    // An inner impl has another `Self`.
+    let owner = entry.owner.filter(|_| tokens.named(page, "impl").is_empty());
+    let mut next = 0usize;
+    while next < tokens.len() {
+        let index = next;
+        next = next.saturating_add(1);
+        let mut path = tokens.path_at(index);
+        let (Some(&first), Some(&last)) = (path.first(), path.last()) else {
+            continue;
+        };
+        next = last.saturating_add(1);
+        let after = tokens.text(next);
+        if tokens.is_in_macro(index) || tokens.is_in_text(index) || local.contains(&bare(tokens.text(first))) {
+            continue;
+        }
+
+        let found = match (tokens.text(first), after) {
+            ("self", ".") if path.len() == 1 && tokens.text(next.saturating_add(2)) == "(" => {
+                path.push(next.saturating_add(1));
+                in_impl(items, entry, owner, tokens.text(next.saturating_add(1)))
+            }
+            ("Self", _) if path.len() == 2 => in_impl(items, entry, owner, tokens.text(last)),
+            ("Self", _) => Vec::new(),
+            (name, "!") if path.len() == 1 => items.macros_named(bare(name)),
+            // A field, a parameter or an item's own name.
+            (_, "!" | ":") if path.len() == 1 => Vec::new(),
+            _ => {
+                let names = names_at(tokens, &path);
+                let found = in_module(items, entry, &names);
+                // The type before a function or a variant is a use of its own.
+                if let Some((_, before)) = names.split_last()
+                    && !found.iter().any(|it| it.deprecated.is_some())
+                    && let Found::Here(id) = items.find(entry.module, before, Want::Type)
+                {
+                    path.pop();
+                    items.all_at(id).to_vec()
+                } else {
+                    found
+                }
+            }
+        };
+        if let Some(token) = path.last().and_then(|&at| tokens.get(at)) {
+            add_all(page, entry, items, &found, span_of(token.start, token.text), findings);
+        }
+    }
+}
+
+#[never_panics]
+fn names_at<'a>(tokens: &Tokens<'a>, path: &[usize]) -> Vec<&'a str> {
+    let mut names = Vec::new();
+    for &at in path {
+        names.push(bare(tokens.text(at)));
+    }
+    names
+}
+
+#[never_panics]
+fn in_impl<'a>(
+    items: &CrateItems<'a>,
+    entry: Entry<'a>,
+    owner: Option<&'a str>,
+    name: &'a str,
+) -> Vec<Known<'a>> {
+    match owner {
+        Some(owner) => items.methods_of(entry.module, owner, bare(name)).to_vec(),
+        None => Vec::new(),
+    }
+}
+
+/// What a path in the entry's module may mean.
+#[never_panics]
+fn in_module<'a>(items: &CrateItems<'a>, entry: Entry<'a>, path: &[&'a str]) -> Vec<Known<'a>> {
+    let functions = items.functions_at(entry.module, path);
+    if !functions.is_empty() {
+        return functions.to_vec();
+    }
+    let Found::Here(id) = items.find(entry.module, path, Want::Any) else {
+        return Vec::new();
+    };
+    match items.module_at(id) {
+        Some(module) => vec![module],
+        None => items.all_at(id).to_vec(),
+    }
+}
+
+/// Adds a finding if all that the use may mean is deprecated.
+#[never_panics]
+fn add_all<'a>(
+    page: &Page<'a>,
+    entry: Entry<'a>,
+    items: &CrateItems<'a>,
+    found: &[Known<'a>],
+    span: Span,
+    findings: &mut Vec<Finding>,
+) {
+    let mut first = None;
+    for it in found {
+        let Some(why) = it.deprecated.and_then(|index| items.deprecations.get(index)) else {
+            return;
+        };
+        // What is deprecated as a whole may use its own parts.
+        let is_inside = why.page == page.module.id()
+            && why.start <= start_of(span)
+            && start_of(span) < why.end;
+        if is_inside || why.module.is_some_and(|it| items.is_within(entry.module, it)) {
+            return;
+        }
+        if first.is_none() {
+            first = Some((it.sort(), why.note));
+        }
+    }
+    let (Some((sort, note)), Some(name)) = (first, page.text.get(start_of(span)..end_of(span))) else {
+        return;
+    };
+    let note = render::printable(note.lines().next().unwrap_or(""));
+    let mark = if note.is_empty() { "" } else { ": " };
+    findings.push(Finding {
+        lint: Lint::Deprecated,
+        span,
+        message: format!("{sort} `{}` is deprecated{mark}{note}", bare(name)),
+    });
+}
+
+/// Where the braces around an item's members open.
+#[never_panics]
+fn end_of_header(text: &str, start: usize, end: usize) -> usize {
+    let mut position = start;
+    while position < end {
+        let (at, token) = token_from(text, position);
+        if token == "{" {
+            return at;
+        }
+        position = at.saturating_add(token.len().max(1));
+    }
+    end
+}

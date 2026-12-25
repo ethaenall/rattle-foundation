@@ -21,7 +21,10 @@ impl String {
     }
 
     #[inline]
-    pub fn capacity(&self) -> usize {
+    pub const fn capacity(&self) -> usize
+        ensures holds { length self.now ≤ result }
+        ensures fits { 2 * result < 2 ^ usize_bits }
+    {
         self.bytes.capacity()
     }
 

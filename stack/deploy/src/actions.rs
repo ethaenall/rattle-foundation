@@ -7,7 +7,9 @@
 //! credentials, pins every third-party action to a full 40-character commit
 //! SHA, sets `permissions: contents: read`, guards concurrent deploys with a
 //! `concurrency` group, caps runs at `timeout-minutes: 15`, and never embeds
-//! or references static secrets.
+//! or references static secrets. A run that somebody starts by hand deploys
+//! the named branch only, as a push does, and the image is built before the
+//! job logs in to the cloud (see `checkout_and_build`).
 
 use crate::{App, DeployError};
 
@@ -136,6 +138,25 @@ impl CiDeploy {
     }
 }
 
+/// The first steps of each workflow: the code, and the image made of it.
+///
+/// The image is built before the job has any credential of the cloud, and the
+/// token of the checkout is not left in `.git`. `docker build .` sends the
+/// whole folder to the build, where a `COPY . .` puts it into the image, and
+/// `google-github-actions/auth` writes its credentials file into that folder.
+fn checkout_and_build() -> String {
+    format!(
+        "    steps:\n\
+         \x20     - name: \"Checkout\"\n\
+         \x20       uses: {ACTION_CHECKOUT}\n\
+         \x20       with:\n\
+         \x20         persist-credentials: false\n\
+         \x20     - name: \"Build the image\"\n\
+         \x20       run: |\n\
+         \x20         docker build -t \"$IMAGE_REF\" .\n"
+    )
+}
+
 fn workflow_header(cloud_label: &str, cloud_slug: &str, cfg: &CiDeploy) -> String {
     format!(
         "name: \"Deploy {name} ({cloud_label})\"\n\
@@ -152,6 +173,7 @@ fn workflow_header(cloud_label: &str, cloud_slug: &str, cfg: &CiDeploy) -> Strin
          \x20 cancel-in-progress: false\n\
          jobs:\n\
          \x20 deploy:\n\
+         \x20   if: \"github.ref == 'refs/heads/{branch}'\"\n\
          \x20   runs-on: ubuntu-latest\n\
          \x20   environment: \"{env}\"\n\
          \x20   timeout-minutes: 15\n\
@@ -187,21 +209,18 @@ pub fn gcp_workflow_yaml(cfg: &CiDeploy) -> String {
         Some(sa) => format!("          service_account: \"{sa}\"\n"),
         None => String::new(),
     };
+    out.push_str(&checkout_and_build());
     out.push_str(&format!(
-        "    steps:\n\
-         \x20     - name: \"Checkout\"\n\
-         \x20       uses: {checkout}\n\
-         \x20     - name: \"Authenticate to Google Cloud\"\n\
+        "      - name: \"Authenticate to Google Cloud\"\n\
          \x20       uses: {gcp_auth}\n\
          \x20       with:\n\
          \x20         workload_identity_provider: \"{provider}\"\n\
          {sa_line}\
          \x20     - name: \"Set up Cloud SDK\"\n\
          \x20       uses: {setup_gcloud}\n\
-         \x20     - name: \"Build and push to Artifact Registry\"\n\
+         \x20     - name: \"Push to Artifact Registry\"\n\
          \x20       run: |\n\
          \x20         gcloud auth configure-docker \"${{REGISTRY_HOST%%/*}}\" --quiet\n\
-         \x20         docker build -t \"$IMAGE_REF\" .\n\
          \x20         docker push \"$IMAGE_REF\"\n\
          \x20     - name: \"Deploy to Cloud Run\"\n\
          \x20       run: |\n\
@@ -213,7 +232,6 @@ pub fn gcp_workflow_yaml(cfg: &CiDeploy) -> String {
          \x20           --min-instances \"$APP_MIN_INSTANCES\" \\\n\
          \x20           --max-instances \"$APP_MAX_INSTANCES\" \\\n\
          \x20           --quiet\n",
-        checkout = ACTION_CHECKOUT,
         gcp_auth = ACTION_GCP_AUTH,
         setup_gcloud = ACTION_GCP_SETUP_GCLOUD,
         provider = cfg.role_or_provider,
@@ -228,21 +246,18 @@ pub fn gcp_workflow_yaml(cfg: &CiDeploy) -> String {
 pub fn aws_workflow_yaml(cfg: &CiDeploy) -> String {
     let mut out = workflow_header("AWS", "aws", cfg);
     let cluster = cfg.target.as_deref().unwrap_or(&cfg.app.name);
+    out.push_str(&format!("      ECS_CLUSTER: \"{cluster}\"\n"));
+    out.push_str(&checkout_and_build());
     out.push_str(&format!(
-        "      ECS_CLUSTER: \"{cluster}\"\n\
-         \x20   steps:\n\
-         \x20     - name: \"Checkout\"\n\
-         \x20       uses: {checkout}\n\
-         \x20     - name: \"Configure AWS credentials\"\n\
+        "      - name: \"Configure AWS credentials\"\n\
          \x20       uses: {aws_creds}\n\
          \x20       with:\n\
          \x20         role-to-assume: \"{role}\"\n\
          \x20         aws-region: \"{region}\"\n\
          \x20     - name: \"Log in to Amazon ECR\"\n\
          \x20       uses: {ecr_login}\n\
-         \x20     - name: \"Build and push to ECR\"\n\
+         \x20     - name: \"Push to ECR\"\n\
          \x20       run: |\n\
-         \x20         docker build -t \"$IMAGE_REF\" .\n\
          \x20         docker push \"$IMAGE_REF\"\n\
          \x20     - name: \"Deploy to Amazon ECS\"\n\
          \x20       run: |\n\
@@ -269,8 +284,6 @@ pub fn aws_workflow_yaml(cfg: &CiDeploy) -> String {
          \x20           --service \"$APP_NAME\" \\\n\
          \x20           --task-definition \"$NEW_TASK_DEF\" \\\n\
          \x20           --region \"$APP_REGION\"\n",
-        cluster = cluster,
-        checkout = ACTION_CHECKOUT,
         aws_creds = ACTION_AWS_CREDENTIALS,
         ecr_login = ACTION_AWS_ECR_LOGIN,
         role = cfg.role_or_provider,
@@ -284,21 +297,18 @@ pub fn aws_workflow_yaml(cfg: &CiDeploy) -> String {
 pub fn azure_workflow_yaml(cfg: &CiDeploy) -> String {
     let mut out = workflow_header("Azure", "azure", cfg);
     let resource_group = cfg.target.as_deref().unwrap_or(&cfg.app.name);
+    out.push_str(&format!("      AZURE_RESOURCE_GROUP: \"{resource_group}\"\n"));
+    out.push_str(&checkout_and_build());
     out.push_str(&format!(
-        "      AZURE_RESOURCE_GROUP: \"{rg}\"\n\
-         \x20   steps:\n\
-         \x20     - name: \"Checkout\"\n\
-         \x20       uses: {checkout}\n\
-         \x20     - name: \"Log in to Azure via OIDC\"\n\
+        "      - name: \"Log in to Azure via OIDC\"\n\
          \x20       uses: {azure_login}\n\
          \x20       with:\n\
          \x20         client-id: \"{client_id}\"\n\
          \x20         tenant-id: \"${{{{ vars.AZURE_TENANT_ID }}}}\"\n\
          \x20         subscription-id: \"${{{{ vars.AZURE_SUBSCRIPTION_ID }}}}\"\n\
-         \x20     - name: \"Build and push to ACR\"\n\
+         \x20     - name: \"Push to ACR\"\n\
          \x20       run: |\n\
          \x20         az acr login --name \"${{REGISTRY_HOST%%.*}}\"\n\
-         \x20         docker build -t \"$IMAGE_REF\" .\n\
          \x20         docker push \"$IMAGE_REF\"\n\
          \x20     - name: \"Deploy to Azure Container Apps\"\n\
          \x20       run: |\n\
@@ -306,8 +316,6 @@ pub fn azure_workflow_yaml(cfg: &CiDeploy) -> String {
          \x20           --name \"$APP_NAME\" \\\n\
          \x20           --resource-group \"$AZURE_RESOURCE_GROUP\" \\\n\
          \x20           --image \"$IMAGE_REF\"\n",
-        rg = resource_group,
-        checkout = ACTION_CHECKOUT,
         azure_login = ACTION_AZURE_LOGIN,
         client_id = cfg.role_or_provider,
     ));

@@ -8,6 +8,8 @@
 //! are no sockets to wait on: the wait sleeps on the thread until a timer
 //! is due or a waker unparks it.
 
+#[cfg(any(unix, windows))]
+use std::collections::HashMap;
 use std::task::Waker;
 use std::time::Duration;
 
@@ -261,23 +263,28 @@ impl Reactor {
     /// thread ends the wait through `notify`.
     #[cfg(any(unix, windows))]
     pub(crate) fn wait(&mut self, timeout: Option<Duration>, notify: &Notify) -> Vec<Waker> {
-        use sys::{PollFd, POLLIN, POLLOUT};
-        let mut fds: Vec<PollFd> = Vec::with_capacity(self.waiting.len() + 1);
-        fds.push(PollFd { fd: notify.fd() as _, events: POLLIN, revents: 0 });
-        for &(_, fd, interest, _) in &self.waiting {
-            let events = if interest == Interest::Read { POLLIN } else { POLLOUT };
-            fds.push(PollFd { fd: fd as _, events, revents: 0 });
-        }
+        use sys::{POLLIN, POLLOUT};
         let timeout_ms = milliseconds(timeout);
+        let (mut fds, mut places) = self.entries(notify, false);
+        let mut result = sys::wait(&mut fds, timeout_ms);
+        if result.is_err() {
+            // poll(2) refuses more entries than the process may have files
+            // open. Several waits on one socket can be more; the sockets, all
+            // open, can't.
+            (fds, places) = self.entries(notify, true);
+            result = sys::wait(&mut fds, timeout_ms);
+        }
         // A failed poll(2) wakes every socket: each retries and sees why.
-        let failed = sys::wait(&mut fds, timeout_ms).is_err();
+        let failed = result.is_err();
         notify.stop_waiting();
         let mut woken = Vec::new();
-        let mut index = 0;
+        let mut places = places.into_iter();
         self.waiting.retain_mut(|entry| {
-            index += 1;
-            // Any of POLLERR, POLLHUP and POLLNVAL counts as ready too.
-            if failed || fds[index].revents != 0 {
+            let place = places.next().expect("each wait has a place");
+            // What another wait on this socket is for says nothing here. Any
+            // of POLLERR, POLLHUP and POLLNVAL counts as ready too.
+            let others = if entry.2 == Interest::Read { POLLOUT } else { POLLIN };
+            if failed || fds[place].revents & !others != 0 {
                 woken.push(entry.3.clone());
                 false
             } else {
@@ -285,6 +292,27 @@ impl Reactor {
             }
         });
         woken
+    }
+
+    /// What poll(2) is asked, first for `notify`, and the place in it of each
+    /// wait: an entry for each, or with `shared` one for each socket.
+    #[cfg(any(unix, windows))]
+    fn entries(&self, notify: &Notify, shared: bool) -> (Vec<sys::PollFd>, Vec<usize>) {
+        use sys::{PollFd, POLLIN, POLLOUT};
+        let mut fds: Vec<PollFd> = Vec::with_capacity(self.waiting.len() + 1);
+        fds.push(PollFd { fd: notify.fd() as _, events: POLLIN, revents: 0 });
+        let mut places = Vec::with_capacity(self.waiting.len());
+        let mut sockets = HashMap::new();
+        for &(_, fd, interest, _) in &self.waiting {
+            let events = if interest == Interest::Read { POLLIN } else { POLLOUT };
+            let place = if shared { *sockets.entry(fd).or_insert(fds.len()) } else { fds.len() };
+            if place == fds.len() {
+                fds.push(PollFd { fd: fd as _, events: 0, revents: 0 });
+            }
+            fds[place].events |= events;
+            places.push(place);
+        }
+        (fds, places)
     }
 
     #[cfg(not(any(unix, windows)))]

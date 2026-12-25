@@ -115,7 +115,7 @@ Without a `Rattle.json`, `pack` makes one from a `rattle.toml` and a `BUILD.baze
 ## Check as you type
 
 ```console
-$ cargo rattle check        # once: names, types and borrows; exit 0, 101 or 1
+$ cargo rattle check        # once: names, types and borrows, and what is unused; exit 0, 101 or 1
 $ cargo rattle watch        # again at every save, on one screen
 $ cargo rattle watch --run --prove
 ```
@@ -125,6 +125,22 @@ apart: `check` (the code reads), `run` and `test` (with `--run`, `--test`) and `
 `cargo rattle prove` proved these very files, otherwise `NOT PROVED` and which functions changed). With
 `--prove` the proof runs by itself when you stop typing (Linux). Editors use
 `--message-format json`. The README has the details.
+
+## Try your own Rust project
+
+Before you port anything by hand, ask how much of a Rust project builds with Rattle. In the folder with its
+`Cargo.toml`:
+
+```
+cargo rattle try
+```
+
+It works on a copy in `target/rattle-try` and leaves your project alone. The report says how many functions the
+compiler made code for, what stops the others (counted by cause, with one place of each and what you can do), and
+the smallest next step: the file that is nearest to building, and a function of numbers and slices that is worth
+proving first. `cargo rattle try --json` gives the same for a tool. "Builds" means that the compiler made code for
+it, not that it behaves as it does in rustc, and nothing is proved. A program that you then build with no proof checks each index, sum, division and shift as it runs, as Rust's debug build does; only `cargo rattle prove` shows that none of them can fail. Macros of other crates, proc macros and
+`build.rs` are a wall: they are named, and not run. See the README for what the numbers mean.
 
 ## Test and time it
 

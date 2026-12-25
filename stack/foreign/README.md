@@ -2,8 +2,8 @@
 
 The calls into other languages that the stack needs and plain Rust cannot make. Each is one module with its
 declarations, its `unsafe` blocks with their `SAFETY` comments, and safe functions around them; the crates that use it
-stay free of `unsafe`. It is the first crate
-in `test.sh`, uses no other crate, and has no dependency.
+stay free of `unsafe`. It comes before the
+crates that use it in `test.sh`, uses no other crate, and has no dependency.
 
 | Module | What | Notes |
 |---|---|---|

@@ -12,9 +12,9 @@
 //! Who flushes: `std::process::exit` and the end of `main` empty standard output's buffer (`stop_buffering`) before
 //! they call `exit_group`. This function flushes nothing and writes nothing.
 //!
-//! The code. Windows keeps 32 bits of it, Linux's `exit_group` 8. `std::process::exit` cuts the code to 8 bits
-//! (`code % 256` of the unsigned value, so 259 gives 3 and -1 gives 255) before it gets here, and the parameter is a
-//! `u8`, so the process ends with 0 to 255 as on Linux. The code is zero-extended, so 255 is never read as -1.
+//! The code. Windows keeps 32 bits of it, Linux's `exit_group` 8. `std::process::exit` gives all 32 to `end`, as Rust
+//! does (-1 is 0xFFFFFFFF). What `main` returns is an `ExitCode`, which has 8 bits, and goes through `exit_group`. That
+//! code is zero-extended, so 255 is never read as -1.
 
 use crate::os::windows::kernel32::ExitProcess;
 
@@ -22,5 +22,12 @@ use crate::os::windows::kernel32::ExitProcess;
 #[partial]
 #[unconfined]
 pub unsafe fn exit_group(status: u8) -> isize {
-    ExitProcess(status as u32)
+    end(status as u32)
+}
+
+/// Ends the process with that code. Does not return.
+#[partial]
+#[unconfined]
+pub fn end(code: u32) -> ! {
+    ExitProcess(code)
 }

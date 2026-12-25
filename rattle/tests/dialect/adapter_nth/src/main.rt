@@ -3,9 +3,9 @@
 
 #![dialect(Rust)]
 
-// `Take` and `Enumerate` have no `nth` of their own here, and `Skip`'s asks the source twice. So the source's methods
-// are called otherwise than in Rust, and after a source that goes on past its first `None`, other items come out.
-// Nothing warns of it. Where rustc 1.97.1 prints another line, it is in a comment.
+// `Take` and `Enumerate` have no `nth` of their own here. So the source's methods are called otherwise than in Rust,
+// and after a source that goes on past its first `None`, other items come out. Nothing warns of it. Where rustc
+// 1.97.1 prints another line, it is in a comment. The other adapters call the source's `nth` as rustc's do.
 
 struct Traced(u32);
 
@@ -41,8 +41,25 @@ fn main() {
     // rustc: nth(2), Some((2, 3))
     println!("{:?}", Traced(0).enumerate().nth(2));
 
-    // rustc: nth(5), Some(6)
     println!("{:?}", Traced(0).skip(3).nth(2));
+
+    let mut stepped = Traced(0).step_by(3);
+    println!("{:?}", stepped.nth(2));
+    println!("{:?}", stepped.nth(2));
+
+    let mut ahead = Traced(0).peekable();
+    println!("{:?}", ahead.nth(2));
+    println!("{:?}", ahead.peek());
+    println!("{:?}", ahead.nth(2));
+
+    let mut both = (7..9).chain(Traced(0));
+    println!("{:?}", both.nth(4));
+    println!("{:?}", both.nth(1));
+    println!("{:?}", Traced(0).take(2).chain(Traced(4)).nth(3));
+
+    // An adapter with its own `nth` can still be a `dyn`, which steps through `next`.
+    let mut hidden: Box<dyn Iterator<Item = u32>> = Box::new((7..9).chain(0..9));
+    println!("{:?}", hidden.nth(4));
 
     let mut taken = gap().take(4);
     println!("{:?}", taken.nth(4));

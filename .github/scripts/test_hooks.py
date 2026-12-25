@@ -96,6 +96,121 @@ class HookTests(unittest.TestCase):
         self.git(self.clone, "checkout", "-q", "origin/theirs")
         self.assertFalse(self.ran.exists())
 
+    def test_a_setting_of_another_worktree_is_said(self):
+        self.git(self.clone, "config", "core.hooksPath", "tools/hooks")
+        self.git(self.clone, "config", "extensions.worktreeConfig", "true")
+        side = self.dir / "side"
+        self.git(self.clone, "worktree", "add", "-q", str(side), "origin/main")
+        self.git(side, "config", "--worktree", "core.hooksPath", "tools/hooks")
+        done = self.install()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn(str(side), done.stderr)
+
+    def test_a_hook_that_is_a_link_into_the_tree_is_said(self):
+        for name in ("post-checkout", "pre-commit"):
+            with self.subTest(name):
+                hook = self.clone / ".git/hooks" / name
+                hook.symlink_to("../../tools/hooks/" + name)
+                done = self.install()
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("is a link into", done.stderr)
+                if name == "pre-commit":
+                    done = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit",
+                                           "--allow-empty", "-m", "x"], cwd=self.clone, capture_output=True, text=True)
+                    self.assertNotEqual(done.returncode, 0)
+                    self.assertIn("install.sh", done.stderr)
+                hook.unlink()
+
+    def test_a_folder_of_your_own_in_the_tree_is_said_and_stays(self):
+        (self.clone / ".mine").mkdir()
+        self.git(self.clone, "config", "core.hooksPath", ".mine")
+        done = self.install()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn(".mine", done.stderr)
+        self.assertEqual(self.git(self.clone, "config", "core.hooksPath").strip(), ".mine")
+
+    def test_a_link_that_a_branch_can_replace_is_said(self):
+        # The setting names a link to the right folder, or a hook goes through one to a file outside.
+        up = self.dir / "up"
+        (up / "tools/h").symlink_to("../.git/hooks")
+        (up / "tools/t").symlink_to(shutil.which("true"))
+        self.commit(up, "links")
+        self.git(self.clone, "pull", "-q", "origin", "main")
+        self.git(self.clone, "config", "core.hooksPath", "tools/h")
+        done = self.install()
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn("a branch that you look at can fill", done.stderr)
+        self.git(self.clone, "config", "--unset", "core.hooksPath")
+        self.assertEqual(self.install().returncode, 0)
+        hook = self.clone / ".git/hooks/post-checkout"
+        hook.symlink_to("../../tools/t")
+        done = self.install()
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn("is a link into the checked-out tree", done.stderr)
+        hook.unlink()
+        hook.symlink_to(shutil.which("true"))
+        self.assertEqual(self.install().returncode, 0)
+
+    def test_a_setting_of_another_worktree_that_names_no_folder_yet_is_said(self):
+        self.git(self.clone, "config", "extensions.worktreeConfig", "true")
+        side = self.dir / "side"
+        self.git(self.clone, "worktree", "add", "-q", str(side), "origin/main")
+        self.git(side, "config", "--worktree", "core.hooksPath", ".mine")
+        done = self.install()
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn("STILL", done.stderr)
+        self.git(side, "config", "--worktree", "core.hooksPath", str(self.dir))
+        done = self.install()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("do not run there", done.stderr)
+
+    def test_a_folder_of_your_own_with_the_same_name_keeps_its_setting(self):
+        (self.clone / "mine/tools/hooks").mkdir(parents=True)
+        self.git(self.clone, "config", "core.hooksPath", "mine/tools/hooks")
+        self.assertEqual(self.install().returncode, 1)
+        self.assertIn("mine/tools/hooks", self.git(self.clone, "config", "core.hooksPath"))
+
+    def test_a_setting_for_a_folder_that_is_not_there_stays(self):
+        # Also if a worktree was removed by hand, so that its tools/hooks is no more there than the setting's folder.
+        self.git(self.clone, "worktree", "add", "-q", str(self.dir / "side"), "origin/main")
+        shutil.rmtree(self.dir / "side")
+        self.git(self.clone, "config", "core.hooksPath", ".mine")
+        self.assertEqual(self.install().returncode, 1)
+        self.assertEqual(self.git(self.clone, "config", "core.hooksPath"), ".mine\n")
+
+    def test_the_old_setting_is_taken_back_where_git_has_its_folder_elsewhere(self):
+        shutil.rmtree(self.clone)
+        self.git(self.dir, "clone", "-q", "--separate-git-dir", str(self.dir / "elsewhere"), str(self.dir / "up"), str(self.clone))
+        self.git(self.clone, "config", "core.hooksPath", "tools/hooks")
+        done = self.install()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue((self.dir / "elsewhere/hooks/pre-commit").exists())
+
+    def test_the_right_folder_named_through_a_link_is_said(self):
+        up = self.dir / "up"
+        (up / "tools/h").symlink_to("../.git/hooks")
+        self.commit(up, "a link")
+        self.git(self.clone, "pull", "-q", "origin", "main")
+        (self.dir / "l").symlink_to(self.clone / "tools/h")
+        for value, code in ((str(self.dir / "l"), 1), (f"{self.clone}//tools/h", 1), (f"{self.clone}/.git/../tools/h", 1),
+                            (".git/hooks", 0), (f"{self.clone}/.git/hooks/", 0),
+                            # Slashes and dots that change nothing are no way around.
+                            (".git//hooks", 0), (".git/./hooks/.", 0), ("./.git/hooks", 0), (f"{self.clone}//.git/hooks", 0), (f"{self.dir}//clone/.git/hooks//", 0)):
+            self.git(self.clone, "config", "core.hooksPath", value)
+            done = self.install()
+            self.assertEqual(done.returncode, code, value + done.stderr)
+        # The same for a worktree with a setting of its own.
+        self.git(self.clone, "config", "--unset", "core.hooksPath")
+        self.git(self.clone, "config", "extensions.worktreeConfig", "true")
+        side = self.dir / "side"
+        self.git(self.clone, "worktree", "add", "-q", str(side), "origin/main")
+        for value, says in ((f"{self.dir}//clone/tools/h", "STILL"), (str(self.dir / "l"), "roundabout"),
+                            (f"{self.clone}/.git//hooks", None), (f"{self.clone}/./.git/hooks", None)):
+            self.git(side, "config", "--worktree", "core.hooksPath", value)
+            done = self.install()
+            self.assertEqual(done.returncode, 1 if says else 0, value + done.stderr)
+            self.assertIn(says or "", done.stderr)
+
     def test_a_link_in_place_of_the_folder_is_not_written_through(self):
         hooks = self.clone / ".git/hooks"
         shutil.rmtree(hooks)

@@ -127,6 +127,8 @@ allowances = [
   ("build::whole::write_executable", unrestricted),
   ("config::workers", calls_named [ "close", "fstat", "openat", "read", "write" ]),
   ("config::workers_for_library", calls_named [ "write" ]),
+  ("contract_list::resolved", unrestricted),
+  ("contract_list::run", unrestricted),
   ("expand::run", unrestricted),
   ("hosted::compile", unrestricted),
   ("hosted::executable", unrestricted),

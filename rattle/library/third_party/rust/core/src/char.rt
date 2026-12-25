@@ -17,9 +17,10 @@ use crate::{intrinsics, str};
 
 pub const MAX: char = char::MAX;
 pub const REPLACEMENT_CHARACTER: char = char::REPLACEMENT_CHARACTER;
+pub const UNICODE_VERSION: (u8, u8, u8) = char::UNICODE_VERSION;
 
 #[inline]
-pub fn from_u32(code: u32) -> Option<char>
+pub const fn from_u32(code: u32) -> Option<char>
     ensures { (c : ℕ) → result ≡ Some c ↔ (c ≡ code × specs.utf8.IsScalar code) }
 {
     char::from_u32(code)
@@ -34,7 +35,7 @@ pub const unsafe fn from_u32_unchecked(code: u32) -> char
 }
 
 #[inline]
-pub fn from_digit(digit: u32, radix: u32) -> Option<char>
+pub const fn from_digit(digit: u32, radix: u32) -> Option<char>
     panics_only_if { 36 < radix }
     ensures { result ≡ cond (ltb digit radix) (Some (specs.char.digit_char digit)) None }
 {
@@ -45,6 +46,15 @@ impl char {
     pub const MIN: char = '\0';
     pub const MAX: char = '\u{10ffff}';
     pub const REPLACEMENT_CHARACTER: char = '\u{fffd}';
+
+    /// The version of the tables in `third_party/unicode`.
+    pub const UNICODE_VERSION: (u8, u8, u8) = (17, 0, 0);
+
+    /// The most bytes that `encode_utf8` writes.
+    pub const MAX_LEN_UTF8: usize = 4;
+
+    /// The most units that `encode_utf16` writes.
+    pub const MAX_LEN_UTF16: usize = 2;
 
     #[inline]
     pub const fn from_u32(code: u32) -> Option<char>
@@ -64,7 +74,7 @@ impl char {
         unsafe { intrinsics::retype(code) }
     }
 
-    pub fn from_digit(digit: u32, radix: u32) -> Option<char>
+    pub const fn from_digit(digit: u32, radix: u32) -> Option<char>
         panics_only_if { 36 < radix }
         ensures { result ≡ cond (ltb digit radix) (Some (specs.char.digit_char digit)) None }
     {
@@ -101,7 +111,7 @@ impl char {
     }
 
     #[inline]
-    pub fn is_digit(self, radix: u32) -> bool
+    pub const fn is_digit(self, radix: u32) -> bool
         panics_only_if { radix < 2 ⊎ 36 < radix }
         ensures { result ≡ ltb (specs.char.digit_value self) radix }
     {

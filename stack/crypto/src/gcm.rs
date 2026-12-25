@@ -44,7 +44,8 @@ pub const MAX_AAD: u64 = (1 << 61) - 1;
 
 /// A block cipher of 16-byte blocks, as `Gcm` needs it. `key` is the key that its blocks are encrypted under.
 /// It is `pub` only so that the crate `aes` can implement it. What is proved of `Gcm` holds for a type that keeps
-/// this contract, so `Gcm` has to stay private: only `Aes` is shown to keep it.
+/// this contract, so `Gcm` has to stay private: only `Aes` is shown to keep it. In this text `Gcm` and its three
+/// methods are `pub` only because the crate `aesgcm` that uses them is another crate; in `gcm.rs` they are `pub(crate)`.
 pub trait BlockCipher {
     /// One block.
     fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16];
@@ -57,19 +58,24 @@ pub trait BlockCipher {
 }
 
 /// The cipher key and `H`, the encryption of the zero block.
-struct Gcm<C: BlockCipher> {
+pub(crate) struct Gcm<C: BlockCipher> {
     aes: C,
     h: [u8; 16],
 }
 
 impl<C: BlockCipher> Clone for Gcm<C> {
     fn clone(&self) -> Gcm<C> {
-        Gcm { aes: self.aes.duplicate(), h: self.h }
+        self.duplicate()
     }
 }
 
 impl<C: BlockCipher> Gcm<C> {
-    fn new(aes: C) -> Gcm<C> {
+    /// A copy that has the same key and the same `H`.
+    pub(crate) fn duplicate(&self) -> Gcm<C> {
+        Gcm { aes: self.aes.duplicate(), h: self.h }
+    }
+
+    pub(crate) fn new(aes: C) -> Gcm<C> {
         let h = aes.encrypt_block(&[0u8; 16]);
         Gcm { aes, h }
     }
@@ -113,7 +119,7 @@ impl<C: BlockCipher> Gcm<C> {
 
     /// Encrypts the message in `buf` and appends the tag: `buf` becomes `ciphertext || tag`, 16 bytes longer.
     /// On an error `buf` is not changed.
-    fn seal_in_place(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], buf: &mut Vec<u8>) -> Result<(), Error> {
+    pub(crate) fn seal_in_place(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], buf: &mut Vec<u8>) -> Result<(), Error> {
         match Self::check_lengths(aad, buf.len() as u64) {
             Ok(()) => {}
             Err(e) => return Err(e),
@@ -127,7 +133,7 @@ impl<C: BlockCipher> Gcm<C> {
     /// Checks the tag of the `ciphertext || tag` in `buf`; only if it is right, decrypts, removes the tag and
     /// leaves the plaintext in `buf`. On any error `buf` is exactly as it was: nothing is decrypted before the tag
     /// has been compared.
-    fn open_in_place(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], buf: &mut Vec<u8>) -> Result<(), Error> {
+    pub(crate) fn open_in_place(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], buf: &mut Vec<u8>) -> Result<(), Error> {
         let text_len = match buf.len().checked_sub(TAG_LEN) {
             Some(n) => n,
             None => return Err(Error::TooShort),
@@ -166,66 +172,105 @@ fn counter_blocks(nonce: &[u8; NONCE_LEN], counter: u32) -> [u8; 64] {
 }
 // END gcm/src/gcm.rt
 
-macro_rules! gcm_type {
-    ($(#[$doc:meta])* $name:ident, $key_len:expr, $new:ident) => {
-        $(#[$doc])*
-        #[derive(Clone)]
-        pub struct $name {
-            gcm: Gcm<Aes>,
-        }
-
-        impl $name {
-            /// Bytes in the key.
-            pub const KEY_LEN: usize = $key_len;
-
-            /// Expands the key and derives the hash key.
-            pub fn new(key: &[u8; $key_len]) -> $name {
-                $name { gcm: Gcm::new(Aes::$new(key)) }
-            }
-
-            /// Encrypts the message in `buf` and appends the tag: `buf` becomes `ciphertext || tag`,
-            /// 16 bytes longer. On an error `buf` is not changed.
-            pub fn seal_in_place(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], buf: &mut Vec<u8>) -> Result<(), Error> {
-                self.gcm.seal_in_place(nonce, aad, buf)
-            }
-
-            /// Encrypts `plaintext` and returns `ciphertext || tag`.
-            pub fn seal(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, Error> {
-                let mut buf = Vec::with_capacity(plaintext.len() + TAG_LEN);
-                buf.extend_from_slice(plaintext);
-                self.seal_in_place(nonce, aad, &mut buf)?;
-                Ok(buf)
-            }
-
-            /// Checks the tag of the `ciphertext || tag` in `buf`; only if it is right, decrypts,
-            /// removes the tag and leaves the plaintext in `buf`. On any error `buf` is exactly as it
-            /// was: the ciphertext is never decrypted.
-            pub fn open_in_place(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], buf: &mut Vec<u8>) -> Result<(), Error> {
-                self.gcm.open_in_place(nonce, aad, buf)
-            }
-
-            /// Checks the tag of `sealed` (`ciphertext || tag`) and returns the plaintext.
-            pub fn open(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], sealed: &[u8]) -> Result<Vec<u8>, Error> {
-                let mut buf = sealed.to_vec();
-                self.open_in_place(nonce, aad, &mut buf)?;
-                Ok(buf)
-            }
-        }
-    };
+// BEGIN aesgcm/src/aesgcm.rt, without its clauses. The test `proved::text_is_that_of_aesgcm_rt` checks it.
+/// AES-128-GCM: a 16-byte key (`TLS_AES_128_GCM_SHA256`). Its model is the key.
+pub struct Aes128Gcm {
+    gcm: Gcm<Aes>,
 }
 
-gcm_type!(
-    /// AES-128-GCM: a 16-byte key (`TLS_AES_128_GCM_SHA256`).
-    Aes128Gcm,
-    16,
-    new_128
-);
-gcm_type!(
-    /// AES-256-GCM: a 32-byte key (`TLS_AES_256_GCM_SHA384`).
-    Aes256Gcm,
-    32,
-    new_256
-);
+impl Clone for Aes128Gcm {
+    fn clone(&self) -> Aes128Gcm {
+        Aes128Gcm { gcm: self.gcm.duplicate() }
+    }
+}
+
+impl Aes128Gcm {
+    /// Bytes in the key.
+    pub const KEY_LEN: usize = 16;
+
+    /// Expands the key and derives the hash key.
+    pub fn new(key: &[u8; 16]) -> Aes128Gcm {
+        Aes128Gcm { gcm: Gcm::new(Aes::new_128(key)) }
+    }
+    /// Encrypts the message in `buf` and appends the tag: `buf` becomes `ciphertext || tag`,
+    /// 16 bytes longer. On an error `buf` is not changed.
+    pub fn seal_in_place(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], buf: &mut Vec<u8>) -> Result<(), Error> {
+        self.gcm.seal_in_place(nonce, aad, buf)
+    }
+    /// Encrypts `plaintext` and returns `ciphertext || tag`.
+    pub fn seal(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, Error> {
+        let mut buf = Vec::with_capacity(plaintext.len() + TAG_LEN);
+        buf.extend_from_slice(plaintext);
+        match self.seal_in_place(nonce, aad, &mut buf) {
+            Ok(()) => Ok(buf),
+            Err(e) => Err(e),
+        }
+    }
+    /// Checks the tag of the `ciphertext || tag` in `buf`; only if it is right, decrypts,
+    /// removes the tag and leaves the plaintext in `buf`. On any error `buf` is exactly as it
+    /// was: the ciphertext is never decrypted.
+    pub fn open_in_place(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], buf: &mut Vec<u8>) -> Result<(), Error> {
+        self.gcm.open_in_place(nonce, aad, buf)
+    }
+    /// Checks the tag of `sealed` (`ciphertext || tag`) and returns the plaintext.
+    pub fn open(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], sealed: &[u8]) -> Result<Vec<u8>, Error> {
+        let mut buf = sealed.to_vec();
+        match self.open_in_place(nonce, aad, &mut buf) {
+            Ok(()) => Ok(buf),
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// AES-256-GCM: a 32-byte key (`TLS_AES_256_GCM_SHA384`). Its model is the key.
+pub struct Aes256Gcm {
+    gcm: Gcm<Aes>,
+}
+
+impl Clone for Aes256Gcm {
+    fn clone(&self) -> Aes256Gcm {
+        Aes256Gcm { gcm: self.gcm.duplicate() }
+    }
+}
+
+impl Aes256Gcm {
+    /// Bytes in the key.
+    pub const KEY_LEN: usize = 32;
+
+    /// Expands the key and derives the hash key.
+    pub fn new(key: &[u8; 32]) -> Aes256Gcm {
+        Aes256Gcm { gcm: Gcm::new(Aes::new_256(key)) }
+    }
+    /// Encrypts the message in `buf` and appends the tag: `buf` becomes `ciphertext || tag`,
+    /// 16 bytes longer. On an error `buf` is not changed.
+    pub fn seal_in_place(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], buf: &mut Vec<u8>) -> Result<(), Error> {
+        self.gcm.seal_in_place(nonce, aad, buf)
+    }
+    /// Encrypts `plaintext` and returns `ciphertext || tag`.
+    pub fn seal(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, Error> {
+        let mut buf = Vec::with_capacity(plaintext.len() + TAG_LEN);
+        buf.extend_from_slice(plaintext);
+        match self.seal_in_place(nonce, aad, &mut buf) {
+            Ok(()) => Ok(buf),
+            Err(e) => Err(e),
+        }
+    }
+    /// Checks the tag of the `ciphertext || tag` in `buf`; only if it is right, decrypts,
+    /// removes the tag and leaves the plaintext in `buf`. On any error `buf` is exactly as it
+    /// was: the ciphertext is never decrypted.
+    pub fn open_in_place(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], buf: &mut Vec<u8>) -> Result<(), Error> {
+        self.gcm.open_in_place(nonce, aad, buf)
+    }
+    /// Checks the tag of `sealed` (`ciphertext || tag`) and returns the plaintext.
+    pub fn open(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], sealed: &[u8]) -> Result<Vec<u8>, Error> {
+        let mut buf = sealed.to_vec();
+        match self.open_in_place(nonce, aad, &mut buf) {
+            Ok(()) => Ok(buf),
+            Err(e) => Err(e),
+        }
+    }
+}
+// END aesgcm/src/aesgcm.rt
 
 #[cfg(test)]
 mod tests {
@@ -580,5 +625,10 @@ mod proved {
     #[test]
     fn text_is_that_of_gcm_rt() {
         crate::proved::same_text(include_str!("gcm.rs"), include_str!("../gcm/src/gcm.rt"), "gcm/src/gcm.rt");
+    }
+
+    #[test]
+    fn text_is_that_of_aesgcm_rt() {
+        crate::proved::same_text(include_str!("gcm.rs"), include_str!("../aesgcm/src/aesgcm.rt"), "aesgcm/src/aesgcm.rt");
     }
 }

@@ -41,7 +41,7 @@ assert_eq!(decoder.decode(&block).unwrap(), vec![header]);
 |---|---|
 | `conn` | One server connection, bytes in and bytes out. Checks the client preface and that SETTINGS comes first, answers SETTINGS and PING, joins HEADERS with their CONTINUATIONs (nothing may interleave, and a block that never ends is cut off), decodes them even for a refused stream so the HPACK tables stay in step, gives padding back at once, and turns each error into RST_STREAM or GOAWAY. Responses are split to the client's frame size and sent within its windows; END_STREAM waits for the last byte |
 
-The `server` crate runs `conn` on its sockets, with prior knowledge on the port of HTTP/1.1 ([server](../server/README.md#http2)). HTTP/2 over TLS follows with the TLS transport.
+The `server` crate runs `conn` on its sockets, with prior knowledge on the port of HTTP/1.1 ([server](../server/README.md#http2)). [`https`](../https/README.md) serves HTTP/2 over TLS: when ALPN chooses `h2`, `server` runs `conn` on the TLS stream ([server](../server/README.md#http2-over-tls)).
 
 ## Tests
 

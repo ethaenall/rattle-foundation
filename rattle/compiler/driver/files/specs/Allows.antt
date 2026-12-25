@@ -13,6 +13,7 @@ abbrev pub allowances : List (String × Allowance)
 allowances = [
   ("", allocations),
   ("disk::Disk::impl-Clone::clone", no_more),
-  ("disk::edited", calls_named [ "close", "fstat", "openat", "read" ]),
+  ("disk::edited", calls_named [ "close", "fstat", "newfstatat", "openat", "read", "statx" ]),
   ("disk::impl-Files-for-Disk::read", calls_named [ "close", "fstat", "openat", "read" ]),
+  ("disk::is_stream", calls_named [ "newfstatat", "statx" ]),
 ]

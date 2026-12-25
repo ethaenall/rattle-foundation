@@ -74,6 +74,15 @@ class Paths(unittest.TestCase):
                      "stack/ui/src/lib.rs", "github/a", "antt/docs/kernels/a.md"):
             self.assertFalse(T.trusted(path, PATS), path)
 
+    def test_another_case_is_no_way_round(self):
+        for path in ("antt/Kernels/judge/src/lib.rs", "\u017ftack/crypto/src/lib.rs"):
+            self.assertTrue(T.looks_trusted(path, T.patterns()), path)
+
+    def test_a_link_with_the_name_of_a_trusted_folder_is_trusted(self):
+        for path in ("antt/kernels", "antt/third_party"):
+            self.assertTrue(T.looks_trusted(path, T.patterns()), path)
+        self.assertFalse(T.looks_trusted("stack/ui/src/lib.rs", T.patterns()))
+
     def test_the_real_list_reads(self):
         self.assertIn("/antt/kernels/", T.patterns())
 

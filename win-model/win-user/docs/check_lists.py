@@ -27,8 +27,17 @@ DLLS = {
 # a callback that Windows runs in the process, a thread that Windows itself starts, thread-local storage, or a
 # thread's exit code. See `docs/COVERAGE.md`.
 NOT_COVERED = {
+    "CreateProcessW": "starts, watches or ends another process; the model has one process",
+    "DeleteProcThreadAttributeList": "the attribute list of a new process; the model has one process",
+    "GetExitCodeProcess": "starts, watches or ends another process; the model has one process",
+    "GetWindowsDirectoryW": "gives a folder of the system; the model does not say what a path means",
+    "InitializeProcThreadAttributeList": "the attribute list of a new process; the model has one process",
+    "PeekNamedPipe": "asks how much a pipe holds; the model does not say what a pipe holds",
+    "UpdateProcThreadAttribute": "the attribute list of a new process; the model has one process",
     "EnumSystemLocalesEx": "calls a program callback inside the call; the model has no callback",
+    "FreeAddrInfoW": "frees the answer of a name lookup; the model does not say what a name means",
     "GenerateConsoleCtrlEvent": "sends a console control event; the model does not cover console control",
+    "GetAddrInfoW": "looks up a name; the model does not say what a name means",
     "GetExitCodeThread": "gives a thread's exit code; the model does not keep exit codes",
     "SetConsoleCtrlHandler": "registers a program callback that Windows runs on a thread it starts; no callback, no such thread",
     "TlsAlloc": "thread-local storage; the model has no TLS",

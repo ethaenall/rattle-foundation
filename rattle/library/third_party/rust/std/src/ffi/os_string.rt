@@ -81,7 +81,9 @@ impl<'a> RefOsStr<'a> {
     }
 
     /// Each sequence that isn't UTF-8 becomes U+FFFD.
-    pub fn to_string_lossy(self) -> CowStr<'a> {
+    pub fn to_string_lossy(self) -> CowStr<'a>
+        ensures { specs.IsMarked self.bytes.now result }
+    {
         String::from_utf8_lossy(self.bytes)
     }
 
@@ -230,7 +232,10 @@ impl OsString {
     }
 
     #[inline]
-    pub fn capacity(&self) -> usize {
+    pub fn capacity(&self) -> usize
+        ensures holds { length self.now ≤ result }
+        ensures fits { 2 * result < 2 ^ usize_bits }
+    {
         self.bytes.capacity()
     }
 

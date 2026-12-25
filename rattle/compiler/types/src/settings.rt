@@ -32,6 +32,8 @@ pub struct Settings {
     pub private_in_interfaces: bool,
     /// `&`, `ref` and `mut` may stand in a pattern that already borrows, and end that borrowing.
     pub resetting_patterns: bool,
+    /// A pattern may run an `==` without laws that was written by hand, if a part of its constant has one.
+    pub comparing_patterns: bool,
     /// The temporaries of a block's last expression outlast its variables, and an `if let`'s its `else`.
     pub late_temporaries: bool,
     /// In a crate's root, this lets all its functions do any IO, unless `main` has a clause.
@@ -52,6 +54,7 @@ impl Settings {
             loose_comparisons: false,
             private_in_interfaces: false,
             resetting_patterns: false,
+            comparing_patterns: false,
             late_temporaries: false,
             unconfined_by_default: false,
         }

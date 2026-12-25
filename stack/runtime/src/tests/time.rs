@@ -1,6 +1,7 @@
 use crate::executor::time_left;
-use crate::{block_on, sleep, sleep_until, spawn, time, timeout, Elapsed};
+use crate::{block_on, sleep, sleep_until, spawn, time, timeout, yield_now, Elapsed};
 use std::cell::RefCell;
+use std::future::Future;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -59,4 +60,36 @@ fn a_deadline_in_the_past_ends_at_once() {
     block_on(sleep_until(start - Duration::from_secs(1).min(start.elapsed())));
     block_on(sleep(Duration::ZERO));
     assert!(start.elapsed() < Duration::from_secs(10));
+}
+
+#[test]
+fn timeouts_that_end_early_do_not_pile_up_until_their_deadlines() {
+    block_on(async {
+        let hour = Duration::from_secs(3600);
+        let mut kept: Vec<_> = (0..100).map(|_| Box::pin(sleep(hour))).collect();
+        for timer in &mut kept {
+            // Each starts its wait and doesn't end.
+            assert!(std::future::poll_fn(|cx| std::task::Poll::Ready(timer.as_mut().poll(cx).is_pending())).await);
+        }
+        let mut most = 0;
+        for _ in 0..10_000 {
+            assert_eq!(timeout(hour, yield_now()).await, Ok(()));
+            most = most.max(time::entries());
+        }
+        assert!(most <= 400, "{most} entries for 101 timers");
+        assert_eq!(time::pending(), 100);
+        // Those that still wait keep their entries: one is due in time.
+        assert_eq!(timeout(Duration::from_millis(20), sleep(hour)).await, Err(Elapsed));
+        drop(kept);
+        assert_eq!(time::pending(), 0);
+    });
+}
+
+#[test]
+fn a_duration_too_long_for_the_clock_never_ends() {
+    block_on(async {
+        assert_eq!(timeout(Duration::MAX, async { 5 }).await, Ok(5));
+        assert_eq!(timeout(Duration::from_millis(20), sleep(Duration::MAX)).await, Err(Elapsed));
+        assert_eq!(time::pending(), 0);
+    });
 }

@@ -196,6 +196,14 @@ class Workflows(unittest.TestCase):
         self.assertIn('if [ "$state" = red ]; then exit 1; fi', job)
         self.assertLess(job.index("lanes.py report"), job.index('if [ "$state" = red ]; then exit 1; fi'))
 
+    def test_a_program_that_only_the_checks_at_run_time_break_makes_the_night_red(self):
+        text = self.nightly()
+        job = text[text.index("\n  unproved:\n"):text.index("\n  select:\n")]
+        self.assertIn('both_modes.py --rattle "$RATTLE" --std "$RUNNER_TEMP/std" > "$RUNNER_TEMP/both" || status=$?\n', job)
+        self.assertIn('          exit "$status"\n', job)
+        report = text[text.index("\n  report:\n"):]
+        self.assertIn(" unproved,", report[:report.index("steps:")])
+
     def test_the_night_looks_for_a_pull_request_first_and_takes_at_most_eight_slots(self):
         text = self.nightly()
         self.assertIn("tools/ci/lanes.py busy", text)

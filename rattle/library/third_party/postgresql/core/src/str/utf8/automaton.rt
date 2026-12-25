@@ -74,7 +74,7 @@ const ROWS: &[u64; 256] = &{
 };
 
 /// A length up to which the bytes are UTF-8. It stops within a block and a character of the first fault.
-pub(super) fn skip_valid(bytes: &[u8]) -> usize
+pub(super) const fn skip_valid(bytes: &[u8]) -> usize
     ensures inside { result ≤ length bytes.now }
     ensures valid { specs.utf8.IsUtf8 (take result bytes.now) }
 {
@@ -114,7 +114,7 @@ pub(super) fn skip_valid(bytes: &[u8]) -> usize
 
 /// A long text is often all ASCII. This gives how much of its start is, in whole strides.
 #[inline]
-fn ascii_start(bytes: &[u8]) -> usize
+const fn ascii_start(bytes: &[u8]) -> usize
     ensures inside { result ≤ length bytes.now }
     ensures ascii { (i : ℕ) → i < result → specs.utf8.byte_at bytes.now i < 0x80 }
 {
@@ -127,7 +127,7 @@ fn ascii_start(bytes: &[u8]) -> usize
 
 /// Whether the block before `end` is all ASCII.
 #[inline]
-fn is_ascii_block(bytes: &[u8], end: usize) -> bool
+const fn is_ascii_block(bytes: &[u8], end: usize) -> bool
     requires { 16 ≤ end × end ≤ length bytes.now }
     ensures { result ≡ true → (i : ℕ) → end - 16 ≤ i → i < end → specs.utf8.byte_at bytes.now i < 0x80 }
 {
@@ -136,7 +136,7 @@ fn is_ascii_block(bytes: &[u8], end: usize) -> bool
 
 /// Whether what follows `start` is all ASCII. The words overlap, so it may miss that after other text.
 #[inline]
-fn is_ascii_tail(bytes: &[u8], start: usize) -> bool
+const fn is_ascii_tail(bytes: &[u8], start: usize) -> bool
     requires { start ≤ length bytes.now × length bytes.now < start + 16 }
     ensures {
         result ≡ true → (i : ℕ) → start ≤ i → i < length bytes.now → specs.utf8.byte_at bytes.now i < 0x80
@@ -158,7 +158,7 @@ fn is_ascii_tail(bytes: &[u8], start: usize) -> bool
 }
 
 /// Where the last character before `end` starts.
-fn last_start(bytes: &[u8], end: usize) -> usize
+const fn last_start(bytes: &[u8], end: usize) -> usize
     requires { 0 < end × end ≤ length bytes.now }
     ensures before { result < end }
     ensures starts { (result ≡ 0) ⊎ specs.str.IsBoundary bytes.now result }

@@ -1,0 +1,85 @@
+// Copyright 2026 The Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a proof can learn from `inspect` and `inspect_err`, and from `take_if` and `as_mut_slice` of `Option`.
+
+fn seen(item: Option<u8>) -> Option<u8>
+    ensures { result ≡ item }
+{
+    item.inspect(|_n: &u8| {})
+}
+
+fn seen_ok(item: Result<u8, u8>) -> Result<u8, u8>
+    ensures { result ≡ item }
+{
+    item.inspect(|_n: &u8| {})
+}
+
+fn seen_err(item: Result<u8, u8>) -> Result<u8, u8>
+    ensures { result ≡ item }
+{
+    item.inspect_err(|_n: &u8| {})
+}
+
+/// The function has run on the value, and what it wrote is known.
+fn kept_note(item: Option<u8>) -> bool
+    ensures { (n : ℕ) → item ≡ Some n → result ≡ ltb n 7 }
+{
+    let mut is_small = false;
+    let note = &mut is_small;
+    item.inspect(
+        move |n: &u8|
+            ensures { note.new ≡ ltb n.now 7 }
+        {
+            *note = *n < 7;
+        },
+    );
+    is_small
+}
+
+fn take_small(item: &mut Option<u8>) -> Option<u8>
+    ensures taken { result ≡ elim item.old [ Some n ↦ cond (ltb n 7) (Some n) None | None ↦ None ] }
+    ensures left { item.new ≡ elim item.old [ Some n ↦ cond (ltb n 7) None (Some n) | None ↦ None ] }
+{
+    item.take_if(
+        |n: &mut u8| -> bool
+            ensures { (result ≡ ltb n.old 7) × (n.new ≡ n.old) }
+        { *n < 7 },
+    )
+}
+
+/// What the test writes stays, whether the value is taken or not.
+fn halved_if_kept(item: &mut Option<u8>)
+    ensures { item.new ≡ elim item.old [ Some n ↦ Some (n / 2) | None ↦ None ] }
+{
+    item.take_if(
+        |n: &mut u8| -> bool
+            ensures { (result ≡ false) × (n.new ≡ n.old / 2) }
+        {
+            *n /= 2;
+            false
+        },
+    );
+}
+
+fn cleared(item: &mut Option<u8>)
+    ensures { item.new ≡ elim item.old [ Some _ ↦ Some 0 | None ↦ None ] }
+{
+    if let Some(n) = item.as_mut_slice().first_mut() {
+        *n = 0;
+    }
+}
+
+fn sees(item: &mut Option<u8>) -> usize
+    ensures { result ≡ elim item.old [ Some _ ↦ 1 | None ↦ 0 ] }
+{
+    item.as_mut_slice().len()
+}
+
+// ---- A `&mut` that a method drops ends as it is
+
+fn inspect_drops<F: FnMut(&u8)>(f: &mut F)
+    ensures { f.new ≡ f.old }
+{
+    None.inspect(f);
+}

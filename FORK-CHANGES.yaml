@@ -25,7 +25,6 @@ files:
   - {"path": "rattle/examples/zlib/benchmark/README.md", "change": "edited", "why": "Document the warm-up for large files (#90)"}
   - {"path": "rattle/examples/zlib/benchmark/codecs.js", "change": "edited", "why": "Read /proc/cpuinfo only when the rattle-assembly builds are asked for, so a saved report can be read on another machine"}
   - {"path": "rattle/examples/zlib/benchmark/time-batch.js", "change": "edited", "why": "Warm up even when every partner file is at least 12 MiB (#90)"}
-  - {"path": "rattle/library/std/README.md", "change": "edited", "why": "Say the resolver keeps a nameserver whose IPv6 address has a zone (#148, #105); a refused `spawn` ends silently, so use a `Builder`; `process::Command` builds a command but can't start one yet (#237)"}
   - {"path": "rattle/library/std/src/net/dns/settings.rt", "change": "edited", "why": "Read a nameserver's zone as its scope id instead of skipping the line (#148, #105)"}
   - {"path": "rattle/library/std/src/os/unix.rt", "change": "edited", "why": "`pub mod process;` for `ExitStatusExt` (#237)"}
   - {"path": "rattle/library/third_party/rust/std/src/process.rt", "change": "edited", "why": "The modules `child`, `command`, `spawn` and `status`, and their `pub use`, for `Command`, `Stdio`, `Output`, `Child` and `ExitStatus` (#237)"}
@@ -87,7 +86,7 @@ files:
   - {"path": "antt/crates/antt-lsp/src/tests.rs", "change": "edited", "why": "Check UTF-16 positions on long lines and index replacement after edits (#94). Check that each answer indexes the main text once"}
   - {"path": "antt/crates/antt-elab/Cargo.toml", "change": "edited", "why": "Dependency for reading the build id on macOS and Windows"}
   - {"path": "antt/crates/antt-elab/build.rs", "change": "edited", "why": "Stamp the source state, so the cache can tell builds apart; on Windows as on macOS"}
-  - {"path": "antt/crates/antt-elab/src/artifact.rs", "change": "edited", "why": "Use the Mach-O `LC_UUID` as the build id on macOS, and the hash of `/Brepro` on Windows (trusted base: the cache identity)"}
+  - {"path": "antt/crates/antt-elab/src/artifact.rs", "change": "edited", "why": "Use the Mach-O `LC_UUID` as the build id on macOS, and the hash of `/Brepro` on Windows, of the DLL that has antt and of the program (trusted base: the cache identity)"}
   - {"path": "antt/crates/antt-lsp/src/server.rs", "change": "edited", "why": "No `..` in the URI of a definition (#43)"}
   - {"path": "antt/crates/antt-lsp/src/tests.rs", "change": "edited", "why": "Tests for the changes to `server.rs`"}
   - {"path": "antt/crates/antt-refiner/src/call.rs", "change": "edited", "why": "Follows the rename of `con.rs` (#33)"}
@@ -111,7 +110,7 @@ files:
   - {"path": "antt/crates/antt-refiner/src/lib.rs", "change": "edited", "why": "Follows the rename of `con.rs` (#33)"}
   - {"path": "antt/crates/antt-refiner/src/seal.rs", "change": "edited", "why": "An `unfold … in` that uses the result of a recursive call is lifted over that result: the constant takes it as a variable and the form hands in the call, and a `let` that holds a call is taken as a variable (#31)"}
   - {"path": "antt/crates/antt-refiner/src/task/named.rs", "change": "edited", "why": "`over_calls` is open to the crate, for the lift of a form over its recursive calls (#31)"}
-  - {"path": "antt/crates/antt-process-sys/src/lib.rs", "change": "edited", "why": "macOS process limits, resident size and physical memory; Windows: `pid_alive` by `OpenProcess`, the unix-only calls gated; the running program's image on Windows; what a process and the machine hold of memory there; who an open file or folder is (`file_id`); how many names a file has (`link_count`), so that `antt fmt` keeps hard links on Windows; `committed_bytes`, the private commit of the running process on Windows (#16); add Unix `pid_alive` tests"}
+  - {"path": "antt/crates/antt-process-sys/src/lib.rs", "change": "edited", "why": "macOS process limits, resident size and physical memory; Windows: `pid_alive` by `OpenProcess`, the unix-only calls gated; the images of the program and of the DLL that has antt on Windows; what a process and the machine hold of memory there; who an open file or folder is (`file_id`); how many names a file has (`link_count`), so that `antt fmt` keeps hard links on Windows; `committed_bytes`, the private commit of the running process on Windows (#16); add Unix `pid_alive` tests"}
   - {"path": "antt/crates/antt-meter/src/lib.rs", "change": "edited", "why": "Read with `seek_read` on Windows. Watch process memory and set a default limit on Windows and macOS; clarify `/proc` KiB versus byte units and test `Max address space` in bytes"}
   - {"path": "antt/crates/antt-meter/Cargo.toml", "change": "edited", "why": "Use `antt-process-sys` for memory readings on macOS and Windows"}
   - {"path": "antt/crates/antt-appendvec/miri-checked", "change": "edited", "why": "New Miri record for the Windows `reserve.rs` (Miri run by @AlxcBTW, #83); new Miri record for the commit by use (#289)"}
@@ -199,8 +198,6 @@ files:
   - {"path": "rattle/third_party/rust/compiler/typeck/src/checker/structs.rt", "change": "edited", "why": "Only the library may name the field of a `Win64Fn`, as for `PinRef`'s, since it holds an `ExternFn` that user code could call with the C convention (#294)"}
   - {"path": "rattle/compiler/backend/abi/ffi/README.md", "change": "edited", "why": "Section on `\"win64\"`: what it does and what it does not (#294); The section on `\"system\"`, which is `\"win64\"` or `\"C\"` by the target (#886)"}
   - {"path": "rattle/compiler/backend/abi/ffi/README.md", "change": "edited", "why": "Document `...` on an import (#879)"}
-  - {"path": "rattle/compiler/backend/abi/ffi/README.md", "change": "edited", "why": "Where macOS passes the arguments for a `...`"}
-  - {"path": "rattle/compiler/backend/abi/ffi/README.md", "change": "edited", "why": "How the child of a `Command` ends whose program can't start (#12)"}
   - {"path": "rattle/compiler/cli/src/messages/compile.rt", "change": "edited", "why": "The two layout messages say foreign code, not C, since `\"win64\"` is foreign code too (#294)"}
   - {"path": "rattle/compiler/resolve/tests/src/errors.rt", "change": "edited", "why": "Tests for malformed and repeated `#[inline]` (#121), that `#![targets]` may list `x86_64-windows`, and what a crate with no such line supports (#291), and constants that name themselves in any position of their value (#120)"}
   - {"path": "rattle/compiler/syntax/expand/src/erase/attribute.rt", "change": "edited", "why": "Accept boolean values in inert attributes and require each literal to fill the entire value (#101); says which step reads the lint attributes (#878)"}
@@ -310,30 +307,23 @@ files:
   - {"path": "rattle/compiler/backend/abi/ffi/adapters/src/lib.rt", "change": "edited", "why": "A win64 export is a shim plus the ordinary adapter as its body (#294); `add_windows` makes the imports of foreign code (the shims of `extern \"Rust\"`, and `extern \"C\"`) follow Microsoft's convention; `vector_move` and the two opcodes `LOAD_VECTOR` and `STORE_VECTOR` are public, for the thread start of a Windows program; it lists `x86_64-windows` beside `x86_64-linux` (#291)"}
   - {"path": "rattle/compiler/backend/abi/ffi/adapters/src/plan.rt", "change": "edited", "why": "Slot assignment for the Microsoft x64 convention (by position, shadow space, copies, in-memory results) (#294)"}
   - {"path": "rattle/compiler/backend/abi/ffi/foreign/src/crossing.rt", "change": "edited", "why": "A crossing carries its ABI (`Abi::C` or `Abi::Win64`); the C encoding is unchanged byte for byte (#294); `in_platform_convention` turns the ABI of an import to `Abi::Win64`"}
-  - {"path": "rattle/compiler/backend/abi/ffi/foreign/src/crossing.rt", "change": "edited", "why": "A crossing marks the parameters that are arguments for a `...`; the bytes of any other are unchanged"}
   - {"path": "rattle/compiler/backend/abi/ffi/foreign/src/lib.rt", "change": "edited", "why": "Export `Abi` (#294); it lists `x86_64-windows` beside `x86_64-linux` (#291)"}
   - {"path": "rattle/compiler/backend/abi/ffi/foreign/src/c.rt", "change": "edited", "why": "A `Win64Fn` is a pointer that is never null, like `ExternFn` (#294)"}
   - {"path": "rattle/compiler/elaborate/src/closures/pointed.rt", "change": "edited", "why": "A call through a `Win64Fn` makes a pointed item that is marked win64 (#294)"}
   - {"path": "rattle/compiler/elaborate/src/emit/values.rt", "change": "edited", "why": "A call through a `Win64Fn` is a pointed call, like one through an `ExternFn` (#294)"}
   - {"path": "rattle/compiler/lower/tests/statement/specs/Bounded.antt", "change": "edited", "why": "`is_win64 = false` in the signature record (#294)"}
-  - {"path": "rattle/compiler/lower/tests/statement/specs/Bounded.antt", "change": "edited", "why": "`variadic = None` in the signature record"}
   - {"path": "rattle/compiler/lower/tests/statement/specs/Crate.antt", "change": "edited", "why": "`is_win64 = false` in the signature record (#294)"}
-  - {"path": "rattle/compiler/lower/tests/statement/specs/Crate.antt", "change": "edited", "why": "`variadic = None` in the signature record"}
   - {"path": "rattle/compiler/lower/tests/statement/specs/Library.antt", "change": "edited", "why": "`is_win64 = false` in the signature record (#294)"}
-  - {"path": "rattle/compiler/lower/tests/statement/specs/Library.antt", "change": "edited", "why": "`variadic = None` in the signature record"}
   - {"path": "rattle/compiler/lower/tests/statement/specs/Seated.antt", "change": "edited", "why": "`is_win64 = false` in the signature record (#294)"}
-  - {"path": "rattle/compiler/lower/tests/statement/specs/Seated.antt", "change": "edited", "why": "`variadic = None` in the signature record"}
   - {"path": "rattle/compiler/proving/prover/src/theorem/foreign.rt", "change": "edited", "why": "A verdict refuses a win64 function until its axioms cover the convention (#294)"}
   - {"path": "rattle/compiler/resolve/src/collect/foreign.rt", "change": "edited", "why": "Accept `unsafe extern \"win64\"` blocks and record the ABI on each import (#294); `unsafe extern \"system\"` is a win64 block in a build for Windows (#886)"}
   - {"path": "rattle/compiler/resolve/src/collect/foreign.rt", "change": "edited", "why": "Check and record `...` on an import (#879)"}
   - {"path": "rattle/compiler/antt-facade/BUILD.bazel", "change": "edited", "why": "Run the facade's unit tests, which cover reading a stored interface by position (#291)"}
   - {"path": "rattle/compiler/antt-facade/src/interface.rs", "change": "edited", "why": "Windows: read a stored interface by position with `seek_read`, and unit tests for it (#291)"}
   - {"path": "rattle/bootstrap/image/allocator.rs", "change": "edited", "why": "Windows: reserve address space and commit each span, `DiscardVirtualMemory` for `madvise`; Unix unchanged (#291)"}
-  - {"path": "rattle/bootstrap/steps.sh", "change": "edited", "why": "`write_shims`, so that the image's Rust source can be written without a full stage 2 (#291); `dependencies` adds the crates of a `windows.deps` file when `TARGET=x86_64-windows` is set (#291); `crates` walks the graph in one awk process, from anthropics/rattle#382 (#217)"}
   - {"path": "rattle/library/std/specs/Allows.antt", "change": "edited", "why": "The system calls of the DNS settings' functions that may read an interface's index, which #148 left out, so that std's theorem holds again"}
   - {"path": "rattle/compiler/cli/rattle/src/build/crates.rt", "change": "edited", "why": "A crate says whether it is built for Windows (#294)"}
   - {"path": "rattle/compiler/cli/rattle/src/build/jobs.rt", "change": "edited", "why": "A build's session is told the target, and at O3 for Windows keeps each crate's roots (#294); `as` keeps the low bits of a number that doesn't fit, as in Rust, since a build proves nothing"}
-  - {"path": "rattle/compiler/cli/rattle/src/config.rt", "change": "edited", "why": "`object -O3 --target x86_64-windows` makes its workers for Windows (#294); on Windows, the error that says O3 has no room for its tables says what to do there (#313)"}
   - {"path": "rattle/compiler/cli/src/arguments.rt", "change": "edited", "why": "`--target`, and the steps that refuse `x86_64-windows` (#294), `build` too, in a program that does not run on Windows (`host::links_windows`), and with a dev build or `--incremental` in one that does, except `link`, which only `link_windows` does (#294); a Windows program spells each source root with `/` (#291); `object -O3` takes the target too (#294); `--lossy-casts CRATE`, which the steps that make or check a proof refuse; a `build` for Windows takes `--image` as `link` does (#291); `wants_notes_of` answers for one crate of a `build` (#294)"}
   - {"path": "rattle/compiler/cli/proofs/Invariants.antt", "change": "edited", "why": "Takes the invariant of `Arguments::parse_on`, which `parse` now calls (#291)"}
   - {"path": "rattle/compiler/cli/proofs/Invariants/Arguments.antt", "change": "edited", "why": "The loop invariant is that of `Arguments::parse_on`, which `parse` now calls (#291)"}
@@ -619,17 +609,15 @@ files:
   - {"path": "rattle/tests/programs/linux/unclaimed/src/main.rt", "change": "edited", "why": "`#![targets(\"x86_64-linux\")]`, so that a build for Windows refuses it: it makes raw Linux system calls with every kind of parameter."}
   - {"path": "rattle/tests/programs/variants.sh", "change": "edited", "why": "A `contract_mutations` check: six planted bugs in the lending, shapes and impl_trait programs that the prover must refuse"}
   - {"path": "rattle/library/core/proofs/Invariants/Panicking.antt", "change": "edited", "why": "The proofs that #917's bounds messages need"}
-  - {"path": "rattle/library/core/proofs/Invariants.antt", "change": "edited", "why": "The proofs that #917's bounds messages need"}
   - {"path": "rattle/library/core/proofs/Numbers/Operators/Indices.antt", "change": "edited", "why": "The proofs that #917's bounds messages need"}
   - {"path": "rattle/examples/chunks/README.md", "change": "edited", "why": "Document the chunk specs, proofs, test limits and unproved termination of `between`"}
   - {"path": "rattle/compiler/typeck/src/checker.rt", "change": "edited", "why": "`&raw const` and `&raw mut` of a `static mut` need no `unsafe` (#227)"}
   - {"path": "rattle/compiler/typeck/src/checker/closures.rt", "change": "edited", "why": "A `static mut`'s value goes through `UnsafeCell::new` and needn't be `Sync` (#227)"}
   - {"path": "rattle/compiler/typeck/src/error.rt", "change": "edited", "why": "A constant can't name a `static mut` (#227)"}
   - {"path": "rattle/library/core/src/cell.rt", "change": "edited", "why": "Mark `UnsafeCell::new` and `UnsafeCell::raw_get` as lang items for `static mut` (#227)"}
-  - {"path": "rattle/library/core/src/result.rt", "change": "edited", "why": "`mod defaulting` for `Result::map_or_default` (#881)"}
+  - {"path": "rattle/library/core/tests/options/src/result.rt", "change": "edited", "why": "proof tests for the `ensures` of `or_else` and `map_or_else` (#357, #358)"}
   - {"path": "rattle/library/core/src/str.rt", "change": "edited", "why": "`mod trimming` for `trim_prefix`, `trim_suffix` and `strip_circumfix`; `mod bounds` and `mod renamed`, and `LinesAny` exported, for `get` and indexing with two `Bound`s, Rust's deprecated `trim_left`/`trim_right` family, `lines_any` and `slice_unchecked` (#881)"}
-  - {"path": "rattle/library/std/src/string.rt", "change": "edited", "why": "`mod capacity` and `mod lossy` for `try_reserve_exact` and `from_utf8_lossy_owned`; `mod box_str`, `mod byte_order` and `mod views` for collecting `Box<str>`, `from_utf16le`/`be` and their lossy forms, and `AsRef` of a `Drain` (#881)"}
-  - {"path": "rattle/library/third_party/rust/core/src/option.rt", "change": "edited", "why": "`mod defaulting` for `Option::map_or_default` (#881)"}
+  - {"path": "rattle/library/std/src/string.rt", "change": "edited", "why": "`mod capacity` and `mod lossy` for `try_reserve_exact` and `from_utf8_lossy_owned`; `mod box_str`, `mod byte_order` and `mod views` for collecting `Box<str>`, `from_utf16le`/`be` and their lossy forms, and `AsRef` of a `Drain` (#881); `String::into_raw_parts` (#21)"}
   - {"path": "rattle/library/third_party/rust/std/src/collections/vec_deque.rt", "change": "edited", "why": "`mod lending` for `push_front_mut`, `push_back_mut`, `insert_mut` and `retain_back` (#881)"}
   - {"path": "rattle/library/std/proofs/Collections/Deque.antt", "change": "edited", "why": "`pub mod Lending`: the answers for `push_back_mut`, `insert_mut` and `retain_back` (#881)"}
   - {"path": "rattle/compiler/syntax/src/view/items.rt", "change": "edited", "why": "The `Attribute` view says whether the attribute has arguments, for resolve's checks of `#[ignore]` and `#[should_panic]`"}
@@ -682,7 +670,6 @@ files:
   - {"path": "rattle/compiler/resolve/src/resolver.rt", "change": "edited", "why": "`Setup::is_windows`, kept in the definitions (#886)"}
   - {"path": "rattle/compiler/cli/src/messages/compile.rt", "change": "edited", "why": "The message of the new error for an argument that C promotes (#879)"}
   - {"path": "rattle/compiler/elaborate/src/closures/pointed.rt", "change": "edited", "why": "An import of its own for each call of a variadic import, and the check of C's promotions (#879)"}
-  - {"path": "rattle/compiler/elaborate/src/closures/pointed.rt", "change": "edited", "why": "The import for one call of a variadic one has its number of fixed parameters"}
   - {"path": "rattle/compiler/elaborate/src/emit/values.rt", "change": "edited", "why": "A call of a variadic import calls its own import (#879)"}
   - {"path": "rattle/compiler/elaborate/src/emit.rt", "change": "edited", "why": "Give a call its result type (#879)"}
   - {"path": "rattle/compiler/elaborate/src/error.rt", "change": "edited", "why": "`NotPromoted` (#879)"}
@@ -701,11 +688,8 @@ files:
   - {"path": "rattle/compiler/typeck/src/checker/calls/arguments.rt", "change": "edited", "why": "A call of a variadic import takes arguments past its parameters (#879)"}
   - {"path": "rattle/compiler/typeck/src/checker/closures.rt", "change": "edited", "why": "A `...` parameter in a closure or a function (#879)"}
   - {"path": "rattle/compiler/types/specs/Formats/Items/ItemSignature.antt", "change": "edited", "why": "The format of `is_variadic` (#879)"}
-  - {"path": "rattle/compiler/types/specs/Formats/Items/ItemSignature.antt", "change": "edited", "why": "The format of `variadic`, which replaces `is_variadic`"}
   - {"path": "rattle/compiler/types/src/item/members.rt", "change": "edited", "why": "`is_variadic` in a signature (#879)"}
-  - {"path": "rattle/compiler/types/src/item/members.rt", "change": "edited", "why": "`Signature::fixed_count`, and `make_variadic` takes that number"}
   - {"path": "rattle/compiler/types/src/item/signature.rt", "change": "edited", "why": "`is_variadic` in a signature (#879)"}
-  - {"path": "rattle/compiler/types/src/item/signature.rt", "change": "edited", "why": "`variadic`, the number of fixed parameters, replaces `is_variadic`; a signature that is not variadic has the same bytes"}
   - {"path": "rattle/compiler/syntax/proofs/Answers/Parser/Signatures.antt", "change": "edited", "why": "The proofs of the parser for `...` (#879)"}
   - {"path": "rattle/compiler/types/proofs/Answers/Item/Signature.antt", "change": "edited", "why": "The proof of a signature's encoding, with `is_variadic` (#879)"}
   - {"path": "rattle/compiler/typeck/proofs/Invariants.antt", "change": "edited", "why": "List the loop invariant of `variadic_signature` (#879)"}
@@ -950,9 +934,15 @@ files:
   - {"path": "rattle/library/core/src/lang/rust/slices.rt", "change": "edited", "why": "`strip_circumfix` (#881)"}
   - {"path": "rattle/library/core/src/num.rt", "change": "edited", "why": "`bool`'s `ok_or` and `ok_or_else` (#881)"}
   - {"path": "rattle/library/core/src/num/nonzero/unsigned.rt", "change": "edited", "why": "the lowest and highest one, and `bit_width` (#881)"}
+  - {"path": "rattle/library/core/proofs/Lib.antt", "change": "edited", "why": "exports the unsigned one-isolation return proofs for every integer width"}
+  - {"path": "rattle/library/core/proofs/Numbers/Integers.antt", "change": "edited", "why": "exports the new `Ones` proof module"}
+  - {"path": "rattle/library/core/specs/Lemmas/Numbers/Integers/Bits.antt", "change": "edited", "why": "the bit-position and wrapping-shift lemmas used by the one-isolation proofs"}
+  - {"path": "rattle/library/core/specs/Numbers/Bits.antt", "change": "edited", "why": "defines `highest_bit` as a power of two, with zero for zero"}
+  - {"path": "rattle/library/core/src/num/nonzero/signed.rt", "change": "edited", "why": "adds the signed `NonZero` one-isolation contracts"}
+  - {"path": "rattle/library/core/src/num/signed/ones.rt", "change": "edited", "why": "adds the one-isolation contracts for every signed integer"}
+  - {"path": "rattle/library/core/src/num/unsigned/ones.rt", "change": "edited", "why": "adds the one-isolation contracts for every unsigned integer"}
   - {"path": "rattle/library/core/src/ops/flow.rt", "change": "edited", "why": "`break_ok` and `continue_ok` (#881)"}
   - {"path": "rattle/library/std/src/collections/linked_list.rt", "change": "edited", "why": "`push_front_mut` and `push_back_mut` (#881)"}
-  - {"path": "rattle/library/third_party/rust/core/src/iter/order.rt", "change": "edited", "why": "`next_if_map` and `next_if_map_mut` (#881)"}
   - {"path": "rattle/library/third_party/rust/core/src/num/signed/dividing.rt", "change": "edited", "why": "the wrapping, overflowing and strict Euclidean forms (#881)"}
   - {"path": "rattle/library/third_party/rust/core/src/num/unsigned/dividing.rt", "change": "edited", "why": "the wrapping, overflowing and strict Euclidean forms (#881)"}
   - {"path": "rattle/library/third_party/rust/core/src/time.rt", "change": "edited", "why": "`from_nanos_u128` (#881)"}
@@ -961,11 +951,9 @@ files:
   - {"path": "rattle/tests/library/integers/BUILD.bazel", "change": "edited", "why": "a test of rarer methods (#881)"}
   - {"path": "rattle/tests/library/iterators/BUILD.bazel", "change": "edited", "why": "a test of rarer methods (#881)"}
   - {"path": "rattle/tests/library/operators/BUILD.bazel", "change": "edited", "why": "a test of rarer methods (#881)"}
-  - {"path": "rattle/library/core/README.md", "change": "edited", "why": "what `next_if_map` promises (#881)"}
   - {"path": "rattle/library/third_party/rust/std/src/lang/rust/collections/binary_heap.rt", "change": "edited", "why": "`try_reserve_exact` and `shrink_to` (#881)"}
   - {"path": "rattle/library/std/proofs/Collections/Linked/Answers.antt", "change": "edited", "why": "#881 the answer for `LinkedList::push_back_mut`"}
   - {"path": "rattle/compiler/resolve/src/headers/extern_function.rt", "change": "edited", "why": "Export a `#[kernel]` function for the host under `KERNEL_PREFIX` and its name, so that safe code can't replace a function of the C library (#297)"}
-  - {"path": "rattle/compiler/resolve/src/headers/extern_function.rt", "change": "edited", "why": "The signature of a variadic import has the number of its fixed parameters"}
   - {"path": "rattle/compiler/backend/abi/ffi/foreign/src/lib.rt", "change": "edited", "why": "Add `KERNEL_PREFIX`, which the host's symbol of a `#[kernel]` function has; `emit_ptx` takes it off (#297)"}
   - {"path": "rattle/docs/THREAT_MODEL_DETAILS.md", "change": "edited", "why": "A row in \"What is trusted\" for what a GPU kernel trusts"}
   - {"path": "rattle/tests/ffi/libc/src/main.rt", "change": "edited", "why": "A `#[kernel]` named like a C library function, which the calls must still reach (#297)"}
@@ -1028,7 +1016,7 @@ files:
   - {"path": "rattle/compiler/resolve/src/body/value.rt", "change": "edited", "why": "`<&str>::name` and `<&Path>::name` name a trait's function for the reference, and the target's member only where no trait has one"}
   - {"path": "rattle/compiler/resolve/src/body/sizes.rt", "change": "edited", "why": "The same for a reference to an unsized type, and the calls of `find_member` that give its new argument"}
   - {"path": "rattle/docs/THREAT_MODEL_DETAILS.md", "change": "edited", "why": "Take out the front-end bug about `<&str>::name`, which is fixed (test added)"}
-  - {"path": "rattle/tests/dialect/README.md", "change": "edited", "why": "Take out the two gotchas about `<&str>::len` and `<&str>::cmp`, which are fixed (test added)"}
+  - {"path": "rattle/tests/dialect/README.md", "change": "edited", "why": "Take out the two gotchas about `<&str>::len` and `<&str>::cmp`, which are fixed (test added); Link the type_id gotcha bullet to the new test; link the first Gotchas-in-lookup bullet to the new test"}
   - {"path": "rattle/library/third_party/rust/std/src/macros.rt", "change": "edited", "why": "The assertions bind `left_val` and `right_val`, Rust's names, and not `left` and `right`, which a caller's constant can have (test added)"}
   - {"path": "rattle/library/third_party/rust/core/src/macros.rt", "change": "edited", "why": "`ready!` binds `t`, Rust's name, and not `value` (test added)"}
   - {"path": "rattle/docs/THREAT_MODEL_DETAILS.md", "change": "edited", "why": "Take out the front-end bug about the names that a library macro binds, which are Rust's now (test added)"}
@@ -1047,9 +1035,6 @@ files:
   - {"path": "rattle/library/std/BUILD.bazel", "change": "edited", "why": "`os-unproved` is an `unproved` module of `std`: it makes the calls that start a program (#12)"}
   - {"path": "rattle/library/std/src/os.rt", "change": "edited", "why": "`pub mod unproved;`, the calls that start a program (#12)"}
   - {"path": "rattle/docs/THREAT_MODEL.md", "change": "edited", "why": "Says that starting another program is outside every guarantee (#12)"}
-  - {"path": "rattle/library/third_party/rust/std/src/process.rt", "change": "edited", "why": "`mod launch` and the three streams of a `Child` (#12). The doc of `exit` names C's handlers"}
-  - {"path": "rattle/library/std/README.md", "change": "edited", "why": "What `Command` does now, and what has no proof (#12)"}
-  - {"path": "rattle/library/std/proofs/Text.antt", "change": "edited", "why": "The answers for the flag that lets an empty text from a `Display` impl reach the writer"}
   - {"path": "rattle/library/std/proofs/System/Io/Ending.antt", "change": "edited", "why": "The answers for the flag that lets an empty text from a `Display` impl reach the writer"}
   - {"path": "rattle/compiler/typeck/proofs/Invariants/Checker/Goals/NamedImpls.antt", "change": "edited", "why": "The answers for the check that refuses a type with its own `nth` as a `dyn Iterator`"}
   - {"path": "rattle/compiler/traits/proofs/Invariants/Mixing.antt", "change": "edited", "why": "The answers for the check that refuses a type with its own `nth` as a `dyn Iterator`"}
@@ -1071,8 +1056,6 @@ files:
   - {"path": "rattle/compiler/backend/build/specializing/src/linked.rt", "change": "edited", "why": "`link_beside` is public, so a test can link the code of functions that have no MIR beside parts (#12)"}
   - {"path": "rattle/docs/REFERENCE.md", "change": "edited", "why": "The integer operators move to the language reference page for integers, the language reference is linked, and the spec of the loop example gets the imports it needs"}
   - {"path": "rattle/reference/src/Encoding/Lang.antt", "change": "edited", "why": "The system call `getcwd`, which the compiler makes for the line tables of `-g`"}
-  - {"path": "rattle/tools/format/src/lib.rt", "change": "edited", "why": "The formatter is built for Windows too, so the Windows package can hold rattle_format.exe"}
-  - {"path": "rattle/tools/format/cli/src/main.rt", "change": "edited", "why": "The formatter is built for Windows too, so the Windows package can hold rattle_format.exe"}
   - {"path": "antt/crates/antt-core/src/files.rs", "change": "edited", "why": "Read a GNU archive that starts with a symbol index (anthropics/rattle#1455)"}
   - {"path": "antt/crates/antt-core/tests/core/forged.rs", "change": "edited", "why": "Tests for a GNU archive's symbol index, leading or misplaced (anthropics/rattle#1455)"}
   - {"path": "antt/docs/core-checker.md", "change": "edited", "why": "Say that an archive's leading symbol index is not read (anthropics/rattle#1455)"}
@@ -1106,6 +1089,38 @@ files:
   - {"path": "antt/crates/antt-tree/src/bytes.rs", "change": "edited", "why": "Decode a bool from 0 and 1 alone (anthropics/rattle#1623)"}
   - {"path": "antt/crates/antt-tree/tests/tree.rs", "change": "edited", "why": "Test that no other byte decodes as a bool (anthropics/rattle#1623)"}
   - {"path": "rattle/docs/GUIDE.md", "change": "edited", "why": "A section for people who come from Rust: where Cargo.toml, crates.io, cargo test, overflow checks and contract syntax differ in the first hour"}
+  - {"path": "antt/crates/antt-cli/src/lib.rs", "change": "edited", "why": "A parse refusal of a file reached through a symbolic link quotes none of its text (#243)"}
+  - {"path": "antt/crates/antt-elab/src/fillings.rs", "change": "edited", "why": "A parse refusal of a file reached through a symbolic link quotes none of its text (#243)"}
+  - {"path": "antt/crates/antt-elab/src/ide.rs", "change": "edited", "why": "A parse refusal of a file reached through a symbolic link quotes none of its text (#243)"}
+  - {"path": "antt/crates/antt-elab/src/project.rs", "change": "edited", "why": "A parse refusal of a file reached through a symbolic link quotes none of its text (#243)"}
+  - {"path": "antt/crates/antt-elab/src/session/checks.rs", "change": "edited", "why": "A parse refusal of a file reached through a symbolic link quotes none of its text (#243)"}
+  - {"path": "antt/crates/antt-elab/src/session/graph.rs", "change": "edited", "why": "A parse refusal of a file reached through a symbolic link quotes none of its text (#243)"}
+  - {"path": "antt/crates/antt-elab/src/session/operators.rs", "change": "edited", "why": "A parse refusal of a file reached through a symbolic link quotes none of its text (#243)"}
+  - {"path": "antt/crates/antt-elab/src/session/tree.rs", "change": "edited", "why": "A parse refusal of a file reached through a symbolic link quotes none of its text (#243)"}
+  - {"path": "antt/crates/antt-elab/src/tests/modules.rs", "change": "edited", "why": "A parse refusal of a file reached through a symbolic link quotes none of its text (#243)"}
+  - {"path": "antt/crates/antt-elab/src/tests/words.rs", "change": "edited", "why": "Exercise instance and instances after spaces, qualified names and similar suffixes"}
+  - {"path": "antt/tools/words/words.json", "change": "edited", "why": "Record the lexer readings of those six instance examples"}
+  - {"path": "antt/tools/antt_words.py", "change": "edited", "why": "Match a whole let or pub before an instance keyword even across extra spaces"}
+  - {"path": "antt/editors/antt.tmLanguage.json", "change": "edited", "why": "Regenerate the TextMate rules for instance and instances"}
+  - {"path": "rattle/library/alloc/src/vec/raw_parts.rt", "change": "edited", "why": "`Vec::into_raw_parts` (#21)"}
+  - {"path": "rattle/library/third_party/rust/core/src/slice/nested.rt", "change": "edited", "why": "`as_chunks_unchecked` and `as_chunks_unchecked_mut` on slices (#21)"}
+  - {"path": "rattle/tests/library/raw_memory/unchecked.rs", "change": "edited", "why": "Run `into_raw_parts` and the unchecked chunks (#21)"}
+  - {"path": "rattle/tests/library/raw_memory/unchecked.stdout", "change": "edited", "why": "Their output (#21)"}
+  - {"path": "rattle/library/core/src/iter/until.rt", "change": "edited", "why": "A `None` that ends a `collect` or a `sum` drops the source before what was made, as Rust does, where the whole iterator is consumed"}
+  - {"path": "rattle/tests/dialect/README.md", "change": "edited", "why": "Say that `{:?}` of a `PhantomData` lacks the type's name (test added)"}
+  - {"path": "antt/kernels/judge/src/cof.rs", "change": "edited", "why": "`equivalent` sees one connective over the same operands without the two implications, and registers the tests of that (#249, anthropics/rattle#105)"}
+  - {"path": "antt/kernels/judge/src/conv.rs", "change": "edited", "why": "A task's allowance for looking at the operands of cofibrations (#249, anthropics/rattle#105)"}
+  - {"path": "rattle/compiler/backend/codegen/optimizing/passes/simplify/src/motion/versions/abreast.rt", "change": "edited", "why": "Bring the reads of phis back to the start of a head from all of its moves, not only the first 24, so that a function with such a head is optimized in full (#287)"}
+  - {"path": "rattle/compiler/backend/codegen/optimizing/tests/skips/src/main.rt", "change": "edited", "why": "A sample with two counters that run alike in a head of 25 phis, which got a note before (#287)"}
+  - {"path": "rattle/compiler/backend/codegen/optimizing/tests/skips/stdout", "change": "edited", "why": "A sample with two counters that run alike in a head of 25 phis, which got a note before (#287)"}
+  - {"path": "rattle/compiler/backend/codegen/optimizing/passes/simplify/src/branches/runs.rt", "change": "edited", "why": "The room before a run of index checks is computed before the writes of phi registers that end its block, so that a function with such a run is optimized in full (#287)"}
+  - {"path": "rattle/compiler/backend/codegen/optimizing/passes/simplify/src/steps/runs.rt", "change": "edited", "why": "The room before a run of index checks is computed before the writes of phi registers that end its block, so that a function with such a run is optimized in full (#287)"}
+  - {"path": "rattle/compiler/backend/codegen/optimizing/tests/notes/src/main.rt", "change": "edited", "why": "A sample with a run of index checks, which got a note before (#287)"}
+  - {"path": "rattle/compiler/backend/codegen/optimizing/tests/notes/stdout", "change": "edited", "why": "A sample with a run of index checks, which got a note before (#287)"}
+  - {"path": "rattle/bootstrap/steps.sh", "change": "edited", "why": "`write_shims`, so that the image's Rust source can be written without a full stage 2 (#291); `dependencies` adds the crates of a `windows.deps` file when `TARGET=x86_64-windows` is set (#291); `crates` walks the graph in one awk process, from anthropics/rattle#382 (#217)"}
+  - {"path": "rattle/compiler/cli/rattle/src/config.rt", "change": "edited", "why": "`object -O3 --target x86_64-windows` makes its workers for Windows (#294); on Windows, the error that says O3 has no room for its tables says what to do there (#313)"}
+  - {"path": "rattle/tools/format/src/lib.rt", "change": "edited", "why": "The formatter is built for Windows too, so the Windows package can hold rattle_format.exe"}
+  - {"path": "rattle/tools/format/cli/src/main.rt", "change": "edited", "why": "The formatter is built for Windows too, so the Windows package can hold rattle_format.exe"}
   - {"path": "rattle/library/third_party/rust/std/src/collections/vec_deque/capacity.rt", "change": "edited", "why": "`VecDeque::try_reserve` and `try_reserve_exact` say that `Ok` means the length plus the request fits a `usize` (#87)"}
   - {"path": "rattle/library/alloc/proofs/Vec/Gap.antt", "change": "edited", "why": "The proof of the new clauses of `neighbors_mut` (#87)"}
   - {"path": "rattle/library/alloc/src/vec/gap.rt", "change": "edited", "why": "`neighbors_mut` says which two values it lends and what writing through them changes (#87)"}
@@ -1143,10 +1158,11 @@ files:
   - {"path": "rattle/docs/REFERENCE.md", "change": "edited", "why": "What a stack overflow does in a proved and in an unproved executable, and why the status is 133 (#10)"}
   - {"path": "rattle/docs/THREAT_MODEL.md", "change": "edited", "why": "Say that an unproved executable prints a message on a stack overflow and a proved one does not (#10)"}
   - {"path": "antt/crates/antt-elab/src/elab/forms/grind/told.rs", "change": "edited", "why": "Say the counterexample first, as a sentence to follow"}
-  - {"path": "rattle/compiler/elaborate/src/walk/patterns/constants.rt", "change": "edited", "why": "A constant is refused as a pattern if any type inside it, in any variant, has an `==` that was written by hand, as rustc does"}
+  - {"path": "rattle/compiler/elaborate/src/walk/patterns/constants.rt", "change": "edited", "why": "A constant is refused as a pattern if a part of its value has an `==` that was written by hand, as rustc does"}
   - {"path": "rattle/compiler/elaborate/src/walk/calls.rt", "change": "edited", "why": "Check a `transmute` of function pointers"}
   - {"path": "rattle/compiler/elaborate/src/walk.rt", "change": "edited", "why": "Add the module that refuses such a `transmute`"}
   - {"path": "rattle/compiler/elaborate/src/error.rt", "change": "edited", "why": "Add the error for it"}
+  - {"path": "rattle/compiler/elaborate/src/context/known.rt", "change": "edited", "why": "Compare two types as the trait solver does, for that check"}
   - {"path": "rattle/compiler/cli/src/messages/compile.rt", "change": "edited", "why": "Its message"}
   - {"path": "rattle/compiler/resolve/src/collect/tests.rt", "change": "edited", "why": "The harness's name prefix is shared with the import check, and only a value can be a test's second name"}
   - {"path": "rattle/compiler/resolve/src/names/imports/aliases.rt", "change": "edited", "why": "An import can't give a name that starts with `__test_`, which the test harness trusts"}
@@ -1208,41 +1224,12 @@ files:
   - {"path":"rattle/compiler/antt/src/facade.rt","change":"edited","why":"Expose the proof step budget through the AnTT facade (#16)."}
   - {"path":"rattle/compiler/antt/src/project.rt","change":"edited","why":"Apply the explicit budget when assembling a Rattle proof project (#16)."}
   - {"path":"rattle/compiler/proving/prover/src/prover.rt","change":"edited","why":"Carry the step budget into the prover's AnTT project (#16)."}
-  - {"path": "rattle/compiler/backend/build/src/lib.rt", "change": "edited", "why": "Expose target-independent MIR optimization without x86 pointer specialization for ARM64, in `to_mir.rt`"}
-  - {"path": "rattle/compiler/backend/build/src/optimize.rt", "change": "edited", "why": "Three functions are visible to `to_mir.rt`, which optimizes for ARM64 with more roots than `main`"}
-  - {"path": "rattle/compiler/backend/build/src/passes.rt", "change": "edited", "why": "Two functions are visible to `to_mir.rt`, which optimizes for ARM64 with more roots than `main`"}
-  - {"path": "rattle/compiler/cli/BUILD.bazel", "change": "edited", "why": "Link the ARM64 generator into the bootstrap CLI"}
-  - {"path": "rattle/compiler/cli/rattle/BUILD.bazel", "change": "edited", "why": "Give the full compiler access to the ARM64 generator"}
-  - {"path": "rattle/compiler/cli/rattle/src/build.rt", "change": "edited", "why": "Dispatch ARM64 builds to the MIR pipeline"}
-  - {"path": "rattle/compiler/cli/rattle/src/build/incremental.rt", "change": "edited", "why": "Reuse unchanged MIR between incremental ARM64 builds"}
-  - {"path": "rattle/compiler/cli/rattle/src/build/kept.rt", "change": "edited", "why": "Keep per-crate MIR and foreign symbols for ARM64"}
-  - {"path": "rattle/compiler/cli/rattle/src/build/round.rt", "change": "edited", "why": "Collect ARM64 units in dependency order"}
-  - {"path": "rattle/compiler/cli/rattle/src/build/whole.rt", "change": "edited", "why": "Generate an ARM64 executable for a whole-program build"}
-  - {"path": "rattle/compiler/cli/rattle/src/hosted.rt", "change": "edited", "why": "Handle ARM64 at the hosted verdict boundary"}
-  - {"path": "rattle/compiler/cli/rattle/src/main.rt", "change": "edited", "why": "Recognize the ARM64 link step in the full driver"}
-  - {"path": "rattle/compiler/cli/rattle/src/proved.rt", "change": "edited", "why": "Lower checked MIR to ARM64 and tell the caller where the proof stops"}
-  - {"path": "rattle/compiler/cli/src/arguments.rt", "change": "edited", "why": "Parse ARM64 targets, CPU and linker options"}
-  - {"path": "rattle/compiler/cli/src/disk.rt", "change": "edited", "why": "Write executable bytes from the ARM64 generator"}
-  - {"path": "rattle/compiler/cli/src/lib.rt", "change": "edited", "why": "Dispatch the ARM64 link step"}
-  - {"path": "rattle/compiler/cli/src/steps.rt", "change": "edited", "why": "Link MIR files to an ARM64 image"}
-  - {"path": "rattle/compiler/driver/tests/src/lib.rt", "change": "edited", "why": "Test ARM64 debug flag refusals"}
-  - {"path": "rattle/tests/unproved/refusals.sh", "change": "edited", "why": "Include the ARM64 target spellings in the target-list assertion"}
-  - {"path": "rattle/tests/unproved/BUILD.bazel", "change": "edited", "why": "Run `arm64_linker_test`, which compares the ARM64 linker at O3 with the same linker at the dev level"}
-  - {"path": "antt/crates/antt-elab/src/tests/words.rs", "change": "edited", "why": "Exercise instance and instances after spaces, qualified names and similar suffixes"}
-  - {"path": "antt/tools/words/words.json", "change": "edited", "why": "Record the lexer readings of those six instance examples"}
-  - {"path": "antt/tools/antt_words.py", "change": "edited", "why": "Match a whole let or pub before an instance keyword even across extra spaces"}
-  - {"path": "antt/editors/antt.tmLanguage.json", "change": "edited", "why": "Regenerate the TextMate rules for instance and instances"}
-  - {"path": "rattle/tests/dialect/README.md", "change": "edited", "why": "Say that `{:?}` of a `PhantomData` lacks the type's name (test added)"}
-  - {"path": "antt/kernels/judge/src/cof.rs", "change": "edited", "why": "`equivalent` sees one connective over the same operands without the two implications, and registers the tests of that (#249, anthropics/rattle#105)"}
-  - {"path": "antt/kernels/judge/src/conv.rs", "change": "edited", "why": "A task's allowance for looking at the operands of cofibrations (#249, anthropics/rattle#105)"}
-  - {"path": "rattle/compiler/backend/codegen/optimizing/passes/simplify/src/motion/versions/abreast.rt", "change": "edited", "why": "Bring the reads of phis back to the start of a head from all of its moves, not only the first 24, so that a function with such a head is optimized in full (#287)"}
-  - {"path": "rattle/compiler/backend/codegen/optimizing/tests/skips/src/main.rt", "change": "edited", "why": "A sample with two counters that run alike in a head of 25 phis, which got a note before (#287)"}
-  - {"path": "rattle/compiler/backend/codegen/optimizing/tests/skips/stdout", "change": "edited", "why": "A sample with two counters that run alike in a head of 25 phis, which got a note before (#287)"}
-  - {"path": "rattle/compiler/backend/codegen/optimizing/passes/simplify/src/branches/runs.rt", "change": "edited", "why": "The room before a run of index checks is computed before the writes of phi registers that end its block, so that a function with such a run is optimized in full (#287)"}
-  - {"path": "rattle/compiler/backend/codegen/optimizing/passes/simplify/src/steps/runs.rt", "change": "edited", "why": "The room before a run of index checks is computed before the writes of phi registers that end its block, so that a function with such a run is optimized in full (#287)"}
-  - {"path": "rattle/compiler/backend/codegen/optimizing/tests/notes/src/main.rt", "change": "edited", "why": "A sample with a run of index checks, which got a note before (#287)"}
-  - {"path": "rattle/compiler/backend/codegen/optimizing/tests/notes/stdout", "change": "edited", "why": "A sample with a run of index checks, which got a note before (#287)"}
   - {"path": "rattle/compiler/proving/prover/proofs/Answers/Prover.antt", "change": "edited", "why": "Prover::project has a second Some for the step limit, so the fact of its loop has a longer name"}
+  - {"path": "antt/crates/antt-process-sys/src/lib.rs", "change": "edited", "why": "macOS: the load commands of the image that holds the caller's code, and of the main program where that is another (trusted base: the cache identity)"}
+  - {"path": "antt/crates/antt-elab/src/artifact.rs", "change": "edited", "why": "macOS: the build id also covers the dynamic library that AnTT is in (trusted base: the cache identity)"}
+  - {"path": "antt/crates/antt-elab/Cargo.toml", "change": "edited", "why": "Say what the macOS dependency reads"}
+  - {"path": "antt/docs/packaging.md", "change": "edited", "why": "What the build id covers on macOS and Windows where AnTT is in a dynamic library"}
+  - {"path": "antt/docs/layout.md", "change": "edited", "why": "Name the test of the build id where AnTT is in a dynamic library"}
   - {"path": "rattle/compiler/cli/rattle/src/build.rt", "change": "edited", "why": "`build -O3` for Windows links a built crate's O3 object (NAME.rts) in place of compiling the crate again (#310)"}
   - {"path": "rattle/compiler/cli/rattle/src/bodies.rt", "change": "edited", "why": "`optimized` leaves out the crates that already have an object (#310)"}
   - {"path": "rattle/compiler/cli/rattle/src/config.rt", "change": "edited", "why": "`workers` takes the most that the build can use, so that a small crate does not reserve the tables of every thread (#313)"}
@@ -1289,6 +1276,274 @@ files:
   - {"path": "antt/crates/antt-elab/src/session/operators.rs", "change": "edited", "why": "A parse refusal of a file reached through a symbolic link quotes none of its text (#243)"}
   - {"path": "antt/crates/antt-elab/src/session/tree.rs", "change": "edited", "why": "A parse refusal of a file reached through a symbolic link quotes none of its text (#243)"}
   - {"path": "antt/crates/antt-elab/src/tests/modules.rs", "change": "edited", "why": "A parse refusal of a file reached through a symbolic link quotes none of its text (#243)"}
-  - {"path": "antt/crates/antt-formats/src/rows.rs", "change": "edited", "why": "Refuse an interface number past u32::MAX and an unknown fixity word (anthropics/rattle#1560, #244)"}
+  - {"path": "antt/crates/antt-formats/src/rows.rs", "change": "edited", "why": "Refuse an interface number past u32::MAX and an unknown fixity word (anthropics/rattle#1560, #244); `items_named` names a sealed row too, so the held-item guard sees opaque definitions (anthropics/rattle#303)"}
   - {"path": "antt/crates/antt-formats/src/head.rs", "change": "edited", "why": "Refuse a second header line of a key that stands once (anthropics/rattle#1534, #245)"}
   - {"path": "antt/crates/antt-formats/src/archive.rs", "change": "edited", "why": "Refuse an interface that lists a module twice (anthropics/rattle#307, #250)"}
+  - {"path": "rattle/compiler/backend/abi/ffi/README.md", "change": "edited", "why": "Link the example that calls a library from a Rust program, through a shared object"}
+  - {"path": "rattle/library/core/src/alloc.rt", "change": "edited", "why": "Names that Rust deprecated or moved and keeps, so older code builds"}
+  - {"path": "rattle/library/core/src/convert/fallible.rt", "change": "edited", "why": "`char::try_from(u8)`, as Rust has it from its `From`"}
+  - {"path": "rattle/library/core/src/mem.rt", "change": "edited", "why": "Names that Rust deprecated or moved and keeps, so older code builds"}
+  - {"path": "rattle/library/core/src/prelude.rt", "change": "edited", "why": "The preludes of each edition by name, as in Rust"}
+  - {"path": "rattle/library/core/src/sync/atomic.rt", "change": "edited", "why": "Names that Rust deprecated or moved and keeps, so older code builds"}
+  - {"path": "rattle/library/std/proofs/Lib.antt", "change": "edited", "why": "The tactic for `concat` and `join` of owned parts"}
+  - {"path": "rattle/library/std/src/ffi.rt", "change": "edited", "why": "Names that Rust deprecated or moved and keeps, so older code builds"}
+  - {"path": "rattle/library/std/src/fs.rt", "change": "edited", "why": "Names that Rust deprecated or moved and keeps, so older code builds"}
+  - {"path": "rattle/library/std/src/lang/rust/thread.rt", "change": "edited", "why": "`Debug` that prints what Rust's does"}
+  - {"path": "rattle/library/std/src/lib.rt", "change": "edited", "why": "The module `ascii`, for the deprecated `AsciiExt`"}
+  - {"path": "rattle/library/std/src/panic.rt", "change": "edited", "why": "Names that Rust deprecated or moved and keeps, so older code builds"}
+  - {"path": "rattle/library/std/src/prelude.rt", "change": "edited", "why": "The preludes of each edition by name, as in Rust"}
+  - {"path": "rattle/library/std/src/string.rt", "change": "edited", "why": "Names that Rust deprecated or moved and keeps, so older code builds"}
+  - {"path": "rattle/library/std/src/sync.rt", "change": "edited", "why": "Names that Rust deprecated or moved and keeps, so older code builds"}
+  - {"path": "rattle/library/std/src/thread.rt", "change": "edited", "why": "Names that Rust deprecated or moved and keeps, so older code builds"}
+  - {"path": "rattle/library/std/src/thread/builder.rt", "change": "edited", "why": "`Debug`, as in Rust"}
+  - {"path": "rattle/library/third_party/rust/alloc/src/alloc.rt", "change": "edited", "why": "Names that Rust deprecated or moved and keeps, so older code builds"}
+  - {"path": "rattle/library/third_party/rust/core/src/char.rt", "change": "edited", "why": "Rust's constants `UNICODE_VERSION`, `MAX_LEN_UTF8` and `MAX_LEN_UTF16`"}
+  - {"path": "rattle/library/third_party/rust/std/src/slice.rt", "change": "edited", "why": "`concat` and `join` of parts that own their elements"}
+  - {"path": "rattle/library/third_party/rust/std/src/slice/copies.rt", "change": "edited", "why": "`concat` and `join` of parts that own their elements"}
+  - {"path": "rattle/library/third_party/rust/std/src/sync/once.rt", "change": "edited", "why": "Names that Rust deprecated or moved and keeps, so older code builds"}
+  - {"path": "rattle/library/core/proofs/Sequences/Slice/ByWords/Words.antt", "change": "edited", "why": "`read_lanes` cuts its slice by `split_at`, which a `const fn` can call"}
+  - {"path": "rattle/library/core/src/array.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/cell/plain_cell.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/char/ascii.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/char/unicode.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/ops/flow.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/option/deref.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/ptr/accesses.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/ptr/addresses.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/ptr/references.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/result.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/slice/arrays.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/slice/ascii.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/slice/ascii/runs.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/slice/copying.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/slice/ends.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/slice/loading.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/slice/views.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/slice/words.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/str.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/str/edges.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/str/parse/radix/wide.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/str/parts.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/str/scanning.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/str/utf8.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/task.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/third_party/unicode/properties.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/core/src/time/floats.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/std/proofs/Invariants.antt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/std/proofs/Lib.antt", "change": "edited", "why": "`from_bytes_until_nul` cuts its slice by `split_at`, which a `const fn` can call"}
+  - {"path": "rattle/library/std/proofs/System/CStrings.antt", "change": "edited", "why": "`from_bytes_until_nul` cuts its slice by `split_at`, which a `const fn` can call"}
+  - {"path": "rattle/library/std/src/string.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/third_party/abseil/core/src/str/parse/radix.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/third_party/once_cell/core/src/cell/once_cell.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/third_party/postgresql/core/src/str/utf8/automaton.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/third_party/rust/alloc/src/vec.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/third_party/rust/core/src/alloc/layout.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/third_party/rust/core/src/cell/ref_cell.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/third_party/rust/core/src/char.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/third_party/rust/core/src/cmp.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/third_party/rust/core/src/option.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/third_party/rust/core/src/option/combine.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/third_party/rust/core/src/ptr/unaligned.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/third_party/rust/core/src/slice/edit.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/third_party/rust/core/src/slice/nested.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/third_party/rust/std/src/io/cursor.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/library/third_party/wyhash/core/src/hash/fold.rt", "change": "edited", "why": "More methods are `const`, as in Rust"}
+  - {"path": "rattle/logic/semantics/ieee/tests/src/Lib.antt", "change": "edited", "why": "Name the two new test modules, Extra and TestFloat (vectors of Berkeley TestFloat checked against the float model)"}
+  - {"path": "rattle/library/std/README.md", "change": "edited", "why": "Say the resolver keeps a nameserver whose IPv6 address has a zone (#148, #105); a refused `spawn` ends silently, so use a `Builder`; `process::Command` builds a command but can't start one yet (#237); each collection's own `extend` says what it adds (#17)"}
+  - {"path": "rattle/library/std/src/string.rt", "change": "edited", "why": "`mod capacity` and `mod lossy` for `try_reserve_exact` and `from_utf8_lossy_owned`; `mod box_str`, `mod byte_order` and `mod views` for collecting `Box<str>`, `from_utf16le`/`be` and their lossy forms, and `AsRef` of a `Drain` (#881); each collection's own `extend` says what it adds (#17)"}
+  - {"path": "rattle/library/core/proofs/Sequences.antt", "change": "edited", "why": "A contract for what `extend`, `is_sorted_by`, `next_if_map` and an array iterator's slices give (#17)"}
+  - {"path": "rattle/library/core/proofs/Sequences/Array.antt", "change": "edited", "why": "A contract for what `extend`, `is_sorted_by`, `next_if_map` and an array iterator's slices give (#17)"}
+  - {"path": "rattle/library/core/src/lib.rt", "change": "edited", "why": "A contract for what `extend`, `is_sorted_by`, `next_if_map` and an array iterator's slices give (#17)"}
+  - {"path": "rattle/library/core/src/slice/sortedness.rt", "change": "edited", "why": "`is_sorted_by` and `is_sorted_by_key` say what they return (#17)"}
+  - {"path": "rattle/library/std/proofs/Collections.antt", "change": "edited", "why": "Each collection's own `extend` says what it adds (#17)"}
+  - {"path": "rattle/library/std/proofs/Invariants.antt", "change": "edited", "why": "Each collection's own `extend` says what it adds (#17)"}
+  - {"path": "rattle/library/std/specs/Lemmas.antt", "change": "edited", "why": "Each collection's own `extend` says what it adds (#17)"}
+  - {"path": "rattle/library/std/specs/Lib.antt", "change": "edited", "why": "Each collection's own `extend` says what it adds (#17)"}
+  - {"path": "rattle/library/std/src/collections.rt", "change": "edited", "why": "Each collection's own `extend` says what it adds (#17)"}
+  - {"path": "rattle/library/std/src/collections/vec_deque/extending.rt", "change": "edited", "why": "Each collection's own `extend` says what it adds (#17); `extend` takes items whose type is still open (#17)"}
+  - {"path": "rattle/library/third_party/rust/std/src/collections/binary_heap.rt", "change": "edited", "why": "Each collection's own `extend` says what it adds (#17)"}
+  - {"path": "rattle/compiler/cli/src/arguments.rt", "change": "edited", "why": "The step `contract-list`, which writes the signature and the contract of each function as JSON (#198)"}
+  - {"path": "rattle/compiler/cli/src/render.rt", "change": "edited", "why": "`attributes_len` is public, for the `contract-list` step (#198)"}
+  - {"path": "rattle/compiler/cli/rattle/src/main.rt", "change": "edited", "why": "Run the `contract-list` step (#198)"}
+  - {"path": "rattle/compiler/cli/rattle/BUILD.bazel", "change": "edited", "why": "The `contract-list` step reads what a `$name` stands for in a contract that a macro wrote, so the program depends on `expansion` (#198)"}
+  - {"path": "rattle/compiler/cli/rattle/specs/Allows.antt", "change": "edited", "why": "What `contract_list::run` and `contract_list::resolved` may do (#198)"}
+  - {"path": "rattle/compiler/driver/src/inspect.rt", "change": "edited", "why": "`Session::definitions`, for the `contract-list` step to ask what other crates can reach (#198)"}
+  - {"path": "rattle/tests/unproved/BUILD.bazel", "change": "edited", "why": "Run `contract_list_test` (#198)"}
+  - {"path": "rattle/docs/REFERENCE.md", "change": "edited", "why": "Link the page of `cargo rattle contracts` (#198)"}
+  - {"path": "rattle/docs/GUIDE.md", "change": "edited", "why": "Say that cargo rattle prove puts the numbers of a refused goal in the user's names, and that --run-values runs the function on them"}
+  - {"path": "rattle/compiler/resolve/src/definitions.rt", "change": "edited", "why": "`Version`: which modules see an impl of the library's, those whose operations are checked or those whose comparisons have no laws. `rattle build --unproved` checks plain Rattle's operations, and gave it the dialect's comparisons too."}
+  - {"path": "rattle/compiler/resolve/src/definitions/members.rt", "change": "edited", "why": "`is_in_use` goes by `Version`, so an unproved build of plain Rattle keeps the library's own comparisons."}
+  - {"path": "rattle/tests/unproved/BUILD.bazel", "change": "edited", "why": "`second_versions_test`: each method that the library has in two versions compiles in plain Rattle, with the checks at run time and without."}
+  - {"path": "antt/kernels/proved/Cargo.toml", "change": "edited", "why": "Two test programs, for frames that are refused"}
+  - {"path": "antt/kernels/proved/src/lib.rs", "change": "edited", "why": "Tables are made after the grammar has taken a part, limits are read within the refusal of a frame, and the trial for overflow checks loses no panic hook"}
+  - {"path": "antt/kernels/proved/src/census.rs", "change": "edited", "why": "A closed or unknown table is counted as absent"}
+  - {"path": "antt/kernels/proved/kernel/src/advice/cof.rs", "change": "edited", "why": "The memo of opened faces is cleared at the start of every task"}
+  - {"path": "antt/kernels/proved/kernel/src/advice/native.rs", "change": "edited", "why": "The reads of a definition of id 0 are noted too"}
+  - {"path": "antt/kernels/judge/src/bind.rs", "change": "edited", "why": "Bindings happen one at a time, under the lock of the gifts"}
+  - {"path": "antt/kernels/judge/src/door.rs", "change": "edited", "why": "Every build counts the frames in progress, which a binding asks for, and a test shows that an overflow panics"}
+  - {"path": "antt/kernels/judge/src/globals.rs", "change": "edited", "why": "The count of frames in progress"}
+  - {"path": "antt/kernels/judge/src/shape.rs", "change": "edited", "why": "The reads of a binding pair with its writes"}
+  - {"path": "rattle/bootstrap/recheck/recheck.sh", "change": "edited", "why": "The proved kernel is the default"}
+  - {"path": "rattle/bootstrap/recheck/README.md", "change": "edited", "why": "Which kernel is the default"}
+  - {"path": "rattle/bazel/antt_src.bzl", "change": "edited", "why": "Third-party crates are built with overflow checks, as Cargo does"}
+  - {"path": "rattle/compiler/resolve/src/names/lookup.rt", "change": "edited", "why": "`super` goes on only after a module that the path is in"}
+  - {"path": "antt/crates/antt-bytes/src/bytes.rs", "change": "edited", "why": "A number with more bits than 64 is refused, not cut"}
+  - {"path": "antt/crates/antt-bytes/src/wire.rs", "change": "edited", "why": "A number with more bits than 128 is refused, not cut"}
+  - {"path": "antt/crates/antt-text/src/wire.rs", "change": "edited", "why": "A number with more bits than 64 is refused, not cut"}
+  - {"path": "antt/crates/antt-tree/src/bytes.rs", "change": "edited", "why": "A number with more bits than fit is refused, not cut"}
+  - {"path": "antt/crates/antt-values/src/globals/load.rs", "change": "edited", "why": "A number with more bits than fit is refused, not cut"}
+  - {"path": "antt/kernels/proved/src/books.rs", "change": "edited", "why": "A rank of more than 128 bits is refused"}
+  - {"path": "rattle/compiler/antt-facade/src/compute.rs", "change": "edited", "why": "Bytes are read from a whole list only"}
+  - {"path": "rattle/bazel/proofs.bzl", "change": "edited", "why": "The two file words and the logic word go through one check for an equals sign"}
+  - {"path": "rattle/bazel/dev.bzl", "change": "edited", "why": "A word for the compiler goes through the check for an equals sign"}
+  - {"path": "rattle/bazel/antt.bzl", "change": "edited", "why": "A word for the compiler goes through the check for an equals sign"}
+  - {"path": "rattle/bazel/rules.bzl", "change": "edited", "why": "A word for the compiler goes through the check for an equals sign"}
+  - {"path": "rattle/compiler/cli/src/arguments.rt", "change": "edited", "why": "A NAME=PATH word with a second equals sign is refused"}
+  - {"path": "rattle/compiler/driver/tests/src/lib.rt", "change": "edited", "why": "A test module for NAME=PATH words"}
+  - {"path": "rattle/library/core/src/result.rt", "change": "edited", "why": "`mod defaulting` for `Result::map_or_default` (#881); `ensures` for `or_else` and `map_or_else` (#357, #358); `inspect` and `inspect_err` say what they return and which call they made (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/option.rt", "change": "edited", "why": "`mod defaulting` for `Option::map_or_default` (#881); `inspect` says what it returns and which call it made (#17)"}
+  - {"path": "rattle/library/std/README.md", "change": "edited", "why": "What `Command` does now, and what has no proof (#12); `extend` takes items whose type is still open (#17); contracts for small answers: `to_owned`, an exit status, `Bound::map`, error kinds, clones of `split` (#17)"}
+  - {"path": "rattle/library/std/proofs/Text.antt", "change": "edited", "why": "The answers for the flag that lets an empty text from a `Display` impl reach the writer; what reading bytes and C strings as text gives (#17)"}
+  - {"path": "rattle/docs/THREAT_MODEL_DETAILS.md", "change": "edited", "why": "Say which tool changes proved code and proves it again, and what it can't find (#130)"}
+  - {"path": "rattle/library/std/proofs/Invariants.antt", "change": "edited", "why": "The loops of `concat` and `join` of owned parts; what reading bytes and C strings as text gives (#17)"}
+  - {"path": "rattle/library/std/specs/Borrow.antt", "change": "edited", "why": "What `concat` and `join` of owned parts put end to end; what reading bytes and C strings as text gives (#17)"}
+  - {"path": "rattle/library/std/specs/Lib.antt", "change": "edited", "why": "Let clauses in std name ASCII's classes; contracts for `size_hint` (#17); what reading bytes and C strings as text gives (#17); contracts for small answers: `to_owned`, an exit status, `Bound::map`, error kinds, clones of `split` (#17)"}
+  - {"path": "rattle/library/core/src/option/slices.rt", "change": "edited", "why": "More methods are `const`, as in Rust; `as_mut_slice` says what it lends (#17)"}
+  - {"path": "rattle/library/core/src/str/parse.rt", "change": "edited", "why": "More methods are `const`, as in Rust; `kind` says what it lends (#17)"}
+  - {"path": "rattle/library/std/src/string/editing.rt", "change": "edited", "why": "More methods are `const`, as in Rust; `capacity` says that the text fits (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/slice/parts.rt", "change": "edited", "why": "More methods are `const`, as in Rust; contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/third_party/rust/std/src/ffi/c_string.rt", "change": "edited", "why": "More methods are `const`, as in Rust; what reading bytes and C strings as text gives (#17)"}
+  - {"path": "rattle/library/core/proofs/Invariants.antt", "change": "edited", "why": "The proofs that #917's bounds messages need; a contract for what `extend`, `is_sorted_by`, `next_if_map` and an array iterator's slices give (#17); adapters ask their source for `count`, `last` and `nth` in the order of rustc's calls (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/iter/order.rt", "change": "edited", "why": "`next_if_map` and `next_if_map_mut` (#881); `next_if_map` and `next_if_map_mut` say what they give and leave (#17); `nth` and `nth_back` call the source as rustc's do (#17); contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/core/README.md", "change": "edited", "why": "what `next_if_map` promises (#881); what `extend` and `is_sorted_by` say (#17); which adapters pass `count`, `last` and `nth` on (#17); which hints a contract speaks of (#17)"}
+  - {"path": "rattle/library/core/proofs/Invariants/Iter.antt", "change": "edited", "why": "A contract for what `extend`, `is_sorted_by`, `next_if_map` and an array iterator's slices give (#17); adapters ask their source for `count`, `last` and `nth` in the order of rustc's calls (#17)"}
+  - {"path": "rattle/library/core/proofs/Traits.antt", "change": "edited", "why": "A contract for what `extend`, `is_sorted_by`, `next_if_map` and an array iterator's slices give (#17); adapters ask their source for `count`, `last` and `nth` in the order of rustc's calls (#17); contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/core/specs/Lemmas/Traits.antt", "change": "edited", "why": "A contract for what `extend`, `is_sorted_by`, `next_if_map` and an array iterator's slices give (#17); adapters ask their source for `count`, `last` and `nth` in the order of rustc's calls (#17); contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/core/specs/Lib.antt", "change": "edited", "why": "A contract for what `extend`, `is_sorted_by`, `next_if_map` and an array iterator's slices give (#17); contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/core/src/array/iter.rt", "change": "edited", "why": "`as_slice` and `as_mut_slice` of an array's iterator say what they lend (#17); contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/core/src/iter.rt", "change": "edited", "why": "A contract for what `extend`, `is_sorted_by`, `next_if_map` and an array iterator's slices give (#17); adapters ask their source for `count`, `last` and `nth` in the order of rustc's calls (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/specs/Traits/Iterator.antt", "change": "edited", "why": "A contract for what `extend`, `is_sorted_by`, `next_if_map` and an array iterator's slices give (#17); contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/core/src/option/edit.rt", "change": "edited", "why": "`take_if` says what it takes and what it leaves (#17)"}
+  - {"path": "rattle/library/core/proofs/Traits/Jumping.antt", "change": "edited", "why": "Adapters ask their source for `count`, `last` and `nth` in the order of rustc's calls (#17)"}
+  - {"path": "rattle/library/core/proofs/Traits/Skipping.antt", "change": "edited", "why": "Adapters ask their source for `count`, `last` and `nth` in the order of rustc's calls (#17)"}
+  - {"path": "rattle/library/core/specs/Allows.antt", "change": "edited", "why": "Adapters ask their source for `count`, `last` and `nth` in the order of rustc's calls (#17)"}
+  - {"path": "rattle/library/core/specs/Lemmas/Traits/Listing.antt", "change": "edited", "why": "A lemma from `last` to the list (#17)"}
+  - {"path": "rattle/library/core/specs/Lemmas/Traits/Listing/Results.antt", "change": "edited", "why": "A lemma from `last` to the list (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/iter/counting.rt", "change": "edited", "why": "`nth` and `nth_back` call the source as rustc's do (#17); contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/iter/ending.rt", "change": "edited", "why": "`nth` and `nth_back` call the source as rustc's do (#17); contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/iter/joining.rt", "change": "edited", "why": "`nth` and `nth_back` call the source as rustc's do (#17); contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/alloc/specs/Lib.antt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/alloc/src/vec/drain.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/alloc/src/vec/into_iter.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/alloc/src/vec/replacing.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/core/proofs/Sequences/Array/Slots.antt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/core/specs/Lemmas/Text/Characters.antt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/core/specs/Sequences/Slice/Chunks.antt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/core/src/char/escape/ascii.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/core/src/iter/mapping.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/core/src/iter/step.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/core/src/option/iter.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/core/src/slice/disjoint/pairs.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/std/proofs/Collections/HashTable/Loans.antt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/std/proofs/System/Env/Answers.antt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/std/src/collections/binary_heap/drain.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/std/src/collections/btree_map.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/std/src/collections/btree_map/iter.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/std/src/collections/btree_set.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/std/src/collections/halves.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/std/src/collections/hash_map/iter.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/std/src/collections/vec_deque/drain.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/std/src/collections/vec_deque/iter.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/std/src/env.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/std/src/env/strings.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/std/src/string/drain.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/third_party/allocator-api2/alloc/src/boxed.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/char/escape.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/iter/filtering.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/iter/hints.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/iter/iterator.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/iter/sources.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/iter/traits.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/slice/back_chunks.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/slice/iter.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/slice/places.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/str/chars.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/third_party/rust/std/src/collections/linked_list/iter.rt", "change": "edited", "why": "Contracts for `size_hint` (#17)"}
+  - {"path": "rattle/library/core/specs/Text/Utf8Chunks.antt", "change": "edited", "why": "What reading bytes and C strings as text gives (#17)"}
+  - {"path": "rattle/library/std/proofs/Invariants/String.antt", "change": "edited", "why": "What reading bytes and C strings as text gives (#17)"}
+  - {"path": "rattle/library/third_party/rust/std/src/ffi/os_string.rt", "change": "edited", "why": "What reading bytes and C strings as text gives (#17)"}
+  - {"path": "rattle/library/third_party/rust/std/src/string/decoding.rt", "change": "edited", "why": "What reading bytes and C strings as text gives (#17)"}
+  - {"path": "rattle/library/core/src/slice/split.rt", "change": "edited", "why": "The clones of the splits say what they have left (#17)"}
+  - {"path": "rattle/library/core/src/str/parse_float.rt", "change": "edited", "why": "`kind` says what it lends (#17)"}
+  - {"path": "rattle/library/std/proofs/System.antt", "change": "edited", "why": "Contracts for small answers: `to_owned`, an exit status, `Bound::map`, error kinds, clones of `split` (#17)"}
+  - {"path": "rattle/library/std/specs/System.antt", "change": "edited", "why": "Contracts for small answers: `to_owned`, an exit status, `Bound::map`, error kinds, clones of `split` (#17)"}
+  - {"path": "rattle/library/std/src/borrow.rt", "change": "edited", "why": "`ToOwned::to_owned` says what it returns (#17)"}
+  - {"path": "rattle/library/third_party/rust/core/src/ops/bounds.rt", "change": "edited", "why": "Contracts for small answers: `to_owned`, an exit status, `Bound::map`, error kinds, clones of `split` (#17)"}
+  - {"path": "rattle/library/std/src/lang/rust/collections/btree_set.rt", "change": "edited", "why": "The dialect's `BTreeSet` takes references in `extend`"}
+  - {"path": "rattle/library/std/tests/collections/loose_collections/src/main.rt", "change": "edited", "why": "A `BTreeSet` extended from references"}
+  - {"path": "rattle/compiler/cli/src/steps.rt", "change": "edited", "why": "`open_source` loads the source of another crate for the `lint` step, which takes more inputs than its root (#215)"}
+  - {"path": "rattle/compiler/cli/src/arguments.rt", "change": "edited", "why": "What the `lint` step warns about, and that it takes the sources of other crates (#215)"}
+  - {"path": "rattle/docs/REFERENCE.md", "change": "edited", "why": "What the `lint` step warns about, and what it knows of other crates (#215)"}
+  - {"path": "rattle/compiler/cli/tests/recursion/library.txt", "change": "edited", "why": "The lint looks a name up through globs, at most 9 levels deep"}
+  - {"path": "antt/crates/antt-elab/src/session/standing.rs", "change": "edited", "why": "A module that passes a module on whole and has no stated text of its own has no line, so it is visited each time"}
+  - {"path": "antt/tools/second-reading/fresh.sh", "change": "edited", "why": "Two checks that both fail no longer pass the gate (from a pull request by Bhanu Prakash Bathini on Anthropic's repository)"}
+  - {"path": "rattle/reference/check.sh", "change": "edited", "why": "Runs the test of `stage0/check-library.sh` too (from a pull request by Ibrahim Afridi on Anthropic's repository)"}
+  - {"path": "rattle/reference/stage0/check-library.sh", "change": "edited", "why": "Reads the intrinsics of `alloc` beside those of `core` (from a pull request by Ibrahim Afridi on Anthropic's repository)"}
+  - {"path": "rattle/compiler/driver/src/constants/worker.rt", "change": "edited", "why": "Whether a pattern may compare a constant is decided by its value"}
+  - {"path": "rattle/compiler/elaborate/proofs/Answers/Exhaustive/Constants.antt", "change": "edited", "why": "Whether a pattern may compare a constant is decided by its value"}
+  - {"path": "rattle/compiler/elaborate/proofs/Invariants/Exhaustive/Constants.antt", "change": "edited", "why": "The loops of `is_matchable`, `add_fields` and `promoted_value`"}
+  - {"path": "rattle/compiler/elaborate/src/context.rt", "change": "edited", "why": "`is_nan`, for a constant in a pattern"}
+  - {"path": "rattle/compiler/elaborate/src/exhaustive/constants.rt", "change": "edited", "why": "Whether a pattern may compare a constant is decided by its value"}
+  - {"path": "rattle/compiler/elaborate/src/promoted.rt", "change": "edited", "why": "Whether a pattern may compare a constant is decided by its value"}
+  - {"path": "rattle/compiler/types/specs/Formats/Items/ItemHeader.antt", "change": "edited", "why": "An item's header says whether a pattern may compare a constant"}
+  - {"path": "rattle/compiler/types/specs/Internal/Stored.antt", "change": "edited", "why": "An item's header says whether a pattern may compare a constant"}
+  - {"path": "rattle/compiler/types/src/item.rt", "change": "edited", "why": "An item's header says whether a pattern may compare a constant"}
+  - {"path": "rattle/compiler/types/src/item/fits.rt", "change": "edited", "why": "Whether a pattern may compare a constant is decided by its value"}
+  - {"path": "rattle/compiler/types/src/item/rewrite.rt", "change": "edited", "why": "Whether a pattern may compare a constant is decided by its value"}
+  - {"path": "rattle/compiler/types/src/settings.rt", "change": "edited", "why": "The setting `comparing_patterns`, for a constant in a pattern"}
+  - {"path": "rattle/tests/errors/traits/fn_ptr.stderr", "change": "edited", "why": "The message about a constant in a pattern names function pointers and NaNs"}
+  - {"path": "rattle/third_party/rust/compiler/elaborate/src/exhaustive.rt", "change": "edited", "why": "Whether a pattern may compare a constant is decided by its value"}
+  - {"path": "rattle/compiler/types/proofs/Answers/Item.antt", "change": "edited", "why": "The proofs of a header's encoding have one more step, for `is_matchable`"}
+  - {"path": "rattle/library/std/src/io/shared_stream.rt", "change": "edited", "why": "A formatted line that standard output could not take stays pending, as in Rust"}
+  - {"path": "rattle/library/std/src/fmt/printing.rt", "change": "edited", "why": "Say that the text comes from a macro"}
+  - {"path": "rattle/library/std/src/io/streams.rt", "change": "edited", "why": "Say that the bytes do not come from a macro"}
+  - {"path": "rattle/bazel/proofs.bzl", "change": "edited", "why": "With --config=small-disk a step's antt cache is not an output: step_cache.sh empties it before the step and removes it after (79 of 155 GB of a whole run)"}
+  - {"path": "rattle/bazel/BUILD.bazel", "change": "edited", "why": "Export step_cache.sh and run its test"}
+  - {"path": "rattle/.bazelrc", "change": "edited", "why": "Add --config=small-disk"}
+  - {"path": "rattle/README.md", "change": "edited", "why": "Say what --config=small-disk saves and what it breaks"}
+  - {"path": "rattle/bootstrap/recheck/caches.sh", "change": "edited", "why": "Refuse, and say why, when no cache was kept"}
+  - {"path": "rattle/bootstrap/recheck/README.md", "change": "edited", "why": "Build what is rechecked without --config=small-disk"}
+  - {"path": "rattle/compiler/backend/abi/ffi/README.md", "change": "edited", "why": "Where macOS passes the arguments for a `...`"}
+  - {"path": "rattle/compiler/backend/abi/ffi/README.md", "change": "edited", "why": "How the child of a `Command` ends whose program can't start (#12)"}
+  - {"path": "rattle/compiler/backend/abi/ffi/foreign/src/crossing.rt", "change": "edited", "why": "A crossing marks the parameters that are arguments for a `...`; the bytes of any other are unchanged"}
+  - {"path": "rattle/compiler/lower/tests/statement/specs/Bounded.antt", "change": "edited", "why": "`variadic = None` in the signature record"}
+  - {"path": "rattle/compiler/lower/tests/statement/specs/Crate.antt", "change": "edited", "why": "`variadic = None` in the signature record"}
+  - {"path": "rattle/compiler/lower/tests/statement/specs/Library.antt", "change": "edited", "why": "`variadic = None` in the signature record"}
+  - {"path": "rattle/compiler/lower/tests/statement/specs/Seated.antt", "change": "edited", "why": "`variadic = None` in the signature record"}
+  - {"path": "rattle/compiler/elaborate/src/closures/pointed.rt", "change": "edited", "why": "The import for one call of a variadic one has its number of fixed parameters"}
+  - {"path": "rattle/compiler/types/specs/Formats/Items/ItemSignature.antt", "change": "edited", "why": "The format of `variadic`, which replaces `is_variadic`"}
+  - {"path": "rattle/compiler/types/src/item/members.rt", "change": "edited", "why": "`Signature::fixed_count`, and `make_variadic` takes that number"}
+  - {"path": "rattle/compiler/types/src/item/signature.rt", "change": "edited", "why": "`variadic`, the number of fixed parameters, replaces `is_variadic`; a signature that is not variadic has the same bytes"}
+  - {"path": "rattle/compiler/resolve/src/headers/extern_function.rt", "change": "edited", "why": "The signature of a variadic import has the number of its fixed parameters"}
+  - {"path": "rattle/library/third_party/rust/std/src/process.rt", "change": "edited", "why": "`mod launch` and the three streams of a `Child` (#12). The doc of `exit` names C's handlers"}
+  - {"path": "rattle/compiler/backend/build/src/lib.rt", "change": "edited", "why": "Expose target-independent MIR optimization without x86 pointer specialization for ARM64, in `to_mir.rt`"}
+  - {"path": "rattle/compiler/backend/build/src/optimize.rt", "change": "edited", "why": "Three functions are visible to `to_mir.rt`, which optimizes for ARM64 with more roots than `main`"}
+  - {"path": "rattle/compiler/backend/build/src/passes.rt", "change": "edited", "why": "Two functions are visible to `to_mir.rt`, which optimizes for ARM64 with more roots than `main`"}
+  - {"path": "rattle/compiler/cli/BUILD.bazel", "change": "edited", "why": "Link the ARM64 generator into the bootstrap CLI"}
+  - {"path": "rattle/compiler/cli/rattle/BUILD.bazel", "change": "edited", "why": "Give the full compiler access to the ARM64 generator"}
+  - {"path": "rattle/compiler/cli/rattle/src/build.rt", "change": "edited", "why": "Dispatch ARM64 builds to the MIR pipeline"}
+  - {"path": "rattle/compiler/cli/rattle/src/build/incremental.rt", "change": "edited", "why": "Reuse unchanged MIR between incremental ARM64 builds"}
+  - {"path": "rattle/compiler/cli/rattle/src/build/kept.rt", "change": "edited", "why": "Keep per-crate MIR and foreign symbols for ARM64"}
+  - {"path": "rattle/compiler/cli/rattle/src/build/round.rt", "change": "edited", "why": "Collect ARM64 units in dependency order"}
+  - {"path": "rattle/compiler/cli/rattle/src/build/whole.rt", "change": "edited", "why": "Generate an ARM64 executable for a whole-program build"}
+  - {"path": "rattle/compiler/cli/rattle/src/hosted.rt", "change": "edited", "why": "Handle ARM64 at the hosted verdict boundary"}
+  - {"path": "rattle/compiler/cli/rattle/src/main.rt", "change": "edited", "why": "Recognize the ARM64 link step in the full driver"}
+  - {"path": "rattle/compiler/cli/rattle/src/proved.rt", "change": "edited", "why": "Lower checked MIR to ARM64 and tell the caller where the proof stops"}
+  - {"path": "rattle/compiler/cli/src/arguments.rt", "change": "edited", "why": "Parse ARM64 targets, CPU and linker options"}
+  - {"path": "rattle/compiler/cli/src/disk.rt", "change": "edited", "why": "Write executable bytes from the ARM64 generator"}
+  - {"path": "rattle/compiler/cli/src/lib.rt", "change": "edited", "why": "Dispatch the ARM64 link step"}
+  - {"path": "rattle/compiler/cli/src/steps.rt", "change": "edited", "why": "Link MIR files to an ARM64 image"}
+  - {"path": "rattle/compiler/driver/tests/src/lib.rt", "change": "edited", "why": "Test ARM64 debug flag refusals"}
+  - {"path": "rattle/tests/unproved/refusals.sh", "change": "edited", "why": "Include the ARM64 target spellings in the target-list assertion"}
+  - {"path": "rattle/tests/unproved/BUILD.bazel", "change": "edited", "why": "Run `arm64_linker_test`, which compares the ARM64 linker at O3 with the same linker at the dev level"}
+  - {"path": "antt/crates/antt-formats/src/rows.rs", "change": "edited", "why": "Refuse an interface number past u32::MAX and an unknown fixity word (anthropics/rattle#1560, #244)"}

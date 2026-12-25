@@ -10,6 +10,7 @@ Its arguments go to the theorem step, such as `--only PREFIX`.
 """
 
 load(":proofs.bzl", "ProofInfo", "antt_name", "axiom_words", "contracts_below", "crate_name", "crate_words", "limits_for", "logic_for", "read_by_contracts", "selection")
+load(":words.bzl", "named")
 
 # The state lies beside the script, so `bazel clean` removes it. Only one check may use a cache at a time.
 _SCRIPT = """#!/bin/bash
@@ -36,7 +37,7 @@ def _each(option, files):
     return [word for file in files for word in [option, file.short_path]]
 
 def _antt_files(ctx, option, folder, files):
-    pairs = ["%s=%s" % (antt_name(ctx, folder, file), file.short_path) for file in files]
+    pairs = [named(antt_name(ctx, folder, file), file.short_path) for file in files]
     return _quoted([word for pair in pairs for word in [option, pair]])
 
 def dev_script(ctx, interfaces, codegen_interfaces):
@@ -48,7 +49,7 @@ def dev_script(ctx, interfaces, codegen_interfaces):
     common = ["--trial"] + crate_words(ctx) + limits_for(ctx, "theorem") + axiom_words(ctx)
     common += _each("--logic-hashes", [logic.hashes]) + _each("--checked-logic", [logic.checked])
     for name, root in logic.roots.items():
-        common += ["--logic", "%s=%s" % (name, root.short_path.rpartition("/")[0])]
+        common += ["--logic", named(name, root.short_path.rpartition("/")[0])]
     common += _each("--interface", interfaces) + _each("--codegen-interface", codegen_interfaces)
     common += _each("--contracts", contracts.keys()) + _each("--records", records)
 

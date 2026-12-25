@@ -1,0 +1,81 @@
+# The WebAssembly build of antt (antt/tools/wasm): builds the module, builds the native `antt`, and runs the fixtures on both with
+# tools/wasm/fixtures.mjs, which fails on a trap, on a fixture that the module accepts and native does not, and on a difference
+# that tools/wasm/known-differences.txt does not name. A pull request that touches antt/ runs the build and the fixed set of
+# tools/wasm/pr-fixtures.txt; the night, and a start by hand, run every fixture. No action but checkout; the tools are pinned
+# and their downloads are checked against a SHA-256 written here.
+name: wasm
+
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  pull_request:
+    paths:
+      - antt/**
+      - .github/workflows/wasm.yml
+  workflow_dispatch:
+
+permissions: {}
+
+# one group for each way of starting: a hand start must not cancel the night
+concurrency:
+  group: wasm-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # the Node that runs the module: 22.22.3 is the first with the exception instructions that the module uses; this one is the one it was tried with
+  NODE_VERSION: "24.19.0"
+  NODE_SHA256: 14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647
+
+jobs:
+  fixtures:
+    name: the module, and the fixtures on it and on native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Node, pinned and checked
+        run: |
+          file="node-v${NODE_VERSION}-linux-x64.tar.xz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$file" "https://nodejs.org/dist/v${NODE_VERSION}/$file"
+          echo "$NODE_SHA256  $RUNNER_TEMP/$file" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/node-v${NODE_VERSION}-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: The toolchain that antt/rust-toolchain.toml pins, with the sources of the standard library and the wasm target
+        working-directory: antt
+        run: |
+          rustup toolchain install
+          rustup component add rust-src
+          rustup target add wasm32-wasip1
+          node --version
+      - name: The module, with the settings of the page's module (the page's file is also run through wasm-opt)
+        working-directory: antt
+        env:
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: z
+          CARGO_PROFILE_RELEASE_LTO: fat
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "4"
+          CARGO_PROFILE_RELEASE_STRIP: symbols
+        run: ./tools/wasm/build.sh --locked
+      - name: The native antt
+        working-directory: antt
+        run: cargo build --release -p antt --locked
+      - name: The fixtures
+        shell: bash
+        working-directory: antt
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            selection="--list tools/wasm/pr-fixtures.txt"
+          else
+            selection=""
+          fi
+          # shellcheck disable=SC2086
+          node tools/wasm/fixtures.mjs --wasm target/wasm32-wasip1/release/antt.wasm --native target/release/antt --jobs 4 $selection \
+            --cache "$RUNNER_TEMP/cache-wasm" --native-cache "$RUNNER_TEMP/cache-native" | tee "$RUNNER_TEMP/fixtures.txt"
+          { echo '```'; head -c 60000 "$RUNNER_TEMP/fixtures.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,750 @@
+-- Copyright 2026 The Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The adapters that ask their source for `count`, `last`, `nth` or `nth_back`.
+from RattleGenerated.Prelude use ThisTarget
+from Rattle.core.specs.Lemmas.Traits.Iterator use yields_one_more
+mod Passing {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleGenerated.Prelude use usize_bits
+from Rattle.core.crate.proofs.Traits.Jumping {𝓁} use skips_alike
+from Rattle.core.crate.proofs.Traits.Skipping.Laws use skips_later, skips_nothing, skips_same
+use Rattle.core.crate.needs {𝓁} as needs
+from Rattle.core.specs.Lemmas.Traits.Passing use
+    Tells, counts_along, counts_in, counts_out, lasts_along, lasts_out, none_out, passes_along, passes_last,
+    passes_split
+from Rattle.core.specs.Lemmas.Traits.Skipping use
+    Counts, Passes, Suffices, all_suffice, counts_passed, has_no_last, is_last, passes_one_more, skips_in, skips_out
+from Rattle.core.specs.Traits.Iterator use
+    Chaining, Chains, ChainsBack, Copies, Counting, Enumerates, Enumerating, Fuses, Peeking, Peeks, Skips, SkipsThenYields, Steps,
+    Stepping, StepsBy, Yields
+from Rattle.core.specs.Traits.Iterator.Results use IsLast
+from RattleLanguage.Target use address_space
+from RattleOwnership.References use RefValue
+from native.List use length, length-append
+from native.Nat use mod-eq_of_lt, suc-mul
+from std.Bool use true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use Lift, inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, transport, ◌∙◌, ◌≡◌
+
+abbrev Same : {A : Type 0} → A → A → Type 0
+Same x y = y ≡ x
+
+abbrev unpeeked : {S A : Type 0} → S → Peeking S A
+unpeeked source = record { source = source; peeked = none }
+
+abbrev chaining : {L R : Type 0} → Option L → Option R → Chaining L R
+chaining first second = record { first = first; second = second }
+
+abbrev stepping : {S : Type 0} → S → ℕ → Stepping S
+stepping source gap = record { source = source; gap = gap; has_started = true }
+
+-- So many items of the source come before the one that `step_by` gives after `index` others.
+span : (index gap : ℕ) → ℕ
+span zero gap = gap
+span (suc index) gap = suc gap + span index gap
+
+span_is : (index gap : ℕ) → span index gap + 1 ≡ (index + 1) * (gap + 1)
+unfolding span
+span_is zero gap = grind (suc-mul 0 (gap + 1))
+span_is (suc index) gap = omega (span_is index gap, suc-mul (index + 1) (gap + 1))
+
+abbrev CountsIn {ℓ} : {I A : Type 0} (steps : Steps {ℓ} I A) → Option I → ℕ → Type ℓ
+CountsIn steps slot count = elim slot [ some it ↦ Counts steps it count | none ↦ Lift {0, ℓ} (count ≡ 0) ]
+
+abbrev LastIn {ℓ} : {I A : Type 0} (steps : Steps {ℓ} I A) → Option I → Option A → Type ℓ
+LastIn steps slot last = elim slot [ some it ↦ IsLast steps it last | none ↦ Lift {0, ℓ} (last ≡ none) ]
+
+mod _ {ℓ} {S A : Type 0} (steps : Steps {ℓ} S A) where
+  -- ---- `enumerate`
+
+  abbrev Numbered : S → Enumerating S → Type ℓ
+  Numbered s t = Lift {0, ℓ} (t.source ≡ s)
+
+  counts_numbered : (t : Enumerating S) (count : ℕ) → Counts steps t.source count → Counts (Enumerates steps) t count
+  counts_numbered t count counts =
+      counts_along steps (Enumerates steps) (λ _ _. Unit {0}) Numbered
+        (λ s t x next at step.
+          ((t.count, x), record { source = next; count = t.count + 1 }, tt,
+            (subst (λ it. steps it (some x) next) (sym at.lower) step, refl, inl refl), record { lower = refl }))
+        (λ s t next at step.
+          (record { source = next; count = t.count }, (subst (λ it. steps it none next) (sym at.lower) step, refl)))
+        t 0 t t.source count count (record { lower = refl }) (record { lower = refl }) counts
+        λ items tells. grind only tells
+
+  -- ---- `peekable`
+
+  abbrev Unpeeked : S → Peeking S A → Type ℓ
+  Unpeeked s t = Lift {0, ℓ} (t ≡ unpeeked s)
+
+  peeks_on : (s : S) (t : Peeking S A) (x : A) (next : S) → Unpeeked s t → steps s (some x) next
+      → (y : A) × (after : Peeking S A) × Same x y × Peeks steps t (some y) after × Unpeeked next after
+  peeks_on s t x next at step =
+      (x, unpeeked next, refl,
+        subst (λ it. Peeks steps it (some x) (unpeeked next)) (sym at.lower) (inr (refl, step), refl), record { lower = refl })
+
+  peeks_none : (s : S) (t : Peeking S A) (next : S) → Unpeeked s t → steps s none next
+      → (after : Peeking S A) × Peeks steps t none after
+  peeks_none s t next at step =
+      (unpeeked next, subst (λ it. Peeks steps it none (unpeeked next)) (sym at.lower) (inr (refl, step), refl))
+
+  counts_peeked : (start : Peeking S A) (earlier : ℕ) (s : S) (count total : ℕ)
+      → Passes (Peeks steps) start earlier (unpeeked s)
+      → Counts steps s count
+      → ((items : ℕ) → Tells count items → Tells total (earlier + items))
+      → Counts (Peeks steps) start total
+  counts_peeked start earlier s count total before counts sums =
+      counts_along steps (Peeks steps) Same Unpeeked peeks_on peeks_none start earlier (unpeeked s) s count total before
+        (record { lower = refl }) counts sums
+
+  lasts_peeked : (start : Peeking S A) (earlier : ℕ) (s : S) (x : A)
+      → Passes (Peeks steps) start earlier (unpeeked s)
+      → IsLast steps s (some x)
+      → IsLast (Peeks steps) start (some x)
+  lasts_peeked start earlier s x before last =
+      let (y, same, is) =
+        lasts_along steps (Peeks steps) Same Unpeeked peeks_on peeks_none start earlier (unpeeked s) s x before
+          (record { lower = refl }) last in
+      subst (λ it. IsLast (Peeks steps) start (some it)) same is
+
+  lasts_unpeeked : (s : S) (it : Option A) → IsLast steps s it → IsLast (Peeks steps) (unpeeked s) it
+  lasts_unpeeked s none last =
+      let (after, ends) = none_out steps s last in
+      has_no_last (Peeks steps) (unpeeked s) (unpeeked after) (inr (refl, ends), refl)
+  lasts_unpeeked s (some x) last = lasts_peeked (unpeeked s) 0 s x (record { lower = refl }) last
+
+  -- ---- `skip`
+
+  -- The items that are still to skip lead to this state of the source.
+  abbrev Skipped : S → Counting S → Type ℓ
+  Skipped s t = Passes steps t.source t.count s
+
+  skips_on : (s : S) (t : Counting S) (x : A) (next : S) → Skipped s t → steps s (some x) next
+      → (y : A) × (after : Counting S) × Same x y × Skips steps t (some y) after × Skipped next after
+  skips_on s t x next at step =
+      (x, record { source = next; count = 0 }, refl,
+        (skips_in steps t.source t.count (some x) next (t.count, s, at, step, refl), refl), record { lower = refl })
+
+  skips_none : (s : S) (t : Counting S) (next : S) → Skipped s t → steps s none next
+      → (after : Counting S) × Skips steps t none after
+  skips_none s t next at step =
+      (record { source = next; count = 0 },
+        (skips_in steps t.source t.count none next (t.count, s, at, step, all_suffice {A = A} t.count t.count none refl), refl))
+
+  counts_skipped : (t : Counting S) (s : S) (count : ℕ) → Skipped s t → Counts steps s count → Counts (Skips steps) t count
+  counts_skipped t s count at counts =
+      counts_along steps (Skips steps) Same Skipped skips_on skips_none t 0 t s count count (record { lower = refl }) at
+        counts λ items tells. grind only tells
+
+  lasts_skipped : (t : Counting S) (s : S) (it : Option A) → Skipped s t → IsLast steps s it → IsLast (Skips steps) t it
+  lasts_skipped t s none at last =
+      let (after, ends) = none_out steps s last in
+      let (end, stopped) = skips_none s t after at ends in has_no_last (Skips steps) t end stopped
+  lasts_skipped t s (some x) at last =
+      let (y, same, is) =
+        lasts_along steps (Skips steps) Same Skipped skips_on skips_none t 0 t s x (record { lower = refl }) at last in
+      subst (λ it. IsLast (Skips steps) t (some it)) same is
+
+  -- A jump over the items to skip.
+  skip_reaches : (t : Counting S) (x : A) (after : S) → ¬ (t.count ≡ 0) → SkipsThenYields steps t.source (t.count - 1) (some x) after
+      → Skipped after t
+  skip_reaches t x after some_are skips =
+      let (passed, middle, passes, step, enough) = skips_out steps t.source (t.count - 1) (some x) after skips in
+      let all : suc passed ≡ t.count = grind only (enough, some_are) in
+      subst (λ n. Passes steps t.source n after) all (passes_one_more steps t.source passed middle after x passes step)
+
+  skip_ends : (t : Counting S) (after : S) → SkipsThenYields steps t.source (t.count - 1) none after
+      → Skips steps t none (record { source = after; count = 0 })
+  skip_ends t after skips =
+      let (passed, middle, passes, step, enough) = skips_out steps t.source (t.count - 1) none after skips in
+      (skips_in steps t.source t.count none after (passed, middle, passes, step, omega only enough), refl)
+
+mod _ {ℓ} {S A : Type 0} (steps : Steps {ℓ} S (RefValue A)) where
+  -- ---- `copied`
+
+  abbrev Copied : S → S → Type ℓ
+  Copied s t = Lift {0, ℓ} (t ≡ s)
+
+  copies_on : (s t : S) (x : RefValue A) (next : S) → Copied s t → steps s (some x) next
+      → (y : A) × (after : S) × (y ≡ x.now) × Copies steps t (some y) after × Copied next after
+  copies_on s t x next at step =
+      (x.now, next, refl, subst (λ it. steps it (some x) next) (sym at.lower) step, record { lower = refl })
+
+  copies_none : (s t next : S) → Copied s t → steps s none next → (after : S) × Copies steps t none after
+  copies_none s t next at step = (next, subst (λ it. steps it none next) (sym at.lower) step)
+
+  counts_copied : (s : S) (count : ℕ) → Counts steps s count → Counts (Copies steps) s count
+  counts_copied s count counts =
+      counts_along steps (Copies steps) (λ x y. y ≡ x.now) Copied copies_on copies_none s 0 s s count count
+        (record { lower = refl }) (record { lower = refl }) counts λ items tells. grind only tells
+
+  lasts_copied : (s : S) (x : RefValue A) → IsLast steps s (some x) → IsLast (Copies steps) s (some x.now)
+  lasts_copied s x last =
+      let (y, same, is) =
+        lasts_along steps (Copies steps) (λ x y. y ≡ x.now) Copied copies_on copies_none s 0 s s x
+          (record { lower = refl }) (record { lower = refl }) last in
+      subst (λ it. IsLast (Copies steps) s (some it)) same is
+
+mod _ {ℓ} {L R A : Type 0} (near : Steps {ℓ} L A) (far : Steps {ℓ} R A) where
+  -- ---- `chain`
+
+  abbrev joined : Steps {ℓ} (Chaining L R) A
+  joined = Chains near far
+
+  -- The first iterator is at its end, whether it has been asked again or not.
+  abbrev Passed : Option L → Type ℓ
+  Passed first = Fuses near first none none
+
+  abbrev AtFar : R → Chaining L R → Type ℓ
+  AtFar s t = (first : Option L) × Passed first × Lift {0, ℓ} (t ≡ chaining first (some s))
+
+  far_on : (s : R) (t : Chaining L R) (x : A) (next : R) → AtFar s t → far s (some x) next
+      → (y : A) × (after : Chaining L R) × Same x y × joined t (some y) after × AtFar next after
+  far_on s t x next (first, passed, at) step =
+      (x, chaining none (some next), refl,
+        subst (λ it. joined it (some x) (chaining none (some next))) (sym at.lower) (inr (passed, (next, step, refl))),
+        (none, record { lower = (refl, refl) }, record { lower = refl }))
+
+  far_none : (s : R) (t : Chaining L R) (next : R) → AtFar s t → far s none next
+      → (after : Chaining L R) × joined t none after
+  far_none s t next (first, passed, at) step =
+      (chaining none (some next),
+        subst (λ it. joined it none (chaining none (some next))) (sym at.lower) (inr (passed, (next, step, refl))))
+
+  abbrev AtNear : Option R → L → Chaining L R → Type ℓ
+  AtNear second s t = Lift {0, ℓ} (t ≡ chaining (some s) second)
+
+  near_on : (second : Option R) (s : L) (t : Chaining L R) (x : A) (next : L) → AtNear second s t → near s (some x) next
+      → (y : A) × (after : Chaining L R) × Same x y × joined t (some y) after × AtNear second next after
+  near_on second s t x next at step =
+      (x, chaining (some next) second, refl,
+        subst (λ it. joined it (some x) (chaining (some next) second)) (sym at.lower)
+          (inl (λ never. grind only never, (next, step, refl), refl)),
+        record { lower = refl })
+
+  through_near : (second : Option R) (s : L) (count : ℕ) (rest : L)
+      → Passes near s count rest
+      → Passes joined (chaining (some s) second) count (chaining (some rest) second)
+  through_near second s count rest passes =
+      let (after, along, at) =
+        passes_along near joined Same (AtNear second) (near_on second) s count rest (chaining (some s) second)
+          (record { lower = refl }) passes in
+      subst (Passes joined (chaining (some s) second) count) at.lower along
+
+  count_near : (first : Option L) (second : Option R) (count : ℕ) → CountsIn near first count
+      → (items : ℕ) × (left : Option L) × Passes joined (chaining first second) items (chaining left second)
+        × Passed left × Tells count items
+  count_near none _ _ is = (0, none, record { lower = refl }, record { lower = (refl, refl) }, inl is.lower)
+  count_near (some it) second count counts =
+      let (items, rest, after, passes, ends, tells) = counts_out near it count counts in
+      (items, some rest, through_near second it items rest passes, (after, ends, refl), tells)
+
+  no_far : (first : Option L) → Passed first → joined (chaining first none) none (chaining none none)
+  no_far _ passed = inr (passed, record { lower = (refl, refl) })
+
+  counts_chained : (first : Option L) (second : Option R) (some_first some_second total : ℕ)
+      → CountsIn near first some_first
+      → CountsIn far second some_second
+      → ((m n : ℕ) → Tells some_first m → Tells some_second n → Tells total (m + n))
+      → Counts joined (chaining first second) total
+  counts_chained first none some_first _ total nears is_none sums =
+      let (items, left, passes, passed, tells) = count_near first none some_first nears in
+      counts_in joined (chaining first none) total items (chaining left none) (chaining none none) passes
+        (no_far left passed) (subst (Tells total) omega (sums items 0 tells (inl is_none.lower)))
+  counts_chained first (some it) some_first some_second total nears fars sums =
+      let (items, left, passes, passed, tells) = count_near first (some it) some_first nears in
+      counts_along far joined Same AtFar far_on far_none (chaining first (some it)) items (chaining left (some it)) it
+        some_second total passes (left, passed, record { lower = refl }) fars λ n others. sums items n tells others
+
+  -- Where the first iterator ends, and which item was its last.
+  record Nears (first : Option L) (second : Option R) (last : Option A) : Type ℓ where
+    items : ℕ
+    left : Option L
+    passes : Passes joined (chaining first second) items (chaining left second)
+    passed : Passed left
+    ending : (end : Chaining L R) → joined (chaining left second) none end → IsLast joined (chaining first second) last
+
+  last_near : (first : Option L) (second : Option R) (last : Option A) → LastIn near first last → Nears first second last
+  last_near none second last is = record {
+    items = 0;
+    left = none;
+    passes = record { lower = refl };
+    passed = record { lower = (refl, refl) };
+    ending = λ end stop. subst (IsLast joined (chaining none second)) (sym is.lower) (has_no_last joined _ end stop);
+  }
+  last_near (some it) second none is =
+      let (after, ends) = none_out near it is in record {
+        items = 0;
+        left = some it;
+        passes = record { lower = refl };
+        passed = (after, ends, refl);
+        ending = λ end stop. has_no_last joined _ end stop;
+      }
+  last_near (some it) second (some x) is =
+      let (items, middle, rest, after, passes, step, ends) = lasts_out near it x is in
+      let along = through_near second it items middle passes in
+      let stepped : joined (chaining (some middle) second) (some x) (chaining (some rest) second) =
+        inl (λ never. grind only never, (rest, step, refl), refl) in
+      record {
+        items = suc items;
+        left = some rest;
+        passes = passes_one_more joined (chaining (some it) second) items (chaining (some middle) second)
+          (chaining (some rest) second) x along stepped;
+        passed = (after, ends, refl);
+        ending = λ end stop. is_last joined _ items _ x _ end along stepped stop;
+      }
+
+  lasts_chained : (first : Option L) (second : Option R) (last_first last_second : Option A)
+      → LastIn near first last_first
+      → LastIn far second last_second
+      → IsLast joined (chaining first second) (elim last_second [ some x ↦ some x | none ↦ last_first ])
+  lasts_chained first none last_first last_second nears is_none =
+      let it = last_near first none last_first nears in
+      subst (λ last. IsLast joined (chaining first none) (elim last [ some x ↦ some x | none ↦ last_first ]))
+        (sym is_none.lower) (it.ending (chaining none none) (no_far it.left it.passed))
+  lasts_chained first (some s) last_first none nears fars =
+      let it = last_near first (some s) last_first nears in
+      let (after, ends) = none_out far s fars in
+      it.ending (chaining none (some after)) (inr (it.passed, (after, ends, refl)))
+  lasts_chained first (some s) last_first (some x) nears fars =
+      let it = last_near first (some s) last_first nears in
+      let (y, same, is) =
+        lasts_along far joined Same AtFar far_on far_none (chaining first (some s)) it.items (chaining it.left (some s))
+          s x it.passes (it.left, it.passed, record { lower = refl }) fars in
+      subst (λ last. IsLast joined (chaining first (some s)) (some last)) same is
+
+-- ---- Jumps
+
+mod _ {ℓ} {S A : Type 0} (steps : Steps {ℓ} S A) where
+  too_few : (passed count more : ℕ) (it : Option A) → passed < count → Suffices passed (count + more) it → it ≡ none
+  too_few _ _ _ none _ _ = refl
+  too_few _ _ _ (some _) few same = absurd (omega only (few, same))
+
+  -- `skip` may skip and step in one jump of the source.
+  jump_skipped : (t : Counting S) (index : ℕ) (it : Option A) (after : S)
+      → SkipsThenYields steps t.source (t.count + index) it after
+      → SkipsThenYields (Skips steps) t index it (record { source = after; count = 0 })
+  jump_skipped t index it after skips =
+      let (passed, middle, passes, step, enough) = skips_out steps t.source (t.count + index) it after skips in
+      let cases : (t.count ≤ passed) ⊎ (passed < t.count) = omega in
+      elim cases [
+        | inl many ↦
+            let sum : passed ≡ t.count + (passed - t.count) = omega only many in
+            let (reached, skipped, others) =
+              passes_split steps t.source t.count (passed - t.count) middle
+                (subst (λ n. Passes steps t.source n middle) sum passes) in
+            let (between, along, at) =
+              passes_along steps (Skips steps) Same (Skipped steps) (skips_on steps) reached (passed - t.count) middle t
+                skipped others in
+            skips_in (Skips steps) t index it (record { source = after; count = 0 })
+              (passed - t.count, between, along,
+                (skips_in steps between.source between.count it after
+                    (between.count, middle, at, step, all_suffice between.count between.count it refl),
+                  refl),
+                still_enough passed t.count index it many enough)
+        | inr few ↦
+            let nothing = too_few passed t.count index it few enough in
+            let stop =
+              skips_in steps t.source t.count none after
+                (passed, middle, passes, subst (λ o. steps middle o after) nothing step, omega only few) in
+            subst (λ o. SkipsThenYields (Skips steps) t index o (record { source = after; count = 0 })) (sym nothing)
+              (skips_nothing (Skips steps) t index none (record { source = after; count = 0 }) (stop, refl) omega)
+      ]
+    where
+      still_enough : (passed count index : ℕ) (it : Option A) → count ≤ passed → Suffices passed (count + index) it
+          → Suffices (passed - count) index it
+      still_enough _ _ _ none many most = omega only (many, most)
+      still_enough _ _ _ (some _) many same = omega only (many, same)
+
+  steps_once : (s : S) (gap : ℕ) (it : Option A) (after : S) → SkipsThenYields steps s gap it after
+      → StepsBy steps (stepping s gap) it (stepping after gap)
+  steps_once _ _ _ _ skips = (skips, refl, refl)
+
+  jump_stepped : (index : ℕ) (s : S) (gap : ℕ) (it : Option A) (after : S) (passed : ℕ) (middle : S)
+      → Passes steps s passed middle
+      → steps middle it after
+      → Suffices passed (span index gap) it
+      → SkipsThenYields (StepsBy steps) (stepping s gap) index it (stepping after gap)
+  unfolding span
+  jump_stepped zero s gap it after passed middle passes step enough =
+      skips_nothing (StepsBy steps) (stepping s gap) 0 it (stepping after gap)
+        (steps_once s gap it after (skips_in steps s gap it after (passed, middle, passes, step, enough)))
+        (all_suffice 0 0 it refl)
+  jump_stepped (suc index) s gap it after passed middle passes step enough =
+      let cases : (suc gap ≤ passed) ⊎ (passed < suc gap) = omega in
+      elim cases [
+        | inl many ↦
+            let sum : passed ≡ suc gap + (passed - suc gap) = omega only many in
+            let (reached, first, others) =
+              passes_split steps s (suc gap) (passed - suc gap) middle
+                (subst (λ n. Passes steps s n middle) sum passes) in
+            let (before, x, skipped, given) = passes_last steps s gap reached first in
+            skips_later (StepsBy steps) (stepping s gap) x (stepping reached gap) index (suc index) it (stepping after gap)
+              (steps_once s gap (some x) reached (skips_in steps s gap (some x) reached (gap, before, skipped, given, refl)))
+              (jump_stepped index reached gap it after (passed - suc gap) middle others step
+                (left_over passed gap (span index gap) it many enough))
+              refl
+        | inr few ↦
+            let nothing = too_few passed (suc gap) (span index gap) it few enough in
+            subst (λ o. SkipsThenYields (StepsBy steps) (stepping s gap) (suc index) o (stepping after gap)) (sym nothing)
+              (skips_nothing (StepsBy steps) (stepping s gap) (suc index) none (stepping after gap)
+                (steps_once s gap none after
+                  (skips_in steps s gap none after
+                    (passed, middle, passes, subst (λ o. steps middle o after) nothing step, omega only few)))
+                omega)
+      ]
+    where
+      left_over : (passed gap more : ℕ) (it : Option A) → suc gap ≤ passed → Suffices passed (suc gap + more) it
+          → Suffices (passed - suc gap) more it
+      left_over _ _ _ none many most = omega only (many, most)
+      left_over _ _ _ (some _) many same = omega only (many, same)
+
+mod _ {ℓ} {S A : Type 0} (steps : Steps {ℓ} S A) where
+  -- Some items by single steps, and then a jump.
+  skips_after : (before : S) (xs : List A) (middle : S) (left count : ℕ) (it : Option A) (after : S)
+      → Yields steps before xs middle
+      → SkipsThenYields steps middle left it after
+      → length xs + left ≡ count
+      → SkipsThenYields steps before count it after
+  skips_after before [] middle left count it after same skips sum =
+      let all : left ≡ count = grind only sum in
+      subst (λ n. SkipsThenYields steps before n it after) all
+        (subst (λ s. SkipsThenYields steps s left it after) (sym same.lower) skips)
+  skips_after before (x ∷ xs) middle left count it after (next, step, yields) skips sum =
+      let others : suc (length xs + left) ≡ count = grind only sum in
+      skips_later steps before x next (length xs + left) count it after step
+        (skips_after next xs middle left (length xs + left) it after yields skips refl) others
+
+mod _ {ℓ} {L R A : Type 0} (near : Steps {ℓ} L A) (far : Steps {ℓ} R A) where
+  -- Once the first iterator is at its end, the second one's jump is the chain's.
+  jump_far : (first left : Option L) (s : R) (count : ℕ) (it : Option A) (after : R)
+      → Fuses near first none left
+      → SkipsThenYields far s count it after
+      → SkipsThenYields (Chains near far) (chaining first (some s)) count it (chaining none (some after))
+  jump_far first left s count it after ends skips =
+      let (passed, middle, passes, step, enough) = skips_out far s count it after skips in
+      let ended : Passed near far first = at_end first left ends in
+      let (between, along, (other, over, at)) =
+        passes_along far (Chains near far) Same (AtFar near far) (far_on near far) s passed middle (chaining first (some s))
+          (first, ended, record { lower = refl }) passes in
+      skips_in (Chains near far) (chaining first (some s)) count it (chaining none (some after))
+        (passed, between, along,
+          subst (λ t. Chains near far t it (chaining none (some after))) (sym at.lower)
+            (inr (over, (after, step, refl))),
+          enough)
+    where
+      at_end : (first left : Option L) → Fuses near first none left → Passed near far first
+      at_end (some _) _ (next, step, _) = (next, step, refl)
+      at_end none _ _ = record { lower = (refl, refl) }
+
+  stop_far : (first left : Option L) (count : ℕ) → Fuses near first none left
+      → SkipsThenYields (Chains near far) (chaining first none) count none (chaining none none)
+  stop_far first left count ends =
+      skips_nothing (Chains near far) (chaining first none) count none (chaining none none)
+        (inr (at_end first left ends, record { lower = (refl, refl) })) omega
+    where
+      at_end : (first left : Option L) → Fuses near first none left → Passed near far first
+      at_end (some _) _ (next, step, _) = (next, step, refl)
+      at_end none _ _ = record { lower = (refl, refl) }
+
+mod _ {ℓ} {L R T A : Type 0} (near : Steps {ℓ} L A) (far : Steps {ℓ} R A) (outer : Steps {ℓ} T A)
+    (at : Chaining L R → T)
+    (follows : (before : Chaining L R) (it : Option A) (after : Chaining L R) → Chains near far before it after
+      → outer (at before) it (at after)) where
+  -- The chain walked over `xs`, its first iterator ended, and the second one jumps if it is there.
+  jump_over : (start : T) (xs : List A) (first left : Option L) (second after : Option R) (more index : ℕ) (it : Option A)
+      → Yields outer start xs (at (chaining first second))
+      → length xs + more ≡ index
+      → Fuses near first none left
+      → ((s next : R) × (second ≡ some s) × (after ≡ some next) × SkipsThenYields far s more it next)
+        ⊎ ((second ≡ none) × (after ≡ second) × (it ≡ none))
+      → SkipsThenYields outer start index it (at (chaining left after))
+  jump_over start xs first left second after more index it yields sum ends jumps =
+      skips_after outer start xs (at (chaining first second)) more index it (at (chaining left after)) yields
+        (skips_alike (Chains near far) outer at (λ before x next. follows before (some x) next) (chaining first second)
+          more it (chaining left after) (at (chaining left after)) (λ middle. follows middle it (chaining left after))
+          (either jumps))
+        sum
+    where
+      cleared : (first left : Option L) → Fuses near first none left → left ≡ none
+      cleared (some _) _ (_, _, is) = is
+      cleared none _ is = is.lower.1
+
+      either : ((s next : R) × (second ≡ some s) × (after ≡ some next) × SkipsThenYields far s more it next)
+            ⊎ ((second ≡ none) × (after ≡ second) × (it ≡ none))
+          → SkipsThenYields (Chains near far) (chaining first second) more it (chaining left after)
+      either (inl (s, next, was, is, skips)) =
+          transport
+            (λ i. SkipsThenYields (Chains near far) (chaining first (sym was i)) more it
+              (chaining (sym (cleared first left ends) i) (sym is i)))
+            (jump_far near far first left s more it next ends skips)
+      either (inr (was, is, nothing)) =
+          transport
+            (λ i. SkipsThenYields (Chains near far) (chaining first (sym was i)) more (sym nothing i)
+              (chaining (sym (cleared first left ends) i) (sym (is ∙ was) i)))
+            (stop_far near far first left more ends)
+
+-- ---- The answers
+
+wraps : {width : ℕ} (one other m n : ℕ) → width ≡ 2 ^ usize_bits → Tells one m → Tells other n
+    → Tells ((one + other) % width) (m + n)
+wraps {width = width} one other m n is tells others =
+    let cases : (m + n < width) ⊎ (width ≤ m + n) = omega in
+    elim cases [
+      | inl small ↦
+          let sum : one + other ≡ m + n = grind only (tells, others, small, is) in
+          inl (ap (λ it. it % width) sum ∙ mod-eq_of_lt small)
+      | inr many ↦ inr (subst (λ it. it ≤ m + n) is many)
+    ]
+
+pub iter-passing-impl-Enumerate-I-count-returns : needs.iter-passing-impl-Enumerate-I-count-returns-goal
+iter-passing-impl-Enumerate-I-count-returns g known =
+    let steps = g.I-Iterator.next_gives in
+    subst (λ it. Counts (Enumerates steps) it known.count.result) (sym known.fields_of-self.is)
+      (counts_numbered steps (record { source = known.fields_of-self.iter; count = known.fields_of-self.count })
+        known.count.result known.count.ensures.value)
+
+pub iter-passing-impl-Copied-I-count-returns : needs.iter-passing-impl-Copied-I-count-returns-goal
+iter-passing-impl-Copied-I-count-returns g known =
+    let steps = g.I-Iterator.next_gives in
+    subst (λ it. Counts (Copies steps) it known.count.result) (sym known.fields_of-self.is)
+      (counts_copied steps known.fields_of-self.iter known.count.result known.count.ensures.value)
+
+pub iter-passing-impl-Copied-I-last-returns-in-Some : needs.iter-passing-impl-Copied-I-last-returns-in-Some-goal
+iter-passing-impl-Copied-I-last-returns-in-Some g known =
+    let steps = g.I-Iterator.next_gives in
+    subst (λ it. IsLast (Copies steps) it (some known.in-Some.field-0.now)) (sym known.fields_of-self.is)
+      (lasts_copied steps known.fields_of-self.iter known.in-Some.field-0 (rw known.in-Some.is at known.last.ensures.value))
+
+pub iter-passing-impl-Chain-A-B-count-returns : needs.iter-passing-impl-Chain-A-B-count-returns-goal
+iter-passing-impl-Chain-A-B-count-returns g known =
+    let near = g.A-Iterator.next_gives in
+    let far = g.B-Iterator.next_gives in
+    let total = (known.count_of-near.result + known.count_of.result) % address_space known.target in
+    subst (λ it. Counts (Chains near far) it total) (sym known.fields_of-self.is)
+      (counts_chained near far known.fields_of-self.first known.fields_of-self.second known.count_of-near.result
+        known.count_of.result total known.count_of-near.ensures.value known.count_of.ensures.value
+        λ m n. wraps known.count_of-near.result known.count_of.result m n known.target-width)
+
+pub iter-passing-impl-Chain-A-B-last-returns-in-Some : needs.iter-passing-impl-Chain-A-B-last-returns-in-Some-goal
+iter-passing-impl-Chain-A-B-last-returns-in-Some g known =
+    let near = g.A-Iterator.next_gives in
+    let far = g.B-Iterator.next_gives in
+    subst (λ it. IsLast (Chains near far) it (some known.in-Some.field-0)) (sym known.fields_of-self.is)
+      (lasts_chained near far known.fields_of-self.first known.fields_of-self.second known.last_of-near.result
+        (some known.in-Some.field-0) known.last_of-near.ensures.value (rw known.in-Some.is at known.last_of.ensures.value))
+
+pub iter-passing-impl-Chain-A-B-last-returns-in-None : needs.iter-passing-impl-Chain-A-B-last-returns-in-None-goal
+iter-passing-impl-Chain-A-B-last-returns-in-None g known =
+    let near = g.A-Iterator.next_gives in
+    let far = g.B-Iterator.next_gives in
+    subst (λ it. IsLast (Chains near far) it known.last_of-near.result) (sym known.fields_of-self.is)
+      (lasts_chained near far known.fields_of-self.first known.fields_of-self.second known.last_of-near.result none
+        known.last_of-near.ensures.value (rw known.in-None.is at known.last_of.ensures.value))
+
+pub iter-passing-impl-Peeking-I-T-count-returns-in-None : needs.iter-passing-impl-Peeking-I-T-count-returns-in-None-goal
+iter-passing-impl-Peeking-I-T-count-returns-in-None g known =
+    let steps = g.I-Iterator.next_gives in
+    subst (λ it. Counts (Peeks steps) it known.count.result) (sym (rw known.in-None.is at known.fields_of-self.is))
+      (counts_peeked steps (unpeeked known.fields_of-self.iter) 0 known.fields_of-self.iter known.count.result
+        known.count.result (record { lower = refl }) known.count.ensures.value λ items tells. grind only tells)
+
+pub iter-passing-impl-Peeking-I-T-count-returns-in-Some : needs.iter-passing-impl-Peeking-I-T-count-returns-in-Some-goal
+iter-passing-impl-Peeking-I-T-count-returns-in-Some g known =
+    let steps = g.I-Iterator.next_gives in
+    let source = known.fields_of-self.iter in
+    let ahead = known.in-Some-peeked.field-0 in
+    let start = rw known.in-Some-peeked.is at (rw known.in-Some.is at known.fields_of-self.is) in
+    let total = (known.count-in-Some.result + 1) % address_space known.target in
+    subst (λ it. Counts (Peeks steps) it total) (sym start)
+      (counts_peeked steps (record { source = source; peeked = some (some ahead) }) 1 source known.count-in-Some.result total
+        (ahead, unpeeked source, (inl (refl, refl), refl), record { lower = refl }) known.count-in-Some.ensures.value
+        λ items tells. subst (Tells total) omega (wraps known.count-in-Some.result 1 items 1 known.target-width tells (inl refl)))
+
+pub iter-passing-impl-Peeking-I-T-last-returns-in-None : needs.iter-passing-impl-Peeking-I-T-last-returns-in-None-goal
+iter-passing-impl-Peeking-I-T-last-returns-in-None g known =
+    let steps = g.I-Iterator.next_gives in
+    subst (λ it. IsLast (Peeks steps) it known.last.result) (sym (rw known.in-None.is at known.fields_of-self.is))
+      (lasts_unpeeked steps known.fields_of-self.iter known.last.result known.last.ensures.value)
+
+pub iter-passing-impl-Peeking-I-T-last-returns-in-Some : needs.iter-passing-impl-Peeking-I-T-last-returns-in-Some-goal
+iter-passing-impl-Peeking-I-T-last-returns-in-Some g known =
+    let steps = g.I-Iterator.next_gives in
+    let source = known.fields_of-self.iter in
+    let ahead = known.in-Some-peeked.field-0 in
+    let start = rw known.in-Some-peeked.is at (rw known.in-Some.is at known.fields_of-self.is) in
+    subst (λ it. IsLast (Peeks steps) it (some known.in-Some-last.field-0)) (sym start)
+      (lasts_peeked steps (record { source = source; peeked = some (some ahead) }) 1 source known.in-Some-last.field-0
+        (ahead, unpeeked source, (inl (refl, refl), refl), record { lower = refl })
+        (rw known.in-Some-last.is at known.last-in-Some.ensures.value))
+
+pub iter-passing-impl-Skip-I-count-returns-then-count-eq0 :
+    needs.iter-passing-impl-Skip-I-count-returns-then-count-eq0-goal
+iter-passing-impl-Skip-I-count-returns-then-count-eq0 g known =
+    let steps = g.I-Iterator.next_gives in
+    subst (λ it. Counts (Skips steps) it known.count.result)
+      (sym (rw known.if-count-eq0.is at known.fields_of-self.is))
+      (counts_skipped steps (record { source = known.fields_of-self.iter; count = 0 }) known.fields_of-self.iter
+        known.count.result (record { lower = refl }) known.count.ensures.value)
+
+pub iter-passing-impl-Skip-I-count-returns-in-None : needs.iter-passing-impl-Skip-I-count-returns-in-None-goal
+iter-passing-impl-Skip-I-count-returns-in-None g known =
+    let steps = g.I-Iterator.next_gives in
+    let fields = known.fields_of-self in
+    let start : Counting g.I.Value = record { source = fields.iter; count = fields.count } in
+    subst (λ it. Counts (Skips steps) it 0) (sym fields.is)
+      (counts_passed (Skips steps) start 0 start _ (record { lower = refl })
+        (skip_ends steps start known.borrow-nth.new (rw known.in-None.is at known.nth.ensures.value)))
+
+pub iter-passing-impl-Skip-I-count-returns : needs.iter-passing-impl-Skip-I-count-returns-goal
+iter-passing-impl-Skip-I-count-returns g known =
+    let steps = g.I-Iterator.next_gives in
+    let fields = known.fields_of-self in
+    let start : Counting g.I.Value = record { source = fields.iter; count = fields.count } in
+    subst (λ it. Counts (Skips steps) it known.count-2.result) (sym fields.is)
+      (counts_skipped steps start known.borrow-nth.new known.count-2.result
+        (skip_reaches steps start known.in-Some.field-0 known.borrow-nth.new known.if-count-eq0.is
+          (rw known.in-Some.is at known.nth.ensures.value))
+        known.count-2.ensures.value)
+
+pub iter-passing-impl-Skip-I-last-returns-then-count-eq0 : needs.iter-passing-impl-Skip-I-last-returns-then-count-eq0-goal
+iter-passing-impl-Skip-I-last-returns-then-count-eq0 g known =
+    let steps = g.I-Iterator.next_gives in
+    subst (λ it. IsLast (Skips steps) it known.last.result)
+      (sym (rw known.if-count-eq0.is at known.fields_of-self.is))
+      (lasts_skipped steps (record { source = known.fields_of-self.iter; count = 0 }) known.fields_of-self.iter
+        known.last.result (record { lower = refl }) known.last.ensures.value)
+
+pub iter-passing-impl-Skip-I-last-returns : needs.iter-passing-impl-Skip-I-last-returns-goal
+iter-passing-impl-Skip-I-last-returns g known =
+    let steps = g.I-Iterator.next_gives in
+    let fields = known.fields_of-self in
+    let start : Counting g.I.Value = record { source = fields.iter; count = fields.count } in
+    subst (λ it. IsLast (Skips steps) it known.last-2.result) (sym fields.is)
+      (lasts_skipped steps start known.borrow-nth.new known.last-2.result
+        (skip_reaches steps start known.in_ok-nth.field-0 known.borrow-nth.new known.if-count-eq0.is
+          (rw known.in_ok-nth.is at known.nth.ensures.value))
+        known.last-2.ensures.value)
+
+pub iter-passing-impl-Skip-I-last-returns-in_err-nth : needs.iter-passing-impl-Skip-I-last-returns-in_err-nth-goal
+iter-passing-impl-Skip-I-last-returns-in_err-nth g known =
+    let steps = g.I-Iterator.next_gives in
+    let fields = known.fields_of-self in
+    let start : Counting g.I.Value = record { source = fields.iter; count = fields.count } in
+    subst (λ it. IsLast (Skips steps) it none) (sym fields.is)
+      (has_no_last (Skips steps) start _
+        (skip_ends steps start known.borrow-nth.new (rw known.in_err-nth.is at known.nth.ensures.value)))
+
+pub iter-passing-impl-StepBy-I-last-returns : needs.iter-passing-impl-StepBy-I-last-returns-goal
+iter-passing-impl-StepBy-I-last-returns g known =
+    let steps = StepsBy g.I-Iterator.next_gives in
+    (known.in_ok-last.field-0, known.borrow-next_by_next.new,
+      rw known.in_ok-last.is at known.next_by_next-last.ensures.value,
+      (known.loop-self.self, tt, known.loop-self.invariant, known.borrow-next_by_next-2.new,
+        rw known.in-None.is at known.next_by_next.ensures.value))
+
+pub iter-counting-impl-Iterator-for-Skip-I-nth-returns-in-Some :
+    needs.iter-counting-impl-Iterator-for-Skip-I-nth-returns-in-Some-goal
+iter-counting-impl-Iterator-for-Skip-I-nth-returns-in-Some g known =
+    let steps = g.I-Iterator.next_gives in
+    let fields = known.fields_of-self in
+    let sum : known.in-Some.field-0 ≡ fields.count + known.args.index = grind in
+    skips_same (Skips steps) known.args.index fields.is refl known.end-self
+      (jump_skipped steps (record { source = fields.iter; count = fields.count }) known.args.index known.nth.result
+        known.borrow-nth.new
+        (subst (λ n. SkipsThenYields steps fields.iter n known.nth.result known.borrow-nth.new) sum known.nth.ensures.value))
+
+pub iter-counting-impl-StepBy-I-2-nth_of_started-returns-in-Some :
+    needs.iter-counting-impl-StepBy-I-2-nth_of_started-returns-in-Some-goal
+iter-counting-impl-StepBy-I-2-nth_of_started-returns-in-Some g known =
+    let steps = g.I-Iterator.next_gives in
+    let fields = known.fields_of-self in
+    let started : fields.has_started ≡ true = sym (ap (λ it. it.has_started) fields.is) ∙ known.requires in
+    let all : known.in-Some-checked_mul.field-0 ≡ (known.args.index + 1) * (fields.gap + 1) = grind in
+    let sum : known.in-Some-checked_mul.field-0 - 1 ≡ span known.args.index fields.gap = omega (all, span_is known.args.index fields.gap) in
+    let (passed, middle, passes, step, enough) =
+      skips_out steps fields.iter (span known.args.index fields.gap) known.nth.result known.borrow-nth.new
+        (subst (λ n. SkipsThenYields steps fields.iter n known.nth.result known.borrow-nth.new) sum
+          known.nth.ensures.value) in
+    skips_same (StepsBy steps) known.args.index (rw started at fields.is) refl (rw started at known.end-self)
+      (jump_stepped steps known.args.index fields.iter fields.gap known.nth.result known.borrow-nth.new passed middle
+        passes step enough)
+
+pub iter-counting-impl-StepBy-I-2-nth_of_started-loop-left-preserved :
+    needs.iter-counting-impl-StepBy-I-2-nth_of_started-loop-left-preserved-goal
+iter-counting-impl-StepBy-I-2-nth_of_started-loop-left-preserved g known =
+    let steps = StepsBy g.I-Iterator.next_gives in
+    let (xs, yields, sum) = known.loop-left.invariant in
+    let x = known.in_ok-item.field-0 in
+    (xs ++ x ∷ [],
+      yields_one_more steps _ xs yields
+        (rw known.in_ok-item.is at known.next-item.ensures.value),
+      omega (length-append xs (x ∷ []), sum, known.left.is, known.if-left-eq0.is))
+
+pub iter-counting-impl-Iterator-for-StepBy-I-nth-returns-then-index-eq0 :
+    needs.iter-counting-impl-Iterator-for-StepBy-I-nth-returns-then-index-eq0-goal
+iter-counting-impl-Iterator-for-StepBy-I-nth-returns-then-index-eq0 g known =
+    let steps = StepsBy g.I-Iterator.next_gives in
+    skips_same steps known.args.index refl refl known.end-self
+      (skips_nothing steps known.args.self.old known.args.index known.next_by_next-first.result known.borrow-next_by_next.new
+        known.next_by_next-first.ensures.value
+        (all_suffice 0 known.args.index known.next_by_next-first.result (sym known.if-index-eq0.is)))
+
+pub iter-counting-impl-Iterator-for-StepBy-I-nth-returns-then-not-has_started :
+    needs.iter-counting-impl-Iterator-for-StepBy-I-nth-returns-then-not-has_started-goal
+iter-counting-impl-Iterator-for-StepBy-I-nth-returns-then-not-has_started g known =
+    let steps = StepsBy g.I-Iterator.next_gives in
+    skips_later steps known.args.self.old known.in_ok-first.field-0 known.borrow-next_by_next.new known.later.result
+      known.args.index known.nth_of_started.result known.args.self.new
+      (rw known.in_ok-first.is at known.next_by_next-first.ensures.value)
+      known.nth_of_started.ensures.value (omega only (known.later.is, known.if-index-eq0.is))
+
+pub iter-joining-impl-Iterator-for-Chain-A-B-nth-loop-self-preserved : needs.iter-joining-impl-Iterator-for-Chain-A-B-nth-loop-self-preserved-goal
+iter-joining-impl-Iterator-for-Chain-A-B-nth-loop-self-preserved g known =
+    let steps = Chains g.A-Iterator.next_gives g.B-Iterator.next_gives in
+    let (xs, yields, sum) = known.loop-self.invariant in
+    let x = known.in-Some.field-0 in
+    (xs ++ x ∷ [],
+      yields_one_more steps _ xs yields
+        (inl (λ never. grind only never, rw known.in-Some.is at known.next_or_clear.ensures.value, refl)),
+      omega (length-append xs (x ∷ []), sum, known.left.is, known.if-left-eq0.is))
+
+pub iter-joining-impl-Iterator-for-Chain-A-B-nth-returns : needs.iter-joining-impl-Iterator-for-Chain-A-B-nth-returns-goal
+iter-joining-impl-Iterator-for-Chain-A-B-nth-returns g known =
+    let (xs, yields, sum) = known.loop-self.invariant in
+    skips_same (Chains g.A-Iterator.next_gives g.B-Iterator.next_gives) known.args.index refl refl known.end-self
+      (jump_over g.A-Iterator.next_gives g.B-Iterator.next_gives (Chains g.A-Iterator.next_gives g.B-Iterator.next_gives) (λ t. t) (λ _ _ _ step. step) known.args.self.old xs known.loop-self.self-first
+        known.borrow-next_or_clear.new known.fields_of-self.second known.borrow-second.new known.loop-self.left known.args.index
+        known.match-second.value yields sum (rw known.in-None.is at known.next_or_clear.ensures.value)
+        (elim known.match-second.branch [
+          | inl w ↦
+              inl (w.in-Some-second.field-0, w.borrow-second-in-Some.new, w.in-Some-second.is, w.end-value,
+                rw (sym w.value-is) at w.nth.ensures.value)
+          | inr w ↦ inr (w.in-None-second.is, w.end-value, w.value-is)
+        ]))
+
+pub iter-joining-impl-DoubleEndedIterator-for-Chain-A-B-nth_back-loop-self-preserved : needs.iter-joining-impl-DoubleEndedIterator-for-Chain-A-B-nth_back-loop-self-preserved-goal
+iter-joining-impl-DoubleEndedIterator-for-Chain-A-B-nth_back-loop-self-preserved g known =
+    let steps = ChainsBack g.A-DoubleEndedIterator.next_back_gives g.B-DoubleEndedIterator.next_back_gives in
+    let (xs, yields, sum) = known.loop-self.invariant in
+    let x = known.in-Some.field-0 in
+    (xs ++ x ∷ [],
+      yields_one_more steps _ xs yields
+        (inl (λ never. grind only never, rw known.in-Some.is at known.next_back_or_clear.ensures.value, refl)),
+      omega (length-append xs (x ∷ []), sum, known.left.is, known.if-left-eq0.is))
+
+pub iter-joining-impl-DoubleEndedIterator-for-Chain-A-B-nth_back-returns : needs.iter-joining-impl-DoubleEndedIterator-for-Chain-A-B-nth_back-returns-goal
+iter-joining-impl-DoubleEndedIterator-for-Chain-A-B-nth_back-returns g known =
+    let (xs, yields, sum) = known.loop-self.invariant in
+    skips_same (ChainsBack g.A-DoubleEndedIterator.next_back_gives g.B-DoubleEndedIterator.next_back_gives) known.args.index refl refl known.end-self
+      (jump_over g.B-DoubleEndedIterator.next_back_gives g.A-DoubleEndedIterator.next_back_gives (ChainsBack g.A-DoubleEndedIterator.next_back_gives g.B-DoubleEndedIterator.next_back_gives) (λ t. record { first = t.second; second = t.first }) (λ _ _ _ step. step) known.args.self.old xs known.loop-self.self-second
+        known.borrow-next_back_or_clear.new known.fields_of-self.first known.borrow-first.new known.loop-self.left known.args.index
+        known.match-first.value yields sum (rw known.in-None.is at known.next_back_or_clear.ensures.value)
+        (elim known.match-first.branch [
+          | inl w ↦
+              inl (w.in-Some-first.field-0, w.borrow-first-in-Some.new, w.in-Some-first.is, w.end-value,
+                rw (sym w.value-is) at w.nth_back.ensures.value)
+          | inr w ↦ inr (w.in-None-first.is, w.end-value, w.value-is)
+        ]))

@@ -1,0 +1,29 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- What TestFloat has and `Cases` has not: an unsigned source, and a 32-bit result.
+
+from Prim.Native.Nat use ℕ, ◌^◌
+from RattleIeee.Bits use of_bits
+from RattleIeee.Convert use of_int, to_signed
+from RattleIeee.Float use Format
+from RattleIeeeTests.Cases use gives
+from RattleIntegers.Integer use modulo, pos
+from native.Bool use eqb
+from std.Bool use Bool, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+
+pub data Vec : Type 0 where
+  -- An unsigned integer of any width and the float that it rounds to.
+  from_unsigned : (x result : ℕ) → Vec
+  -- A float cut to an `i32`, as `as i32` does: toward zero, saturating, a NaN as 0.
+  to_i32 : (x result : ℕ) → Vec
+
+mod _ (f : Format) where
+  abbrev pub agrees_extra : Vec → Bool
+  agrees_extra (from_unsigned x result) = gives f (of_int f (pos x)) result
+  agrees_extra (to_i32 x result) = eqb (modulo (to_signed 31 (of_bits f x)) (2 ^ 32)) result
+
+  abbrev pub all_extra : List Vec → Bool
+  all_extra [] = true
+  all_extra (first ∷ rest) = agrees_extra first && all_extra rest

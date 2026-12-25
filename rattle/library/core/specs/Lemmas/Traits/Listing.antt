@@ -18,5 +18,5 @@ pub from Rattle.core.specs.Lemmas.Traits.Listing.Items use
     taken_while, zipped
 pub from Rattle.core.specs.Lemmas.Traits.Listing.Results use
     AtEachIndex, CountsWhile, IsFirstAfter, Locating, all_pass, any_passes, collects, collects_as,
-    counts, counts_kept, counts_while, each_has, finds, folds, folds_so_far, length-kept,
+    counts, counts_kept, counts_while, each_has, finds, folds, folds_so_far, lasts, length-kept,
     length-while_passing, locates, one_has, place_from, places, reaches_after, stops_at

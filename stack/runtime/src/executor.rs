@@ -24,6 +24,10 @@ use crate::time::Timers;
 /// The task id of the future `block_on` was given.
 const MAIN: usize = usize::MAX;
 
+/// How many socket operations a task does in one poll before it lets the
+/// timers and the other tasks go on.
+const MAX_OPERATIONS: u32 = 128;
+
 thread_local! {
     static CURRENT: RefCell<Option<Rc<Core>>> = const { RefCell::new(None) };
 }
@@ -106,9 +110,25 @@ pub(crate) struct Core {
     pub(crate) timers: RefCell<Timers>,
     pub(crate) reactor: RefCell<Reactor>,
     polls: std::cell::Cell<u64>,
+    /// Socket operations since the poll that runs now began.
+    operations: std::cell::Cell<u32>,
 }
 
 impl Core {
+    /// Each poll of a task begins here.
+    fn begin_poll(&self) {
+        self.polls.set(self.polls.get() + 1);
+        self.operations.set(0);
+    }
+
+    /// Counts a socket operation. False when this poll has had its share: then
+    /// the task has to let the others run.
+    pub(crate) fn may_operate(&self) -> bool {
+        let done = self.operations.get();
+        self.operations.set(done.saturating_add(1));
+        done < MAX_OPERATIONS
+    }
+
     fn spawn(&self, future: Boxed) -> (usize, u64) {
         let id = self.free.borrow_mut().pop();
         let mut slots = self.slots.borrow_mut();
@@ -177,7 +197,7 @@ impl Core {
             (future, waker)
         };
         waker.queued.store(false, Ordering::Release);
-        self.polls.set(self.polls.get() + 1);
+        self.begin_poll();
         let done = future.as_mut().poll(&mut Context::from_waker(&Waker::from(waker))).is_ready();
         let cancelled = {
             let mut slots = self.slots.borrow_mut();
@@ -221,6 +241,7 @@ pub fn block_on<F: Future>(future: F) -> F::Output {
         timers: RefCell::new(Timers::default()),
         reactor: RefCell::new(Reactor::default()),
         polls: std::cell::Cell::new(0),
+        operations: std::cell::Cell::new(0),
     });
     CURRENT.set(Some(Rc::clone(&core)));
     // Cancels what is left and clears CURRENT, also when `future` panics.
@@ -234,7 +255,7 @@ pub fn block_on<F: Future>(future: F) -> F::Output {
         for (id, generation) in ready {
             if id == MAIN {
                 main.queued.store(false, Ordering::Release);
-                core.polls.set(core.polls.get() + 1);
+                core.begin_poll();
                 if let Poll::Ready(output) = future.as_mut().poll(&mut Context::from_waker(&main_waker)) {
                     return output;
                 }
@@ -298,16 +319,20 @@ struct Join<T> {
     waker: Option<Waker>,
 }
 
-impl<T> Join<T> {
-    fn finish(&mut self, output: Result<T, JoinError>) {
-        if self.finished {
+/// Gives the handle its output and wakes who waits for it, with nothing
+/// borrowed: a waker may ask the handle again before it returns.
+fn finish<T>(join: &RefCell<Join<T>>, output: Result<T, JoinError>) {
+    let waker = {
+        let mut join = join.borrow_mut();
+        if join.finished {
             return;
         }
-        self.finished = true;
-        self.output = Some(output);
-        if let Some(waker) = self.waker.take() {
-            waker.wake();
-        }
+        join.finished = true;
+        join.output = Some(output);
+        join.waker.take()
+    };
+    if let Some(waker) = waker {
+        waker.wake();
     }
 }
 
@@ -366,7 +391,7 @@ impl<F: Future> Future for Task<F> {
             Ok(Poll::Ready(value)) => Ok(value),
             Err(payload) => Err(JoinError::Panicked(message(payload.as_ref()))),
         };
-        self.join.borrow_mut().finish(output);
+        finish(&self.join, output);
         Poll::Ready(())
     }
 }
@@ -376,7 +401,7 @@ impl<F: Future> Drop for Task<F> {
         // Dropped before it ended: aborted, or block_on is returning.
         let finished = self.join.borrow().finished;
         if !finished {
-            self.join.borrow_mut().finish(Err(JoinError::Cancelled));
+            finish(&self.join, Err(JoinError::Cancelled));
         }
     }
 }

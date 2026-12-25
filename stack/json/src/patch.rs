@@ -19,7 +19,7 @@
 use crate::decode::MAX_DEPTH;
 use crate::pointer;
 use crate::Value;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// The most nodes `apply` will build in one document.
 ///
@@ -524,7 +524,7 @@ fn json_eq(a: &Value, b: &Value) -> bool {
         (Value::Object(x), Value::Object(y)) => {
             // Looked up by key in a map: searching the other list for each key
             // would take the square of a large object's size.
-            let others: HashMap<&str, &Value> = y.iter().map(|(k, v)| (k.as_str(), v)).collect();
+            let others: BTreeMap<&str, &Value> = y.iter().map(|(k, v)| (k.as_str(), v)).collect();
             x.len() == y.len()
                 && x.iter().all(|(k, v)| others.get(k.as_str()).is_some_and(|v2| json_eq(v, v2)))
         }

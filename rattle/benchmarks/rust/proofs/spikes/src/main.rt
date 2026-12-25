@@ -1,0 +1,29 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+#[total]
+pub fn count_above(readings: &[u32], limit: u32) -> usize
+    ensures { result ≡ specs.above limit readings.now }
+{
+    let mut count = 0;
+    for &x in readings {
+        if x > limit {
+            count += 1;
+        }
+    }
+    count
+}
+
+#[total]
+pub fn midpoint(a: u32, b: u32) -> u32
+    requires { a ≤ b }
+    ensures low { a ≤ result }
+    ensures high { result ≤ b }
+{
+    a + (b - a) / 2
+}
+
+#[unconfined]
+fn main() {
+    let v = vec![5, 1, 9, 3];
+    println!("{} {}", count_above(&v, 2), midpoint(2, 9));
+}

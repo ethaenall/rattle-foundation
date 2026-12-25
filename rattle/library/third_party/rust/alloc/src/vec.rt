@@ -168,7 +168,7 @@ impl<T, A: Allocator> Vec<T, A> {
     }
 
     #[inline]
-    pub fn is_empty(&self) -> bool
+    pub const fn is_empty(&self) -> bool
         ensures { result ≡ eqb (length self.now) 0 }
         spec { λ run. limited_to (λ _ _. no_effects) this-clauses run }
     {
@@ -176,7 +176,7 @@ impl<T, A: Allocator> Vec<T, A> {
     }
 
     #[inline]
-    pub fn capacity(&self) -> usize
+    pub const fn capacity(&self) -> usize
         ensures holds { length self.now ≤ result }
         ensures fits { 2 * result < 2 ^ usize_bits }
         spec { λ run. limited_to (λ _ _. no_effects) this-clauses run }
@@ -414,7 +414,7 @@ impl<#[may_dangle] T, A: Allocator> Vec<T, A> {
     }
 
     #[inline]
-    pub fn len(&self) -> usize
+    pub const fn len(&self) -> usize
         ensures { result ≡ length self.now }
         total_if { ⊤ }
         spec { λ run. limited_to (λ _ _. no_effects) this-clauses run }

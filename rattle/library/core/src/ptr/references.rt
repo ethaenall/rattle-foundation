@@ -11,7 +11,7 @@ macro_rules! either_pointer {
     ($($pointer:ty),*) => {$(
         impl<T> $pointer {
             #[inline]
-            pub unsafe fn as_ref<'a>(self) -> Option<&'a T>
+            pub const unsafe fn as_ref<'a>(self) -> Option<&'a T>
                 ghost model: { specs.Model }
                 requires* {
                     specs.references.unless_null self (specs.references.shared_at lifetime-a T-name self model)
@@ -28,7 +28,7 @@ either_pointer!(*const T, *mut T);
 
 impl<T> *mut T {
     #[inline]
-    pub unsafe fn as_mut<'a>(self) -> Option<&'a mut T>
+    pub const unsafe fn as_mut<'a>(self) -> Option<&'a mut T>
         ghost model: { specs.Model }
         requires* { specs.references.unless_null self (specs.references.borrowed_at lifetime-a T-name self model) }
         ensures* { specs.fact (result-model ≡ specs.references.model_unless_null self model) }
@@ -39,7 +39,7 @@ impl<T> *mut T {
 
 impl<T> NonNull<T> {
     #[inline]
-    pub unsafe fn as_ref<'a>(&self) -> &'a T
+    pub const unsafe fn as_ref<'a>(&self) -> &'a T
         ghost model: { specs.Model }
         requires* { specs.fact (specs.references.IsInBlock self.now) }
         requires* { specs.references.shared_at lifetime-a T-name self.now model }
@@ -49,7 +49,7 @@ impl<T> NonNull<T> {
     }
 
     #[inline]
-    pub unsafe fn as_mut<'a>(&mut self) -> &'a mut T
+    pub const unsafe fn as_mut<'a>(&mut self) -> &'a mut T
         ghost model: { specs.Model }
         requires* { specs.fact (specs.references.IsInBlock (specs.references.pointer_behind self-model)) }
         requires* {

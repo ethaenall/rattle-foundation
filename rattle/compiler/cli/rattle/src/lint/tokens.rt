@@ -4,6 +4,8 @@
 //! A function's tokens, and what is around each.
 
 use super::levels::token_from;
+use super::page::Page;
+use std::collections::HashSet;
 
 #[derive(Clone, Copy)]
 pub struct Token<'a> {
@@ -64,6 +66,23 @@ impl<'a> Tokens<'a> {
         self.all.get(index).copied()
     }
 
+    /// Which tokens are that name, raw or not. `page` has their text.
+    #[never_panics]
+    pub fn named(&self, page: &Page<'_>, name: &str) -> Vec<usize> {
+        let mut found = Vec::new();
+        if let (Some(first), Some(last)) = (self.all.first(), self.all.last()) {
+            for start in page.places_in(name, first.start, last.start.saturating_add(1)) {
+                if let Ok(index) = self.all.binary_search_by_key(start, |it| it.start)
+                    && bare(self.text(index)) == name
+                    && found.last() != Some(&index)
+                {
+                    found.push(index);
+                }
+            }
+        }
+        found
+    }
+
     /// It is empty where there is no token.
     #[never_panics]
     pub fn text(&self, index: usize) -> &'a str {
@@ -80,6 +99,162 @@ impl<'a> Tokens<'a> {
     #[never_panics]
     pub fn after_group(&self, open: usize) -> &'a str {
         self.all.get(open).map_or("", |it| self.text(it.close.saturating_add(1)))
+    }
+
+    /// The token after the outer attribute that starts there.
+    #[never_panics]
+    pub fn end_of_attribute(&self, index: usize) -> Option<usize> {
+        let open = index.saturating_add(1);
+        if self.text(index) == "#" && self.text(open) == "[" {
+            Some(self.get(open)?.close.saturating_add(1))
+        } else {
+            None
+        }
+    }
+
+    /// The names of the path that starts there, by their indices. It is empty if none starts there.
+    #[never_panics]
+    pub fn path_at(&self, index: usize) -> Vec<usize> {
+        let (mut path, mut at) = (Vec::new(), index);
+        let before = self.before(index, 1);
+        if matches!(before, "." | "::" | "fn" | "mod" | "struct" | "enum" | "trait" | "type")
+            || self.before(index, 2) == "macro_rules"
+        {
+            return path;
+        }
+        while is_name(self.text(at)) {
+            path.push(at);
+            let next = at.saturating_add(1);
+            if self.text(next) != "::" {
+                break;
+            }
+            at = next.saturating_add(1);
+        }
+        path
+    }
+
+    /// Whether an attribute, a clause or ghost code holds that token.
+    #[never_panics]
+    pub fn is_in_text(&self, index: usize) -> bool {
+        let mut around = self.all.get(index).and_then(|it| it.around);
+        while let Some(open) = around {
+            let (first, second) = (self.before(open, 1), self.before(open, 2));
+            let is_attribute = self.text(open) == "[" && (first == "#" || (first == "!" && second == "#"));
+            // A clause may have a name, and ghost code a name and a mark.
+            let is_ghost = self.text(open) == "{"
+                && (starts_clause(first)
+                    || starts_clause(second)
+                    || (matches!(first, ":" | "=") && self.before(open, 3) == "ghost"));
+            if is_attribute || is_ghost {
+                return true;
+            }
+            around = self.all.get(open).and_then(|it| it.around);
+        }
+        false
+    }
+
+    /// The generic parameters of an item that isn't a function.
+    #[never_panics]
+    pub fn generic_names(&self) -> HashSet<&'a str> {
+        let mut names = HashSet::new();
+        for index in 0..self.len() {
+            if self.text(index) == "impl" {
+                self.add_generics(index, &mut names);
+                break;
+            }
+            if matches!(self.text(index), "enum" | "struct" | "trait" | "type") {
+                self.add_generics(index.saturating_add(1), &mut names);
+                break;
+            }
+        }
+        names
+    }
+
+    /// Whether a `use` within the body holds that token.
+    #[never_panics]
+    pub fn is_in_import(&self, index: usize) -> bool {
+        let mut at = index;
+        while let Some(before) = at.checked_sub(1) {
+            at = before;
+            match self.text(at) {
+                "use" => return true,
+                ";" | "(" | ")" | "}" | "=" => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// The names that a function's body has for itself: what its patterns bind, which `bound` has, its
+    /// generic parameters, and its inner items and imports.
+    #[never_panics]
+    pub fn local_names(&self, bound: Vec<&'a str>) -> HashSet<&'a str> {
+        let mut names = HashSet::new();
+        for name in bound {
+            names.insert(name);
+        }
+        let (mut is_inside, mut is_import) = (false, false);
+        for index in 0..self.len() {
+            let name = bare(self.text(index));
+            match self.before(index, 1) {
+                // The function itself comes first.
+                "fn" if !is_inside => {
+                    is_inside = true;
+                    self.add_generics(index, &mut names);
+                }
+                "const" | "enum" | "fn" | "macro_rules" | "mod" | "static" | "struct" | "trait" | "type"
+                    if is_inside => { names.insert(name); }
+                "!" if self.before(index, 2) == "macro_rules" => {
+                    names.insert(name);
+                }
+                "use" if is_inside => is_import = true,
+                ";" => is_import = false,
+                _ => {}
+            }
+            if is_import && is_name(name) {
+                names.insert(name);
+            }
+        }
+        names
+    }
+
+    /// `at` has the item's name, or an impl's keyword.
+    #[never_panics]
+    fn add_generics(&self, at: usize, names: &mut HashSet<&'a str>) {
+        let mut index = at.saturating_add(1);
+        if self.text(index) != "<" {
+            return;
+        }
+        let mut depth = 0usize;
+        while index < self.len() {
+            match self.text(index) {
+                "<" => depth = depth.saturating_add(1),
+                ">" => depth = depth.saturating_sub(1),
+                ">>" => depth = depth.saturating_sub(2),
+                name if depth == 1 && is_name(name) => {
+                    if matches!(self.before(index, 1), "<" | "," | "const") {
+                        names.insert(bare(name));
+                    }
+                }
+                _ => {}
+            }
+            if depth == 0 {
+                return;
+            }
+            index = index.saturating_add(1);
+        }
+    }
+
+    /// Whether the token is in the call of a macro that prints or formats.
+    #[never_panics]
+    pub fn is_in_print(&self, index: usize) -> bool {
+        self.all.get(index).and_then(|it| it.around).is_some_and(
+            |open| {
+                self.before(open, 1) == "!"
+                    && only_reads(self.before(open, 2))
+                    && !matches!(self.before(open, 2), "matches" | "vec")
+            },
+        )
     }
 
     /// Whether a macro's call or rules hold that token, except for the macros that only read what they
@@ -110,7 +285,12 @@ pub fn is_name(text: &str) -> bool {
 }
 
 #[never_panics]
-fn only_reads(name: &str) -> bool {
+pub fn bare(text: &str) -> &str {
+    text.strip_prefix("r#").unwrap_or(text)
+}
+
+#[never_panics]
+pub fn only_reads(name: &str) -> bool {
     matches!(
         name,
         "assert"
@@ -127,5 +307,13 @@ fn only_reads(name: &str) -> bool {
             | "print"
             | "println"
             | "vec"
+    )
+}
+
+#[never_panics]
+fn starts_clause(word: &str) -> bool {
+    matches!(
+        word,
+        "always" | "canceled" | "ensures" | "ghost" | "panics_only_if" | "requires" | "spec" | "total_if"
     )
 }

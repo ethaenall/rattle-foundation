@@ -9,6 +9,8 @@
 -- Nothing here is code: the contracts in src/hmac.rt say that the code computes `hmac`, and the tests at the end
 -- evaluate it on RFC 4231's cases.
 
+pub mod Sizes
+
 from Prim.Native.Nat use bit_xor, ℕ, ◌-◌
 from Rattle.sha256.specs use Holds as Sha256Holds, sha256
 from native.Bool use ltb

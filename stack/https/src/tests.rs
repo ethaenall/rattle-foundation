@@ -80,6 +80,9 @@ fn routes(calls: Arc<AtomicUsize>) -> Router<Handler> {
             response.header("Content-Type", "application/octet-stream").unwrap()
         }) as Handler)
         .route("GET", "/stream", Box::new(|_: &Call| Response::streaming(200, (0..3u8).map(|i| Ok(vec![b'a' + i; 5000])))) as Handler)
+        .route("GET", "/half", Box::new(|_: &Call| {
+            Response::streaming(200, (0..3u8).map(|i| if i < 2 { Ok(vec![b'a' + i; 5000]) } else { Err(io::Error::other("it failed")) }))
+        }) as Handler)
         .route("GET", "/big", Box::new(|_: &Call| {
             let mut response = Response::new(200);
             response.body = big();
@@ -551,6 +554,62 @@ fn a_body_that_ends_with_the_connection_is_ended_by_a_close_notify_so_that_it_is
     let (ok, out) = s_client(&pki, port, &[], b"GET /stream HTTP/1.0\r\nHost: localhost\r\n\r\n");
     assert!(ok && out.contains(std::str::from_utf8(&want).unwrap()), "{out}");
     running.stop();
+}
+
+#[test]
+fn a_body_that_fails_is_ended_by_an_error_alert_and_not_by_a_close_notify() {
+    let Some(pki) = pki() else { return };
+    let running = up(&pki);
+    let port = running.address.port();
+    // The first two pieces came, and only the end of the connection could say that there is no third.
+    let (ok, out) = s_client(&pki, port, &[], b"GET /half HTTP/1.0\r\nHost: localhost\r\n\r\n");
+    assert!(out.contains(&"b".repeat(5000)), "{out}");
+    assert!(!ok && out.contains("alert internal error"), "{out}");
+    if installed("curl") {
+        let (ok, _) = curl(&pki, port, &["--http1.0", "--no-alpn", &format!("https://localhost:{port}/half")]);
+        assert!(!ok, "curl took half of the body for all of it");
+    }
+    running.stop();
+}
+
+#[test]
+fn a_client_that_stops_reading_a_body_gets_no_close_notify_for_it() {
+    // The stream alone, with a client that reads nothing: the socket is full, and stays so.
+    let Some(pki) = pki() else { return };
+    let tls = Tls::from_pem_files(&pki.chain, &pki.key).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let mut client = Command::new("openssl")
+        .args(["s_client", "-quiet", "-ign_eof", "-connect", &format!("127.0.0.1:{port}"), "-CAfile"])
+        .arg(&pki.ca)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let socket = Arc::new(listener.accept().unwrap().0);
+    let mut stream = tls.accept(&socket, Instant::now() + LIMIT).unwrap();
+    socket.set_write_timeout(Some(Duration::from_millis(200))).unwrap();
+    let mut written = 0;
+    let error = loop {
+        match stream.write(&[b'x'; 1 << 16]) {
+            Ok(n) => written += n,
+            Err(e) => break e,
+        }
+    };
+    assert!(matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock), "{error}");
+    // Now it reads again, while the server gives it up: it gets all or not all, and its exit status says which.
+    let mut out = client.stdout.take().unwrap();
+    let reader = std::thread::spawn(move || {
+        let mut all = Vec::new();
+        let _ = out.read_to_end(&mut all);
+        all.len()
+    });
+    tls.cut(&mut stream);
+    drop(stream);
+    drop(socket);
+    assert!(reader.join().unwrap() <= written);
+    assert!(!client.wait().unwrap().success(), "the client took a body that was cut for a whole one");
 }
 
 /// What a TLS server that echoes nothing saw of one connection: the bytes, and how its reading ended.
@@ -1086,6 +1145,193 @@ fn the_last_answer_over_tls_arrives_whole_with_its_close_notify_while_the_client
         assert!(out.contains(answer), "{alpn}: {out}");
         // (`s_client` says `closed` after a `close_notify`, and `read:errno` after an end without one)
         assert!(out.contains("closed") && !out.contains("errno"), "{alpn}: {out}");
+    }
+    assert_eq!(running.stop(), Report { cut_off: 0, woken: true });
+}
+
+/// A relay as `relay` is, except that each record of the client after its `Finished` goes through a byte at a time,
+/// with `pause` before each byte.
+fn relay_dribbling(target: SocketAddr, pause: Duration) -> (SocketAddr, JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let thread = std::thread::spawn(move || {
+        let (mut client, _) = listener.accept().unwrap();
+        let mut server = TcpStream::connect(target).unwrap();
+        let (mut from_server, mut to_client) = (server.try_clone().unwrap(), client.try_clone().unwrap());
+        let back = std::thread::spawn(move || {
+            let _ = io::copy(&mut from_server, &mut to_client);
+            let _ = to_client.shutdown(std::net::Shutdown::Write);
+        });
+        // (the first record under the keys is the client's `Finished`: it goes through whole, so that the handshake is done)
+        let mut finished = false;
+        'records: loop {
+            let mut header = [0u8; 5];
+            if client.read_exact(&mut header).is_err() {
+                break;
+            }
+            let mut body = vec![0u8; u16::from_be_bytes([header[3], header[4]]) as usize];
+            if client.read_exact(&mut body).is_err() {
+                break;
+            }
+            let mut record = header.to_vec();
+            record.extend(body);
+            let dribble = header[0] == 23 && finished;
+            finished |= header[0] == 23;
+            if !dribble {
+                if server.write_all(&record).is_err() {
+                    break;
+                }
+                continue;
+            }
+            for byte in record {
+                std::thread::sleep(pause);
+                if server.write_all(&[byte]).is_err() {
+                    break 'records;
+                }
+            }
+        }
+        let _ = server.shutdown(std::net::Shutdown::Write);
+        let _ = back.join();
+    });
+    (address, thread)
+}
+
+/// `openssl s_client` that sends each of `pieces` as a record of its own, `gap` apart, and then ends its input.
+fn send_pieces(pki: &Pki, port: u16, pieces: &[&'static str], gap: Duration) -> (Child, JoinHandle<()>) {
+    let mut client = Command::new("openssl")
+        .args(["s_client", "-quiet", "-ign_eof", "-connect", &format!("127.0.0.1:{port}"), "-CAfile"])
+        .arg(&pki.ca)
+        .args(["-servername", "localhost"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = client.stdin.take().unwrap();
+    let pieces = pieces.to_vec();
+    let sender = std::thread::spawn(move || {
+        for (at, piece) in pieces.iter().enumerate() {
+            if at > 0 {
+                std::thread::sleep(gap);
+            }
+            if stdin.write_all(piece.as_bytes()).and_then(|()| stdin.flush()).is_err() {
+                return;
+            }
+        }
+        // (held open until the test is over)
+        std::thread::sleep(LIMIT);
+    });
+    (client, sender)
+}
+
+/// A server that makes one `TlsStream` of the first connection, and gives it to `then` with its socket.
+fn serving<T: Send + 'static>(pki: &Pki, then: impl FnOnce(TlsStream, Arc<TcpStream>) -> T + Send + 'static) -> (u16, JoinHandle<T>) {
+    let tls = Tls::from_pem_files(&pki.chain, &pki.key).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let thread = std::thread::spawn(move || {
+        let (socket, _) = listener.accept().unwrap();
+        let socket = Arc::new(socket);
+        let stream = tls.accept(&socket, Instant::now() + LIMIT).unwrap();
+        then(stream, socket)
+    });
+    (port, thread)
+}
+
+#[test]
+fn a_record_sent_a_byte_at_a_time_is_cut_at_the_deadline_of_the_read_and_loses_nothing() {
+    let Some(pki) = pki() else { return };
+    // 6 bytes of data, and the 17 that a record has besides: 23 bytes, 100 ms each, 2.3 s in all
+    let (port, thread) = serving(&pki, |mut stream, socket| {
+        // what the server does before each read of a request: the time that is left, as the socket's timeout
+        let deadline = Instant::now() + Duration::from_millis(400);
+        let mut buf = [0u8; 100];
+        let error = loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break ErrorKind::TimedOut.into();
+            }
+            socket.set_read_timeout(Some(left)).unwrap();
+            match stream.read(&mut buf) {
+                Ok(n) => panic!("read {n} bytes before the record was whole"),
+                Err(e) => break e,
+            }
+        };
+        let cut_after = deadline.elapsed();
+        let kind = io::Error::kind(&error);
+        // the half record is kept: with no deadline the data comes whole
+        socket.set_read_timeout(None).unwrap();
+        let n = stream.read(&mut buf).unwrap();
+        (kind, cut_after, buf[..n].to_vec())
+    });
+    let (through, relayed) = relay_dribbling(SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(100));
+    let begun = Instant::now();
+    let (mut client, sender) = send_pieces(&pki, through.port(), &["hello\n"], Duration::ZERO);
+    let (kind, late, data) = thread.join().unwrap();
+    assert!(matches!(kind, ErrorKind::TimedOut | ErrorKind::WouldBlock), "{kind:?}");
+    // (the deadline has passed by `late`, which is how long after it the read returned: well before the record was whole)
+    assert!(late < Duration::from_millis(600), "the read went on for {late:?} past its deadline");
+    assert_eq!(data, b"hello\n");
+    assert!(begun.elapsed() < Duration::from_secs(20));
+    client.kill().unwrap();
+    let _ = client.wait();
+    drop(sender);
+    let _ = relayed.join();
+}
+
+#[test]
+fn a_request_in_pieces_that_come_in_time_is_read_whole_and_the_sockets_timeout_is_kept() {
+    let Some(pki) = pki() else { return };
+    // each read is given 2 s; a record takes 0.35 s to come in, and the pieces are 0.7 s apart: the whole takes longer
+    // than a read is given, and each read is in time
+    let (port, thread) = serving(&pki, |mut stream, socket| {
+        socket.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let (mut data, mut buf, mut timeouts) = (Vec::new(), [0u8; 100], 0);
+        while data.len() < 19 {
+            match stream.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => data.extend_from_slice(&buf[..n]),
+                Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => timeouts += 1,
+                Err(e) => panic!("{e}"),
+            }
+            // the timeout of the socket is the one that was set, not what a read left of it
+            let kept = socket.read_timeout().unwrap().expect("a timeout");
+            assert!(kept >= Duration::from_millis(1990), "the timeout is {kept:?}");
+        }
+        (data, timeouts)
+    });
+    let (through, relayed) = relay_dribbling(SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(15));
+    let (mut client, sender) = send_pieces(&pki, through.port(), &["one\n", "two\n", "three\n", "four\n"], Duration::from_millis(700));
+    let (data, timeouts) = thread.join().unwrap();
+    assert_eq!(data, b"one\ntwo\nthree\nfour\n");
+    assert_eq!(timeouts, 0, "a client that is within its time was cut");
+    client.kill().unwrap();
+    let _ = client.wait();
+    drop(sender);
+    let _ = relayed.join();
+}
+
+#[test]
+fn a_request_that_comes_in_pieces_in_time_is_answered_over_http_1_1_and_http_2() {
+    let Some(pki) = pki() else { return };
+    if !installed("curl") {
+        return;
+    }
+    let running = up(&pki);
+    // the request goes through at 15 ms a byte, about a second and a half in all, with 10 s allowed
+    let (through, relayed) = relay_dribbling(running.address, Duration::from_millis(15));
+    let port = through.port();
+    let (ok, body) = curl(&pki, port, &[&format!("https://localhost:{port}/hi")]);
+    assert!(ok, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(body, b"hi");
+    relayed.join().unwrap();
+    if curl_has_http2() {
+        let (through, relayed) = relay_dribbling(running.address, Duration::from_millis(10));
+        let port = through.port();
+        let (ok, body) = curl_as(&pki, port, "--http2", &[&format!("https://localhost:{port}/hi")]);
+        assert!(ok, "{}", String::from_utf8_lossy(&body));
+        assert_eq!(body, b"hi");
+        relayed.join().unwrap();
     }
     assert_eq!(running.stop(), Report { cut_off: 0, woken: true });
 }

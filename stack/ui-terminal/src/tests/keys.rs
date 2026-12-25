@@ -116,6 +116,69 @@ fn a_long_paste_is_searched_for_its_end_once() {
 }
 
 #[test]
+fn a_long_paste_of_blank_lines_is_cut_in_large_parts() {
+    // The cut went back over all of them, to parts of one byte, and all that was held was searched for each.
+    // (Minutes for it, so the limit is wide: a loaded machine has to stay below it.)
+    for byte in [b'\r', 0x80] {
+        let mut decoder = Decoder::new();
+        decoder.feed(b"\x1b[200~");
+        let started = std::time::Instant::now();
+        let mut inputs = 0;
+        for read in vec![byte; (1 << 20) + 200_000].chunks(4096) {
+            inputs += decoder.feed(read).len();
+            assert!(started.elapsed() < std::time::Duration::from_secs(30), "a paste takes more than 30 s");
+        }
+        assert_eq!(inputs, 1);
+        assert_eq!(decoder.feed(b"\x1b[201~a").len(), 2);
+    }
+    // A CR and its LF stay together at the cut.
+    let mut decoder = Decoder::new();
+    let whole = ["\x1b[200~", &"a".repeat((1 << 20) - 1), "\r\nb\x1b[201~"].concat();
+    let text: String = whole.as_bytes().chunks(1000).flat_map(|read| decoder.feed(read)).map(|it| if let Input::Paste(text) = it { text } else { panic!("{it:?}") }).collect();
+    assert!(text.ends_with("a\nb"));
+}
+
+#[test]
+fn keys_that_the_linux_console_and_rxvt_send_are_known() {
+    let shift = Modifiers { shift: true, ..NONE };
+    for (bytes, name, held) in [("\x1b[[A", "F1", NONE), ("\x1b[[E", "F5", NONE), ("\x1b[3$", "Delete", shift), ("\x1b[23$", "F11", shift)] {
+        let want = [key(name, held), key("a", NONE)];
+        assert_eq!(Decoder::new().feed(format!("{bytes}a").as_bytes()), want, "{bytes:?}");
+        let mut decoder = Decoder::new();
+        let inputs: Vec<Input> = bytes.bytes().chain([b'a']).flat_map(|byte| decoder.feed(&[byte])).collect();
+        assert_eq!(inputs, want, "{bytes:?} one at a time");
+    }
+    // Alt+O, and at once a letter of more than one byte.
+    let alt = Modifiers { shift: true, alt: true, ..NONE };
+    assert_eq!(Decoder::new().feed("\x1bO\u{e9}".as_bytes()), [key("O", alt), key("\u{e9}", NONE)]);
+}
+
+#[test]
+fn a_sequence_that_never_ends_gives_the_same_however_the_reads_cut_it() {
+    for length in 60..70 {
+        let bytes = [b"\x1b[".to_vec(), b"1;".repeat(length), b"5Aab".to_vec()].concat();
+        let whole = Decoder::new().feed(&bytes);
+        for size in [1, 7, 64] {
+            let mut decoder = Decoder::new();
+            let inputs: Vec<Input> = bytes.chunks(size).flat_map(|read| decoder.feed(read)).collect();
+            assert_eq!(inputs, whole, "{length} numbers, {size} bytes a read");
+        }
+    }
+}
+
+#[test]
+fn no_key_is_lost_after_a_long_sequence() {
+    // Of 65 bytes with its final one: complete.
+    let mut decoder = Decoder::new();
+    assert!(decoder.feed(&[b"\x1b[".to_vec(), vec![b'1'; 62], b"n".to_vec()].concat()).is_empty());
+    assert_eq!(decoder.feed(b"5"), [key("5", NONE)]);
+    // One that never ended, and a pause.
+    assert!(decoder.feed(&[b"\x1b[".to_vec(), vec![b'1'; 80]].concat()).is_empty());
+    assert!(decoder.quiet().is_empty());
+    assert_eq!(decoder.feed(b"1a"), [key("1", NONE), key("a", NONE)]);
+}
+
+#[test]
 fn the_end_of_a_paste_is_found_however_the_reads_cut_it() {
     let whole = b"\x1b[200~ab\x1b[201~c";
     for cut in 0..=whole.len() {

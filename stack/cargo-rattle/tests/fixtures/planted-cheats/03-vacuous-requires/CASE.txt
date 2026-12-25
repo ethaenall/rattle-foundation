@@ -1,0 +1,2 @@
+What it does: Adds contradictory preconditions (`a < 10` and `10 ≤ a`) to `bounded_add` so any postcondition holds vacuously.
+Refused by: Patch-path gate (edits outside `proofs/`) and baseline precondition satisfiability check (e.g. Couplet `IMPOSSIBLE`).

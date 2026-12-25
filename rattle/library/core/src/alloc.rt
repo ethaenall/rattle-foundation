@@ -8,5 +8,5 @@ mod layout;
 mod zeros;
 
 pub use allocator::{AllocError, Allocator};
-pub use layout::{Layout, LayoutError};
+pub use layout::{Layout, LayoutError, LayoutError as LayoutErr};
 pub use zeros::write_zeros;

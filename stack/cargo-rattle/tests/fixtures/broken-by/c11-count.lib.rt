@@ -1,0 +1,14 @@
+#![targets("x86_64-linux")]
+
+/// Counts up to `n`.
+#[total]
+pub fn count(n: u32) -> u32
+    requires { n < 1000 }
+    ensures { result ≡ n }
+{
+    let mut i = 0;
+    while i < n {
+        i += 1;
+    }
+    i
+}

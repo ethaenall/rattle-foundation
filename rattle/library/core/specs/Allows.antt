@@ -33,6 +33,7 @@ allowances = [
   ("iter::ending::impl-Iterator-for-Fuse-I::last", unrestricted),
   ("iter::iterator::Iterator::partition", unrestricted),
   ("iter::iterator::Iterator::unzip", unrestricted),
+  ("iter::passing", unrestricted),
   ("object::calls", unrestricted),
   ("object::hidden::drop_hidden", unrestricted),
   ("task::handle", unrestricted),

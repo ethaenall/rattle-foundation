@@ -66,3 +66,12 @@ fn text_beyond_ascii_is_read_whole_in_comments_strings_and_names() {
     assert_eq!(texts.last(), Some(&"// ü"));
     assert_eq!(format(source).text, source.replace("p{ \"día ✓\" }", "p { \"día ✓\" }"));
 }
+
+#[test]
+fn a_quote_and_a_backslash_with_nothing_or_a_long_character_after_them_are_read() {
+    for source in ["'\\", "'\\é'", "b'\\", "'\\''", "'\\\\' x", "'\\é"] {
+        let tokens = tokenize(source);
+        assert_eq!(tokens.last().map(|t| t.end), Some(source.len()), "{source:?}");
+    }
+    assert_eq!(tokenize("'\\''").len(), 1);
+}

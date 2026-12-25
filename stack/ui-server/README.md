@@ -29,7 +29,7 @@ site.regenerate(&Page::News, now)?;                       // on demand: only tha
 for link in site.due(now, 3600) { /* on a schedule: pages older than an hour */ }
 ```
 
-The link `/a/b` is `DIR/a/b/index.html`. A page is written only when its bytes change, so a regenerated page leaves every other file, and its own file when nothing changed, untouched. A page is written beside its file and then moved into place, so a host never serves half a page. A route a static host could not answer from a file is an error that names its link and writes nothing: a status other than 200, a redirect, a query, or a segment that cannot be a folder name (`..`, or one holding `/`).
+The link `/a/b` is `DIR/a/b/index.html`. A page is written only when its bytes change, so a regenerated page leaves every other file, and its own file when nothing changed, untouched. A page is written beside its file and then moved into place, so a host never serves half a page. A route a static host could not answer from a file is an error that names its link and writes nothing: a status other than 200, a redirect, a query, or a segment that cannot be a folder name on every system (`..`, one holding `/`, `:` or another character that Windows does not take, one that ends in a dot or a blank, or a Windows device name such as `nul`).
 
 ## Tests
 

@@ -1,0 +1,23 @@
+error: `abs` has goals that its tactic doesn't prove
+ --> src/lib.rt:5:1
+  |
+5 | pub fn abs(x: i32) -> i32
+  | ^
+      this-call : ThisCall
+      args : { x : ℤ; }
+      ranges : { x : InRange (int_sort i32) args.x; }
+      if-x-lt0 : { is : args.x <ℤ (pos 0); }
+    goal overflow_neg-result, line 8 : (on_one op_neg (int_sort i32) args.x).Defined
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `Prim.Native.Nat.◌≤◌ (Prim.Native.Nat.◌+◌ (RattleIntegers.Integer.positive_part (RattleIntegers.Integer.neg_ℤ known.args.x)) 0) (Prim.Native.Nat.◌+◌ 2147483647 (RattleIntegers.Integer.negative_part (RattleIntegers.Integer.neg_ℤ known.args.x)))`
+      -- at `RattleIntegers.Integer.positive_part (RattleIntegers.Integer.neg_ℤ known.args.x)` = `2147483648`, `RattleIntegers.Integer.negative_part (RattleIntegers.Integer.neg_ℤ known.args.x)` = `0`
+      -- `known.args.x` = `RattleIntegers.Integer.negsuc 2147483647`, `RattleIntegers.Integer.neg_ℤ known.args.x` = `RattleIntegers.Integer.pos 2147483648`, `RattleIntegers.Integer.negative_part known.args.x` = `2147483648`, `RattleIntegers.Integer.positive_part known.args.x` = `0`
+      -- long terms are shown computed here, as a hole's goal is
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.c02.crate.needs use abs-overflow_neg-result-goal
+      pub abs-overflow_neg-result {𝓁} : abs-overflow_neg-result-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      abs-overflow_neg-result known = grind_qf

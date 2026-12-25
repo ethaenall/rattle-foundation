@@ -20,9 +20,8 @@
 //! * **Cost.** One call always works on 4 blocks, so `encrypt_block` does the work of 4. GCM uses all
 //!   4 for 64 bytes of data.
 //!
-//! Proved against FIPS 197 for what it computes whenever it returns (see `aes/src/aes.rt` and the crate's
-//! README). That it cannot panic is not proved, and its timing is neither proved nor measured. Nobody outside
-//! this project has reviewed it. The expanded key is not wiped from memory, and `Clone` copies it.
+//! Proved against FIPS 197 for what it computes, and that it ends and never panics (see `aes/src/aes.rt` and the
+//! crate's README). Its timing is neither proved nor measured. Nobody outside this project has reviewed it. The expanded key is not wiped from memory, and `Clone` copies it.
 
 /// Bytes in a block.
 pub const BLOCK_LEN: usize = 16;

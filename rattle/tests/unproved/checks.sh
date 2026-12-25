@@ -28,6 +28,8 @@ cases=(
     'shift|let x = black_box(1u32) << black_box(40u32);|attempt to shift left with overflow'
     'divide|let x = black_box(7u32) / black_box(0u32);|attempt to divide by zero'
     'remainder|let x = black_box(7i64) % black_box(0i64);|attempt to calculate the remainder with a divisor of zero'
+    'split|let x = a.split_at(black_box(5usize)).0;|mid > len'
+    'split_mut|let mut b = [1u8, 2]; let x = b.split_at_mut(black_box(5usize)).0;|mid > len'
     'smallest|let x = black_box(i32::MIN) / black_box(-1i32);|attempt to divide with overflow'
 )
 

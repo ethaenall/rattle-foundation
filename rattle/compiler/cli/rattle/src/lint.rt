@@ -1,36 +1,43 @@
 // Copyright 2026 Open Rattle contributors
 // SPDX-License-Identifier: Apache-2.0
 
-//! Warns about what a crate has and never uses.
+//! Warns about what a crate has and never uses, and about other code that is likely a mistake.
 //! It knows no types. A name counts as used wherever else its word is written, except in a comment, so
 //! each warning is meant to be right, and some unused things get none.
 
 mod crate_items;
+mod deprecated;
+mod expected;
 mod imports;
 mod levels;
 mod mutable;
 mod page;
 mod results;
 mod tokens;
+mod unreachable;
 
-use base::{ItemId, Span};
-use cli::arguments::Arguments;
-use cli::steps::open_lazily;
+use base::{ItemId, SourceFile, Span};
+use cli::arguments::{Arguments, name_and_path};
+use cli::steps::{open_lazily, open_source};
 use cli::{disk, render};
 use crate_items::CrateItems;
+use deprecated::{add_deprecated, add_deprecated_in_item};
+use driver::Session;
+use expected::{Seen, add_loose, live_functions, may_be_missed, unfulfilled};
 use imports::add_unused_imports;
 use levels::{Level, Lint, level_of};
 use mutable::add_unused_mut;
 use page::{Entry, Page, Place, end_of, start_of};
 use pool::Pool;
 use results::add_unused_results;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use syntax::{
-    AnyNode, Attribute, Form, Function, Ident, Item, ItemKind, List, Parameter, PatternKind,
-    Scratch, TokenKind, Visibility,
+    AnyNode, Attribute, Body, BodyText, Form, Function, Ident, Item, ItemKind, List, Parameter,
+    PatternKind, Scratch, TokenKind, Visibility,
 };
-use tokens::Tokens;
+use tokens::{Tokens, bare};
+use unreachable::{Code, add_unreachable};
 
 #[derive(Drop)]
 struct Finding {
@@ -43,16 +50,21 @@ struct Finding {
 #[unconfined]
 pub fn run(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String> {
     let session = open_lazily(arguments, arguments.tests, pool)?;
-
-    let (mut pages, mut inherited) = (Vec::new(), HashMap::<ItemId, Vec<levels::Setting>>::new());
-    for module in session.modules() {
-        if let Some(&(span, _)) = module.file().file().errors().first() {
-            return Err(unread(module.path(), module.source(), span));
-        }
-        pages.push(Page::new(module, &mut inherited));
+    let mut sessions = Vec::new();
+    for word in arguments.inputs.iter().skip(1) {
+        let (name, root) = name_and_path(word)?;
+        sessions.push((name, open_source(arguments, name, root, pool)?));
     }
 
-    let items = CrateItems::new(&pages);
+    let (pages, mut below) = (pages_of(&session)?, Vec::new());
+    for (name, session) in &sessions {
+        below.push((*name, pages_of(session)?));
+    }
+    let items = CrateItems::new(&pages, &below);
+    let expects_dead = pages.iter().any(
+        |page| page.expectations().iter().any(|it| it.lint == Lint::DeadCode),
+    );
+    let live = if expects_dead { live_functions(&pages, &items) } else { HashSet::new() };
     let (mut report, mut warnings, mut errors) = (String::new(), 0usize, 0usize);
     let mut scratch = Scratch::new();
     for (position, page) in pages.iter().enumerate() {
@@ -60,27 +72,76 @@ pub fn run(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String> {
         if !session.is_declared(position) {
             continue;
         }
+        let expectations = page.expectations();
+        let mut seen = Seen { bound: Vec::new(), loose: Vec::new() };
         let mut findings = dead_items(page, &pages);
         add_unused_imports(page, &pages, &items, &mut findings);
         for &entry in &page.items {
             let ItemKind::Function(function) = entry.item.kind() else {
+                add_deprecated_in_item(page, entry, &items, &mut findings);
                 continue;
             };
             if entry.item.is_asm() {
                 continue;
             }
-            add_unused_variables(page, entry.item, function, &mut scratch, &mut findings)?;
-            let span = entry.item.span();
-            if let Some(tokens) = Tokens::within(page.text, start_of(span), end_of(span)) {
-                add_unused_mut(page, &tokens, &mut findings);
-                add_unused_results(entry, &tokens, &items, &mut findings);
+            let (span, text) = (entry.item.span(), function.body());
+            let tokens = Tokens::within(page.text, start_of(span), end_of(span));
+            let mut local = match &tokens {
+                Some(tokens) => tokens.local_names(Vec::new()),
+                None => HashSet::new(),
+            };
+            if let Some(text) = text {
+                let body = body_of(page, text, &mut scratch)?;
+                let (root, start) = (body.root(), start_of(text.span()));
+                let names = add_unused_variables(page, entry.item, function, root, start, &mut findings);
+                let mut bound = Vec::new();
+                for &name in &names {
+                    // A pattern may name a constant or a variant.
+                    if let Some(word) = page.text.get(start_of(name)..end_of(name))
+                        && !bare(word).starts_with(|it: char| it.is_ascii_uppercase())
+                    {
+                        bound.push(bare(word));
+                    }
+                    seen.bound.push((name, span));
+                }
+                if let Some(tokens) = &tokens {
+                    local = tokens.local_names(bound);
+                    let code = Code { page, items: &items, module: entry.module, start, local: &local };
+                    add_unreachable(&code, root, &mut findings);
+                    if !expectations.is_empty() {
+                        add_loose(&code, root, &mut seen.loose);
+                    }
+                }
+            }
+            if let Some(tokens) = &tokens {
+                add_unused_mut(page, tokens, &mut findings);
+                add_unused_results(page, entry, tokens, &items, &mut findings);
+                add_deprecated(page, entry, tokens, &local, &items, &mut findings);
             }
         }
-        findings.sort_by_key(|it| it.span.start());
+        findings.retain(|it| page.is_kept(it.span));
+        let (mut leveled, mut fulfilled) = (Vec::new(), HashSet::new());
+        for it in findings {
+            let (level, expects) = level_of(it.lint, &page.settings_at(start_of(it.span)));
+            fulfilled.extend(expects.map(|it| it.start()));
+            leveled.push((level, it));
+        }
+        for it in &expectations {
+            if !fulfilled.contains(&it.span.start())
+                && !may_be_missed(it, page, &seen, &items, &live)
+            {
+                let (level, _) = level_of(Lint::UnfulfilledLintExpectations, &page.settings_at(it.start));
+                leveled.push((level, unfulfilled(it)));
+            }
+        }
+        leveled.sort_by_key(|it| it.1.span.start());
 
-        for it in &findings {
-            let settings = page.settings_at(start_of(it.span));
-            let label = match level_of(it.lint, &settings) {
+        // It has the attributes too, at the same places.
+        let written = SourceFile::new(String::from(page.text)).ok();
+        let source = written.as_ref().unwrap_or(page.module.source());
+        let mut excerpts = render::Excerpts::new(page.module.path(), source);
+        for (level, it) in &leveled {
+            let label = match level {
                 Level::Allow => continue,
                 Level::Warn => {
                     warnings = warnings.saturating_add(1);
@@ -92,8 +153,7 @@ pub fn run(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String> {
                 }
             };
             report.push_str(&format!("{label}: {} [{}]\n", it.message, it.lint.name()));
-            let module = page.module;
-            report.push_str(&render::excerpt(module.path(), module.source(), it.span, None));
+            report.push_str(&excerpts.next(it.span));
             report.push('\n');
         }
     }
@@ -108,6 +168,18 @@ pub fn run(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String> {
         outcome.map_err(|error| format!("error: can't print the warnings: {error}"))?;
     }
     disk::write(arguments.output, report.as_bytes())
+}
+
+#[never_panics]
+fn pages_of(session: &Session) -> Result<Vec<Page<'_>>, String> {
+    let (mut pages, mut inherited) = (Vec::new(), HashMap::<ItemId, Vec<levels::Setting>>::new());
+    for module in session.modules() {
+        if let Some(&(span, _)) = module.file().file().errors().first() {
+            return Err(unread(module.path(), module.source(), span));
+        }
+        pages.push(Page::new(module, &mut inherited));
+    }
+    Ok(pages)
 }
 
 #[never_panics]
@@ -191,31 +263,29 @@ fn span_of(start: usize, text: &str) -> Span {
     Span::new(u32::try_from(start).unwrap_or(u32::MAX), u32::try_from(text.len()).unwrap_or(0))
 }
 
-/// Those are its parameters, and what each pattern in its body binds.
+#[never_panics]
+fn body_of<'b>(
+    page: &Page<'_>,
+    text: BodyText<'b>,
+    scratch: &mut Scratch,
+) -> Result<Body<'b>, String> {
+    syntax::parse_body_text(text, scratch).map_err(|(span, _)| {
+        let (module, start) = (page.module, text.span().start().saturating_add(span.start()));
+        unread(module.path(), module.source(), Span::new(start, span.len()))
+    })
+}
+
+/// Those are its parameters, and what each pattern in its body binds. It gives where all of them are, used
+/// or not.
 #[never_panics]
 fn add_unused_variables(
     page: &Page<'_>,
     item: Item<'_>,
     function: Function<'_>,
-    scratch: &mut Scratch,
+    root: AnyNode<'_>,
+    start: usize,
     findings: &mut Vec<Finding>,
-) -> Result<(), String> {
-    let Some(text) = function.body() else {
-        return Ok(());
-    };
-    let start = text.span().start();
-    let body = match syntax::parse_body_text(text, scratch) {
-        Ok(body) => body,
-        Err((span, _)) => {
-            let module = page.module;
-            return Err(unread(
-                module.path(),
-                module.source(),
-                Span::new(start.saturating_add(span.start()), span.len()),
-            ));
-        }
-    };
-
+) -> Vec<Span> {
     let mut names = Vec::new();
     let parameters = function.parameters();
     for index in 0..parameters.len() {
@@ -227,16 +297,16 @@ fn add_unused_variables(
             }
         }
     }
-    for it in bound_in(body.root()) {
+    for it in bound_in(root) {
+        let start = u32::try_from(start).unwrap_or(u32::MAX);
         names.push(Span::new(start.saturating_add(it.start()), it.len()));
     }
 
-    let source = page.module.source().as_str();
-    for span in names {
-        let Some(written) = source.get(start_of(span)..end_of(span)) else {
+    for &span in &names {
+        let Some(written) = page.text.get(start_of(span)..end_of(span)) else {
             continue;
         };
-        let name = written.strip_prefix("r#").unwrap_or(written);
+        let name = bare(written);
         if may_be_variable(name)
             && page.has_at(name, start_of(span))
             && page.count_in(name, item.span()) == 1
@@ -248,7 +318,7 @@ fn add_unused_variables(
             });
         }
     }
-    Ok(())
+    names
 }
 
 /// A name with a capital may be a constant's or a variant's, and one with `_` says that it is unused.

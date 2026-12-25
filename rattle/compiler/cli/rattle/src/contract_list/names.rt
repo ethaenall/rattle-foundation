@@ -1,0 +1,444 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Writes a resolved type as source would, with the whole path of each item and without lifetimes.
+
+use base::ItemId;
+use limits::TUPLE_WIDTH;
+use types::{
+    Access, BoundRef, Head, HeadRef, IntTy, ItemRef, KindRef, LangItem, Origin, ParameterRef, PartRef, Scalar, TraitRef,
+    TypeRef,
+};
+
+/// It takes the place of a part that no source could name.
+const UNNAMED: &str = "_";
+
+/// After this many bytes of a type, its other parts are left out. Shared parts can make one huge.
+const MAX_WRITTEN: usize = 1 << 16;
+
+/// Text that is still to be written, the next part last.
+#[derive(Drop)]
+enum Piece<'a> {
+    Text(String),
+    Type(TypeRef<'a>),
+    /// A trait, and its arguments without the subject.
+    Applied(TraitRef<'a>, Vec<TypeRef<'a>>),
+    /// The end of a returned `impl Trait`.
+    End,
+}
+
+#[never_panics]
+pub fn of_type(ty: TypeRef<'_>) -> String {
+    written(vec![Piece::Type(ty)])
+}
+
+/// `T: core::clone::Clone`
+#[never_panics]
+pub fn of_bound(bound: BoundRef<'_>) -> String {
+    let arguments: Vec<TypeRef<'_>> = bound.ty.children().skip(1).collect();
+    written(vec![Piece::Type(bound.subject), text(": "), Piece::Applied(bound.of, arguments)])
+}
+
+/// A trait with the arguments that an impl gives it.
+#[never_panics]
+pub fn of_trait(bound: BoundRef<'_>) -> String {
+    written(vec![Piece::Applied(bound.of, bound.ty.children().skip(1).collect())])
+}
+
+#[never_panics]
+pub fn of_scalar(scalar: Scalar) -> &'static str {
+    scalar.name()
+}
+
+/// How a clause sees a parameter of this type.
+#[never_panics]
+pub fn mode_of(ty: TypeRef<'_>) -> &'static str {
+    match ty.head() {
+        Head::Reference(Access::Shared) => "shared",
+        Head::Reference(Access::Unique) => "mutable",
+        Head::Reference(Access::Pinned) => "pinned",
+        Head::Named(_) => match lang_of(ty) {
+            Some(LangItem::RefSlice | LangItem::RefStr | LangItem::RefCStr | LangItem::RefDyn) => "shared",
+            Some(LangItem::MutSlice | LangItem::MutDyn) => "mutable",
+            Some(LangItem::PinDyn | LangItem::PinRef) => "pinned",
+            _ => "value",
+        },
+        _ => "value",
+    }
+}
+
+#[never_panics]
+fn lang_of(ty: TypeRef<'_>) -> Option<LangItem> {
+    match ty.head_ref() {
+        HeadRef::Named(it) => it.item().lang(),
+        _ => None,
+    }
+}
+
+#[never_panics]
+fn text<'a>(it: &str) -> Piece<'a> {
+    Piece::Text(String::from(it))
+}
+
+#[never_panics]
+fn written(mut pieces: Vec<Piece<'_>>) -> String {
+    let (mut out, mut open) = (String::new(), Vec::new());
+    pieces.reverse();
+    while let Some(piece) = pieces.pop() {
+        let mut inner = match piece {
+            Piece::Text(it) => {
+                out.push_str(&it);
+                continue;
+            }
+            Piece::End => {
+                open.pop();
+                continue;
+            }
+            _ if out.len() > MAX_WRITTEN => vec![text("..")],
+            Piece::Type(ty) => match hidden_in(ty) {
+                // One of its own traits may take it, as `PartialOrd<Self>` does.
+                Some((item, _)) if open.contains(&item.id()) => vec![text("Self")],
+                Some((item, maker)) => {
+                    open.push(item.id());
+                    hidden(item, maker)
+                }
+                None => pieces_of(ty),
+            },
+            Piece::Applied(of, arguments) => applied(of, &arguments),
+        };
+        inner.reverse();
+        pieces.append(&mut inner);
+    }
+    out
+}
+
+#[never_panics]
+fn pieces_of<'a>(ty: TypeRef<'a>) -> Vec<Piece<'a>> {
+    let parts = ty.children_list();
+    match ty.head_ref() {
+        HeadRef::Plain(Head::Reference(Access::Shared)) => around("&", parts.as_slice(), ""),
+        HeadRef::Plain(Head::Reference(Access::Unique)) => around("&mut ", parts.as_slice(), ""),
+        HeadRef::Plain(Head::Reference(Access::Pinned)) => around("&pin mut ", parts.as_slice(), ""),
+        HeadRef::Plain(Head::Reference(_)) => around("", parts.as_slice(), ""),
+        HeadRef::Plain(Head::Pointer { is_mutable: true }) => around("*mut ", parts.as_slice(), ""),
+        HeadRef::Plain(Head::Pointer { is_mutable: false }) => around("*const ", parts.as_slice(), ""),
+        HeadRef::Plain(Head::Function { is_unsafe, .. }) => {
+            function(if is_unsafe { "unsafe fn(" } else { "fn(" }, ty)
+        }
+        HeadRef::Plain(Head::Array) => list("[", parts.as_slice(), "; ", "]"),
+        HeadRef::Plain(Head::MaybeUninit) => around("core::mem::MaybeUninit<", parts.as_slice(), ">"),
+        HeadRef::Plain(Head::Tuple) => {
+            let fields = tuple_fields(ty);
+            list("(", &fields, ", ", if fields.len() == 1 { ",)" } else { ")" })
+        }
+        HeadRef::Plain(Head::Dyn) => list("dyn ", parts.as_slice(), " + ", ""),
+        HeadRef::Plain(Head::Scalar(scalar)) => vec![text(of_scalar(scalar))],
+        HeadRef::Plain(Head::Never) => vec![text("!")],
+        HeadRef::Plain(Head::Number(number)) => vec![Piece::Text(number.to_string())],
+        HeadRef::Plain(Head::Parameter(index)) => vec![Piece::Text(parameter_name(ty.item(), index))],
+        HeadRef::Plain(Head::Part(_)) => projection(ty),
+        HeadRef::Named(it) => named(it.item(), parts.as_slice()),
+        HeadRef::Impl(it) => vec![text(it.item().path().as_str())],
+        HeadRef::Bound { of, .. } => vec![Piece::Applied(of, parts.as_slice().to_vec())],
+        _ => vec![text(UNNAMED)],
+    }
+}
+
+#[never_panics]
+fn around<'a>(start: &str, parts: &[TypeRef<'a>], end: &str) -> Vec<Piece<'a>> {
+    list(start, parts.get(..1).unwrap_or(parts), "", end)
+}
+
+#[never_panics]
+fn list<'a>(start: &str, parts: &[TypeRef<'a>], separator: &str, end: &str) -> Vec<Piece<'a>> {
+    let mut pieces = vec![text(start)];
+    for &part in parts {
+        if pieces.len() > 1 {
+            pieces.push(text(separator));
+        }
+        pieces.push(Piece::Type(part));
+    }
+    pieces.push(text(end));
+    pieces
+}
+
+#[never_panics]
+fn is_function(ty: TypeRef<'_>) -> bool {
+    matches!(ty.head(), Head::Function { .. })
+}
+
+/// The result comes first, and a long list of parameters ends in a tuple of the others.
+#[never_panics]
+fn function<'a>(start: &str, ty: TypeRef<'a>) -> Vec<Piece<'a>> {
+    let children = ty.children_list();
+    let Some((&output, parameters)) = children.as_slice().split_first() else {
+        return vec![text(UNNAMED)];
+    };
+    let mut all = parameters.to_vec();
+    if all.len() > TUPLE_WIDTH
+        && let Some(rest) = all.pop()
+    {
+        all.append(&mut tuple_fields(rest));
+    }
+    let mut pieces = list(start, &all, ", ", ")");
+    if !matches!(output.head(), Head::Scalar(Scalar::Unit)) {
+        pieces.push(text(" -> "));
+        pieces.push(Piece::Type(output));
+    }
+    pieces
+}
+
+/// A tuple of more than `TUPLE_WIDTH` fields keeps the later ones in a tuple at its end.
+#[never_panics]
+fn tuple_fields<'a>(ty: TypeRef<'a>) -> Vec<TypeRef<'a>> {
+    let (mut fields, mut next) = (Vec::new(), Some(ty));
+    while let Some(row) = next {
+        next = None;
+        for child in row.children() {
+            fields.push(child);
+        }
+        if row.children().len() > TUPLE_WIDTH
+            && let Some(&last) = fields.last()
+            && matches!(last.head(), Head::Tuple)
+        {
+            fields.pop();
+            next = Some(last);
+        }
+    }
+    fields
+}
+
+#[never_panics]
+fn named<'a>(item: ItemRef<'a>, parts: &[TypeRef<'a>]) -> Vec<Piece<'a>> {
+    match item.lang() {
+        Some(LangItem::RefStr) => return vec![text("&str")],
+        Some(LangItem::RefCStr) => return vec![text("&core::ffi::CStr")],
+        Some(LangItem::RefSlice) => return around("&[", parts, "]"),
+        Some(LangItem::MutSlice) => return around("&mut [", parts, "]"),
+        Some(LangItem::RefDyn) => return around("&", parts, ""),
+        Some(LangItem::MutDyn) => return around("&mut ", parts, ""),
+        Some(LangItem::PinDyn) => return around("&pin mut ", parts, ""),
+        Some(LangItem::BoxDyn) => return around("alloc::boxed::Box<", parts, ">"),
+        Some(LangItem::PinBoxDyn) => return around("alloc::pin::PinBox<", parts, ">"),
+        // The library's own code has one of any type.
+        Some(LangItem::ExternFn) if let Some(&signature) = parts.first() && is_function(signature) => {
+            return function("extern \"C\" fn(", signature);
+        }
+        Some(LangItem::Win64Fn) if let Some(&signature) = parts.first() && is_function(signature) => {
+            return function("extern \"win64\" fn(", signature);
+        }
+        _ => {}
+    }
+
+    let mut pieces = vec![text(item.path().as_str())];
+    for (index, (parameter, &argument)) in item.parameters().into_iter().zip(parts.iter()).enumerate() {
+        // An impl that meets a bound is no argument in source.
+        if matches!(parameter, ParameterRef::Witness(_)) {
+            continue;
+        }
+        pieces.push(text(if pieces.len() == 1 { "<" } else { ", " }));
+        pieces.push(match argument.head() {
+            Head::Number(bits) => Piece::Text(number_text(bits, item.generics().const_type(index))),
+            _ => Piece::Type(argument),
+        });
+    }
+    if pieces.len() > 1 {
+        pieces.push(text(">"));
+    }
+    pieces
+}
+
+/// A returned `impl Trait`, with the function that returns it.
+#[never_panics]
+fn hidden_in<'a>(ty: TypeRef<'a>) -> Option<(ItemRef<'a>, ItemId)> {
+    match ty.head_ref() {
+        HeadRef::Named(it) if let Origin::Opaque(maker) = it.get().origin() => Some((it.item(), maker)),
+        _ => None,
+    }
+}
+
+/// It is written by its traits.
+#[never_panics]
+fn hidden<'a>(item: ItemRef<'a>, maker: ItemId) -> Vec<Piece<'a>> {
+    let (items, mut pieces) = (item.items(), vec![text("impl ")]);
+    for id in items.get().impls_of_returned(item.id()) {
+        if let Some(found) = items.find(id)
+            && let KindRef::Impl(it) = found.kind()
+            && let Some(of) = it.with_trait()
+        {
+            if pieces.len() > 1 {
+                pieces.push(text(" + "));
+            }
+            pieces.push(Piece::Applied(of.bound.of, of.bound.ty.children().skip(1).collect()));
+        }
+    }
+    if pieces.len() == 1 {
+        let maker = items.find(maker).map_or(UNNAMED, |it| it.path().as_str());
+        return vec![Piece::Text(format!("{{hidden type of {maker}}}")), Piece::End];
+    }
+    pieces.push(Piece::End);
+    pieces
+}
+
+/// `Item = u8` stands for a binding.
+#[never_panics]
+fn applied<'a>(of: TraitRef<'a>, arguments: &[TypeRef<'a>]) -> Vec<Piece<'a>> {
+    let (mut pieces, parameters) = (vec![text(of.item().path().as_str())], of.item().parameters());
+    for (index, &argument) in arguments.iter().enumerate() {
+        // The first parameter is `Self`. An impl that meets a bound is no argument in source.
+        let is_binding = matches!(argument.head(), Head::Binding(_));
+        if !is_binding && matches!(parameters.get(index.saturating_add(1)), Some(ParameterRef::Witness(_))) {
+            continue;
+        }
+        let mut shown = if is_binding { binding(of, argument) } else { vec![Piece::Type(argument)] };
+        if !shown.is_empty() {
+            pieces.push(text(if pieces.len() == 1 { "<" } else { ", " }));
+            pieces.append(&mut shown);
+        }
+    }
+    if pieces.len() > 1 {
+        pieces.push(text(">"));
+    }
+    pieces
+}
+
+/// `Item = u8`, or `Of<T> = Vec<T>`. A supertrait's is inside a binding of its impl. It is empty where that is all of a
+/// supertrait's impl, which source doesn't say.
+#[never_panics]
+fn binding<'a>(mut of: TraitRef<'a>, mut ty: TypeRef<'a>) -> Vec<Piece<'a>> {
+    while let Head::Binding(index) = ty.head() {
+        let children = ty.children_list();
+        let Some((&value, arguments)) = children.as_slice().split_first() else {
+            break;
+        };
+        match of.parts().get(index as usize) {
+            Some(PartRef::Type(name)) => return vec![Piece::Text(format!("{name} = ")), Piece::Type(value)],
+            Some(PartRef::Witness(bound)) => (of, ty) = (bound.of, value),
+            Some(PartRef::Family(family)) => {
+                let mut pieces = vec![text(family.item().name())];
+                for (position, &argument) in arguments.iter().take(family.type_count()).enumerate() {
+                    pieces.push(text(if position == 0 { "<" } else { ", " }));
+                    pieces.push(Piece::Type(argument));
+                }
+                if pieces.len() > 1 {
+                    pieces.push(text(">"));
+                }
+                pieces.push(text(" = "));
+                pieces.push(Piece::Type(value));
+                return pieces;
+            }
+            None => break,
+        }
+    }
+    Vec::new()
+}
+
+/// Such as `I::Item`. A bound gives it, and source names it by that bound's subject.
+#[never_panics]
+fn projection<'a>(ty: TypeRef<'a>) -> Vec<Piece<'a>> {
+    let (mut route, mut whole) = (Vec::new(), ty);
+    while let Head::Part(index) | Head::Apply(index) = whole.head() {
+        let arguments: Vec<TypeRef<'a>> = whole.children().skip(1).collect();
+        route.push((index, arguments));
+        let Some(inner) = whole.children().next() else {
+            return vec![text(UNNAMED)];
+        };
+        whole = inner;
+    }
+    let Head::Parameter(index) = whole.head() else {
+        return vec![text(UNNAMED)];
+    };
+    let parameters = ty.item().parameters();
+    let Some(ParameterRef::Witness(bound)) = parameters.get(index as usize) else {
+        return vec![text(UNNAMED)];
+    };
+
+    let (mut pieces, mut of) = (vec![Piece::Type(bound.subject)], bound.of);
+    while let Some((index, arguments)) = route.pop() {
+        match of.parts().get(index as usize) {
+            Some(PartRef::Type(name)) => {
+                // The type of a family is its only part, and the family has said its name.
+                if of.as_family().is_none() {
+                    pieces.push(Piece::Text(format!("::{name}")));
+                }
+                break;
+            }
+            Some(PartRef::Witness(inner)) => {
+                match inner.subject.head() {
+                    // The bound is on another parameter of the first trait, as `R` in `trait Borrow<R: Reference>`.
+                    Head::Parameter(other) if other > 0 && pieces.len() == 1 => {
+                        pieces = match bound.ty.children().nth(other as usize) {
+                            Some(argument) => vec![Piece::Type(argument)],
+                            None => vec![text(UNNAMED)],
+                        };
+                    }
+                    _ => pieces.push(Piece::Text(step_to(*inner))),
+                }
+                of = inner.of;
+            }
+            Some(PartRef::Family(family)) => {
+                pieces.push(Piece::Text(format!("::{}", family.item().name())));
+                for (position, &argument) in arguments.iter().take(family.type_count()).enumerate() {
+                    pieces.push(text(if position == 0 { "<" } else { ", " }));
+                    pieces.push(Piece::Type(argument));
+                }
+                if !arguments.is_empty() && family.type_count() > 0 {
+                    pieces.push(text(">"));
+                }
+                of = family.as_trait();
+            }
+            None => {
+                pieces.push(text(UNNAMED));
+                break;
+            }
+        }
+    }
+    pieces
+}
+
+/// What leads from a trait to the subject of one of its own bounds: nothing to a supertrait, and its name to one of
+/// the trait's associated types.
+#[never_panics]
+fn step_to(bound: BoundRef<'_>) -> String {
+    let subject = bound.subject;
+    match subject.head() {
+        Head::Parameter(0) => String::new(),
+        Head::Part(index) => match subject.item().kind() {
+            KindRef::Trait(of) => match of.parts().get(index as usize) {
+                Some(PartRef::Type(name)) => format!("::{name}"),
+                _ => String::from("::_"),
+            },
+            _ => String::from("::_"),
+        },
+        _ => String::from("::_"),
+    }
+}
+
+#[never_panics]
+fn parameter_name(item: ItemRef<'_>, index: u32) -> String {
+    match item.parameters().get(index as usize) {
+        Some(ParameterRef::Type(name) | ParameterRef::Const(name)) => String::from(*name),
+        _ => String::from(UNNAMED),
+    }
+}
+
+/// A const argument is only its value's bits.
+#[never_panics]
+fn number_text(bits: u64, scalar: Scalar) -> String {
+    let mask = match scalar {
+        Scalar::Bool => return (bits != 0).to_string(),
+        Scalar::Char if let Some(it) = u32::try_from(bits).ok().and_then(char::from_u32) => {
+            return format!("{it:?}");
+        }
+        Scalar::Int(IntTy::I8) => u8::MAX as u64,
+        Scalar::Int(IntTy::I16) => u16::MAX as u64,
+        Scalar::Int(IntTy::I32) => u32::MAX as u64,
+        Scalar::Int(IntTy::I64 | IntTy::Isize) => u64::MAX,
+        _ => return bits.to_string(),
+    };
+    if bits > mask / 2 {
+        format!("-{}", bits.wrapping_neg() & mask)
+    } else {
+        bits.to_string()
+    }
+}

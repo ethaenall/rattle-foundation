@@ -176,7 +176,7 @@ fn the_processor_is_read_from_the_program() {
 }
 
 /// A folder with settings for a `.deb`, a program, an icon and resources.
-fn settings(name: &str) -> std::path::PathBuf {
+pub(super) fn settings(name: &str) -> std::path::PathBuf {
     let dir = folder(name);
     fs::write(dir.join("app.json"), r#"{"name": "My Shop", "id": "com.example.shop", "version": "1.0", "icon": "i.png", "resources": "files",
         "maintainer": "Shop <shop@example.com>", "description": "Sells tea"}"#).unwrap();

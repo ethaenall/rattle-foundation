@@ -6,6 +6,7 @@
 pub mod Bits
 pub mod Dividing
 pub mod Moving
+pub mod Ones
 pub mod NonZero
 pub mod Logarithms
 pub mod Long

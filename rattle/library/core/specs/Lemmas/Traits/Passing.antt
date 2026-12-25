@@ -1,0 +1,161 @@
+-- Copyright 2026 The Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- For an adapter that passes `count` or `last` on to its source: from what the source answers to single steps, and
+-- from the adapter's steps to its answer.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌^◌, ◌≤◌
+from RattleGenerated.Prelude use ThisTarget, usize_bits
+from Rattle.core.specs.Lemmas.Traits.Skipping use Counts, Passes, has_no_last, is_last, passes_one_more
+from Rattle.core.specs.Traits.Iterator use Plain, Runs, Steps, begins, turns
+from Rattle.core.specs.Traits.Iterator.Results use IsLast, Replaces, Tallies
+from native.Bits use two-pow-pos
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use refl, subst, sym, ◌≡◌
+
+-- What a `usize` tells of a number of items: the number, or anything if there are too many.
+abbrev pub Tells : ⦃this_target : ThisTarget⦄ (count items : ℕ) → Type 0
+Tells count items = (count ≡ items) ⊎ 2 ^ usize_bits ≤ items
+
+mod _ {ℓ} {S A : Type 0} (steps : Steps {ℓ} S A) where
+  pub passes_then : (before : S) (count : ℕ) (middle : S) (more : ℕ) (after : S)
+      → Passes steps before count middle
+      → Passes steps middle more after
+      → Passes steps before (count + more) after
+  passes_then before zero middle more after same others =
+      let sum : more ≡ zero + more = omega in
+      subst (λ n. Passes steps before n after) sum (subst (λ it. Passes steps it more after) (sym same.lower) others)
+  passes_then before (suc count) middle more after (x, next, step, rest) others =
+      let sum : suc (count + more) ≡ suc count + more = omega in
+      subst (λ n. Passes steps before n after) sum (x, next, step, passes_then next count middle more after rest others)
+
+  pub passes_split : (before : S) (count more : ℕ) (after : S)
+      → Passes steps before (count + more) after
+      → (middle : S) × Passes steps before count middle × Passes steps middle more after
+  passes_split before zero more after passes =
+      let sum : zero + more ≡ more = omega in
+      (before, record { lower = refl }, subst (λ n. Passes steps before n after) sum passes)
+  passes_split before (suc count) more after passes =
+      let sum : suc count + more ≡ suc (count + more) = omega in
+      let (x, next, step, rest) = subst (λ n. Passes steps before n after) sum passes in
+      let (middle, first, others) = passes_split next count more after rest in
+      (middle, (x, next, step, first), others)
+
+  -- The last of several steps by itself.
+  pub passes_last : (before : S) (count : ℕ) (after : S)
+      → Passes steps before (suc count) after
+      → (middle : S) × (x : A) × Passes steps before count middle × steps middle (some x) after
+  passes_last before zero _ (x, _, step, same) =
+      (before, x, record { lower = refl }, subst (steps before (some x)) same.lower step)
+  passes_last before (suc count) after (x, next, step, rest) =
+      let (middle, y, passes, last) = passes_last next count after rest in
+      (middle, y, (x, next, step, passes), last)
+
+  mod _ ⦃this_target : ThisTarget⦄ where
+    ran : (source : S) {rest : S} {f : Unit {0}} {count : ℕ}
+        → Runs steps (Plain Tallies) source tt 0 rest f count
+        → (items : ℕ) × Passes steps source items rest × Tells count items
+    ran _ begins = (0, record { lower = refl }, inl refl)
+    ran source (turns rest _ kept x after _ next runs step turn) =
+        let (items, passes, tells) = ran source runs in
+        (suc items, passes_one_more steps source items rest after x passes step, grind only (tells, turn.lower))
+
+    runs_up : (source : S) (items : ℕ) (rest : S)
+        → Passes steps source items rest
+        → Runs steps (Plain Tallies) source tt 0 rest tt items
+    runs_up source zero _ same = subst (λ it. Runs steps (Plain Tallies) source tt 0 it tt 0) same.lower begins
+    runs_up source (suc items) rest passes =
+        let (middle, x, before, step) = passes_last source items rest passes in
+        turns middle tt items x rest tt (suc items) (runs_up source items middle before) step
+          (record { lower = inl omega })
+
+    pub counts_out : (source : S) (count : ℕ)
+        → Counts steps source count
+        → (items : ℕ) × (rest : S) × (after : S) × Passes steps source items rest × steps rest none after
+          × Tells count items
+    counts_out source _ (rest, _, runs, after, ends) =
+        let (items, passes, tells) = ran source runs in (items, rest, after, passes, ends, tells)
+
+    pub counts_in : (source : S) (count items : ℕ) (rest after : S)
+        → Passes steps source items rest
+        → steps rest none after
+        → Tells count items
+        → Counts steps source count
+    counts_in source _ items rest after passes ends (inl same) =
+        subst (Counts steps source) (sym same) (rest, tt, runs_up source items rest passes, after, ends)
+    counts_in _ _ zero _ _ _ _ (inr many) = absurd (none_is_few many)
+      where
+        none_is_few : 2 ^ usize_bits ≤ 0 → ⊥
+        none_is_few never = grind only (never, two-pow-pos usize_bits)
+    counts_in source count (suc items) rest after passes ends (inr many) =
+        let (middle, x, before, step) = passes_last source items rest passes in
+        (rest, tt,
+          turns middle tt items x rest tt count (runs_up source items middle before) step
+            (record { lower = inr (omega only many) }),
+          after, ends)
+
+  replaced : (source next : S) (first : A) {rest : S} {f : Unit {0}} {kept : A}
+      → steps source (some first) next
+      → Runs steps (Plain Replaces) next tt first rest f kept
+      → (items : ℕ) × (middle : S) × Passes steps source items middle × steps middle (some kept) rest
+  replaced source _ _ step begins = (0, source, record { lower = refl }, step)
+  replaced source next first step (turns rest _ kept x after _ now runs last turn) =
+      let (items, middle, passes, before) = replaced source next first step runs in
+      (suc items, rest, passes_one_more steps source items middle rest kept passes before,
+        subst (λ it. steps rest (some it) after) (sym turn.lower) last)
+
+  pub lasts_out : (source : S) (x : A)
+      → IsLast steps source (some x)
+      → (items : ℕ) × (middle : S) × (rest : S) × (after : S) × Passes steps source items middle
+        × steps middle (some x) rest × steps rest none after
+  lasts_out source _ (first, next, step, (rest, _, runs, after, ends)) =
+      let (items, middle, passes, last) = replaced source next first step runs in
+      (items, middle, rest, after, passes, last, ends)
+
+  pub none_out : (source : S) → IsLast steps source none → (after : S) × steps source none after
+  none_out _ (after, (_, same, ends)) = (after, subst (λ it. steps it none after) (sym same.lower) ends)
+
+-- ---- An adapter whose steps are its source's. `At` relates a state of the source to one of the adapter, and `Is` an
+-- item of the source to what the adapter makes of it.
+
+mod _ {ℓ} {S T A B : Type 0} (steps : Steps {ℓ} S A) (outer : Steps {ℓ} T B) (Is : A → B → Type 0) (At : S → T → Type ℓ)
+    (gives : (s : S) (t : T) (x : A) (next : S) → At s t → steps s (some x) next
+      → (y : B) × (after : T) × Is x y × outer t (some y) after × At next after) where
+  pub passes_along : (s : S) (count : ℕ) (rest : S) (t : T)
+      → At s t
+      → Passes steps s count rest
+      → (after : T) × Passes outer t count after × At rest after
+  passes_along _ zero _ t at same = (t, record { lower = refl }, subst (λ it. At it t) same.lower at)
+  passes_along s (suc count) rest t at (x, next, step, others) =
+      let (y, between, _, moved, still) = gives s t x next at step in
+      let (after, passes, ends) = passes_along next count rest between still others in
+      (after, (y, between, moved, passes), ends)
+
+  mod _ (ends : (s : S) (t : T) (next : S) → At s t → steps s none next → (after : T) × outer t none after) where
+    -- The adapter gave some items before it reached the source.
+    pub counts_along : ⦃this_target : ThisTarget⦄ (start : T) (earlier : ℕ) (t : T) (s : S) (count total : ℕ)
+        → Passes outer start earlier t
+        → At s t
+        → Counts steps s count
+        → ((items : ℕ) → Tells count items → Tells total (earlier + items))
+        → Counts outer start total
+    counts_along start earlier t s count total before at counts sums =
+        let (items, rest, last, passes, stop, tells) = counts_out steps s count counts in
+        let (after, along, still) = passes_along s items rest t at passes in
+        let (end, stopped) = ends rest after last still stop in
+        counts_in outer start total (earlier + items) after end (passes_then outer start earlier t items after before along)
+          stopped (sums items tells)
+
+    pub lasts_along : (start : T) (earlier : ℕ) (t : T) (s : S) (x : A)
+        → Passes outer start earlier t
+        → At s t
+        → IsLast steps s (some x)
+        → (y : B) × Is x y × IsLast outer start (some y)
+    lasts_along start earlier t s x before at is_last_there =
+        let (items, middle, rest, last, passes, step, stop) = lasts_out steps s x is_last_there in
+        let (between, along, still) = passes_along s items middle t at passes in
+        let (y, after, is, moved, at_end) = gives middle between x rest still step in
+        let (end, stopped) = ends rest after last at_end stop in
+        (y, is,
+          is_last outer start (earlier + items) between y after end
+            (passes_then outer start earlier t items between before along) moved stopped)

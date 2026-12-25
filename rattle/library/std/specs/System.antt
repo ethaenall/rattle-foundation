@@ -17,6 +17,7 @@ pub mod Files
 pub mod Fs
 pub mod Linux
 pub mod Signals
+pub mod ExitStatus
 pub mod Path
 pub mod Env
 pub mod Time

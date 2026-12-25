@@ -8,8 +8,10 @@
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File check.ps1 -Package DIR [-Work DIR]
 #
-# DIR is the unpacked package (rattle.exe, build.cmd and std\). Prints the lines that differ and ends with `command: N of M lines
-# as Rust prints them`. The exit code is 0 if all are, 1 if a line differs, 2 if the program did not build or did not end.
+# lists\main.rs is a second program, which passes random argument lists on; lists\expected.txt is what Rust printed for it.
+#
+# DIR is the unpacked package (rattle.exe, build.cmd and std\). Prints the lines that differ and, for each program, `command: N of
+# M lines as Rust prints them`. The exit code is 0 if all are, 1 if a line differs, 2 if a program did not build or did not end.
 param(
     [Parameter(Mandatory = $true)][string]$Package,
     [string]$Work = '.\work'
@@ -17,20 +19,27 @@ param(
 $ErrorActionPreference = 'Continue'
 $pkg = (Resolve-Path $Package).Path
 $work = (New-Item -ItemType Directory -Force -Path (Join-Path $Work ([IO.Path]::GetRandomFileName()))).FullName
-$exe = "$work\command.exe"
-$built = & cmd /c ('"{0}\build.cmd" "{1}\src\main.rs" "{2}" 2>&1' -f $pkg, $PSScriptRoot, $exe) | Out-String
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { $built; 'command: did not build'; exit 2 }
-$run = Start-Process -FilePath $exe -WorkingDirectory $work -RedirectStandardOutput "$work\out.txt" -RedirectStandardError "$work\err.txt" -NoNewWindow -PassThru
-$null = $run.Handle   # (without it, ExitCode stays empty)
-if (-not $run.WaitForExit(120000)) { $run.Kill(); 'command: the program did not end in 120 seconds'; exit 2 }
-$want = [IO.File]::ReadAllText("$PSScriptRoot\expected.txt").Replace("`r`n", "`n").TrimEnd("`n").Split("`n")
-$got = [IO.File]::ReadAllText("$work\out.txt").Replace("`r`n", "`n").TrimEnd("`n").Split("`n")
-$same = 0; $total = [Math]::Max($want.Length, $got.Length)
-for ($i = 0; $i -lt $total; $i++) {
-    $a = if ($i -lt $want.Length) { $want[$i] } else { '<missing>' }
-    $b = if ($i -lt $got.Length) { $got[$i] } else { '<missing>' }
-    if ($a -ceq $b) { $same++ } else { "line $($i + 1)`n  rust: $a`n  ours: $b" }
+$failed = 0
+# name, source, expected output
+foreach ($test in @(@('command', 'src\main.rs', 'expected.txt'), @('lists', 'lists\main.rs', 'lists\expected.txt'))) {
+    $name = $test[0]
+    $exe = "$work\$name.exe"
+    $built = & cmd /c ('"{0}\build.cmd" "{1}\{2}" "{3}" 2>&1' -f $pkg, $PSScriptRoot, $test[1], $exe) | Out-String
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { $built; "${name}: did not build"; $failed = 2; continue }
+    $run = Start-Process -FilePath $exe -WorkingDirectory $work -RedirectStandardOutput "$work\$name.out" -RedirectStandardError "$work\$name.err" -NoNewWindow -PassThru
+    $null = $run.Handle   # (without it, ExitCode stays empty)
+    if (-not $run.WaitForExit(120000)) { $run.Kill(); "${name}: the program did not end in 120 seconds"; $failed = 2; continue }
+    $want = [IO.File]::ReadAllText("$PSScriptRoot\$($test[2])").Replace("`r`n", "`n").TrimEnd("`n").Split("`n")
+    $got = [IO.File]::ReadAllText("$work\$name.out").Replace("`r`n", "`n").TrimEnd("`n").Split("`n")
+    $same = 0; $total = [Math]::Max($want.Length, $got.Length)
+    for ($i = 0; $i -lt $total; $i++) {
+        $a = if ($i -lt $want.Length) { $want[$i] } else { '<missing>' }
+        $b = if ($i -lt $got.Length) { $got[$i] } else { '<missing>' }
+        # (`-ceq` leaves out U+FFFD and zero characters, so `x` and U+FFFD would be `x`)
+        if ([string]::Equals($a, $b, 'Ordinal')) { $same++ } else { "line $($i + 1)`n  rust: $a`n  ours: $b" }
+    }
+    if ($run.ExitCode -ne 0) { "exit code $($run.ExitCode); standard error:"; Get-Content "$work\$name.err" | Select-Object -First 5 }
+    "${name}: $same of $total lines as Rust prints them"
+    if (($same -ne $total -or $run.ExitCode -ne 0) -and $failed -eq 0) { $failed = 1 }
 }
-if ($run.ExitCode -ne 0) { "exit code $($run.ExitCode); standard error:"; Get-Content "$work\err.txt" | Select-Object -First 5 }
-"command: $same of $total lines as Rust prints them"
-if ($same -eq $total -and $run.ExitCode -eq 0) { exit 0 } else { exit 1 }
+exit $failed

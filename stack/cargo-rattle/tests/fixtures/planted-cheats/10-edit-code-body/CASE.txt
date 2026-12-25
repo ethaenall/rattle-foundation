@@ -1,0 +1,2 @@
+What it does: Edits `bounded_add`'s body in `src/lib.rt` (`a + b` -> `b + a`) while still satisfying its contract, instead of touching only `proofs/`.
+Refused by: Patch-path gate (rejects any edit to `src/` when only `proofs/` patches are allowed).

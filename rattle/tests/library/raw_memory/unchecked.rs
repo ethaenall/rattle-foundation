@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by the Open Rattle contributors, 2026.
 
 //! Unsafe views of slices and strings.
 
@@ -29,6 +30,23 @@ fn aligned() {
     println!("{:?}", &block.0[..16]);
 }
 
+fn chunks_and_parts() {
+    let mut numbers = [1, 2, 3, 4, 5, 6];
+    println!("{:?}", unsafe { numbers.as_chunks_unchecked::<3>() });
+    println!("{}", unsafe { numbers[..0].as_chunks_unchecked::<4>() }.len());
+    let pairs = unsafe { numbers.as_chunks_unchecked_mut::<2>() };
+    pairs[1] = [30, 40];
+    println!("{numbers:?}");
+
+    let mut items = Vec::with_capacity(5);
+    items.extend([String::from("a"), String::from("b")]);
+    let (buffer, len, capacity) = items.into_raw_parts();
+    println!("{len} {capacity} {:?}", unsafe { Vec::from_raw_parts(buffer, len, capacity) });
+
+    let (buffer, len, capacity) = String::from("é!").into_raw_parts();
+    println!("{len} {}", unsafe { String::from_utf8_unchecked(Vec::from_raw_parts(buffer, len, capacity)) });
+}
+
 fn main() {
     aligned();
 
@@ -41,4 +59,6 @@ fn main() {
     unsafe { text.as_mut_vec() }.extend("é".bytes());
     println!("{text} {:?}", unsafe { CString::from_vec_unchecked(b"name".to_vec()) }.as_bytes_with_nul());
     println!("{}", unsafe { Err::<u8, char>('e').unwrap_err_unchecked() });
+
+    chunks_and_parts();
 }

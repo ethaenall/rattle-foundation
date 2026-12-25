@@ -1,0 +1,9 @@
+#![targets("x86_64-linux")]
+
+/// Takes `amount` out of `balance`.
+#[total]
+pub fn withdraw(balance: &mut u32, amount: u32)
+    ensures { balance.new + amount ≡ balance.old }
+{
+    *balance -= amount;
+}

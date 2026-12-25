@@ -35,7 +35,8 @@
 //!   private one none;
 //! - a `pub mod` whose file is missing (or that has both `NAME.rs` and
 //!   `NAME/mod.rs`) stops the run before any page is written, and the
-//!   pages never go inside the crate's `src`.
+//!   pages never go inside the crate's `src`, nor through a link that came
+//!   with the crate.
 //!
 //! Not read: `#[path]` on a module, `/** */` doc comments, `pub use`, and
 //! struct fields and enum variants on their own.

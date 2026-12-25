@@ -3,6 +3,8 @@
 
 """Libraries that are written in antt alone."""
 
+load(":words.bzl", "named")
+
 AnttLibraryInfo = provider(
     doc = "An antt library.",
     fields = {
@@ -17,7 +19,7 @@ AnttLibraryInfo = provider(
 def _library_impl(ctx):
     deps = [dep[AnttLibraryInfo] for dep in ctx.attr.deps]
     folder = ctx.attr.folder
-    layout = depset(["%s=%s" % (folder, ctx.file.project.path)], transitive = [dep.layout for dep in deps])
+    layout = depset([named(folder, ctx.file.project.path)], transitive = [dep.layout for dep in deps])
     sources = depset([ctx.file.project] + ctx.files.srcs, transitive = [dep.sources for dep in deps])
     below = depset(transitive = [dep.checked for dep in deps])
 

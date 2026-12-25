@@ -1,0 +1,54 @@
+-- Copyright 2026 The Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- How a child ended, from the bits of the word that `wait4` wrote.
+from RattleGenerated.Prelude use ThisTarget
+mod Ended {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use bit_and, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+use Rattle.std.crate.needs {𝓁} as needs
+from Rattle.std.specs.System.ExitStatus use has_exited
+from RattleIntegers.Integer use eqb_ℤ, floor_div, modulo, negsuc, pos, ℤ
+from RattleLanguage.Operators use bitwise
+from RattleLanguage.Syntax use i32
+from native.Bits use bit_and-two-pow-sub-one
+from native.Bool use eqb
+from std.Bool use cond
+from std.Logic use inl, inr
+from std.Option use none, some
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+-- The lowest seven bits, and the lowest eight.
+low_seven : (word : ℤ) → bitwise bit_and i32 word (pos 127) ≡ pos (modulo word (2 ^ 32) % 128)
+low_seven word = grind (bit_and-two-pow-sub-one 7 (modulo word (2 ^ 32)))
+
+low_eight : (word : ℤ) → bitwise bit_and i32 word (pos 255) ≡ pos (modulo word (2 ^ 32) % 256)
+low_eight word = grind (bit_and-two-pow-sub-one 8 (modulo word (2 ^ 32)))
+
+next_eight : (word : ℤ) → modulo (floor_div word (2 ^ 8)) (2 ^ 32) % 256 ≡ modulo word (2 ^ 32) / 256 % 256
+next_eight (pos _) = omega
+next_eight (negsuc _) = omega
+
+is_zero : (n : ℕ) → eqb_ℤ (pos n) (pos 0) ≡ eqb n 0
+is_zero n =
+    let same : n + 0 ≡ n = omega in
+    ap (λ it. eqb it 0) same
+
+pub process-status-impl-ExitStatus-exited-returns : needs.process-status-impl-ExitStatus-exited-returns-goal
+process-status-impl-ExitStatus-exited-returns known =
+    let word = known.fields_of-self.field-0 in
+    ap (λ it. eqb_ℤ it (pos 0)) (low_seven word) ∙ is_zero (modulo word (2 ^ 32) % 128)
+    ∙ ap has_exited (sym known.fields_of-self.is)
+
+pub process-status-impl-ExitStatus-code-returns : needs.process-status-impl-ExitStatus-code-returns-goal
+process-status-impl-ExitStatus-code-returns known =
+    let word = known.fields_of-self.field-0 in
+    let same : known.args.self.now ≡ word = known.fields_of-self.is in
+    let tested : has_exited known.args.self.now ≡ known.exited.result = sym known.exited.ensures.value in
+    elim known.if-exited.branch [
+      | inl w ↦
+          w.value-is ∙ ap some (low_eight (floor_div word (2 ^ 8)) ∙ ap pos (next_eight word))
+          ∙ λ i. cond (sym (tested ∙ w.if-exited.is) i) (some (pos (modulo (sym same i) (2 ^ 32) / 256 % 256))) none
+      | inr w ↦
+          w.value-is
+          ∙ λ i. cond (sym (tested ∙ w.if-exited.is) i) (some (pos (modulo known.args.self.now (2 ^ 32) / 256 % 256))) none
+    ]

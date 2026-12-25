@@ -20,6 +20,9 @@ pub struct Once {
     state: AtomicU32,
 }
 
+/// Rust deprecated this in 1.38 for `Once::new`, which is `const`.
+pub const ONCE_INIT: Once = Once::new();
+
 impl Once {
     #[inline]
     pub const fn new() -> Once {

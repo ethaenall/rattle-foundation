@@ -1,8 +1,9 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- What the readers of `Framing` in `src/` need: a name compared byte by byte, and a number read digit by digit.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
-from Rattle.head.specs.Framing use ci_equal, ci_step
+from Rattle.head.specs.Framing use ci_equal, ci_step, decimal_from
+from Rattle.head.specs.Grammar use is_digit
 from native.Bool use eqb
 from native.List use drop, drop_of_length-le, get_elem?, length, length-drop, length-take, take
 from std.Bool use Bool, false, true
@@ -10,7 +11,7 @@ from std.List use List, [], ◌∷◌
 from std.Logic use ◌≢◌
 from std.Option use some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
-from Rattle.head.specs.Host use lower
+from Rattle.head.specs.Host use all_digits, lower
 -- The text between two positions, one byte at a time.
 pub window_next : (T : List ℕ) (at end x : ℕ) → at < end → get_elem? T at ≡ some x
     → take (end - at) (drop at T) ≡ x ∷ take (end - (at + 1)) (drop (at + 1) T)
@@ -56,3 +57,23 @@ ci_cons lit T k at end x y below gx gy low =
     let el = drop_next lit k gy in
     let st = ci_step y x (drop (k + 1) lit) (take (end - (at + 1)) (drop (at + 1) T)) in
     rw (ew, el, st, low) (grind)
+-- `i` is on the way from `at` to `end`, past digits alone, and `n` stands for them after `acc`: what is left says the
+-- same as the whole did.
+abbrev pub Carried : (T : List ℕ) (at end acc i n : ℕ) → Type 0
+Carried T at end acc i n =
+    (i ≤ end) × (decimal_from n (take (end - i) (drop i T)) ≡ decimal_from acc (take (end - at) (drop at T)))
+      × (all_digits (take (end - i) (drop i T)) ≡ all_digits (take (end - at) (drop at T)))
+pub carried_init : (T : List ℕ) (at end acc : ℕ) → at ≤ end → Carried T at end acc at acc
+carried_init T at end acc small = (small, refl, refl)
+pub carried_step : (T : List ℕ) (at end acc i n x : ℕ) → Carried T at end acc i n → i < end → get_elem? T i ≡ some x
+    → is_digit x ≡ true → Carried T at end acc (i + 1) (n * 10 + (x - 48))
+unfolding decimal_from all_digits
+carried_step T at end acc i n x here below found digit =
+    let w = window_next T i end x below found in
+    (omega only below, rw w at here.1, rw digit at (rw w at here.2))
+pub carried_end : (T : List ℕ) (at end acc i n : ℕ) → Carried T at end acc i n → end ≤ i
+    → (decimal_from acc (take (end - at) (drop at T)) ≡ n) × (all_digits (take (end - at) (drop at T)) ≡ true)
+unfolding decimal_from all_digits
+carried_end T at end acc i n here past =
+    let e0 : end - i ≡ 0 = omega only past in
+    (sym (rw e0 at here.1), sym (rw e0 at here.2))

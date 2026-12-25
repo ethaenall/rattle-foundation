@@ -9,8 +9,10 @@ It reads what Bazel did, and makes no proof of its own:
   bazel build //library/std //bazel:checked_linux_logic
   bazel aquery 'mnemonic("Rattle(Logic|Contracts|Theorem|Typing|Interface|Bodies)",
       deps(//library/std:std) + deps(//bazel:checked_linux_logic))' --output=jsonproto > aquery.json
-  make-prove-kit.py --execroot EXECROOT --aquery aquery.json --compiler build/rattle --out KIT
+  make-prove-kit.py --execroot EXECROOT --aquery aquery.json --compiler build/rattle --commit COMMIT --out KIT
 
+COMMIT is the full commit of the tree that Bazel built. Make the kit of a release after `bazel clean`, with no disk or remote cache:
+nothing here can tell a cached result from one that was made now.
 EXECROOT is Bazel's execution root (`bazel info execution_root`), which has the sources and `bazel-out`.
 The kit holds the steps that Bazel ran, as a recipe that `cargo rattle prove --recheck` replays from the
 texts; the sources that those steps read; and their results, which `cargo rattle prove` takes as they are.
@@ -20,6 +22,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -199,10 +202,12 @@ def main():
     p.add_argument("--aquery", required=True)
     p.add_argument("--compiler", required=True)
     p.add_argument("--out", required=True)
-    p.add_argument("--commit", default="")
+    p.add_argument("--commit", required=True)
     p.add_argument("--allow-newer-sources", action="store_true",
                    help="do not refuse a result that is older than a source (a checkout can touch sources)")
     args = p.parse_args()
+    if not re.fullmatch(r"[0-9a-f]{40}", args.commit):
+        die("--commit is %r, and has to be a full commit: 40 lower-case hex digits" % args.commit)
     root, out = os.path.abspath(args.execroot), os.path.abspath(args.out)
     if os.path.exists(out):
         die("%s is there already" % out)

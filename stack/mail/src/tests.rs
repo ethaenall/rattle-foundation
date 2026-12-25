@@ -716,3 +716,41 @@ fn a_header_over_the_line_limit_is_folded_not_refused() {
     let unfoldable = Message { subject: "s".repeat(2000), ..message };
     assert_eq!(unfoldable.build(), Err(MessageError::LineTooLong));
 }
+
+#[test]
+fn an_address_value_that_adds_or_swallows_a_recipient_is_refused() {
+    for value in [
+        "a@example.com, b@example.com",
+        "Doe, Jane <jane@example.com>",
+        "a@example.com; b@example.com",
+        "\"Jane <jane@example.com>",
+        "jane@example.com (at work",
+        "\"Jane\\\" <jane@example.com>",
+        "team: jane@example.com",
+        "Jane <jane@example.com",
+        "J\u{fc}rgen <a@example.com,b@example.com>",
+    ] {
+        for part in ["From", "To", "Cc"] {
+            let mut msg = basic_message();
+            match part {
+                "From" => msg.from = value.to_string(),
+                "To" => msg.to = vec![value.to_string()],
+                _ => msg.cc = vec![value.to_string()],
+            }
+            assert_eq!(msg.build(), Err(MessageError::NotOneAddress(part)), "{value}");
+        }
+    }
+    for value in [
+        "\"Doe, Jane\" <jane@example.com>",
+        "M\u{fc}ller, Jan <jan@example.com>",
+        "Jane <jane@example.com> (home, not work)",
+        "\"a \\\" , b\" <jane@example.com>",
+        "jane@[IPv6:2001:db8::1]",
+        "undisclosed-recipients:;",
+    ] {
+        let mut msg = basic_message();
+        msg.to = vec![value.to_string(), "next@example.com".to_string()];
+        let text = String::from_utf8(msg.build().unwrap_or_else(|e| panic!("{value}: {e:?}"))).unwrap();
+        assert!(text.contains(", next@example.com\r\n"), "{text}");
+    }
+}

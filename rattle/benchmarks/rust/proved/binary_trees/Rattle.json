@@ -1,0 +1,12 @@
+{
+  "name": "binary_trees",
+  "version": "0.1.0",
+  "crates": {
+    "binary_trees": {
+      "path": ".",
+      "deps": [
+        "std"
+      ]
+    }
+  }
+}

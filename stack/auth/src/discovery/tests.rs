@@ -32,6 +32,7 @@ fn a_whole_document_is_read() {
             jwks_uri: "https://keys.example.com/jwks".to_string(),
             client_auth: ClientAuth::Basic,
             pkce_s256: true,
+            iss_in_redirect: false,
         })
     );
 }
@@ -87,6 +88,24 @@ fn pkce_is_told_only_when_s256_is_listed() {
     let methods = r#""code_challenge_methods_supported":["plain","S256"]"#;
     assert_eq!(with(methods, r#""other":1"#).map(|d| d.pkce_s256), Ok(false));
     assert_eq!(with(methods, r#""code_challenge_methods_supported":["plain"]"#).map(|d| d.pkce_s256), Ok(false));
+}
+
+#[test]
+fn a_provider_that_names_itself_in_the_redirect_is_expected_there() {
+    use crate::oauth::{check_redirect, RedirectRefused, State};
+    let says = |value: &str| with(r#"{"issuer""#, &format!(r#"{{"authorization_response_iss_parameter_supported":{value},"issuer""#));
+    assert_eq!(read(DOCUMENT, ISSUER).unwrap().redirect_issuer(), None);
+    assert_eq!(says("false").unwrap().redirect_issuer(), None);
+    assert_eq!(says("true").unwrap().redirect_issuer(), Some(ISSUER));
+    for bad in ["null", "1", r#""true""#] {
+        assert_eq!(says(bad), Err(Refused::Malformed), "{bad}");
+    }
+    // What it is for: the redirect of another provider is refused.
+    let state = State::new(&[7; 32]).unwrap();
+    let back = |iss: &str| check_redirect(&format!("code=c&state={}{iss}", state.as_str()), &state, says("true").unwrap().redirect_issuer());
+    assert!(back("&iss=https%3A%2F%2Fid.example.com").is_ok());
+    assert_eq!(back("&iss=https%3A%2F%2Fother.example.com"), Err(RedirectRefused::Issuer));
+    assert_eq!(back(""), Err(RedirectRefused::Issuer));
 }
 
 #[test]

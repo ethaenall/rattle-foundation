@@ -208,14 +208,42 @@ mod sys {
     }
 }
 
-/// WebAssembly (WASI): no `mmap`, no `mprotect`. A reservation is the memory the module itself
-/// grows by (`memory.grow`), which hands out zeroed pages that stay unbacked until they are
-/// touched. It is all accessible at once, so `commit` does nothing, and it is never given back:
-/// a page is 64 KiB, and a module instance lives for one check.
+/// What a reservation is where there is no `mmap`: a zeroed block of the system allocator, a whole number of pages of 64 KiB, aligned to one. Released, it goes back to the allocator,
+/// which hands it out again (a WebAssembly module's own memory only grows, so it could not be given back to the host). It is compiled on WebAssembly, where it is used, and in the tests of
+/// any target, so that Miri can run it.
+#[cfg(any(target_family = "wasm", test))]
+pub(crate) mod allocator_map {
+    pub(crate) const PAGE: usize = 65536;
+    pub(crate) const ENOMEM: i32 = 48; // WASI's errno
+
+    fn layout(len: usize) -> Result<std::alloc::Layout, i32> {
+        let whole = len.div_ceil(PAGE).max(1).checked_mul(PAGE).ok_or(ENOMEM)?;
+        std::alloc::Layout::from_size_align(whole, PAGE).map_err(|_| ENOMEM)
+    }
+
+    pub(crate) fn reserve(len: usize) -> Result<*mut u8, i32> {
+        let layout = layout(len)?;
+        // SAFETY: the layout has a size above 0.
+        let p = unsafe { std::alloc::GlobalAlloc::alloc_zeroed(&std::alloc::System, layout) };
+        if p.is_null() { Err(ENOMEM) } else { Ok(p) }
+    }
+
+    /// # Safety
+    /// `p` and `len` are those of a reservation that `reserve` returned, whole, and not released yet.
+    pub(crate) unsafe fn release(p: *mut u8, len: usize) {
+        if let Ok(layout) = layout(len) {
+            // SAFETY: the range is a whole reservation of this length, made by `reserve` above.
+            unsafe { std::alloc::GlobalAlloc::dealloc(&std::alloc::System, p, layout) };
+        }
+    }
+}
+
+/// WebAssembly (WASI): no `mmap`, no `mprotect`. A reservation is a block of the system allocator
+/// (`allocator_map`): zeroed, and all accessible at once, so `commit` does nothing. Released, it
+/// goes back to the allocator.
 #[cfg(target_family = "wasm")]
 mod sys {
-    const PAGE: usize = 65536;
-    const ENOMEM: i32 = 48; // WASI's errno
+    use super::allocator_map::{ENOMEM, PAGE};
 
     /// What the module is told it may map: the same as in the other two crates that reserve
     /// (`antt-values`, `antt-judge`).
@@ -227,18 +255,8 @@ mod sys {
         errno == ENOMEM
     }
 
-    /// The module's memory cannot be given back to the host, so a reservation is a block of the system allocator (page-aligned, cleared): when it is released the allocator keeps it and hands it out again.
-    /// Without that a run that opens several sessions one after another would use up the module's memory with their tables.
-    fn layout(len: usize) -> Result<std::alloc::Layout, i32> {
-        std::alloc::Layout::from_size_align(len.div_ceil(PAGE).max(1) * PAGE, PAGE)
-            .map_err(|_| ENOMEM)
-    }
-
     pub(super) fn reserve(len: usize, _accessible: bool) -> Result<*mut u8, i32> {
-        let layout = layout(len)?;
-        // SAFETY: the layout has a size above 0.
-        let p = unsafe { std::alloc::GlobalAlloc::alloc_zeroed(&std::alloc::System, layout) };
-        if p.is_null() { Err(ENOMEM) } else { Ok(p) }
+        super::allocator_map::reserve(len)
     }
 
     /// # Safety
@@ -248,12 +266,10 @@ mod sys {
     }
 
     /// # Safety
-    /// As for the other systems; the pages stay with the module.
+    /// As for the other systems: the range is a whole reservation.
     pub(super) unsafe fn release(p: *mut u8, len: usize) {
-        if let Ok(layout) = layout(len) {
-            // SAFETY: the range is a whole reservation of this length, made by `reserve` above.
-            unsafe { std::alloc::GlobalAlloc::dealloc(&std::alloc::System, p, layout) };
-        }
+        // SAFETY: the caller's.
+        unsafe { super::allocator_map::release(p, len) };
     }
 
     pub(super) fn page_size() -> usize {

@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 mod plain;
+mod renamed;
 mod updates;
 
 pub use plain::{
     Atomic, AtomicBool, AtomicI8, AtomicI16, AtomicI32, AtomicI64, AtomicIsize, AtomicPtr, AtomicU8, AtomicU16,
     AtomicU32, AtomicU64, AtomicUsize,
 };
+pub use renamed::{ATOMIC_BOOL_INIT, ATOMIC_ISIZE_INIT, ATOMIC_USIZE_INIT, spin_loop_hint};
 
 /// Every read acquires and every write releases, so only `SeqCst` differs from the rest.
 ///

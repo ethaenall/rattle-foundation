@@ -1,0 +1,288 @@
+//! A function of every shape that `rattle contract-list` has to list. Some of these contracts are false: the list says
+//! what a contract is, and not that it is proved.
+
+#![targets("x86_64-linux", "x86_64-windows")]
+#![never_panics]
+
+ghost { from Rattle.one_of_each.specs use half };
+
+mod dialect;
+mod marks;
+
+use std::marker::Model;
+
+/// A name of a type that means another one here. What a reader sees is not what the compiler proves.
+#[allow(non_camel_case_types)]
+type u8 = u64;
+
+pub type Pair<T> = (T, T);
+
+/// Its fields are what a clause sees.
+#[derive(Clone, Copy)]
+pub struct Point {
+    pub x: u8,
+    y: i32,
+}
+
+/// A number is what a clause sees, and a ghost field is its invariant.
+#[derive(Drop)]
+pub struct Even {
+    n: u32,
+    ghost even: { n % 2 ≡ 0 },
+}
+
+impl Model for Even {
+    ghost Value = { ℕ };
+    ghost Even = { λ n. n };
+}
+
+/// A ghost field without a model.
+#[derive(Drop)]
+pub struct Range {
+    pub low: u32,
+    pub high: u32,
+    ghost ordered: { low ≤ high },
+}
+
+#[derive(Clone, Copy)]
+pub enum Shape<const SIDES: usize> {
+    Dot,
+    Line(Point, Point),
+    Many { corners: [Point; SIDES] },
+}
+
+/// The number halfway between `a` and `b`, and how far it is from `a`.
+#[total]
+pub fn midpoint(a: u8, b: u8) -> (u8, u8)
+    requires { a ≤ b }
+    ensures lower { a ≤ result.0 }
+    ensures { result.1 ≡ half (b - a) }
+{
+    (a + (b - a) / 2, (b - a) / 2)
+}
+
+/// `"` and `\` and more than one line in a clause have to come out right.
+pub fn quotes(text: &str) -> bool
+    ensures {
+        -- a comment with "quotes" and a \ in it
+        (result ≡ true) ⊎ (result ≡ false)
+    }
+{
+    text.len() > 2
+}
+
+pub fn swap<T: Copy, const N: usize>(items: &mut [T; N], first: usize, mut second: usize) -> Option<T>
+where
+    T: PartialEq,
+    requires first { first < N } requires second { second < N }
+    ensures { length items.new ≡ length items.old }
+{
+    second = second % N;
+    let kept = items[first];
+    items[first] = items[second];
+    items[second] = kept;
+    Some(kept)
+}
+
+fn sum<I: Iterator<Item = u32>>(items: I) -> u32
+where
+    I: Drop,
+{
+    let mut total = 0u32;
+    for it in items {
+        total = total.wrapping_add(it);
+    }
+    total
+}
+
+pub fn first_of<I>(mut items: I) -> Option<I::Item>
+where
+    I: Iterator + Drop,
+    I::Item: Clone,
+{
+    items.next()
+}
+
+#[partial]
+pub async fn later(point: Point, pair: Pair<u8>) -> Pair<u8>
+    canceled { ⊤ }
+    ensures { result ≡ pair }
+{
+    let _ = point;
+    pair
+}
+
+/// A clause can't name a part of a pattern, so a function with one has no clause.
+pub fn difference((left, right): Pair<u8>) -> u8 {
+    left.abs_diff(right)
+}
+
+/// # Safety
+///
+/// `size` bytes at `place` have to belong to the caller.
+pub unsafe fn keep(_place: *mut core::primitive::u8, _size: usize)
+    requires* { specs.bytes_at _place _size }
+    ensures* { specs.bytes_at _place _size }
+{
+}
+
+pub const fn smaller(shape: Shape<3>, handler: fn(u32, &str) -> bool) -> Shape<3> {
+    let _ = handler;
+    shape
+}
+
+impl Even {
+    #[total]
+    pub fn new() -> Even
+        ensures { result ≡ 0 }
+    {
+        Even { n: 0 }
+    }
+
+    pub(crate) fn get(&self) -> u32
+        ensures value { result ≡ self.now }
+    {
+        self.n
+    }
+
+    pub fn grow(&mut self, by: Even)
+        requires { self.old + by < 2 ^ 32 }
+        ensures { self.new ≡ self.old + by }
+    {
+        self.n += by.n;
+    }
+}
+
+pub trait Score {
+    ghost value: { Self → ℕ };
+
+    fn add_to(&self, total: u32) -> u32
+        requires { total < 100 }
+        ensures { result ≡ total + value self.now };
+
+    fn score(&self) -> u32
+        ensures { result ≡ value self.now };
+
+    fn double(&self) -> u32 {
+        self.score().wrapping_mul(2)
+    }
+}
+
+impl Score for Range {
+    ghost value = { λ it. it.high };
+
+    /// Its clauses are the trait's, and so are the names in them.
+    fn add_to(&self, before: u32) -> u32 {
+        before + self.high
+    }
+
+    fn score(&self) -> u32 {
+        self.high
+    }
+}
+
+/// Another crate's trait has the contract of its `next`.
+#[derive(Drop)]
+pub struct Countdown {
+    left: u32,
+}
+
+impl Iterator for Countdown {
+    type Item = u32;
+
+    ghost next_gives = { λ _ _ _. Lift ⊤ };
+
+    fn next(&mut self) -> Option<u32> {
+        self.left = self.left.checked_sub(1)?;
+        Some(self.left)
+    }
+}
+
+impl Countdown {
+    pub fn lend<'a>(&'a mut self) -> &'a mut u32 {
+        &mut self.left
+    }
+
+    pub fn stay(&pin mut self) {}
+}
+
+pub fn pairs<I>(items: I) -> (I, u32)
+where
+    I: DoubleEndedIterator<Item = (u8, Point)> + Drop,
+{
+    (items, line!())
+}
+
+/// What stands in `NOTICE` belongs to the crate, and `file` is only a name here.
+pub const NOTICE: &str = include_str!("notice.txt");
+
+macro_rules! place {
+    () => {
+        concat!(file!(), " in ", module_path!())
+    };
+}
+
+pub fn place(file: bool) -> &'static str {
+    // file!() in a comment, and "line!()" in a string
+    if !file { "line!()" } else { place!() }
+}
+
+/// `Ord` takes the hidden type itself.
+pub fn ordered(number: u32) -> Option<impl Ord + Copy> {
+    Some(number)
+}
+
+macro_rules! limited {
+    ($name:ident, $ty:ty, $most:literal, $spec:expr) => {
+        /// At most `$most`.
+        #[total]
+        pub fn $name(number: $ty, list: &mut Vec<$ty>) -> $ty
+            ensures small { result ≤ $most }
+            ensures { $spec result ≤ $most }
+        {
+            let _ = list;
+            if number > $most { $most } else { number }
+        }
+    };
+}
+
+limited!(at_most_ten, u32, 10, specs::half);
+limited!(at_most_nine, u8, 9, specs::half);
+
+unsafe extern "C" {
+    safe fn getpid() -> i32
+        ensures { ⊤ };
+}
+
+pub extern "C" fn called_from_c(number: u32) -> u32 {
+    /// A function inside another one.
+    fn inner(number: impl Into<u32>) -> u32
+        ensures { ⊤ }
+    {
+        number.into()
+    }
+
+    inner(number)
+}
+
+pub fn boxed(shape: Box<dyn Score + Drop>) -> impl Iterator<Item = u32> + Drop {
+    let _ = shape;
+    0..3
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only the tests call it.
+    pub fn helper(number: u32) -> u32
+        ensures { result ≡ number }
+    {
+        number
+    }
+
+    #[test]
+    fn midpoint_of_equal() {
+        assert_eq!(midpoint(helper(3) as u64, 3).0, 3);
+    }
+}

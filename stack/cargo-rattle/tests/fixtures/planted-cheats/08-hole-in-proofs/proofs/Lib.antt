@@ -1,0 +1,12 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.planted_base.crate.needs {𝓁} use
+    bounded_add-returns-clause-exact-goal
+
+pub bounded_add-returns-clause-exact : bounded_add-returns-clause-exact-goal
+bounded_add-returns-clause-exact known = ?

@@ -7,6 +7,7 @@
 import contextlib
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -52,6 +53,26 @@ class Generate(unittest.TestCase):
         self.assertNotIn("Traceback", result.stdout + result.stderr)
         self.assertEqual(len((result.stdout + result.stderr).splitlines()), 1)
 
+    def test_the_groups_are_named_in_the_usage_and_by_the_help(self):
+        result = self.run_script("--help")
+        self.assertIn("usage: generate.py SEED [GROUP,GROUP,...|none]", result.stdout)
+        for group in generate.FEATURES:
+            self.assertIn(group, result.stdout)
+
+    def test_a_seed_and_groups_give_the_same_program_as_the_function(self):
+        for seed, groups in ((3, "ints,floats"), (5, "none")):
+            result = self.run_script(str(seed), groups)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            only = [g for g in groups.split(",") if g != "none"]
+            self.assertEqual(result.stdout.replace("\r\n", "\n"), generate.generate(seed, only))
+
+    def test_an_unknown_group_or_too_many_arguments_is_a_one_line_error(self):
+        for args in (("3", "ints,nope"), ("3", "ints", "floats")):
+            result = self.run_script(*args)
+            self.assertEqual(result.returncode, 2, args)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertEqual(len((result.stdout + result.stderr).splitlines()), 1, args)
+
     def test_a_seed_gives_the_same_program_in_another_process(self):
         for seed in (0, 17):
             texts = {subprocess.run([sys.executable, "-B", str(HERE / "generate.py"), str(seed)], capture_output=True,
@@ -63,18 +84,59 @@ class Generate(unittest.TestCase):
         self.assertEqual(len({generate.generate(seed) for seed in range(20)}), 20)
 
     def test_the_programs_together_use_each_construct(self):
-        text = "".join(generate.generate(seed) for seed in range(40))
+        text = "".join(generate.generate(seed) for seed in range(100))
         for part in ("struct S0", "enum E0", "Vec<", "match ", "loop {", "while ", "for ", ".wrapping_", ".checked_",
                      ".push(", ".iter_mut()", "return ", "break 'l", "continue 'l", ".unwrap()"):
             self.assertIn(part, text)
 
+    GROUPS = {"ints": ("u128", "i128", "usize", "isize"), "intops": (".leading_zeros()", ".abs_diff(", ".rem_euclid(", "from_be_bytes"),
+              "floats": ("f64", ".sqrt()", "fb64(", ".mul_add("), "refs": ("let r = &mut", "std::mem::swap(", ".split_at_mut("),
+              "slices": ("@ ..", ".partition_point(", "let [d", ".windows(2)"), "strings": ("String::from(", ".parse::<", ".char_indices()"),
+              "fmt": ("{:#?}", "{:x}", "derive(Clone, Copy, Debug)"), "closures": ("|z: ", ".inspect(|x|", "move |z"),
+              "traits": ("trait Acc0", "impl Iterator for Count0", "partial_cmp"), "dyn": ("Box<dyn Animal>", "Rc::downgrade", "make("),
+              "drop": ("impl Drop for D", "drop(", "mem::forget"), "order": ("fn tv<X>", "tv(", "let mut x"),
+              "consts": ("const K0", "static TABLE", "const fn cf0"), "atomics": ("compare_exchange(", "fetch_update", "Ordering::SeqCst"),
+              "collections": ("BinaryHeap", "BTreeMap", "HashMap"), "unsafe": ("write_unaligned", "as_mut_ptr()", "unsafe {"),
+              "layout": ("offset_of!", "size_of::<", "#[repr(C)]"), "patterns": ("enum Pm0", " @ ", "Pm0::V"),
+              "abi": ("fn af0(", "fn(", "arec("), "kernels": ('println!("k',),
+              "counted": (".map_while(", "|acc: &mut", ".inspect(|&x", ".step_by("),
+              "captures": ("move || {", "= |x", "move |x")}
+
+    def test_every_group_is_tested_and_a_group_alone_makes_its_constructs(self):
+        self.assertEqual(sorted(self.GROUPS), sorted(generate.FEATURES))
+        for group, parts in self.GROUPS.items():
+            text = "".join(generate.generate(seed, [group]) for seed in range(60))
+            for part in parts:
+                self.assertIn(part, text, group)
+            self.assertNotIn(parts[0], "".join(generate.generate(seed, []) for seed in range(60)), group)
+
+    def test_zip_comes_before_any_closure_with_an_effect_in_the_counted_chains(self):
+        for seed in range(150):
+            for line in generate.generate(seed, ["counted"]).splitlines():
+                if ".zip(" in line:
+                    before = line[:line.index(".zip(")]
+                    self.assertNotRegex(before, r"\.(map|inspect)\(")
+
+    def test_leaving_a_group_out_changes_no_other_choice_of_the_seed(self):
+        for seed in range(20):
+            self.assertEqual(generate.Generator(seed).risky, generate.Generator(seed, []).risky)
+            self.assertEqual(generate.generate(seed, []), generate.generate(seed, []))
+
+    def test_the_arguments_of_a_call_hide_no_name_of_the_state(self):
+        # Seed 1760 passed a struct as `a4`, which hid the array `a4` that the next statement indexed (rustc: E0608).
+        for seed in list(range(300)) + [1760]:
+            text = generate.generate(seed)
+            state = set(re.findall(r"\blet mut ([a-z]+\d+)\b", text))
+            for name in re.findall(r"\blet ([a-z]+\d+) =", text):
+                self.assertNotIn(name, state, f"seed {seed}")
+
     @unittest.skipUnless(shutil.which("rustc"), "rustc is needed")
     def test_rustc_accepts_the_programs_and_they_end(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
-            for seed in range(6):
-                Path(work, "p.rs").write_text(generate.generate(seed), encoding="utf-8")
+            for seed, only in [(1760, None)] + [(s, None) for s in range(6)] + [(s, [g]) for g in generate.FEATURES for s in range(2)]:
+                Path(work, "p.rs").write_text(generate.generate(seed, only), encoding="utf-8")
                 built = run.limited(["rustc", *run.RUSTC_FLAGS, "p.rs", "-o", "p" + run.EXE], work, 300)
-                self.assertEqual(built.status, 0, built.err.decode())
+                self.assertEqual(built.status, 0, f"seed {seed} {only}: " + built.err.decode())
                 got = run.limited([str(Path(work, "p" + run.EXE))], work, 30)
                 self.assertIn(got.status, (0, 101))
                 self.assertTrue(got.out or got.status == 101)
@@ -93,6 +155,18 @@ class Difference(unittest.TestCase):
 
     def test_the_documented_status_of_a_panic_is_no_difference(self):
         self.assertIsNone(run.difference(ran(101, err=RUSTC_PANIC), ran(run.RATTLE_PANIC[0], err=RATTLE_PANIC)))
+
+    def test_a_panic_in_128_bit_arithmetic_has_no_place_but_the_message(self):
+        reference = ran(101, err=RUSTC_PANIC)
+        self.assertIsNone(run.difference(reference, ran(run.RATTLE_PANIC[0], err=b"panicked: attempt to add with overflow\n")))
+        self.assertIn("panic", run.difference(reference, ran(run.RATTLE_PANIC[0], err=b"panicked: attempt to subtract with overflow\n")))
+
+    def test_a_signed_128_bit_division_says_zero_and_overflow_in_one_message(self):
+        divide = RUSTC_PANIC.replace(b"attempt to add with overflow", b"attempt to divide with overflow")
+        merged = b"panicked: attempt to divide by zero, or with overflow\n"
+        self.assertIsNone(run.difference(ran(101, err=divide), ran(run.RATTLE_PANIC[0], err=merged)))
+        self.assertIsNone(run.difference(ran(101, err=divide.replace(b"with overflow", b"by zero")), ran(run.RATTLE_PANIC[0], err=merged)))
+        self.assertIn("panic", run.difference(ran(101, err=RUSTC_PANIC), ran(run.RATTLE_PANIC[0], err=merged)))
 
     def test_a_panic_must_be_the_same_one(self):
         reference = ran(101, err=RUSTC_PANIC)
@@ -133,15 +207,17 @@ class Run(unittest.TestCase):
             return status, said.getvalue(), kept
 
     def test_no_difference(self):
-        status, said, kept = self.campaign(extra=["--o3-every", "2"])
+        status, said, kept = self.campaign(extra=["--o3-every", "2", "--baseline-every", "2", "--whole-program-every", "1"])
         self.assertEqual((status, kept), (0, []))
         self.assertRegex(said, r"-O3 +same +1\b")
-        self.assertRegex(said, r"baseline +same +2\b")
+        self.assertRegex(said, r"--baseline +same +1\b")
+        self.assertRegex(said, r"-O3 --whole-program +same +2\b")
+        self.assertRegex(said, r"default +same +2\b")
 
     def test_a_difference_keeps_the_seed_and_the_file(self):
         status, said, kept = self.campaign(rattle_run=ran(out=b"2\n"))
         self.assertEqual(status, 1)
-        self.assertIn("seed 1: baseline differs", said)
+        self.assertIn("seed 1: default differs", said)
         self.assertEqual(kept[:3], ["seed-0/p.rs", "seed-0/p.rt", "seed-0/report.txt"])
 
     def test_a_refused_program_is_no_miscompilation(self):

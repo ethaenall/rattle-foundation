@@ -191,6 +191,7 @@ class Depths(test_prove.ProveBase):
 
     def test_clean_with_target_dir_removes_what_is_named_and_the_links_inside_it(self):
         own = self.tmp / "own"
+        write(own / "release/.fingerprint/keep.txt", "x")  # the sign of a folder that cargo rattle made
         write(own / "release/keep.txt", "x")
         if not make_link(own / "release" / "inner", self.victim):
             self.skipTest("this system does not allow a link here")

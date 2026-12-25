@@ -14,43 +14,25 @@ use std::sync::atomic::Ordering::{Relaxed, Release};
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize};
 use std::sync::{Arc, Mutex};
 
-/// WebAssembly (WASI) has none of these calls: what the code asks of them is done here, with the
-/// memory the module grows by (`memory.grow`: zeroed pages that stay unbacked until touched). A
-/// mapping is never given back, since a module instance lives for one check. The module is
-/// told it may map `SPACE` bytes (as a process under `ulimit -v` is), so everything that sizes
-/// itself to the address space (the term arena above all) sizes itself to fit a browser tab.
-#[cfg(target_family = "wasm")]
-mod libc {
-    pub use std::ffi::{c_int, c_void};
+/// What the system's `mmap` and `munmap` do for this code, done by the system allocator: a mapping is a zeroed, page-aligned block of it, and an unmapped one goes back to it and is
+/// handed out again. (A WebAssembly module's own memory only grows, so an address space of its own, given back by the host, does not exist.) It is compiled on WebAssembly,
+/// where it is used, and in the tests of any target, so that Miri can run it.
+#[cfg(any(target_family = "wasm", test))]
+mod allocator_map {
+    use std::ffi::{c_int, c_void};
 
-    pub const SPACE: u64 = 512 << 20;
     pub const MAP_FAILED: *mut c_void = std::ptr::without_provenance_mut(usize::MAX);
-    pub const MAP_PRIVATE: c_int = 0;
-    pub const MAP_ANON: c_int = 0;
-    pub const MAP_NORESERVE: c_int = 0;
-    pub const PROT_READ: c_int = 0;
-    pub const PROT_WRITE: c_int = 0;
-    pub const MADV_FREE: c_int = 0;
-    pub const RLIMIT_AS: c_int = 0;
-    pub const RLIMIT_DATA: c_int = 0;
-    pub const _SC_PAGESIZE: c_int = 0;
 
-    #[expect(non_camel_case_types)]
-    pub struct rlimit {
-        pub rlim_cur: u64,
-        #[expect(dead_code)]
-        pub rlim_max: u64,
-    }
-
-    /// The module's memory cannot be given back to the host, so a mapping is a block of the system allocator (page-aligned, cleared): when it is released the allocator keeps it and hands it out again.
-    /// Without that a run that opens several sessions one after another would use up the module's memory with their tables.
     fn layout(bytes: usize) -> std::alloc::Layout {
-        // 65536 is a power of two, and a size that is too large for it is refused by the caller's check below.
+        // 65536 is a power of two, and a size too large for it is refused by `mmap` before.
         std::alloc::Layout::from_size_align(bytes.max(1), 65536)
             .unwrap_or_else(|_| std::process::abort())
     }
 
     /// A new mapping from the allocator; none at a given address.
+    ///
+    /// # Safety
+    /// As `mmap`'s: the arguments other than the first two are not looked at.
     pub unsafe fn mmap(
         at: *mut c_void,
         bytes: usize,
@@ -68,10 +50,39 @@ mod libc {
         if p.is_null() { MAP_FAILED } else { p.cast() }
     }
 
+    /// # Safety
+    /// `at` and `bytes` are those of a mapping that `mmap` returned, whole, and not unmapped yet.
     pub unsafe fn munmap(at: *mut c_void, bytes: usize) -> c_int {
         // SAFETY: the caller gives back a whole mapping of this size, made by `mmap` above.
         unsafe { std::alloc::GlobalAlloc::dealloc(&std::alloc::System, at.cast(), layout(bytes)) };
         0
+    }
+}
+
+/// WebAssembly (WASI) has none of the calls of `libc` that this file makes: what the code asks of them is done here, `mmap` and `munmap` by `allocator_map`. The module is
+/// told it may map `SPACE` bytes (as a process under `ulimit -v` is), so everything that sizes
+/// itself to the address space (the term arena above all) sizes itself to fit a browser tab.
+#[cfg(target_family = "wasm")]
+mod libc {
+    pub use std::ffi::{c_int, c_void};
+
+    pub const SPACE: u64 = 512 << 20;
+    pub use super::allocator_map::{MAP_FAILED, mmap, munmap};
+    pub const MAP_PRIVATE: c_int = 0;
+    pub const MAP_ANON: c_int = 0;
+    pub const MAP_NORESERVE: c_int = 0;
+    pub const PROT_READ: c_int = 0;
+    pub const PROT_WRITE: c_int = 0;
+    pub const MADV_FREE: c_int = 0;
+    pub const RLIMIT_AS: c_int = 0;
+    pub const RLIMIT_DATA: c_int = 0;
+    pub const _SC_PAGESIZE: c_int = 0;
+
+    #[expect(non_camel_case_types)]
+    pub struct rlimit {
+        pub rlim_cur: u64,
+        #[expect(dead_code)]
+        pub rlim_max: u64,
     }
 
     pub unsafe fn madvise(_: *mut c_void, _: usize, _: c_int) -> c_int {
@@ -864,5 +875,35 @@ mod tests {
         release(&room.all()[3..5000]);
         let zero = |k: usize| room.at(k).get() == 0;
         assert!((0..1 << 15).all(|k| zero(k) == (3..5000).contains(&k)));
+    }
+
+    /// What `mmap` and `munmap` are on WebAssembly (`allocator_map`), run on the host.
+    #[test]
+    fn a_mapping_from_the_allocator_is_zeroed_aligned_and_reused_clean() {
+        use super::allocator_map::{MAP_FAILED, mmap, munmap};
+        let bytes = 65536 + 17;
+        for _ in 0..3 {
+            // SAFETY: an anonymous mapping, at no address.
+            let p = unsafe { mmap(std::ptr::null_mut(), bytes, 0, 0, -1, 0) };
+            assert_ne!(p, MAP_FAILED);
+            assert_eq!(p as usize % 65536, 0);
+            // SAFETY: `bytes` bytes, zeroed, and nobody else has them.
+            let all = unsafe { std::slice::from_raw_parts_mut(p.cast::<u8>(), bytes) };
+            assert!(all.iter().all(|&b| b == 0));
+            all.fill(0xAB);
+            // SAFETY: the whole mapping, once.
+            assert_eq!(unsafe { munmap(p, bytes) }, 0);
+        }
+        // SAFETY: a request at an address, and one too large for any allocator.
+        unsafe {
+            assert_eq!(
+                mmap(std::ptr::dangling_mut(), bytes, 0, 0, -1, 0),
+                MAP_FAILED
+            );
+            assert_eq!(
+                mmap(std::ptr::null_mut(), usize::MAX, 0, 0, -1, 0),
+                MAP_FAILED
+            );
+        }
     }
 }

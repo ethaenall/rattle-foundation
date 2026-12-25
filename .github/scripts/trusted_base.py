@@ -88,6 +88,13 @@ def trusted(path, pats):
     return False
 
 
+def looks_trusted(path, pats):
+    """As `trusted`, but `antt/.Cargo` is `antt/.cargo` too, as it is on a disk that sees no difference. And so is a
+    link or a file with the name of a trusted folder: a link `antt/.cargo` brings a folder from anywhere."""
+    pats = [pat.casefold() for pat in pats]
+    return any(trusted(it, pats) for it in (path.casefold(), path.casefold() + "/"))
+
+
 def owners(path, text=None):
     """The owners GitHub gives path: those of the last CODEOWNERS line matching it."""
     if text is None:
@@ -129,7 +136,7 @@ def main(argv):
         return 2
     if argv[:1] == ["--paths"]:
         for p in argv[1:]:
-            if trusted(p, pats):
+            if looks_trusted(p, pats):
                 print(p)
         return 0
     if len(argv) != 2:
@@ -139,7 +146,7 @@ def main(argv):
     if files is None:
         print("trusted-base: the PR does not merge cleanly into its base; merge main into it first")
         return 1
-    hit = [f for f in files if trusted(f, pats)]
+    hit = [f for f in files if looks_trusted(f, pats)]
     print(f"trusted-base: {len(files)} files changed, {len(hit)} in the trusted base")
     if not hit:
         return 0

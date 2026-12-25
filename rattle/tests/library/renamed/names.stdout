@@ -1,0 +1,17 @@
+true 1
+Ok("text") Ok(24)
+8 2
+(17, 0, 0) true
+4 2
+4 Ok('È')
+Ok('x')
+65 Z
+Ok(1)
+"os"
+[111, 110, 101, 32, 50, 32] [111, 110, 101, 50]
+[111, 110, 101, 44, 32, 50, 44, 32]
+[1, 2, 0, 0, 3] [1, 2, 3]
+["a"] ["a"] []
+Builder { name: None, stack_size: None, no_hooks: false }
+Builder { name: Some("worker"), stack_size: Some(1048576), no_hooks: false }
+Some(6)

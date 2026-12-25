@@ -147,6 +147,8 @@ def _sources(crate):
         path, folder = folders.pop()
         for name in [it.basename for it in folder.readdir()]:
             file = _child(folder, name)
+            if "=" in name:
+                fail("%s has an `=` in its name. The compiler is given a file as NAME=PATH and can't tell which `=` ends the name: rename the file or the folder" % file)
             if name.lower() in _BUILD_FILES or name.endswith(".bzl"):
                 fail("%s is a file for Bazel, which a package can't have" % file)
             if file.is_dir:

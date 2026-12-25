@@ -118,6 +118,31 @@ fn a_gradient_keeps_its_order_and_its_ends() {
 }
 
 #[test]
+fn a_narrow_high_picture_takes_no_more_memory_than_its_sizes_say() {
+    // Across first, these ask for a terabyte in between.
+    let image = picture(1, 1 << 16, |_, _| [10, 200, 30, 255]);
+    let wide = resize(&image, 1 << 20, 1).unwrap();
+    assert!(wide.pixels().chunks(4).all(|p| p == [10, 200, 30, 255]));
+    let flat = picture(1 << 16, 1, |_, _| [10, 200, 30, 255]);
+    let high = resize(&flat, 1, 1 << 20).unwrap();
+    assert!(high.pixels().chunks(4).all(|p| p == [10, 200, 30, 255]));
+    // Both ways weigh alike: the picture on its side gives the result on its side.
+    let ramp = picture(1, 1 << 16, |_, y| [(y >> 8) as u8, 9, 9, 255]);
+    let side = picture(1 << 16, 1, |x, _| [(x >> 8) as u8, 9, 9, 255]);
+    let (down, across) = (resize(&ramp, 2000, 3).unwrap(), resize(&side, 3, 2000).unwrap());
+    let at = |image: &Image, x: u32, y: u32| image.pixels()[(y * image.width() + x) as usize * 4];
+    assert!((0..3).all(|k| at(&down, 1000, k) == at(&across, k, 1000)));
+}
+
+#[test]
+fn the_height_of_a_very_narrow_picture_is_cut_and_does_not_wrap() {
+    let image = picture(1, 1 << 17, |_, _| [0; 4]);
+    assert_eq!(height_for(&image, 1 << 15), u32::MAX);
+    assert_eq!(height_for(&image, (1 << 15) - 1), 4_294_836_224);
+    assert_eq!(resize(&image, 1 << 15, u32::MAX), None);
+}
+
+#[test]
 fn the_icc_profile_is_kept_and_the_shape_is_kept_by_height_for() {
     let image = picture(40, 30, |_, _| [1, 2, 3, 255]).with_icc(Some(vec![7; 10]));
     assert_eq!(resize(&image, 20, 15).unwrap().icc(), Some(&[7u8; 10][..]));

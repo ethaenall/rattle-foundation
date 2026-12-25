@@ -5,7 +5,7 @@
 //! Each level splits a block of codes into smaller ones, and blocks that are alike are stored once.
 
 #[inline]
-pub(crate) fn properties(character: char) -> u8 {
+pub(crate) const fn properties(character: char) -> u8 {
     let code = character as u32 as usize;
     let page = PAGE_OF[code / 4096] as usize;
     let row = ROW_OF[page * 32 + code / 128 % 32] as usize;

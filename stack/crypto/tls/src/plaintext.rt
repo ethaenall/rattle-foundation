@@ -24,6 +24,7 @@ pub enum ContentType {
 }
 
 impl ContentType {
+    #[total]
     pub fn from_u8(value: u8) -> Option<ContentType>
         ensures {
             (value ≡ 20 → result ≡ Some types.ChangeCipherSpec) × (value ≡ 21 → result ≡ Some types.Alert)
@@ -40,6 +41,7 @@ impl ContentType {
         }
     }
 
+    #[total]
     pub const fn to_u8(self) -> u8
         ensures {
             (self ≡ types.ChangeCipherSpec → result ≡ 20) × (self ≡ types.Alert → result ≡ 21)

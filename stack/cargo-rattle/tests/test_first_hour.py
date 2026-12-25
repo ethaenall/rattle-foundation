@@ -62,12 +62,18 @@ class RunEnd(Base):
         self.build(folder)
 
         class Done:
-            def __init__(self, *a, **k):
-                pass
-
             def wait(self):
                 return -4
-        with mock.patch.object(cargo_rattle.subprocess, "Popen", Done):
+
+        real = cargo_rattle.subprocess.Popen
+
+        def start(argv, **options):
+            """The program (started without options) ends by the signal; the compiler, asked for its version, runs."""
+            return real(argv, **options) if options else Done()
+
+        # No age is old enough here, so that the version is asked for in each run and not only on a slow machine.
+        with mock.patch.object(cargo_rattle, "_COMPILER_FACTS_AGE_NS", 1 << 62), \
+                mock.patch.object(cargo_rattle.subprocess, "Popen", start):
             code, _, err = self.run_in(folder, "run", "--compiler", str(self.compiler))
         self.assertIn("(signal: 4, SIGILL)", err)
         self.assertIn("starts with `panicked`", err)

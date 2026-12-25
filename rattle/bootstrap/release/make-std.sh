@@ -12,6 +12,7 @@
 #   NAME.rti  the interface          NAME.rtc  the layouts that other crates' code needs
 #   NAME.rtb  the bodies             NAME.rtg  the generic and inline bodies that other crates may copy
 #   NAME.rto  the object at -O3      NAME.rts  a link to it, which `rattle build` links
+# and contracts.jsonl, the contracts of the traits' methods, which `cargo rattle contracts` copies to each `impl` of them.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 [ $# -ge 1 ] && [ -f "$1/bootstrap/steps.sh" ] || { echo "usage: make-std.sh SOURCES [OUT]   (SOURCES is the rattle/ folder of a checkout)" >&2; exit 2; }
@@ -25,6 +26,7 @@ source bootstrap/steps.sh
 set +u
 
 below=()
+: > "$out/contracts.jsonl"
 for crate in $(crates library/std); do
   n=$(name "$crate")
   options=()
@@ -39,4 +41,7 @@ for crate in $(crates library/std); do
   "$compiler" object "${common[@]}" --output "$out/$n.rto" -O3 --threads "$(nproc)" "$out/$n.rtb" "${below[@]}" 2> >(sed '/no theorem covers it/d' >&2)
   ln -sfn "$n.rto" "$out/$n.rts"
   below+=("$out/$n.rtb")
+  "$compiler" contract-list "${common[@]}" --output "$out/$n.contracts" "${options[@]}" "$(root "$crate")"
+  sed -n '/"owner":{"kind":"trait"/p' "$out/$n.contracts" >> "$out/contracts.jsonl"
+  rm "$out/$n.contracts"
 done

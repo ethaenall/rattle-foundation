@@ -1,0 +1,9 @@
+#![targets("x86_64-linux")]
+
+/// The sum of three bytes.
+#[total]
+pub fn sum3(a: u8, b: u8, c: u8) -> u16
+    ensures { result ≡ a + b + c }
+{
+    a as u16 + b as u16 + a as u16
+}

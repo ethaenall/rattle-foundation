@@ -28,6 +28,27 @@ fn head(request_line: &str, headers: &[&str]) -> Request {
     }
 }
 
+/// The ```rust blocks of this crate's README, which stands outside `src`, where Rattle's `include_str!` does not read.
+#[cfg(panic = "unwind")]
+fn examples() -> Vec<&'static str> {
+    let readme = include_str!("../../README.md");
+    readme.split("\n```rust\n").skip(1).map(|rest| rest.split_once("\n```").expect("the block has an end").0).collect()
+}
+
+#[cfg(panic = "unwind")]
+#[test]
+fn every_example_of_the_readme_checks_the_origin_before_it_takes_the_socket() {
+    let mut checked = 0;
+    for example in examples() {
+        let Some(accepted) = example.find("accept(") else { continue };
+        let answered = example.find(".response()").expect("an example that accepts a handshake answers it");
+        let origin = example.find(".origin_is_one_of(").or(example.find(".origin()"));
+        assert!(origin.is_some_and(|at| accepted < at && at < answered), "no check of the origin before the 101:\n{example}");
+        checked += 1;
+    }
+    assert_eq!(checked, 2, "the examples that accept a handshake");
+}
+
 /// The good request, and these headers as well.
 fn with(extra: &[&str]) -> Request {
     head("GET /chat HTTP/1.1", &[&GOOD[..], extra].concat())

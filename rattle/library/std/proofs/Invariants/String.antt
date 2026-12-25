@@ -10,6 +10,7 @@ from Rattle.alloc.specs.Lists use joined
 from Rattle.alloc.specs.Texts use HaveTexts
 from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.core.specs.Text.Utf8 use Encodes, encode_all
+from Rattle.core.specs.Text.Utf8Chunks use Chunk, YieldsChunk, marked
 from Rattle.core.specs.Traits.Iterator use Yields
 from Rattle.alloc.specs.Vec use Retains
 from RattleGenerated.Prelude use ⊤
@@ -32,6 +33,14 @@ string-splicing-sift g = record {
           × Keeps now.args.keep all kept
           × (take now.kept now.bytes.old ++ encode_all later ≡ encode_all kept);
   loop-read-measure = λ now. length now.args.bytes - now.read;
+}
+
+abbrev pub string-decoding-impl-String-from_utf8_lossy : asked_for.string-decoding-impl-String-from_utf8_lossy-given
+string-decoding-impl-String-from_utf8_lossy = record {
+  loop-chunk = λ now.
+      (chunks : List Chunk)
+      × Yields YieldsChunk now.args.bytes.now chunks now.chunk-iterator
+      × (now.text ≡ marked chunks);
 }
 
 -- The first part has nothing before it.

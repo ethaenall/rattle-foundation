@@ -35,4 +35,5 @@ record-last_nonzero = record {
   loop-at = λ now.
       (now.at ≤ length now.args.inner.now)
     × ((k : ℕ) → now.at ≤ k → item now.args.inner.now k ≡ 0);
+  loop-at-measure = λ now. now.at;
 }

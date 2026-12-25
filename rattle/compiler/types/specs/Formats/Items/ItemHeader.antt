@@ -2,6 +2,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
+from Rattle.encoding.specs.Formats.Bool use format as format_of_bool
 from Rattle.encoding.specs.Formats.ItemItemId use format as format_of_ItemId
 from Rattle.encoding.specs.Formats.Option use format as format_of_Option
 from Rattle.encoding.specs.Formats.Pair use format as format_of_Pair
@@ -31,6 +32,7 @@ format = do
   stage ← compact w64
   defines ← format_of_Option format_of_ItemId
   variant ← format_of_Option (format_of_Pair format_of_u32 format_of_u32)
+  is_matchable ← format_of_Option format_of_bool
   return (record {
     path = path;
     visibility = visibility;
@@ -42,4 +44,5 @@ format = do
     stage = stage;
     defines = defines;
     variant = variant;
+    is_matchable = is_matchable;
   })

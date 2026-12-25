@@ -1,0 +1,21 @@
+-- Copyright 2026 The Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The word that Linux's `wait4` writes for a child that ended.
+from RattleIntegers.Integer use pos, ℤ
+from Prim.Native.Nat use ◌%◌, ◌/◌
+from Rattle.core.specs.Numbers.Int use unsigned
+from native.Bool use eqb
+from std.Bool use Bool, cond
+from std.Option use Option, none, some
+
+abbrev pub is_success : ℤ → Bool
+is_success word = eqb (unsigned 32 word) 0
+
+-- And not by a signal.
+abbrev pub has_exited : ℤ → Bool
+has_exited word = eqb (unsigned 32 word % 128) 0
+
+-- What the child passed to `exit`, if it did.
+abbrev pub code : ℤ → Option ℤ
+code word = cond (has_exited word) (some (pos (unsigned 32 word / 256 % 256))) none

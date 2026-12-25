@@ -83,7 +83,8 @@ pub enum Failure {
     /// The signature is good but `exp` has passed: "log in again".
     Expired,
     /// Anything else: malformed, signed by no key here, another algorithm,
-    /// not yet valid, for another audience. Answer `invalid_token`.
+    /// not yet valid, for another audience, with no `exp`. Answer
+    /// `invalid_token`.
     Invalid,
 }
 
@@ -117,7 +118,9 @@ pub fn issue(keys: &Keys, claims: &[(&str, Value)], now: u64, lifetime: u64) -> 
 }
 
 /// The claims of `token`, an object, when a key here signed it with HS256
-/// and it is good at `now` under `policy`.
+/// and it is good at `now` under `policy`. A token has to say when it ends:
+/// `issue` writes an `exp` into each one, and one without (RFC 7519 leaves
+/// that open) comes from elsewhere and would be good for ever.
 pub fn verify(keys: &Keys, token: &str, now: u64, policy: &Policy) -> Result<Value, Failure> {
     if token.len() > MAX_TOKEN {
         return Err(Failure::Invalid);
@@ -153,10 +156,9 @@ pub fn verify(keys: &Keys, token: &str, now: u64, policy: &Policy) -> Result<Val
             return Err(Failure::Invalid);
         }
     }
-    if let Some(exp) = time(&claims, "exp")? {
-        if now >= exp.saturating_add(leeway) {
-            return Err(Failure::Expired);
-        }
+    let exp = time(&claims, "exp")?.ok_or(Failure::Invalid)?;
+    if now >= exp.saturating_add(leeway) {
+        return Err(Failure::Expired);
     }
     Ok(claims)
 }

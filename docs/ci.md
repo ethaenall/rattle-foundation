@@ -69,6 +69,13 @@ A long program with many tests is cut instead. `antt-elab`'s unit tests are one 
 
 The plan and the gate always come from the base of a pull request, so a change to `tools/ci/` or the workflows is judged by the old version: run `ci.yml` by hand on the branch (Actions, ci, Run workflow) to test the new one, and `ci-ok` on such a pull request says so.
 
+**The base of a pull request.** The plan is made from the base, so `ci-ok` is only an answer about the branch the pull request was checked against.
+`ci.yml` therefore also runs on `edited` when the base changed (a person's change of the base, or GitHub's own when the base branch is merged and
+deleted): the full plan is made again and replaces the older run. An edit of the title or the text starts a run that does nothing: its own
+concurrency group (nothing is cancelled), no job, and the check that would be `ci-ok` is named `ci-edit`, so the answer for the head commit stays
+the one of its last real run. `ci-ok` is red for any base but the default branch, with a sentence that says why; turning the pull request to the
+default branch starts the checks again.
+
 The one exception is the pull request that brings `tools/ci/` itself: its base has no such folder, so `plan` and `ci-ok` take the change's own copy and say so in their summary. That can happen once.
 
 ## The compiler
@@ -80,8 +87,20 @@ that somebody built before. There are three sources, and each trusts something d
 | Source | Trusts | Used for |
 |---|---|---|
 | the seed: one release asset, named with its sha256 in `tools/ci/compiler.json` | whoever can publish a release of this repository and whoever reviewed the pull request that wrote the sum | the first build, and the fallback |
-| the cache that only `main` writes: the compiler that `compiler.yml` (every push to `main`) built from the trees of that commit (`actions/cache`, key `rattle-compiler-SEED-STAMP`) | that workflow on `main`, which only a merged change can alter. A pull request run can read this cache and cannot write it: GitHub scopes what a pull request stores to its own merge ref | tests of a change that does not touch the compiler |
+| the cache that only `main` writes: the compiler that `compiler.yml` (every push to `main`) built from the trees of that commit (`actions/cache`, key `rattle-compiler-SEED-STAMP`) | that workflow on `main`, which only a merged change can alter. A pull request run reads this cache, and an entry of it is used only if main published its sum (below) | tests of a change that does not touch the compiler |
 | built in the run: `bootstrap.sh` given the cache's compiler (or the seed), stages 4 and 5 compared byte for byte | the given compiler, and the tree under test | a change to `rattle/compiler`, `rattle/bootstrap` or `rattle/reference` (job `rattle-compiler`) |
+
+**Who can write what the cache holds.** A pull request cannot write main's entries: what a pull request run stores is scoped to its own merge
+ref. But that ref is searched first when a later run of the same pull request restores, so an earlier push could have stored a compiler under
+the very key of main's, and the name of an entry says nothing about who stored it. For that reason a run of `compiler.yml` on main uploads two
+artifacts for each compiler it stores (`main-compiler-STAMP`, and `main-compiler-sha-STAMP-SUM` for its sha256), and a pull request uses a
+compiler out of the cache only if `tools/ci/compiler.py verify` finds its sha256 among them. Where an artifact comes from is part of what the
+API says about it, so only a successful push to the default branch of this repository, in `compiler.yml`, counts: nothing that a pull request,
+a fork or another workflow uploads. `rattle-stamp` calls an entry fresh only if such a sum exists (otherwise the run builds its own compiler);
+the Bazel action and the compiler action compare again before they use what they restored. An entry that was stored before the sums were
+published has none: the next run of `compiler.yml` on main reads it once and publishes its sum. What still catches a wrong compiler that gets
+past this: the night on `main` (`nightly.yml`) and the proof run before each release. The check is made for `pull_request` and `merge_group`
+runs only: on `main` and in the night the caches that can be read are main's own.
 
 **Which compiler judges a pull request.** The stamp is the hash of the git blob ids of every file that can change the compiler's
 executable (`is_input` in `tools/ci/compiler.py`, the one rule that also decides which change builds its own compiler; `plan.py`
@@ -200,8 +219,10 @@ sat in a shard of 102 proofs that took 134 minutes.
 `PASSED in 0.0s` because the proof is checked in the build, and the build prints no time per target. So every weight in
 `bazel_timings.json` comes from the time of whole shards, and it falls when a shard holds more targets (the closures are shared
 inside a shard): a proof costs 120 seconds in a shard of 19, 56 to 114 in a shard of 77 to 102; a test 8 to 12 seconds in a shard of
-156, 4.3 to 7 in a shard of about 450 (the by-hand run 51258369794 of this change, 10 shards: 32, 36, 40, 41, 42, 47, 51, 52 and 54 minutes for the nine that finished; the tenth was cancelled after more than 55; the red one failed only on `//compiler/cli/tests/recursion:rattle_test`, a known red of `main`) and 5 to 6.6 in a shard of 552. The defaults (100 seconds a proof, 7 a test) are scaled to the shard sizes that a pull request
-cuts and are not a measurement of one target; `packages` stays empty because no per-target time exists yet. A profile of another run, on a larger machine
+156, 4.3 to 7 in a shard of about 450 (the by-hand run 51258369794 of this change, 10 shards: 32, 36, 40, 41, 42, 47, 51, 52 and 54 minutes for the nine that finished; the tenth was cancelled after more than 55; the red one failed only on `//compiler/cli/tests/recursion:rattle_test`, a known red of `main`) and 5 to 6.6 in a shard of 552. The defaults (100 seconds a proof, 4 a test) are scaled to the shard sizes that a pull request
+cuts and are not a measurement of one target; `packages` stays empty. `targets` has the 49 slowest tests with times of their own,
+from the machine that builds the releases, so that they go to different shards: four of them met in one shard of pull request 424,
+which then ran into its limit of 120 minutes. A profile of another run, on a larger machine
 shared with other work, gives the own time of each theorem check (the longest: 651, 603, 368 and 334 seconds), but five theorems were
 red there, so it has no verdict test, and its seconds are inflated by the sharing: it was not used for weights.
 
@@ -241,7 +262,8 @@ A whole night is about 900 runner minutes (without the compiler job). The first 
 30 minutes on the clock; the plan has 20 jobs at once, so a pull request that was opened meanwhile waited for slots.
 
 - **The scheduled night (02:23 UTC) always runs.** It takes at most 8 of the 20 jobs (`max-parallel: 4` for the tests and 4 for
-  the proofs, shards of 90 minutes), so pull requests keep at least 12. Estimate, not measured: 900 runner minutes at 8 at a time
+  the proofs, shards of 90 minutes), and 4 more while the planted bugs of `stack/` run (`stack-controls`, `max-parallel: 4`, 14 parts
+  of about 9 minutes, so about 125 runner minutes more), so pull requests keep at least 8, and at least 12 outside that hour. Estimate, not measured: 900 runner minutes at 8 at a time
   is about two hours, plus the compiler (35 to 48 minutes) and the selection, so it should be through by about 06:00 UTC, well
   before the morning.
 - **A night started by hand looks first.** The job `changed` asks `lanes.py busy` whether a pull request that changes `rattle/`
@@ -273,6 +295,24 @@ compares the two compilers byte for byte; if they differ, the pull request says 
 changes only `compiler.json`, so that the diff is the address and the sum. A seed is never taken from a cache or from a pull
 request run.
 
+## The Windows package
+
+A workflow that runs by hand and once a week on `main`, not on a pull request (it tests a commit, not a change, and the queue of pull requests is full). It has `permissions: {}` at the top, `contents: read` in each job, no secret, and a test job that plants faults, so that a test that can no longer fail is seen. `tools/ci/test_windows_package_workflow.py` keeps this shape, and `tools/ci/controls.py` plants a bug against each part of it.
+
+**`windows-package.yml` builds `rattle-x86_64-windows.zip` from the tree and uses it.** It is four jobs in a chain, because the compiler is written in
+Rattle and has a Rust half for Windows ([`rattle/docs/windows.md`](../rattle/docs/windows.md)):
+
+| Job | Runs on | What it does | Measured, 4 CPUs and 16 GB |
+|---|---|---|---|
+| `compiler` | `ubuntu-24.04` | builds the compiler as `rattle-compiler` does (`.github/actions/compiler`), writes the shims and the sources that the DLL is built from (symlinks resolved, so nothing is checked out on Windows), and hands `windows.sh` what it reads of the build | the compiler 37 min from the preview 2 compiler, 9.6 GB of memory at most (stages 4 and 5 equal); the shims 5 s; the hand-over 197 MB |
+| `host` | `windows-2025` | `build.ps1` builds `rattle_host.dll` and checks it against the shims; `rustc` builds the launcher `cargo-rattle.exe` | 19 min on 4 of the processors of a loaded Windows Server 2025 |
+| `package` | `ubuntu-24.04` | `bootstrap/windows.sh` cross-builds `rattle.exe` and the library, `.github/scripts/windows_package.py` lays out the package, zips it and checks its layout and sums | `windows.sh` 31 s, 2.7 GB of memory; the zip is 51 MB |
+| `test` | `windows-2025` | `.github/scripts/windows_package_test.ps1` unpacks the zip as a person would: the sums, `rattle.exe --version`, `rattle/tests/windows/build` (the eight first programs at `--baseline` and `-O3`), `cargo-rattle new`, `run` and `build --release`, a program with an error that must be refused, and then three planted faults that the test must refuse | 2.8 min |
+
+The zip and its sha256 are an artifact of the run (30 days). It is a build of one commit for testing: it has no `rattle_format.exe` and no licenses of the
+Rust crates that are linked in, and its `BUILD-INFO.md` names the run. It is not a release and nothing publishes it: a release package is made and published by the
+maintainers. Signing the zip, and a release page that takes its Windows file from a run, need a package that GitHub builds, and this is the first step to one.
+
 ## The nightly run, and the lanes that run by themselves
 
 `nightly.yml` runs on `main` once a night, only if `main` changed since its last green run: the compiler built from the tree
@@ -283,7 +323,25 @@ a pull request only if it changes their own files. A red lane that counts opens 
 with the label `ci-red`; the run that is green again closes it (`tools/ci/lanes.py`). The Windows lanes of `platforms.yml` are
 experimental and open no issue. The job that writes issues has `issues: write` and nothing else, and does not run for a pull request.
 
+The job `unproved` of the night builds each test program as `rattle build --unproved` does, which no Bazel test does: once with the
+checks at run time and once with `--unchecked` (`rattle/tests/unproved/both_modes.py`). A program that compiles without the checks has to compile
+with them, and has to end the same. What it can't build that way (foreign code, generated sources) is counted in the summary with the reason.
+By hand it takes a compiler and the folder that `rattle/bootstrap/release/make-std.sh` fills.
+
 What the nightly run does not check (and where it is checked) is in the summary of each run, never silently left out.
+
+## `cargo-rattle prove` from the download
+
+A workflow that runs by hand and once a week on `main`, not on a pull request (it tests what was published, not a change). It has `permissions: {}` at the top, `contents: read` in its job, no secret, and a step that plants a fault for each of the three packages, so that a check that can no longer fail is seen. `tools/ci/test_prove_package_workflow.py` keeps this shape, and `tools/ci/controls.py` plants a bug against each part of it.
+
+**`prove-package.yml` runs `cargo-rattle prove` from the published Linux package, with no checkout.** One job on `ubuntu-24.04` takes the newest published release that holds
+a Linux package, checks the download against the release's `SHA256SUMS` and against the digest that GitHub holds for the asset, unpacks it, and runs
+`cargo-rattle prove` from an empty folder with only the system's folders on the path and an empty home, on three packages that `cargo-rattle new --lib` makes:
+the template (must be proved, exit status 0), the template with a contract that its code does not keep (must be refused with status 101, with the goal named),
+and the template with an answer `double-returns known = ?` (must be refused with status 101, with the hole named). Three planted faults (the true package gets the
+false contract, the false one keeps the true contract, the hole is not written) must each make the check fail. Measured on the preview 2 package, 4 CPUs and 16 GB:
+download and unpacking 29 s (311 MB), the three runs 4.5, 5.5 and 4.8 s. A new release can reword a message that the check looks for; then the run is
+red, and that is what it is for.
 
 ## Shared steps
 
@@ -356,3 +414,31 @@ Two checks, by name: `ci-ok` and `description` (`.github/rulesets/main.json` say
 succeed (`tools/ci/plan.py` lists it as required for `merge_group`). The compiler's proofs (`rattle-compiler`, `rattle-tests`,
 `rattle-proofs`) and the Lean models are required by `ci-ok` as well, once a compiler is pinned: no further name has to be
 listed. Without the merge queue, `ci-ok` on a pull request is all that stands between a change and `main`.
+
+## Nights on free runners
+
+GitHub's standard runners cost nothing for a public repository, so what can be cut into small pieces runs there at night, and the build machine keeps its cores for the large proofs. What GitHub says (docs.github.com, 23 December 2026):
+
+| Runner | CPUs | Memory | Disk | Label |
+|---|---|---|---|---|
+| Linux x86-64 | 4 | 16 GB | 14 GB | `ubuntu-latest`, `ubuntu-24.04` |
+| Linux arm64 | 4 | 16 GB | 14 GB | `ubuntu-24.04-arm` |
+| Windows x86-64 | 4 | 16 GB | 14 GB | `windows-latest` |
+| Windows arm64 | 4 | 16 GB | 14 GB | `windows-11-arm` |
+| macOS Intel | 4 | 14 GB | 14 GB | `macos-15-intel` |
+| macOS arm64 | 3 | 7 GB | 14 GB | `macos-latest` |
+
+A job may run 6 hours. An organization on the Team plan may run 60 jobs at once, of which 5 on macOS; a free one 20, a Pro one 40. One run may have 256 matrix jobs. The terms allow Actions "to develop and test your application(s)" and forbid, among other things, cryptomining, use as a content network or remote desktop, a service built on Actions, and "any other activity unrelated to the production, testing, deployment, or publication of the software project" of the repository (GitHub Terms for Additional Products and Features). Testing this project's own compiler and the packages that people write for it is what these nights do; they run nothing else.
+
+| Workflow | When | Jobs | What |
+|---|---|---|---|
+| `nightly-fuzz.yml` | every night, 01:23 UTC (02:23 in Berlin in winter, 03:23 in summer), and by hand | 12 on Linux, 3 on Windows, 50 minutes of work each | `tools/fuzz` against rustc with the newest published release |
+| `nightly-packages.yml` | Sunday 00:41 UTC, and by hand | 1 to fetch, 20 to check, build and prove, 1 to report | every newest package of the public index |
+
+**Fuzz.** The date picks the programs: shard `i` of a night starts at seed `(days since 2026-01-01 * 15 + i) * 100000`, so no night and no shard repeats another's programs, and the same date and shard give the same programs (`python3 tools/ci/free_night.py seeds --date YYYY-MM-DD` lists the first seed of each; a hand start takes a `date` to repeat a night). A shard builds chunks of 8 seeds with `tools/fuzz/run.py`, every fourth with `-O3`, until 50 minutes are used, and writes how many it compared. A difference or a compiler crash makes the shard and the run red and is named in the summary with the range of its seeds. The program is not kept as an artifact and the log does not show it: a difference in a build with proofs may be a fault of the proof checker, and those are handled privately first (`SECURITY.md`); whoever maintains the night makes the program again at home from the seed. A program that rustc itself refuses is a fault of the generator: it is listed with its seed in the summary and is not red. The summary of the run says how many programs and builds were compared.
+
+**Packages.** One job fetches `search.json` and each package file and archive once, with a pause of a second between requests and the client name `rattle-crater/1` (`tools/packages/crater.py fetch`), and hands the archives on as plain files. Twenty jobs each take every twentieth package by name, put the newest release's compiler into a Docker volume (checked against the release's `SHA256SUMS`), and run `cargo-rattle check`, `build` and `prove` for each package in a container with no network, no capability, no new privileges, 2 CPUs, 6 GB and 15 minutes. The jobs that run these packages have `permissions: {}`, no token, no secret and no cache; nothing from an earlier run or another workflow is executed, only the archives of this run, which the container unpacks with Python and which are checked against the index's sum first. The last job joins the rows, compares with the last run that left its numbers (`packages-merged`, 90 days) and lists by name what passed then and does not now. A failure listed there may well be ours, and the text says so.
+
+**Giving way.** Both start by counting the runs of other workflows that wait for a runner. At 4 or more they stop with a note in the summary and are green (`tools/ci/free_night.py queue`); the fuzz asks again after every 40 programs. Each has a concurrency group of its own. A pull request starts neither: when its own files change, only `selftest` runs (one job, 5 minutes). On a Sunday they overlap for a while and use about 40 of the 60 jobs; the nightly Rattle run (`nightly.yml`, 02:23 UTC) takes 8 more, and a pull request's own plan has up to 20.
+
+`tools/ci/test_free_night.py` tests the script and reads the two workflows (shapes, guards, permissions); `tools/packages/test_*.py` test the runner and the weekly summary; their planted bugs are in `tools/ci/controls.py`.

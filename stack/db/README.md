@@ -31,6 +31,8 @@ What it keeps, each tested in `src/tests.rs`, `src/aggregate_tests.rs`, `src/ana
 - a failed statement changes nothing, and ROLLBACK forgets every change since BEGIN;
 - what committed is in the file when `execute` returns; a commit that fails before its rename leaves the old file. If the folder can't be flushed, the commit is an error that says that the change may not be durable: the new file is in place, and after a power cut it is that one or the old one, whole. Either way the transaction stays open to try again. After such an error the handle remembers that the file may hold other tables than it does, and until a write has gone through whole, every COMMIT, every statement outside BEGIN that changes something and every ROLLBACK writes its tables, even when nothing changed in memory; if that write fails too, it is an error, and a failed ROLLBACK still ends the transaction. SELECT shows what the handle holds, not the file. A handle that is dropped takes this memory with it: the change stays in the file, and whoever opens it next sees it, durable or not. Windows can't flush a folder, so there `Ok` doesn't cover a power cut.
 
+On Unix a new database file is for its owner alone (mode 0600), and a commit keeps the permissions the file has, so `chmod` once is enough to share it or to close it.
+
 The sum finds damage, not tampering: whoever can write the file can write a good sum, so every table is checked against its own columns as it is read.
 
 Run its tests with `stack/test.sh db`.

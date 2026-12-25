@@ -313,6 +313,10 @@ gcm_open key nonce aad sealed =
       (cond (bytes_eq (drop (length sealed - 16) sealed) (gcm_tag key nonce aad c))
         (Some (gctr key nonce 2 c)) None)
 
+-- A string shorter than the tag does not open.
+pub gcm_open-short : (key nonce aad s : List ℕ) → length s < 16 → gcm_open key nonce aad s ≡ None
+gcm_open-short key nonce aad s h = grind_qf
+
 -- ---- What the code takes and gives
 
 -- The longest message in bytes: 2^36 - 32 (section 5.2.1.1), so that the counter blocks stay below 2^32.

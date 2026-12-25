@@ -2,7 +2,10 @@
 
 Makes a site an installable app that keeps working offline: a web app manifest and a service worker written from the list of the site's files, and `pwa.js`, which registers the worker and offers each new version. Tracking: [#38](https://github.com/rattle-foundation/rattle/issues/38).
 
+Set `STACK_OUT` first. Without it, `test.sh` builds into a new temporary folder, and `$STACK_OUT/ui_pwa` is not found.
+
 ```sh
+export STACK_OUT="$PWD/out"
 stack/test.sh ui-pwa                            # builds $STACK_OUT/ui_pwa too
 cp stack/ui-pwa/pwa.js site/
 $STACK_OUT/ui_pwa site "Notes" index.html index.html app.js pwa.js app.wasm
@@ -34,7 +37,7 @@ write(Path::new("site"), &app, "index.html", &["index.html", "app.js", "pwa.js",
 | Answers same-origin `GET`s from its cache first, everything else from the network | Other origins and writes never come from a cache |
 | Gives a navigation it cannot fetch the shell page | A link opened offline still shows the app |
 | Is named by a digest of every file's name and bytes, each with its length | Any change, and only a change, makes a new version |
-| Deletes only older `ui-pwa-` caches when it takes over | The app's own caches are left alone |
+| Deletes only its own older caches when it takes over: a cache is named `ui-pwa-`, the worker's scope and the version | The app's own caches, and those of another app in another folder of the same origin, are left alone |
 | Waits until `apply()` is called, then the page reloads once | An update never interrupts what the user is doing |
 
 A path that is empty, absolute, climbs with `..`, or needs escaping in a URL is refused, and nothing is written. Each file is written beside its place and then moved there, so a host never serves half a worker.

@@ -1,68 +1,260 @@
 // Copyright 2026 Open Rattle contributors
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the crate has under each path and name, by its text alone.
+//! What the crate has under each path and name, by its text alone, and what the crates below it have
+//! whose sources the step got.
 
-use super::imports::names_in;
-use super::page::{Entry, Page, Place};
+use super::imports::{globs_in, names_in};
+use super::levels::after_attributes;
+use super::page::{Deprecation, Entry, Page, Place, start_of};
+use super::tokens::bare;
 use base::ItemId;
-use std::collections::HashMap;
-use syntax::{Function, Ident, Item, ItemKind, Type, TypeKind};
+use std::collections::{HashMap, HashSet};
+use syntax::{
+    Expr, ExprKind, GenericArgument, Ident, Item, ItemKind, Literal, Path, SegmentArguments, Type,
+    TypeKind,
+};
+
+/// How many steps of a path one lookup may take, all the paths that its globs lead through counted. A module that
+/// imports a dozen others with `*`, which import it back, has more ways than any run could try; a lookup that
+/// needs more than this gives up, and the step warns of nothing that rests on it.
+const SEARCH_STEPS: u32 = 4096;
 
 #[derive(Drop)]
 pub struct CrateItems<'a> {
     root: Option<ItemId>,
+    /// The roots of the crates below, by their names.
+    crates: HashMap<&'a str, ItemId>,
     /// The module that each is in.
     parents: HashMap<ItemId, ItemId>,
-    functions: HashMap<ItemId, Vec<Item<'a>>>,
+    /// Those of the modules.
+    items: HashMap<ItemId, Vec<Known<'a>>>,
     /// The path that each imported name stands for.
     imports: HashMap<ItemId, Vec<&'a str>>,
-    /// Those of a type, by its name and theirs.
-    methods: HashMap<(&'a str, &'a str), Vec<Item<'a>>>,
-    named: HashMap<&'a str, Vec<Item<'a>>>,
+    /// The paths of each module's `use path::*`.
+    globs: HashMap<ItemId, Vec<Vec<&'a str>>>,
+    /// Those of a type, by its crate's root, its name and theirs.
+    methods: HashMap<(ItemId, &'a str, &'a str), Vec<Known<'a>>>,
+    /// How many types of a crate have a name.
+    types: HashMap<(ItemId, &'a str), usize>,
+    /// The names of all of the crate's own, wherever they are.
+    pub names: HashSet<&'a str>,
+    /// Those of the traits and the named impls, which work without being named.
+    pub works_unnamed: HashSet<&'a str>,
+    /// Whether it has a `Result` that is no alias.
+    has_own_result: bool,
+    /// Each `macro_rules!`, with its page's index.
+    pub rules: Vec<(usize, Item<'a>)>,
+    macros: HashMap<&'a str, Vec<Known<'a>>>,
+    /// Those of all the pages.
+    pub deprecations: Vec<Past<'a>>,
+    /// The modules that one of them is about.
+    past_modules: HashMap<ItemId, usize>,
+    modules: HashMap<ItemId, Known<'a>>,
+    /// The names of everything deprecated, and of the functions that never return.
+    old: HashSet<&'a str>,
+    endless: HashSet<&'a str>,
+}
+
+/// A `#[deprecated]`, and what it is about.
+#[derive(Clone, Copy)]
+pub struct Past<'a> {
+    /// The module of its file, and where it is there.
+    pub page: ItemId,
+    pub start: usize,
+    pub end: usize,
+    /// The module that it is about, if it is one.
+    pub module: Option<ItemId>,
+    pub note: &'a str,
+}
+
+/// An item, and where its names mean something.
+#[derive(Clone, Copy)]
+pub struct Known<'a> {
+    pub item: Item<'a>,
+    module: ItemId,
+    /// The name of the type that its `impl` is for.
+    owner: Option<&'a str>,
+    /// Whether it is one of the item's variants.
+    is_variant: bool,
+    /// Its place among the deprecations.
+    pub deprecated: Option<usize>,
+}
+
+/// What a path should lead to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Want {
+    Function,
+    Type,
+    /// Something that has names of its own.
+    Holder,
+    Any,
+}
+
+#[derive(Drop)]
+pub enum Found<'a> {
+    Here(ItemId),
+    /// The whole path, which starts with a name that nothing seen here has, such as a crate's.
+    Outside(Vec<&'a str>),
+    /// It isn't known.
+    Nothing,
+}
+
+/// Why a value must be used, with what its author says about it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Why<'a> {
+    Result,
+    Function(Option<&'a str>),
+    Type(&'a str, Option<&'a str>),
 }
 
 impl<'a> CrateItems<'a> {
+    /// `below` has the other crates' names and pages.
     #[never_panics]
-    pub fn new(pages: &[Page<'a>]) -> Self {
+    pub fn new(pages: &[Page<'a>], below: &[(&'a str, Vec<Page<'a>>)]) -> Self {
         let mut all = CrateItems {
             // The root's file comes before those that it declares.
             root: pages.first().map(|it| it.module.id()),
+            crates: HashMap::new(),
             parents: HashMap::new(),
-            functions: HashMap::new(),
+            items: HashMap::new(),
             imports: HashMap::new(),
+            globs: HashMap::new(),
             methods: HashMap::new(),
-            named: HashMap::new(),
+            types: HashMap::new(),
+            names: HashSet::new(),
+            works_unnamed: HashSet::new(),
+            has_own_result: false,
+            rules: Vec::new(),
+            macros: HashMap::new(),
+            deprecations: Vec::new(),
+            past_modules: HashMap::new(),
+            modules: HashMap::new(),
+            old: HashSet::new(),
+            endless: HashSet::new(),
         };
-        for page in pages {
-            for &Entry { item, place, module, owner } in &page.items {
-                if let ItemKind::Use(import) = item.kind() {
-                    for (path, name, _) in names_in(import) {
-                        all.imports.insert(module.child(name), path);
-                    }
-                }
+        for (position, page) in pages.iter().enumerate() {
+            all.add_page(page);
+            for &Entry { item, .. } in &page.items {
                 let Some(name) = name_of(item) else {
                     continue;
                 };
                 let name = name.bare();
-                all.named.entry(name).or_default().push(item);
-                match (item.kind(), place) {
-                    (ItemKind::Module { .. }, _) => {
-                        all.parents.insert(module.child(name), module);
-                    }
-                    (ItemKind::Function(_), Place::Module) => {
-                        all.functions.entry(module.child(name)).or_default().push(item);
-                    }
-                    (ItemKind::Function(_), Place::Impl) => {
-                        if let Some(owner) = owner {
-                            all.methods.entry((owner, name)).or_default().push(item);
-                        }
-                    }
-                    _ => {}
+                all.names.insert(name);
+                if matches!(item.kind(), ItemKind::Trait(_) | ItemKind::Impl(_)) {
+                    all.works_unnamed.insert(name);
+                }
+                if name == "Result" && !matches!(item.kind(), ItemKind::TypeAlias { .. }) {
+                    all.has_own_result = true;
+                }
+                if matches!(item.kind(), ItemKind::MacroRules { .. }) {
+                    all.rules.push((position, item));
                 }
             }
         }
+        for (name, pages) in below {
+            if let Some(root) = pages.first() {
+                all.crates.insert(*name, root.module.id());
+            }
+            for page in pages {
+                all.add_page(page);
+            }
+        }
         all
+    }
+
+    /// A file comes after the one that declares it.
+    #[never_panics]
+    fn add_page(&mut self, page: &Page<'a>) {
+        let (first, id) = (self.deprecations.len(), page.module.id());
+        for &Deprecation { start, end, note } in &page.deprecations {
+            self.deprecations.push(Past { page: id, start, end, module: None, note });
+        }
+        let outside = self.past_modules.get(&id).copied();
+        let deprecated_at = |position: usize| match page.deprecation_at(position) {
+            Some(index) => Some(first.saturating_add(index)),
+            None => outside,
+        };
+
+        for &Entry { item, place, module, owner } in &page.items {
+            if let ItemKind::Use(import) = item.kind() {
+                for (path, name, _, _) in names_in(import) {
+                    self.imports.insert(module.child(name), path);
+                }
+                for path in globs_in(import) {
+                    self.globs.entry(module).or_default().push(path);
+                }
+            }
+            let Some(name) = name_of(item) else {
+                continue;
+            };
+            let position = after_attributes(page.text, start_of(item.span()));
+            let (name, deprecated) = (name.bare(), deprecated_at(position));
+            let known = Known { item, module, owner, is_variant: false, deprecated };
+            if deprecated.is_some() {
+                self.old.insert(name);
+            }
+            if let ItemKind::Function(it) = item.kind()
+                && it.result().is_some_and(|ty| matches!(ty.kind(), TypeKind::Never))
+            {
+                self.endless.insert(name);
+            }
+            match (item.kind(), place) {
+                (ItemKind::Module { .. }, _) => {
+                    let inner = module.child(name);
+                    self.parents.insert(inner, module);
+                    self.modules.insert(inner, known);
+                    if let Some(index) = deprecated {
+                        self.past_modules.insert(inner, index);
+                        if let Some(it) = self.deprecations.get_mut(index)
+                            && it.start == position
+                        {
+                            it.module = Some(inner);
+                        }
+                    }
+                }
+                (ItemKind::MacroRules { .. }, _) => {
+                    self.macros.entry(name).or_default().push(known);
+                }
+                (ItemKind::Function(_), Place::Impl) => {
+                    if let Some(owner) = owner {
+                        let key = (self.root_of(module), owner, name);
+                        self.methods.entry(key).or_default().push(known);
+                    }
+                }
+                (
+                    ItemKind::Function(_)
+                    | ItemKind::Struct(_)
+                    | ItemKind::Enum(_)
+                    | ItemKind::Trait(_)
+                    | ItemKind::TypeAlias { .. }
+                    | ItemKind::Const { .. }
+                    | ItemKind::Static { .. },
+                    Place::Module,
+                ) => {
+                    self.items.entry(module.child(name)).or_default().push(known);
+                    if matches!(item.kind(), ItemKind::Struct(_) | ItemKind::Enum(_)) {
+                        let count = self.types.entry((self.root_of(module), name)).or_insert(0usize);
+                        *count = count.saturating_add(1);
+                    }
+                    if let ItemKind::Enum(it) = item.kind() {
+                        for index in 0..it.variants().len() {
+                            let Some(variant) = it.variants().get(index) else {
+                                continue;
+                            };
+                            let deprecated = deprecated_at(start_of(variant.name().span()));
+                            let id = module.child(name).child(variant.name().bare());
+                            if deprecated.is_some() {
+                                self.old.insert(variant.name().bare());
+                            }
+                            let known = Known { item, module, owner, is_variant: true, deprecated };
+                            self.items.entry(id).or_default().push(known);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     /// Whether `inner` is that module or one below it.
@@ -82,62 +274,359 @@ impl<'a> CrateItems<'a> {
         false
     }
 
-    /// The crate's items with that name, wherever they are.
+    /// The module of its crate's root file.
     #[never_panics]
-    pub fn named(&self, name: &str) -> &[Item<'a>] {
-        self.named.get(name).map_or(&[], |all| all.as_slice())
+    fn root_of(&self, module: ItemId) -> ItemId {
+        let mut root = module;
+        for _ in 0..self.parents.len().saturating_add(1) {
+            match self.parents.get(&root) {
+                Some(&parent) => root = parent,
+                None => break,
+            }
+        }
+        root
     }
 
-    /// The functions that a path in `module` means, if only the crate's modules and imports lead there.
     #[never_panics]
-    pub fn functions_at(&self, module: ItemId, path: &[&'a str]) -> &[Item<'a>] {
+    fn has(&self, id: ItemId, want: Want) -> bool {
+        let mut all = self.all_at(id).iter();
+        match want {
+            Want::Function => all.any(|it| matches!(it.item.kind(), ItemKind::Function(_))),
+            Want::Type => all.any(|it| it.is_type()),
+            Want::Holder => self.parents.contains_key(&id) || all.any(|it| it.is_type()),
+            Want::Any => self.parents.contains_key(&id) || self.items.contains_key(&id),
+        }
+    }
+
+    /// The items with that path, but no module.
+    #[never_panics]
+    pub fn all_at(&self, id: ItemId) -> &[Known<'a>] {
+        self.items.get(&id).map_or(&[], |all| all.as_slice())
+    }
+
+    /// The module with that path, unless an item has the path too.
+    #[never_panics]
+    pub fn module_at(&self, id: ItemId) -> Option<Known<'a>> {
+        if self.items.contains_key(&id) { None } else { self.modules.get(&id).copied() }
+    }
+
+    #[never_panics]
+    pub fn macros_named(&self, name: &str) -> Vec<Known<'a>> {
+        self.macros.get(name).cloned().unwrap_or_default()
+    }
+
+    /// Whether some function with that name never returns.
+    #[never_panics]
+    pub fn never_returns(&self, name: &str) -> bool {
+        self.endless.contains(&name)
+    }
+
+    /// Whether something deprecated has that name.
+    #[never_panics]
+    pub fn is_old(&self, name: &str) -> bool {
+        self.old.contains(&name)
+    }
+
+    #[never_panics]
+    pub fn has_deprecated(&self) -> bool {
+        !self.deprecations.is_empty()
+    }
+
+    /// What a path in `module` means, if only the known modules and imports lead there.
+    #[never_panics]
+    pub fn find(&self, module: ItemId, path: &[&'a str], want: Want) -> Found<'a> {
+        let mut steps = SEARCH_STEPS;
+        self.find_within(module, path, want, 8, &mut steps)
+    }
+
+    /// `globs` is how many a glob's own path may go through, and `steps` how many are left for the whole lookup.
+    #[never_panics]
+    fn find_within(
+        &self,
+        module: ItemId,
+        path: &[&'a str],
+        want: Want,
+        globs: u8,
+        steps: &mut u32,
+    ) -> Found<'a> {
+        if *steps == 0 {
+            return Found::Nothing;
+        }
+        *steps -= 1;
         let (mut here, mut left) = (module, path.to_vec());
         left.reverse();
+        // A path's first name may be a crate's. Any other is looked up in what comes before it.
+        let mut is_first = true;
         // Imports may go in a circle.
         for _ in 0..64 {
             let Some(name) = left.pop() else {
-                return self.functions.get(&here).map_or(&[], |all| all.as_slice());
+                return if want == Want::Holder { Found::Here(here) } else { Found::Nothing };
             };
-            here = match name {
-                "crate" => match self.root {
-                    Some(root) => root,
-                    None => return &[],
-                },
-                "self" => here,
-                "super" => match self.parents.get(&here) {
-                    Some(&parent) => parent,
-                    None => return &[],
-                },
-                _ => {
-                    let inner = here.child(name.strip_prefix("r#").unwrap_or(name));
-                    let is_here = if left.is_empty() {
-                        self.functions.contains_key(&inner)
-                    } else {
-                        self.parents.contains_key(&inner)
-                    };
-                    match self.imports.get(&inner) {
-                        _ if is_here => inner,
-                        Some(path) => {
-                            left.extend(path.iter().rev().copied());
-                            here
-                        }
-                        None => return &[],
-                    }
+            let name = bare(name);
+            match name {
+                "crate" => {
+                    here = self.root_of(here);
+                    is_first = false;
+                    continue;
                 }
-            };
+                "self" => {
+                    is_first = false;
+                    continue;
+                }
+                "super" => {
+                    let Some(&parent) = self.parents.get(&here) else {
+                        return Found::Nothing;
+                    };
+                    here = parent;
+                    is_first = false;
+                    continue;
+                }
+                _ => {}
+            }
+
+            let inner = here.child(name);
+            if self.has(inner, if left.is_empty() { want } else { Want::Holder }) {
+                if left.is_empty() {
+                    return Found::Here(inner);
+                }
+                here = inner;
+                is_first = false;
+                continue;
+            }
+            // `use name;` brings in a crate under its own name.
+            if let Some(path) = self.imports.get(&inner)
+                && !(is_first && path.as_slice() == [name])
+            {
+                left.extend(path.iter().rev().copied());
+                is_first = true;
+                continue;
+            }
+            match self.through_globs(here, name, left.is_empty(), want, globs, steps) {
+                Found::Here(inner) if left.is_empty() => return Found::Here(inner),
+                Found::Here(inner) => {
+                    here = inner;
+                    is_first = false;
+                    continue;
+                }
+                Found::Outside(_) => {}
+                Found::Nothing => return Found::Nothing,
+            }
+            if !is_first {
+                return Found::Nothing;
+            }
+            match self.crates.get(&name) {
+                Some(&root) => {
+                    here = root;
+                    is_first = false;
+                }
+                None => {
+                    left.push(name);
+                    left.reverse();
+                    return Found::Outside(left);
+                }
+            }
         }
-        &[]
+        Found::Nothing
+    }
+
+    /// It gives `Outside` if surely none of the module's globs has the name.
+    #[never_panics]
+    fn through_globs(
+        &self,
+        module: ItemId,
+        name: &'a str,
+        is_last: bool,
+        want: Want,
+        globs: u8,
+        steps: &mut u32,
+    ) -> Found<'a> {
+        let Some(paths) = self.globs.get(&module) else {
+            return Found::Outside(Vec::new());
+        };
+        let Some(globs) = globs.checked_sub(1) else {
+            return Found::Nothing;
+        };
+        let (mut found, want) = (None, if is_last { want } else { Want::Holder });
+        for path in paths {
+            let mut longer = path.clone();
+            longer.push(name);
+            // The glob itself has to lead somewhere, or it may have the name.
+            let Found::Here(_) = self.find_within(module, path, Want::Holder, globs, steps) else {
+                return Found::Nothing;
+            };
+            if let Found::Here(inner) = self.find_within(module, &longer, want, globs, steps) {
+                if found.is_some_and(|it| it != inner) {
+                    return Found::Nothing;
+                }
+                found = Some(inner);
+            }
+        }
+        match found {
+            Some(inner) => Found::Here(inner),
+            None => Found::Outside(Vec::new()),
+        }
+    }
+
+    /// The functions that a call of a path in `module` may mean. The path may end in a type's function.
+    #[never_panics]
+    pub fn functions_at(&self, module: ItemId, path: &[&'a str]) -> &[Known<'a>] {
+        if let Found::Here(id) = self.find(module, path, Want::Function) {
+            return self.all_at(id);
+        }
+        let Some((&name, before)) = path.split_last() else {
+            return &[];
+        };
+        match self.type_at(module, before) {
+            Some(ty) => self.methods_of(ty.module, type_or_empty(ty.item), bare(name)),
+            None => &[],
+        }
+    }
+
+    /// Those of the impls of the type with that name in the module's crate, if it has just one.
+    #[never_panics]
+    pub fn methods_of(&self, module: ItemId, owner: &'a str, name: &'a str) -> &[Known<'a>] {
+        let root = self.root_of(module);
+        if self.types.get(&(root, owner)).is_some_and(|&count| count > 1) {
+            return &[];
+        }
+        self.methods.get(&(root, owner, name)).map_or(&[], |all| all.as_slice())
+    }
+
+    /// The struct or the enum that a path means, through any aliases.
+    #[never_panics]
+    fn type_at(&self, module: ItemId, path: &[&'a str]) -> Option<Known<'a>> {
+        let (mut module, mut path) = (module, path.to_vec());
+        for _ in 0..8 {
+            if path.is_empty() {
+                return None;
+            }
+            let Found::Here(id) = self.find(module, &path, Want::Type) else {
+                return None;
+            };
+            let mut types = self.all_at(id).iter().filter(|it| it.is_type());
+            let known = *types.next()?;
+            if types.next().is_some() {
+                return None;
+            }
+            let ItemKind::TypeAlias { ty: Some(ty), .. } = known.item.kind() else {
+                return Some(known);
+            };
+            (module, path) = (known.module, names_of(ty)?);
+        }
+        None
+    }
+
+    /// Every function that the call may mean must agree.
+    #[never_panics]
+    pub fn why_used(&self, called: &[Known<'a>]) -> Option<Why<'a>> {
+        let mut found = None;
+        for &known in called {
+            let why = self.why_one(known)?;
+            if found.is_some_and(|it| it != why) {
+                return None;
+            }
+            found = Some(why);
+        }
+        found
     }
 
     #[never_panics]
-    pub fn methods_of(&self, owner: &'a str, name: &'a str) -> &[Item<'a>] {
-        self.methods.get(&(owner, name)).map_or(&[], |all| all.as_slice())
+    fn why_one(&self, known: Known<'a>) -> Option<Why<'a>> {
+        let ItemKind::Function(function) = known.item.kind() else {
+            return None;
+        };
+        if let Some(reason) = must_use_of(known.item) {
+            return Some(Why::Function(reason));
+        }
+        // The future that it gives says so itself.
+        if known.item.is_async() {
+            return None;
+        }
+
+        let mut ty = function.result()?;
+        // Whoever drops a box drops what is in it.
+        while let Some(inner) = in_a_box(ty) {
+            ty = inner;
+        }
+        let mut path = names_of(ty)?;
+        if path == ["Self"] {
+            path = vec![known.owner?];
+        }
+        if let &[name] = path.as_slice() {
+            for index in 0..function.generics().len() {
+                if function.generics().get(index).is_some_and(|it| it.name().bare() == name) {
+                    return None;
+                }
+            }
+        }
+        match self.type_at(known.module, &path) {
+            Some(it) if self.is_the_result(it) => Some(Why::Result),
+            Some(it) => Some(Why::Type(name_of(it.item)?.bare(), must_use_of(it.item)?)),
+            // The crate may have a `Result` of its own.
+            None if path.last() == Some(&"Result") && !self.has_own_result => Some(Why::Result),
+            None => None,
+        }
+    }
+
+    /// Whether it is the one of `core`, which has no `#[must_use]` of its own.
+    #[never_panics]
+    fn is_the_result(&self, ty: Known<'a>) -> bool {
+        type_or_empty(ty.item) == "Result"
+            && self.crates.get("core").is_some_and(|&core| self.root_of(ty.module) == core)
+    }
+}
+
+impl Known<'_> {
+    #[never_panics]
+    fn is_type(&self) -> bool {
+        let is_one = matches!(
+            self.item.kind(),
+            ItemKind::Struct(_) | ItemKind::Enum(_) | ItemKind::TypeAlias { .. }
+        );
+        is_one && !self.is_variant
+    }
+
+    /// Whether it is a function whose calls have no value.
+    #[never_panics]
+    pub fn gives_nothing(&self) -> bool {
+        match self.item.kind() {
+            ItemKind::Function(it) => {
+                it.result().is_none() && !self.item.is_async() && must_use_of(self.item).is_none()
+            }
+            _ => false,
+        }
+    }
+
+    /// What a message calls it.
+    #[never_panics]
+    pub fn sort(&self) -> &'static str {
+        match self.item.kind() {
+            _ if self.is_variant => "variant",
+            ItemKind::Function(_) if self.owner.is_some() => "method",
+            ItemKind::Function(_) => "function",
+            ItemKind::Struct(_) => "struct",
+            ItemKind::Enum(_) => "enum",
+            ItemKind::Trait(_) => "trait",
+            ItemKind::TypeAlias { .. } => "type alias",
+            ItemKind::Const { .. } => "constant",
+            ItemKind::Static { .. } => "static",
+            ItemKind::Module { .. } => "module",
+            _ => "macro",
+        }
+    }
+}
+
+#[never_panics]
+fn type_or_empty(item: Item<'_>) -> &str {
+    match name_of(item) {
+        Some(name) => name.bare(),
+        None => "",
     }
 }
 
 /// A named impl has one too.
 #[never_panics]
-fn name_of(item: Item<'_>) -> Option<Ident<'_>> {
+pub fn name_of(item: Item<'_>) -> Option<Ident<'_>> {
     match item.kind() {
         ItemKind::Function(it) => Some(it.name()),
         ItemKind::Struct(it) => Some(it.name()),
@@ -156,17 +645,68 @@ fn name_of(item: Item<'_>) -> Option<Ident<'_>> {
 /// The last name of a type's path.
 #[never_panics]
 pub fn type_name(ty: Type<'_>) -> Option<&str> {
-    match ty.kind() {
-        TypeKind::Path(path) => {
-            let segments = path.segments();
-            let last = segments.get(segments.len().checked_sub(1)?)?;
-            Some(last.name().bare())
-        }
+    names_of(ty)?.pop()
+}
+
+/// The names of a type's path, if it is one.
+#[never_panics]
+fn names_of(ty: Type<'_>) -> Option<Vec<&str>> {
+    let TypeKind::Path(path) = ty.kind() else {
+        return None;
+    };
+    names_in_path(path)
+}
+
+/// It gives `None` for `<T as Shape>::Name`.
+#[never_panics]
+fn names_in_path(path: Path<'_>) -> Option<Vec<&str>> {
+    if path.qualifier().is_some() {
+        return None;
+    }
+    let (segments, mut names) = (path.segments(), Vec::new());
+    for index in 0..segments.len() {
+        names.push(segments.get(index)?.name().bare());
+    }
+    Some(names)
+}
+
+/// What a `Box<..>` holds.
+#[never_panics]
+fn in_a_box(ty: Type<'_>) -> Option<Type<'_>> {
+    let TypeKind::Path(path) = ty.kind() else {
+        return None;
+    };
+    let last = path.segments().get(path.segments().len().checked_sub(1)?)?;
+    match last.arguments() {
+        SegmentArguments::Angle(all) if last.name().as_str() == "Box" => match all.get(0)? {
+            GenericArgument::Type(inner) => Some(inner),
+            _ => None,
+        },
         _ => None,
     }
 }
 
+/// What its `#[must_use]` says, if it has one.
 #[never_panics]
-pub fn result_name(function: Function<'_>) -> Option<&str> {
-    type_name(function.result()?)
+fn must_use_of(item: Item<'_>) -> Option<Option<&str>> {
+    let attributes = item.attributes();
+    for index in 0..attributes.len() {
+        if let Some(it) = attributes.get(index)
+            && it.name().as_str() == "must_use"
+        {
+            return Some(it.value().and_then(quoted));
+        }
+    }
+    None
+}
+
+#[never_panics]
+fn quoted(value: Expr<'_>) -> Option<&str> {
+    let ExprKind::Literal(literal) = value.kind() else {
+        return None;
+    };
+    match literal.value() {
+        Ok(Literal::String(text) | Literal::RawString(text)) => Some(text),
+        _ => None,
+    }
 }

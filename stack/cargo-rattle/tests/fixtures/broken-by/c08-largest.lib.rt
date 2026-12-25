@@ -1,0 +1,17 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? };
+
+/// The largest of `v`.
+#[total]
+pub fn largest(v: &[u32]) -> u32
+    ensures { (i y : ℕ) → get_elem? v.now i ≡ Some y → y ≤ result }
+{
+    let mut m = v[0];
+    let mut i = 1;
+    while i < v.len() {
+        if v[i] > m { m = v[i]; }
+        i += 1;
+    }
+    m
+}

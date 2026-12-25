@@ -119,7 +119,9 @@ pub struct Provider {
 /// Every provider here. Steam is apart (`steam_id`): it has no OAuth sign-in.
 pub const ALL: [Provider; 10] = [GOOGLE, APPLE, MICROSOFT, GITHUB, FACEBOOK, AMAZON, X, DISCORD, LINKEDIN, GITLAB];
 
-/// Google. Its page allows the issuer with and without `https://`.
+/// Google. Its page allows the issuer with and without `https://`. Its
+/// document says that it names itself in the redirect (RFC 9207; read on 24
+/// December 2026): `check_redirect` with `Some("https://accounts.google.com")`.
 /// <https://developers.google.com/identity/openid-connect/openid-connect>
 /// <https://accounts.google.com/.well-known/openid-configuration>
 pub const GOOGLE: Provider = Provider {

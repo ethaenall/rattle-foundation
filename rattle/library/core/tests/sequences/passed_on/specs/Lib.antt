@@ -1,0 +1,11 @@
+-- Copyright 2026 The Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+-- The option holds the last item, if there is one.
+abbrev pub EndsWith : {A B : Type 0} → List B → (view : A → B) → Option A → Type 0
+EndsWith {B = B} list view result =
+    elim result [ some x ↦ (rest : List B) × (list ≡ rest ++ [ view x ]) | none ↦ list ≡ [] ]

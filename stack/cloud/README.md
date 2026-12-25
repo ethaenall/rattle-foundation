@@ -15,7 +15,7 @@ stack/cloud/smoke.sh notes   # what CI checks
 | Image user is `65534:65534` | Never root |
 | Image under 5 MB | Nothing but the binary crept in |
 
-CI (`.github/workflows/stack-cloud.yml`) builds and smoke-tests on free GitHub runners for Linux x86-64 and arm64 whenever `stack/` changes. Nothing is pushed to a registry yet.
+CI (`.github/workflows/stack-cloud.yml`) builds and smoke-tests the image on free GitHub runners for Linux x86-64 and arm64. It runs each night if `main` changed since the last green run. It runs on a pull request only if that touches `stack/cloud/` or the workflow file, and it can be started by hand. So a change to `notes`, or to a crate it uses, is not tried in the image before it is merged. Nothing is pushed to a registry yet.
 
 The database is the file `/data/notes.db` (`NOTES_DB`), so mount a volume at `/data` to keep the accounts and notes. Set `NOTES_KEY` (32 bytes or more) to keep sessions across restarts, and `NOTES_SECURE=1` behind a proxy that ends TLS; [`notes`](../notes/README.md) says more. The app reads `PORT` (default 8080), as Cloud Run, Fly.io, Railway and most container hosts set it, so the image runs there unchanged.
 

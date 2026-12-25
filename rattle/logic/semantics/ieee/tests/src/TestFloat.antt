@@ -1,0 +1,557 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Vectors of Berkeley TestFloat (release 3e, BSD license, http://www.jhauser.us/arithmetic/TestFloat.html),
+-- made by `tests/testfloat/gen.py sample`: a dozen of each operation, taken from the systematic level 1
+-- (`testfloat_gen -level 1`, seed 1): one of each set of exception flags, the others evenly spread.
+-- `gen.py run`, in the same folder, checks all of them. Each theorem is a list that the checker computes.
+-- Compared: the result's bits, with any NaN as good as any other NaN. Not compared: the exception
+-- flags and a NaN's sign, quiet bit and payload, which the model leaves open. A conversion to an
+-- integer where TestFloat sets `invalid` expects what Rust's `as` gives: a saturated value, 0 for NaN.
+
+from RattleIeee.Arithmetic use ties_away, ties_even, toward_negative, toward_positive, toward_zero
+from RattleIeee.Float use binary32, binary64
+from RattleIeeeTests.Cases use
+    adding, all_agree, at_most, dividing, equal, from_i64, from_other_format, fusing, less,
+    multiplying, root, rounding, subtracting, to_i64
+from RattleIeeeTests.Extra use all_extra, from_unsigned, to_i32
+from std.Bool use true
+from std.List use [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+f32_add_0 :
+    all_agree binary32 [ adding 0xdc77ff7f 0x80f83fff 0xdc77ff7f,
+      adding 0x3d822733 0xb9fffbfc 0x3d812737, adding 0x41810ffe 0x5e0fffff 0x5e0fffff,
+      adding 0x7f7fffff 0x7f7fffff 0x7f800000, adding 0xb3ffff1f 0x3f1ffffd 0x3f1ffffb,
+      adding 0x7ffffffe 0xcb800001 0x7ffffffe, adding 0x3cff7fdf 0xbc41ffff 0x3c9e7fe0,
+      adding 0x80000000 0x7f800001 0x7fc00001, adding 0xbe28ef47 0xd8808008 0xd8808008,
+      adding 0xbf7feffe 0xc54040ce 0xc54050cd, adding 0xbe0103ff 0xbe01fe00 0xbe818100,
+      adding 0xbe57ffff 0xbaae3329 0xbe595c65 ]
+    ≡ true
+f32_add_0 = refl
+
+f32_sub_0 :
+    all_agree binary32 [ subtracting 0xdc77ff7f 0x80f83fff 0xdc77ff7f,
+      subtracting 0x3d822733 0xb9fffbfc 0x3d83272f, subtracting 0x41810ffe 0x5e0fffff 0xde0fffff,
+      subtracting 0xb3ffff1f 0x3f1ffffd 0xbf1fffff, subtracting 0x7f7ffffe 0xfeffffff 0x7f800000,
+      subtracting 0x7ffffffe 0x32dffffe 0x7ffffffe, subtracting 0x30807efe 0x20ffefef 0x30807efe,
+      subtracting 0x80000000 0x7f800001 0x7fc00001, subtracting 0xbe28ef47 0xd8808008 0x58808008,
+      subtracting 0xbf7feffe 0xc54040ce 0x454030cf, subtracting 0xbe0103ff 0xbe01fe00 0x3a7a0100,
+      subtracting 0xbe57ffff 0xbaae3329 0xbe56a399 ]
+    ≡ true
+f32_sub_0 = refl
+
+f32_mul_0 :
+    all_agree binary32 [ multiplying 0xa0c00400 0x4fe03ffe 0xb128337f,
+      multiplying 0x3f7fffff 0xff62d708 0xff62d707, multiplying 0x3d0001fc 0x4d8023fe 0x4b0025fb,
+      multiplying 0x7f000fff 0xc29fbdb3 0xff800000, multiplying 0xc18040ff 0xfffffffe 0xfffffffe,
+      multiplying 0x80000000 0xcfc241fc 0x0, multiplying 0x4f5dffff 0x426ff7ff 0x5250190e,
+      multiplying 0x4f37dc2f 0x7f800001 0x7fc00001, multiplying 0x41800026 0x80000001 0x80000010,
+      multiplying 0x7fffff80 0xc8bde7e1 0x7fffff80, multiplying 0xc0000001 0x33fffffe 0xb4800000,
+      multiplying 0xbfdfbff 0x3e7ff3ff 0xafdf016 ]
+    ≡ true
+f32_mul_0 = refl
+
+f32_div_0 :
+    all_agree binary32 [ dividing 0x41946592 0x4146961d 0x3fbf4ccb,
+      dividing 0xbd8001e0 0x41001040 0xbbffe344, dividing 0xbfffefff 0x3ff5ffff 0xbf852bb5,
+      dividing 0xdf77ff7f 0x80000000 0x7f800000, dividing 0x6f800203 0xa6800404 0xff800000,
+      dividing 0xa1a0003f 0x27517809 0xb9c38b18, dividing 0x80000000 0x7fffff 0x80000000,
+      dividing 0x4f37dc2f 0x7f800001 0x7fc00001, dividing 0x80008100 0x4200207f 0x80000407,
+      dividing 0x90ff83ff 0x3ffffe10 0x907f85ee, dividing 0x4effffff 0xcfffdfe0 0xbe801012,
+      dividing 0xb3a00001 0xcf730b84 0x23a8874b ]
+    ≡ true
+f32_div_0 = refl
+
+f32_sqrt_0 :
+    all_agree binary32 [ root 0x2bffffcf 0x35b504e2, root 0xa800081e 0xffc00000,
+      root 0x4e4d6940 0x46e55093, root 0x4f800000 0x47800000, root 0x5e000000 0x4eb504f3,
+      root 0xc17bf7ff 0xffc00000, root 0x6274f 0x1ee0857d, root 0xfe80000f 0xffc00000,
+      root 0xbe800000 0xffc00000, root 0x95ff8040 0xffc00000, root 0x3d000028 0x3e35050f,
+      root 0x64005ffe 0x51b548c7 ]
+    ≡ true
+f32_sqrt_0 = refl
+
+f32_mulAdd_0 :
+    all_agree binary32 [ fusing 0xc17ffbff 0x40000001 0x807bff 0xc1fffc01,
+      fusing 0x3f7fffff 0x33ff9ffe 0x7f000001 0x7f000001,
+      fusing 0x2fb9526f 0xb07fffe2 0xce6ffffb 0xce6ffffb,
+      fusing 0xfeffffe4 0xcb81000f 0xc07ffffe 0x7f800000,
+      fusing 0xbe746afd 0x80800001 0x807fffff 0x8061729f,
+      fusing 0x7ffffffe 0xff800001 0x3cdffffa 0x7ffffffe,
+      fusing 0x7ffffffe 0xfffffffe 0xfffffffe 0x7ffffffe, fusing 0x80000000 0x0 0xfffffe 0xfffffe,
+      fusing 0xd8772789 0xcb80fff7 0xc41b5af6 0x647915c7,
+      fusing 0x100 0x4f1bffff 0x40000001 0x40000001,
+      fusing 0xc0000001 0x3e800000 0x5e0f7fff 0x5e0f7fff,
+      fusing 0xc08ffeff 0xc100ff80 0xff03fffc 0xff03fffc ]
+    ≡ true
+f32_mulAdd_0 = refl
+
+f32_eq_0 :
+    all_agree binary32 [ equal 0x800000 0x5461fffe 0x0, equal 0xfe89e500 0x3f000001 0x0,
+      equal 0x3f800001 0xfffffffe 0x0, equal 0x40ffffff 0xbf764cdf 0x0,
+      equal 0x369c0000 0xb3800000 0x0, equal 0x5ff7dfff 0xb07fbfff 0x0,
+      equal 0x80000000 0x7f800001 0x0, equal 0x80800000 0x4bffffff 0x0,
+      equal 0xbe800001 0xff7f8400 0x0, equal 0x9a7bdfff 0xfffffffe 0x0,
+      equal 0xc0ffffff 0xc0000001 0x0, equal 0xfefffffe 0x1050000 0x0 ]
+    ≡ true
+f32_eq_0 = refl
+
+f32_le_0 :
+    all_agree binary32 [ at_most 0x800000 0x5461fffe 0x1, at_most 0xfe89e500 0x3f000001 0x1,
+      at_most 0x3f800001 0xfffffffe 0x0, at_most 0x40ffffff 0xbf764cdf 0x0,
+      at_most 0x369c0000 0xb3800000 0x0, at_most 0xc18040ff 0xfffffffe 0x0,
+      at_most 0xdf600020 0xbd801ffc 0x1, at_most 0x80800000 0x4bffffff 0x1,
+      at_most 0xbe800001 0xff7f8400 0x0, at_most 0x9a7bdfff 0xfffffffe 0x0,
+      at_most 0xc0ffffff 0xc0000001 0x1, at_most 0xfefffffe 0x1050000 0x1 ]
+    ≡ true
+f32_le_0 = refl
+
+f32_lt_0 :
+    all_agree binary32 [ less 0x800000 0x5461fffe 0x1, less 0xfe89e500 0x3f000001 0x1,
+      less 0x3f800001 0xfffffffe 0x0, less 0x40ffffff 0xbf764cdf 0x0,
+      less 0x369c0000 0xb3800000 0x0, less 0xc18040ff 0xfffffffe 0x0,
+      less 0xdf600020 0xbd801ffc 0x1, less 0x80800000 0x4bffffff 0x1,
+      less 0xbe800001 0xff7f8400 0x0, less 0x9a7bdfff 0xfffffffe 0x0,
+      less 0xc0ffffff 0xc0000001 0x1, less 0xfefffffe 0x1050000 0x1 ]
+    ≡ true
+f32_lt_0 = refl
+
+f32_round_zero_0 :
+    all_agree binary32 [ rounding toward_zero 0xa68002fe 0x80000000,
+      rounding toward_zero 0xb5fe0100 0x80000000, rounding toward_zero 0x4fd8bec6 0x4fd8bec6,
+      rounding toward_zero 0xb2fffdbe 0x80000000, rounding toward_zero 0x40e7ffff 0x40e00000,
+      rounding toward_zero 0x7f800001 0x7fc00001, rounding toward_zero 0xfef80400 0xfef80400,
+      rounding toward_zero 0x91ffb000 0x80000000, rounding toward_zero 0xdffffffc 0xdffffffc,
+      rounding toward_zero 0xfeffe03e 0xfeffe03e, rounding toward_zero 0xc5fff9ff 0xc5fff800,
+      rounding toward_zero 0xce803ffc 0xce803ffc ]
+    ≡ true
+f32_round_zero_0 = refl
+
+f32_round_down_0 :
+    all_agree binary32 [ rounding toward_negative 0xa68002fe 0xbf800000,
+      rounding toward_negative 0xb5fe0100 0xbf800000,
+      rounding toward_negative 0x4fd8bec6 0x4fd8bec6,
+      rounding toward_negative 0xb2fffdbe 0xbf800000,
+      rounding toward_negative 0x40e7ffff 0x40e00000,
+      rounding toward_negative 0x7f800001 0x7fc00001,
+      rounding toward_negative 0xfef80400 0xfef80400,
+      rounding toward_negative 0x91ffb000 0xbf800000,
+      rounding toward_negative 0xdffffffc 0xdffffffc,
+      rounding toward_negative 0xfeffe03e 0xfeffe03e,
+      rounding toward_negative 0xc5fff9ff 0xc6000000,
+      rounding toward_negative 0xce803ffc 0xce803ffc ]
+    ≡ true
+f32_round_down_0 = refl
+
+f32_round_up_0 :
+    all_agree binary32 [ rounding toward_positive 0xa68002fe 0x80000000,
+      rounding toward_positive 0xb5fe0100 0x80000000,
+      rounding toward_positive 0x4fd8bec6 0x4fd8bec6,
+      rounding toward_positive 0xb2fffdbe 0x80000000,
+      rounding toward_positive 0x40e7ffff 0x41000000,
+      rounding toward_positive 0x7f800001 0x7fc00001,
+      rounding toward_positive 0xfef80400 0xfef80400,
+      rounding toward_positive 0x91ffb000 0x80000000,
+      rounding toward_positive 0xdffffffc 0xdffffffc,
+      rounding toward_positive 0xfeffe03e 0xfeffe03e,
+      rounding toward_positive 0xc5fff9ff 0xc5fff800,
+      rounding toward_positive 0xce803ffc 0xce803ffc ]
+    ≡ true
+f32_round_up_0 = refl
+
+f32_round_away_0 :
+    all_agree binary32 [ rounding ties_away 0xa68002fe 0x80000000,
+      rounding ties_away 0xb5fe0100 0x80000000, rounding ties_away 0x4fd8bec6 0x4fd8bec6,
+      rounding ties_away 0xb2fffdbe 0x80000000, rounding ties_away 0x40e7ffff 0x40e00000,
+      rounding ties_away 0x7f800001 0x7fc00001, rounding ties_away 0xfef80400 0xfef80400,
+      rounding ties_away 0x91ffb000 0x80000000, rounding ties_away 0xdffffffc 0xdffffffc,
+      rounding ties_away 0xfeffe03e 0xfeffe03e, rounding ties_away 0xc5fff9ff 0xc5fff800,
+      rounding ties_away 0xce803ffc 0xce803ffc ]
+    ≡ true
+f32_round_away_0 = refl
+
+f32_round_even_0 :
+    all_agree binary32 [ rounding ties_even 0xa68002fe 0x80000000,
+      rounding ties_even 0xb5fe0100 0x80000000, rounding ties_even 0x4fd8bec6 0x4fd8bec6,
+      rounding ties_even 0xb2fffdbe 0x80000000, rounding ties_even 0x40e7ffff 0x40e00000,
+      rounding ties_even 0x7f800001 0x7fc00001, rounding ties_even 0xfef80400 0xfef80400,
+      rounding ties_even 0x91ffb000 0x80000000, rounding ties_even 0xdffffffc 0xdffffffc,
+      rounding ties_even 0xfeffe03e 0xfeffe03e, rounding ties_even 0xc5fff9ff 0xc5fff800,
+      rounding ties_even 0xce803ffc 0xce803ffc ]
+    ≡ true
+f32_round_even_0 = refl
+
+f32_to_i32_0 :
+    all_extra binary32 [ to_i32 0xa68002fe 0x0, to_i32 0xb5fe0100 0x0, to_i32 0x4fd8bec6 0x7fffffff,
+      to_i32 0xb2fffdbe 0x0, to_i32 0x40e7ffff 0x7, to_i32 0x4041c35d 0x3,
+      to_i32 0x5700002f 0x7fffffff, to_i32 0x91ffb000 0x0, to_i32 0xdffffffc 0x80000000,
+      to_i32 0xfeffe03e 0x80000000, to_i32 0xc5fff9ff 0xffffe001, to_i32 0xce803ffc 0xbfe00200 ]
+    ≡ true
+f32_to_i32_0 = refl
+
+f32_to_i64_0 :
+    all_agree binary32 [ to_i64 0xa68002fe 0x0, to_i64 0xb5fe0100 0x0,
+      to_i64 0x4fd8bec6 0x1b17d8c00, to_i64 0xb2fffdbe 0x0, to_i64 0x40e7ffff 0x7,
+      to_i64 0xc6810200 0xffffffffffffbf7f, to_i64 0x67ffffba 0x7fffffffffffffff,
+      to_i64 0x91ffb000 0x0, to_i64 0xdffffffc 0x8000000000000000,
+      to_i64 0xfeffe03e 0x8000000000000000, to_i64 0xc5fff9ff 0xffffffffffffe001,
+      to_i64 0xce803ffc 0xffffffffbfe00200 ]
+    ≡ true
+f32_to_i64_0 = refl
+
+f64_add_0 :
+    all_agree binary64 [ adding 0x802fffffeffffffd 0x3ec0000002008000 0x3ec0000002008000,
+      adding 0xc3f0fe27607ef021 0x37f0400002000000 0xc3f0fe27607ef021,
+      adding 0x4000000001fffff7 0xbfe0001ff8000000 0x3ff7fff007ffffee,
+      adding 0xbfca019b134ba223 0x3fbc00ffffffffff 0xbfb8023626974447,
+      adding 0x7fffffffffffffff 0x7ff0000000000001 0x7fffffffffffffff,
+      adding 0x3fe010000000003e 0x436ffffbc0000000 0x436ffffbc0000000,
+      adding 0x4000000004001fff 0xbfd001ffffc00000 0x3ffbff8008103ffe,
+      adding 0xffefff7ffffefffe 0xffe00000007ffff6 0xfff0000000000000,
+      adding 0xc7f0000000003fdf 0x3fb0007fff800000 0xc7f0000000003fdf,
+      adding 0xb7f590278f78d6b1 0x4030000000021fff 0x4030000000021fff,
+      adding 0xc3ffffffffff803f 0x37e00000ffbffffe 0xc3ffffffffff803f,
+      adding 0x380ceb328b017d1b 0xc801c7f84c9627b1 0xc801c7f84c9627b1 ]
+    ≡ true
+f64_add_0 = refl
+
+f64_sub_0 :
+    all_agree binary64 [ subtracting 0x802fffffeffffffd 0x3ec0000002008000 0xbec0000002008000,
+      subtracting 0xc3f0fe27607ef021 0x37f0400002000000 0xc3f0fe27607ef021,
+      subtracting 0x4000000001fffff7 0xbfe0001ff8000000 0x40040007fffffff7,
+      subtracting 0xbfca019b134ba223 0x3fbc00ffffffffff 0xbfd4010d89a5d111,
+      subtracting 0xffefffffffefe000 0x7feffffffffffffe 0xfff0000000000000,
+      subtracting 0x7fffffffffffffff 0x7ff0000000000001 0x7fffffffffffffff,
+      subtracting 0x40232b8ab457ac5f 0xffe0000000000001 0x7fe0000000000001,
+      subtracting 0x8000000000000000 0x3fdfffffffffffff 0xbfdfffffffffffff,
+      subtracting 0xc7f0000000003fdf 0x3fb0007fff800000 0xc7f0000000003fdf,
+      subtracting 0xb7f590278f78d6b1 0x4030000000021fff 0xc030000000021fff,
+      subtracting 0xc3ffffffffff803f 0x37e00000ffbffffe 0xc3ffffffffff803f,
+      subtracting 0x380ceb328b017d1b 0xc801c7f84c9627b1 0x4801c7f84c9627b1 ]
+    ≡ true
+f64_sub_0 = refl
+
+f64_mul_0 :
+    all_agree binary64 [ multiplying 0x7fe003fff8000000 0xc3d0000002001000 0xfff0000000000000,
+      multiplying 0x3fefffffffffffff 0xc343cef74aa644ee 0xc343cef74aa644ed,
+      multiplying 0xc1e0007ffffffc00 0xc3efeff800000000 0x45dff0f77fbff804,
+      multiplying 0x7fffffffffffffff 0x7ff0000000000001 0x7fffffffffffffff,
+      multiplying 0xc3cfffeffff7fffe 0xc1c0000000043fff 0x459ffff000007ff8,
+      multiplying 0x10020000000 0x3fffffdfffdffffe 0x2003dffbe00,
+      multiplying 0xbff01fffffffffee 0xfffffffffffffffe 0xfffffffffffffffe,
+      multiplying 0x8000000000000000 0x403b4e0dbffa8556 0x8000000000000000,
+      multiplying 0x7feffffff9ffffff 0xc000000000000000 0xfff0000000000000,
+      multiplying 0xfff7fe0000000000 0xc3dd3e4dae706670 0xfffffe0000000000,
+      multiplying 0xc000000000000001 0x3caffffffffffffe 0xbcc0000000000000,
+      multiplying 0xbfefffff000fffff 0x47c000000800ffff 0xc7bfffff1011ff7d ]
+    ≡ true
+f64_mul_0 = refl
+
+f64_div_0 :
+    all_agree binary64 [ dividing 0xffe01f8000000000 0x800fffffeffffefe 0x7ff0000000000000,
+      dividing 0xad4a0082f9149214 0x3fcfc00000000100 0xad6a34ecd2ba054d,
+      dividing 0xc3effffc04000000 0x3f10000000080000 0xc4cffffc03f00002,
+      dividing 0xc0cffffffbfffdfe 0x10000000000000 0xfff0000000000000,
+      dividing 0x7fffffffffffffff 0x7ff0000000000001 0x7fffffffffffffff,
+      dividing 0x434ffdfffffffffd 0x3cafffffffffffff 0x468ffdfffffffffe,
+      dividing 0x8000000000000000 0x3cafffffffffffff 0x8000000000000000,
+      dividing 0xc0e78dad9e6cb23e 0x8000000000000000 0x7ff0000000000000,
+      dividing 0x1ffffffffdffff 0xc1d4c9e7ce7bf3f2 0x80000000006283dd,
+      dividing 0xc1cf800000000400 0xc0df8000003fffff 0x40dfffffffbf0001,
+      dividing 0xcdd2000001000000 0xb800000000020004 0x55c2000000fdbffb,
+      dividing 0x402ffffffc0001fe 0xbfd00010000001fe 0xc04fffdffc2001e2 ]
+    ≡ true
+f64_div_0 = refl
+
+f64_sqrt_0 :
+    all_agree binary64 [ root 0xc7e10000000000ff 0xfff8000000000000,
+      root 0x434fffffffffc003 0x419fffffffffe001, root 0x41cfffffffffffff 0x40dfffffffffffff,
+      root 0x7fffffe00000000f 0x7fffffe00000000f, root 0xbffa5cf563cae7d4 0xfff8000000000000,
+      root 0x3fcffffffffbffde 0x3fdffffffffdffef, root 0x7ffffffffdfffffc 0x7ffffffffdfffffc,
+      root 0xb810000000000001 0xfff8000000000000, root 0xb81ffffffffffffe 0xfff8000000000000,
+      root 0x64b00000000bffff 0x525000000005ffff, root 0x46420003ffffffff 0x43180002aaaa84bd,
+      root 0xc800000000000000 0xfff8000000000000 ]
+    ≡ true
+f64_sqrt_0 = refl
+
+f64_mulAdd_0 :
+    all_agree binary64
+      [ fusing 0xc80001fe00000000 0x4000000000000001 0xbeaefffffffffffc 0xc81001fe00000001,
+        fusing 0x3fefffffffffffff 0x43e00043fffffffe 0x7fe0000000000001 0x7fe0000000000001,
+        fusing 0xbca7ffffffff0000 0xc04000000000040f 0xb7fffffffe00000f 0x3cf7ffffffff0616,
+        fusing 0x80272e6132039537 0x238ea9f1dd9198 0x800fffffffffffff 0x800fffffffffffff,
+        fusing 0x49a0000003ff7fff 0xfff0000000000001 0xc19efef0bb9f1278 0xfff8000000000001,
+        fusing 0xf400000000fffde 0xbfffffbffffffff7 0x43fff6ffffffffff 0x43fff6ffffffffff,
+        fusing 0x7ffffffffffffffe 0xfffffffffffffffe 0xfffffffffffffffe 0x7ffffffffffffffe,
+        fusing 0x8000000000000000 0x0 0x3ff0000000000001 0x3ff0000000000001,
+        fusing 0xc1c004007ffffffe 0x7fe0000000000000 0x1 0xfff0000000000000,
+        fusing 0xbfd67bd2c6220694 0x4007fb4c676e47b1 0x4000000000000001 0x3fee4cdf2b299ec4,
+        fusing 0xc000000000000001 0x3fd0000000000000 0xb7fa675990907b4f 0xbfe0000000000001,
+        fusing 0xc02fffffffff7fde 0x3c4fbfffffffffff 0x4000000080002000 0x4000000080002000 ]
+    ≡ true
+f64_mulAdd_0 = refl
+
+f64_eq_0 :
+    all_agree binary64 [ equal 0x10000000000000 0x4009ad651462b44a 0x0,
+      equal 0xc7fffffef0000000 0x3fe0000000000001 0x0,
+      equal 0x3ff0000000000001 0xfffffffffffffffe 0x0,
+      equal 0x401fffffffffffff 0x41e0000002000080 0x0,
+      equal 0xa5efbfff7fffffff 0xbca0000000000000 0x0,
+      equal 0x7fffffffffffffff 0x7ff0000000000001 0x0,
+      equal 0x8000000000000000 0x3fdffdffffefffff 0x0,
+      equal 0x8010000000000000 0x434fffffffffffff 0x0,
+      equal 0xbfd0000000000001 0xc01ffffbfff7ffff 0x0,
+      equal 0xb805195bff6a1209 0xfffffffffffffffe 0x0,
+      equal 0xc01fffffffffffff 0xc000000000000001 0x0,
+      equal 0xffeffffffffffffe 0xc0100004007fffff 0x0 ]
+    ≡ true
+f64_eq_0 = refl
+
+f64_le_0 :
+    all_agree binary64 [ at_most 0x10000000000000 0x4009ad651462b44a 0x1,
+      at_most 0xc7fffffef0000000 0x3fe0000000000001 0x1,
+      at_most 0x3ff0000000000001 0xfffffffffffffffe 0x0,
+      at_most 0x401fffffffffffff 0x41e0000002000080 0x1,
+      at_most 0xa5efbfff7fffffff 0xbca0000000000000 0x0,
+      at_most 0xbff01fffffffffee 0xfffffffffffffffe 0x0,
+      at_most 0x44d007fffffffc00 0x802fffdfffffffef 0x0,
+      at_most 0x8010000000000000 0x434fffffffffffff 0x1,
+      at_most 0xbfd0000000000001 0xc01ffffbfff7ffff 0x0,
+      at_most 0xb805195bff6a1209 0xfffffffffffffffe 0x0,
+      at_most 0xc01fffffffffffff 0xc000000000000001 0x1,
+      at_most 0xffeffffffffffffe 0xc0100004007fffff 0x1 ]
+    ≡ true
+f64_le_0 = refl
+
+f64_lt_0 :
+    all_agree binary64 [ less 0x10000000000000 0x4009ad651462b44a 0x1,
+      less 0xc7fffffef0000000 0x3fe0000000000001 0x1,
+      less 0x3ff0000000000001 0xfffffffffffffffe 0x0,
+      less 0x401fffffffffffff 0x41e0000002000080 0x1,
+      less 0xa5efbfff7fffffff 0xbca0000000000000 0x0,
+      less 0xbff01fffffffffee 0xfffffffffffffffe 0x0,
+      less 0x44d007fffffffc00 0x802fffdfffffffef 0x0,
+      less 0x8010000000000000 0x434fffffffffffff 0x1,
+      less 0xbfd0000000000001 0xc01ffffbfff7ffff 0x0,
+      less 0xb805195bff6a1209 0xfffffffffffffffe 0x0,
+      less 0xc01fffffffffffff 0xc000000000000001 0x1,
+      less 0xffeffffffffffffe 0xc0100004007fffff 0x1 ]
+    ≡ true
+f64_lt_0 = refl
+
+f64_round_zero_0 :
+    all_agree binary64 [ rounding toward_zero 0x37e0000000000000 0x0,
+      rounding toward_zero 0x404716ea43fac45c 0x4047000000000000,
+      rounding toward_zero 0x80200007f7ffffff 0x8000000000000000,
+      rounding toward_zero 0x43c0000000000000 0x43c0000000000000,
+      rounding toward_zero 0x7ff1fd1341b1f769 0x7ff9fd1341b1f769,
+      rounding toward_zero 0xc1ffffffffff0008 0xc1fffffffff00000,
+      rounding toward_zero 0x802ffdfefffffffe 0x8000000000000000,
+      rounding toward_zero 0xbf7ffff7fffffffe 0x8000000000000000,
+      rounding toward_zero 0xbfc0000000000000 0x8000000000000000,
+      rounding toward_zero 0x40600007fffffff8 0x4060000000000000,
+      rounding toward_zero 0x419ffffff8200000 0x419ffffff8000000,
+      rounding toward_zero 0xc800000000000000 0xc800000000000000 ]
+    ≡ true
+f64_round_zero_0 = refl
+
+f64_round_down_0 :
+    all_agree binary64 [ rounding toward_negative 0x37e0000000000000 0x0,
+      rounding toward_negative 0x404716ea43fac45c 0x4047000000000000,
+      rounding toward_negative 0x80200007f7ffffff 0xbff0000000000000,
+      rounding toward_negative 0x43c0000000000000 0x43c0000000000000,
+      rounding toward_negative 0x7ff1fd1341b1f769 0x7ff9fd1341b1f769,
+      rounding toward_negative 0xc1ffffffffff0008 0xc200000000000000,
+      rounding toward_negative 0x802ffdfefffffffe 0xbff0000000000000,
+      rounding toward_negative 0xbf7ffff7fffffffe 0xbff0000000000000,
+      rounding toward_negative 0xbfc0000000000000 0xbff0000000000000,
+      rounding toward_negative 0x40600007fffffff8 0x4060000000000000,
+      rounding toward_negative 0x419ffffff8200000 0x419ffffff8000000,
+      rounding toward_negative 0xc800000000000000 0xc800000000000000 ]
+    ≡ true
+f64_round_down_0 = refl
+
+f64_round_up_0 :
+    all_agree binary64 [ rounding toward_positive 0x37e0000000000000 0x3ff0000000000000,
+      rounding toward_positive 0x404716ea43fac45c 0x4047800000000000,
+      rounding toward_positive 0x80200007f7ffffff 0x8000000000000000,
+      rounding toward_positive 0x43c0000000000000 0x43c0000000000000,
+      rounding toward_positive 0x7ff1fd1341b1f769 0x7ff9fd1341b1f769,
+      rounding toward_positive 0xc1ffffffffff0008 0xc1fffffffff00000,
+      rounding toward_positive 0x802ffdfefffffffe 0x8000000000000000,
+      rounding toward_positive 0xbf7ffff7fffffffe 0x8000000000000000,
+      rounding toward_positive 0xbfc0000000000000 0x8000000000000000,
+      rounding toward_positive 0x40600007fffffff8 0x4060200000000000,
+      rounding toward_positive 0x419ffffff8200000 0x419ffffffc000000,
+      rounding toward_positive 0xc800000000000000 0xc800000000000000 ]
+    ≡ true
+f64_round_up_0 = refl
+
+f64_round_away_0 :
+    all_agree binary64 [ rounding ties_away 0x37e0000000000000 0x0,
+      rounding ties_away 0x404716ea43fac45c 0x4047000000000000,
+      rounding ties_away 0x80200007f7ffffff 0x8000000000000000,
+      rounding ties_away 0x43c0000000000000 0x43c0000000000000,
+      rounding ties_away 0x7ff1fd1341b1f769 0x7ff9fd1341b1f769,
+      rounding ties_away 0xc1ffffffffff0008 0xc200000000000000,
+      rounding ties_away 0x802ffdfefffffffe 0x8000000000000000,
+      rounding ties_away 0xbf7ffff7fffffffe 0x8000000000000000,
+      rounding ties_away 0xbfc0000000000000 0x8000000000000000,
+      rounding ties_away 0x40600007fffffff8 0x4060000000000000,
+      rounding ties_away 0x419ffffff8200000 0x419ffffff8000000,
+      rounding ties_away 0xc800000000000000 0xc800000000000000 ]
+    ≡ true
+f64_round_away_0 = refl
+
+f64_round_even_0 :
+    all_agree binary64 [ rounding ties_even 0x37e0000000000000 0x0,
+      rounding ties_even 0x404716ea43fac45c 0x4047000000000000,
+      rounding ties_even 0x80200007f7ffffff 0x8000000000000000,
+      rounding ties_even 0x43c0000000000000 0x43c0000000000000,
+      rounding ties_even 0x7ff1fd1341b1f769 0x7ff9fd1341b1f769,
+      rounding ties_even 0xc1ffffffffff0008 0xc200000000000000,
+      rounding ties_even 0x802ffdfefffffffe 0x8000000000000000,
+      rounding ties_even 0xbf7ffff7fffffffe 0x8000000000000000,
+      rounding ties_even 0xbfc0000000000000 0x8000000000000000,
+      rounding ties_even 0x40600007fffffff8 0x4060000000000000,
+      rounding ties_even 0x419ffffff8200000 0x419ffffff8000000,
+      rounding ties_even 0xc800000000000000 0xc800000000000000 ]
+    ≡ true
+f64_round_even_0 = refl
+
+f64_to_i32_0 :
+    all_extra binary64 [ to_i32 0x37e0000000000000 0x0, to_i32 0x404716ea43fac45c 0x2e,
+      to_i32 0x80200007f7ffffff 0x0, to_i32 0x43c0000000000000 0x7fffffff,
+      to_i32 0xc1ffffffffff0008 0x80000000, to_i32 0x7ffffffffdfffffc 0x0,
+      to_i32 0x8000000000000000 0x0, to_i32 0xbf7ffff7fffffffe 0x0, to_i32 0xbfc0000000000000 0x0,
+      to_i32 0x40600007fffffff8 0x80, to_i32 0x419ffffff8200000 0x7fffffe,
+      to_i32 0xc800000000000000 0x80000000 ]
+    ≡ true
+f64_to_i32_0 = refl
+
+f64_to_i64_0 :
+    all_agree binary64 [ to_i64 0x37e0000000000000 0x0, to_i64 0x404716ea43fac45c 0x2e,
+      to_i64 0x80200007f7ffffff 0x0, to_i64 0x43c0000000000000 0x2000000000000000,
+      to_i64 0xc1ffffffffff0008 0xfffffffe00000001, to_i64 0x7ffffffffdfffffc 0x0,
+      to_i64 0x8000000000000000 0x0, to_i64 0xbf7ffff7fffffffe 0x0, to_i64 0xbfc0000000000000 0x0,
+      to_i64 0x40600007fffffff8 0x80, to_i64 0x419ffffff8200000 0x7fffffe,
+      to_i64 0xc800000000000000 0x8000000000000000 ]
+    ≡ true
+f64_to_i64_0 = refl
+
+f32_to_f64_0 :
+    all_agree binary64 [ from_other_format 0xa68002fe 0xbcd0005fc0000000,
+      from_other_format 0xb5fe0100 0xbebfc02000000000,
+      from_other_format 0x4fd8bec6 0x41fb17d8c0000000,
+      from_other_format 0xb2fffdbe 0xbe5fffb7c0000000,
+      from_other_format 0x40e7ffff 0x401cffffe0000000,
+      from_other_format 0x7f800001 0x7ff8000020000000,
+      from_other_format 0xfef80400 0xc7df008000000000,
+      from_other_format 0x91ffb000 0xba3ff60000000000,
+      from_other_format 0xdffffffc 0xc3ffffff80000000,
+      from_other_format 0xfeffe03e 0xc7dffc07c0000000,
+      from_other_format 0xc5fff9ff 0xc0bfff3fe0000000,
+      from_other_format 0xce803ffc 0xc1d007ff80000000 ]
+    ≡ true
+f32_to_f64_0 = refl
+
+f64_to_f32_0 :
+    all_agree binary32 [ from_other_format 0x3fdfffffffffff03 0x3f000000,
+      from_other_format 0xc3c567a7fb6402c6 0xde2b3d40,
+      from_other_format 0x43cfffffffffffff 0x5e800000,
+      from_other_format 0x7ff1fd1341b1f769 0x7fcfe89a, from_other_format 0x22300000001fffdf 0x0,
+      from_other_format 0x7feffffffffffffe 0x7f800000,
+      from_other_format 0xb813d14cf9cc6a0f 0x809e8a68,
+      from_other_format 0x7ffffffffffffffe 0x7fffffff,
+      from_other_format 0xb80ffffffffdfeff 0x80800000,
+      from_other_format 0x480ffff800000002 0x7f800000,
+      from_other_format 0xc1cffffffffffffe 0xce800000,
+      from_other_format 0xf8d6275431da5f5a 0xff800000 ]
+    ≡ true
+f64_to_f32_0 = refl
+
+i32_to_f32_0 :
+    all_agree binary32 [ from_i64 0x101001e 0x4b80800f, from_i64 0x11b7e5 0x498dbf28,
+      from_i64 0x20000000 0x4e000000, from_i64 0xe00fff 0x4b600fff,
+      from_i64 0xfffffffffecf5ec6 0xcb98509d, from_i64 0xfffffffffffffff0 0xc1800000,
+      from_i64 0xffffffffffffffef 0xc1880000, from_i64 0xffffffffc7fdffff 0xce600800,
+      from_i64 0xffffffffffffc007 0xc67fe400, from_i64 0x1d1 0x43e88000,
+      from_i64 0x1fffff 0x49fffff8, from_i64 0xfffffffffdffffff 0xcc000000 ]
+    ≡ true
+i32_to_f32_0 = refl
+
+i32_to_f64_0 :
+    all_agree binary64 [ from_i64 0xffffffffffae458d 0xc1546e9cc0000000, from_i64 0x0 0x0,
+      from_i64 0xffffffffffffc8e2 0xc0cb8f0000000000, from_i64 0x3eb0 0x40cf580000000000,
+      from_i64 0xd734e 0x412ae69c00000000, from_i64 0x1f1 0x407f100000000000,
+      from_i64 0x37fffde 0x418bfffef0000000, from_i64 0x6 0x4018000000000000,
+      from_i64 0xfffffffffeb02b59 0xc174fd4a70000000, from_i64 0x136721 0x4133672100000000,
+      from_i64 0x1afffb 0x413afffb00000000, from_i64 0xfffffffffffb9ad8 0xc11194a000000000 ]
+    ≡ true
+i32_to_f64_0 = refl
+
+i64_to_f32_0 :
+    all_agree binary32 [ from_i64 0xc 0x41400000, from_i64 0x1b78 0x45dbc000,
+      from_i64 0xffffffffffffff21 0xc35f0000, from_i64 0xffffffffffffff73 0xc30d0000,
+      from_i64 0xffffffffe0000000 0xce000000, from_i64 0x4d921f917b20e40 0x5c9b243f,
+      from_i64 0xf6fd7542899c1c6f 0xdd1028ac, from_i64 0xfffffffffeffffff 0xcb800000,
+      from_i64 0xfffffffffe053e2b 0xcbfd60ea, from_i64 0xffffff769f3a5c2c 0xd30960c6,
+      from_i64 0x2 0x40000000, from_i64 0xa654064e046 0x55265406 ]
+    ≡ true
+i64_to_f32_0 = refl
+
+i64_to_f64_0 :
+    all_agree binary64 [ from_i64 0xc 0x4028000000000000, from_i64 0x1b78 0x40bb780000000000,
+      from_i64 0xffffffffffffff21 0xc06be00000000000,
+      from_i64 0xffffffffffffff73 0xc061a00000000000, from_i64 0x4d921f917b20e40 0x43936487e45ec839,
+      from_i64 0xfffffbfffffe0ffe 0xc290000007c00800,
+      from_i64 0xf6fd7542899c1c6f 0xc3a205157aecc7c7, from_i64 0xfffffffffffffd 0x4370000000000000,
+      from_i64 0xfffffffffe053e2b 0xc17fac1d50000000,
+      from_i64 0xffffff769f3a5c2c 0xc2612c18b47a8000, from_i64 0x2 0x4000000000000000,
+      from_i64 0xa654064e046 0x42a4ca80c9c08c00 ]
+    ≡ true
+i64_to_f64_0 = refl
+
+ui32_to_f32_0 :
+    all_extra binary32 [ from_unsigned 0x101001e 0x4b80800f, from_unsigned 0x31b7e5 0x4a46df94,
+      from_unsigned 0x20000000 0x4e000000, from_unsigned 0xe00fff 0x4b600fff,
+      from_unsigned 0x403ee 0x48807dc0, from_unsigned 0x2cf5ec6 0x4c33d7b2,
+      from_unsigned 0xffffffef 0x4f800000, from_unsigned 0xfffffdff 0x4f7ffffe,
+      from_unsigned 0xffffc007 0x4f7fffc0, from_unsigned 0x5d1 0x44ba2000,
+      from_unsigned 0x1fffff 0x49fffff8, from_unsigned 0xfdffffff 0x4f7e0000 ]
+    ≡ true
+ui32_to_f32_0 = refl
+
+ui32_to_f64_0 :
+    all_extra binary64 [ from_unsigned 0x1ae458d 0x417ae458d0000000,
+      from_unsigned 0x400 0x4090000000000000, from_unsigned 0x48e2 0x40d2388000000000,
+      from_unsigned 0xbeb0 0x40e7d60000000000, from_unsigned 0x1d734e 0x413d734e00000000,
+      from_unsigned 0x9f1 0x40a3e20000000000, from_unsigned 0x37fffde 0x418bfffef0000000,
+      from_unsigned 0xe 0x402c000000000000, from_unsigned 0x2b02b59 0x4185815ac8000000,
+      from_unsigned 0x936721 0x41626ce420000000, from_unsigned 0x5afffb 0x4156bffec0000000,
+      from_unsigned 0xb9ad8 0x412735b000000000 ]
+    ≡ true
+ui32_to_f64_0 = refl
+
+ui64_to_f32_0 :
+    all_extra binary32 [ from_unsigned 0x2c 0x42300000, from_unsigned 0x5b78 0x46b6f000,
+      from_unsigned 0x721 0x44e42000, from_unsigned 0xffff800000000000 0x5f7fff80,
+      from_unsigned 0x373 0x445cc000, from_unsigned 0xcd921f917b20e40 0x5d4d9220,
+      from_unsigned 0x36fd7542899c1c6f 0x5e5bf5d5, from_unsigned 0xff800000004001ff 0x5f7f8000,
+      from_unsigned 0x6053e2b 0x4cc0a7c5, from_unsigned 0x769f3a5c2c 0x52ed3e75,
+      from_unsigned 0x22 0x42080000, from_unsigned 0x2a654064e046 0x56299502 ]
+    ≡ true
+ui64_to_f32_0 = refl
+
+ui64_to_f64_0 :
+    all_extra binary64 [ from_unsigned 0x2c 0x4046000000000000,
+      from_unsigned 0x5b78 0x40d6de0000000000, from_unsigned 0x721 0x409c840000000000,
+      from_unsigned 0x373 0x408b980000000000, from_unsigned 0xffffffffffc00000 0x43effffffffff800,
+      from_unsigned 0xcd921f917b20e40 0x43a9b243f22f641c,
+      from_unsigned 0x36fd7542899c1c6f 0x43cb7ebaa144ce0e,
+      from_unsigned 0xfffffffffffdffff 0x43efffffffffffc0,
+      from_unsigned 0x6053e2b 0x419814f8ac000000, from_unsigned 0x769f3a5c2c 0x425da7ce970b0000,
+      from_unsigned 0x22 0x4041000000000000, from_unsigned 0x2a654064e046 0x42c532a032702300 ]
+    ≡ true
+ui64_to_f64_0 = refl

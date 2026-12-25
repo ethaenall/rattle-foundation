@@ -1,0 +1,40 @@
+//! Functions that differ in their marks.
+
+#[unconfined]
+#[never_panics]
+pub fn speak(text: &str) {
+    println!("{text}");
+}
+
+fn quiet(times: u32) -> u32
+    ghost most: { ℕ }
+    requires { times < most }
+    total_if { times < 5 }
+    ensures { result ≡ 0 }
+{
+    0
+}
+
+pub fn silent(times: u32) -> u32
+    requires io { io.old ≡ [] }
+    always io { specs.Own (λ calls. length calls ≤ 1) io.log }
+    ensures io { length io.new ≡ 0 }
+{
+    times
+}
+
+pub fn never(number: u32) -> !
+    panics_only_if { number ≡ 0 }
+{
+    loop {}
+}
+
+pub(super) fn half_open(number: u32) -> u32 {
+    number
+}
+
+pub mod inner {
+    pub(in crate::marks) fn only_marks() {}
+
+    pub(crate) fn whole_crate() {}
+}

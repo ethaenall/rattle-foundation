@@ -99,18 +99,29 @@ fn run(
     roots: &[&str],
     cache: Option<&std::path::Path>,
 ) -> LibraryChecked {
+    run_accepting(texts, roots, cache, &[])
+}
+
+/// The same, with the axioms `accepted` (the names that a project's `axioms` line holds).
+fn run_accepting(
+    texts: &[(&str, String)],
+    roots: &[&str],
+    cache: Option<&std::path::Path>,
+    accepted: &[&str],
+) -> LibraryChecked {
     let map: Map<String, String> = texts
         .iter()
         .map(|(n, s)| (n.to_string(), s.clone()))
         .collect();
     let roots: Vec<String> = roots.iter().map(|r| r.to_string()).collect();
+    let accepted: Vec<String> = accepted.iter().map(|a| a.to_string()).collect();
     let cache = cache.map(|dir| Cache {
         dir: dir.to_path_buf(),
         threads: 0,
     });
     antt_terms::with_large_stack(move |stack| {
         let opts = CheckOptions {
-            axioms: AcceptedAxioms::Only(Vec::new()),
+            axioms: AcceptedAxioms::Only(accepted),
             cache,
             session_wanted: false,
             ..CheckOptions::on(stack)
@@ -352,6 +363,45 @@ fn a_facade_names_what_its_whole_module_has_now_when_only_that_module_was_checke
         }
         if (face.verdict() == Verdict::Accepted) != expect.is_empty() {
             faults.push(format!("case {at}: the verdict is {:?}", face.verdict()));
+        }
+    }
+    assert!(
+        faults.is_empty(),
+        "{} faults:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
+}
+
+/// A facade that has an axiom of its own, which the project accepts, besides passing `Low` on whole.
+/// Its line over a cache has no text that states what it passes on (a module with an axiom has none),
+/// so a line that stood would say that it passes nothing on, and the second check, over the cache that the
+/// first one wrote, would accept what the first one refused. Each check, the first and the later ones, names
+/// `Low.a` and refuses.
+#[test]
+fn a_facade_with_an_axiom_of_its_own_lists_what_it_passes_on_in_every_check_over_a_cache() {
+    let all = vec![
+        low_with(Some("axiom pub a : Two\n")),
+        (
+            "Face",
+            "pub use Low as L\n\naxiom pub ok : Type 0\n".to_string(),
+        ),
+    ];
+    let room = super::axioms::Room::new("passed-on-own-axiom");
+    let mut faults = Vec::new();
+    for nth in 1..=3 {
+        let checked = run_accepting(&all, &["Face"], Some(&room.0), &["Face.ok"]);
+        let face = checked.module("Face").expect("reported");
+        let listed = names(&face.rests_on);
+        if !listed.iter().any(|a| a == "Low.a") {
+            faults.push(format!("check {nth}: the facade lists {listed:?}"));
+        }
+        if face.verdict() != Verdict::RejectedUser {
+            faults.push(format!("check {nth}: the verdict is {:?}", face.verdict()));
+        }
+        let said = crate::report::axioms_not_accepted_among(&checked.modules).join("\n");
+        if !said.contains("Low.a") {
+            faults.push(format!("check {nth}: Low.a is not among {said:?}"));
         }
     }
     assert!(

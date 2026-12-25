@@ -1,0 +1,238 @@
+# Every newest package of the public index (maraca's), fetched once and slowly, then checked, built and proved with the newest
+# published release, once a week on GitHub's free runners. The packages are other people's code: they run only in the jobs
+# `part`, which have `permissions: {}`, no secret and no cache, in a container with no network, no capability and a limit of
+# CPUs, memory and time (tools/packages/crater.py). The packages travel between jobs as plain archives that the container
+# unpacks with Python (refusing links and odd names); no job runs anything from an earlier run or from another workflow.
+#
+# The summary compares with the last run and names what newly fails. That is for us to look at: a failure may be ours.
+# It gives way to pull requests (see tools/ci/free_night.py) and starts on a pull request only as `selftest`.
+name: nightly-packages
+
+on:
+  schedule:
+    # Sunday 00:41 UTC: 01:41 in Berlin in winter, 02:41 in summer. Not on the hour: GitHub drops runs there.
+    - cron: "41 0 * * 0"
+  workflow_dispatch:
+    inputs:
+      names:
+        description: "Only the first N names of the index (a test); empty for all"
+        required: false
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/nightly-packages.yml
+      - tools/packages/**
+      - tools/ci/free_night.py
+
+permissions: {}
+
+# its own group, apart from every other workflow's; a hand start must not cancel the week's run
+concurrency:
+  group: nightly-packages-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Debian with Python 3.12, from the public mirror of Docker's official images (Docker Hub limits anonymous pulls from shared
+  # runners), by its digest
+  IMAGE: public.ecr.aws/docker/library/python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+
+jobs:
+  selftest:
+    name: the week's own scripts
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            tools/ci
+            tools/fuzz
+            tools/packages
+            .github/workflows
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s tools/packages -p 'test_*.py'
+      - run: python3 -B -m unittest discover -s tools/ci -p 'test_free_night.py'
+
+  # The one job that talks to the index: one connection, a pause of a second between requests, a name for itself.
+  plan:
+    name: the queue, the release and the packages
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      go: ${{ steps.queue.outputs.go }}
+      said: ${{ steps.queue.outputs.said }}
+      tag: ${{ steps.release.outputs.tag }}
+      linux_url: ${{ steps.release.outputs.linux_url }}
+      linux_sha256: ${{ steps.release.outputs.linux_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            tools/ci
+            tools/packages
+          persist-credentials: false
+      - id: queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 -B tools/ci/free_night.py queue --repo "$REPO" --own nightly-fuzz.yml nightly-packages.yml --limit 4 --github-output "$GITHUB_OUTPUT"
+      - id: release
+        if: ${{ steps.queue.outputs.go == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 -B tools/ci/free_night.py release --repo "$REPO" --github-output "$GITHUB_OUTPUT"
+      - id: fetch
+        if: ${{ steps.queue.outputs.go == 'true' }}
+        env:
+          NAMES: ${{ inputs.names }}
+        run: |
+          limit=()
+          case "$NAMES" in
+            "") ;;
+            *[!0-9]*) echo "::error::names must be a number"; exit 1;;
+            *) limit=(--limit "$NAMES");;
+          esac
+          python3 -B tools/packages/crater.py fetch --out "$RUNNER_TEMP/data" --pause 1 "${limit[@]}"
+      - if: ${{ steps.queue.outputs.go == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-manifest
+          path: ${{ runner.temp }}/data/manifest.jsonl
+          retention-days: 7
+          if-no-files-found: error
+      - if: ${{ steps.queue.outputs.go == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-archives
+          path: ${{ runner.temp }}/data/archives
+          retention-days: 2
+          if-no-files-found: error
+
+  # Other people's code runs here and nowhere else: no token, no secret, no cache, and no network inside the container.
+  part:
+    name: packages, part ${{ matrix.index }} of 20
+    needs: plan
+    if: ${{ github.event_name != 'pull_request' && needs.plan.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        index: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            tools/ci
+            tools/packages
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-manifest
+          path: ${{ runner.temp }}/data
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-archives
+          path: ${{ runner.temp }}/data/archives
+      - name: The release's compiler, checked against its published sum
+        env:
+          URL: ${{ needs.plan.outputs.linux_url }}
+          SHA256: ${{ needs.plan.outputs.linux_sha256 }}
+        run: python3 -B tools/ci/free_night.py install --url "$URL" --sha256 "$SHA256" --out "$RUNNER_TEMP/rattle"
+      - name: Put the compiler into a volume
+        run: |
+          docker pull --quiet "$IMAGE"
+          python3 -B tools/packages/crater.py volume --image "$IMAGE" --name compiler --dir "$RUNNER_TEMP/rattle/pkg"
+          rm -rf "$RUNNER_TEMP/rattle"
+      - name: Check, build and prove this part's packages, each in a container with no network
+        env:
+          INDEX: ${{ matrix.index }}
+        run: |
+          python3 -B tools/packages/crater.py run --manifest "$RUNNER_TEMP/data/manifest.jsonl" --archives "$RUNNER_TEMP/data/archives" \
+            --package-volume compiler --image "$IMAGE" --label night --out "$RUNNER_TEMP/rows-$INDEX.jsonl" --shard "$INDEX/20" \
+            --jobs 2 --cpus 2 --memory 6g --limit 900
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-rows-${{ matrix.index }}
+          # a name of its own: `report` puts the files of all parts into one folder, where the last one of a name would be left
+          path: ${{ runner.temp }}/rows-${{ matrix.index }}.jsonl
+          retention-days: 7
+          if-no-files-found: ignore
+
+  report:
+    name: the week in numbers
+    needs: [plan, part]
+    if: ${{ always() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            tools/ci
+            tools/packages
+          persist-credentials: false
+      - if: ${{ needs.plan.outputs.go == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-manifest
+          path: ${{ runner.temp }}/manifest
+      - if: ${{ needs.plan.outputs.go == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-rows-*
+          path: ${{ runner.temp }}/rows
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          GO: ${{ needs.plan.outputs.go }}
+          SAID: ${{ needs.plan.outputs.said }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          if [ "$GO" != true ]; then
+            echo "## Packages of the index" >> "$GITHUB_STEP_SUMMARY"
+            echo "$SAID" >> "$GITHUB_STEP_SUMMARY"
+            case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1;; esac
+            exit 0
+          fi
+          red=0
+          python3 -B tools/packages/weekly.py merge --manifest "$RUNNER_TEMP/manifest/manifest.jsonl" --release "$TAG" --out "$RUNNER_TEMP/now" "$RUNNER_TEMP"/rows/*.jsonl || red=1
+          case " $RESULTS " in *" failure "*|*" cancelled "*) red=1;; esac
+          # The last weekly run that left its numbers behind (a run that gave way or died did not). Only a scheduled run: one
+          # of a pull request may run a changed copy of this file, a stranger's too, and one by hand may try a few names only.
+          mkdir -p "$RUNNER_TEMP/before"
+          for id in $(gh run list --repo "$REPO" --workflow nightly-packages.yml --event schedule --status completed --limit 8 --json databaseId --jq '.[].databaseId'); do
+            [ "$id" = "$RUN_ID" ] && continue
+            if gh run download "$id" --repo "$REPO" --name packages-merged --dir "$RUNNER_TEMP/before" 2> /dev/null; then break; fi
+          done
+          python3 -B tools/packages/weekly.py summary --current "$RUNNER_TEMP/now" --previous "$RUNNER_TEMP/before" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$red" = 1 ]; then
+            echo "**Part of this run is missing or failed, so its numbers are not complete.**" >> "$GITHUB_STEP_SUMMARY"
+            echo "flag=red" >> "$GITHUB_ENV"
+          fi
+      # numbers of a run with a part missing would be next week's baseline: they are not kept
+      - if: ${{ needs.plan.outputs.go == 'true' && env.flag != 'red' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-merged
+          path: ${{ runner.temp }}/now
+          retention-days: 90
+          if-no-files-found: ignore
+      - if: ${{ env.flag == 'red' }}
+        run: exit 1

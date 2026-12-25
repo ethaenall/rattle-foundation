@@ -28,7 +28,7 @@ const HIGH_BITS: u64 = 0x8080_8080_8080_8080;
 
 /// The first place that has the byte.
 #[inline]
-pub fn find_byte(byte: u8, bytes: &[u8]) -> Option<usize>
+pub const fn find_byte(byte: u8, bytes: &[u8]) -> Option<usize>
     ensures { specs.bytes.IsFirstPlace bytes.now byte 0 result }
 {
     first_place(byte, bytes, 0)
@@ -43,7 +43,7 @@ pub fn rfind_byte(byte: u8, bytes: &[u8]) -> Option<usize>
 }
 
 /// The first place from `start` on that has the byte.
-pub(crate) fn first_place(byte: u8, bytes: &[u8], start: usize) -> Option<usize>
+pub(crate) const fn first_place(byte: u8, bytes: &[u8], start: usize) -> Option<usize>
     requires { start ≤ length bytes.now }
     ensures { specs.bytes.IsFirstPlace bytes.now byte start result }
 {
@@ -123,18 +123,18 @@ pub(crate) fn last_place(byte: u8, bytes: &[u8], end: usize) -> Option<usize>
 
 /// The `N` bytes before `end`.
 #[inline]
-pub(crate) fn read_lanes<const N: usize>(bytes: &[u8], end: usize) -> Simd<u8, N>
+pub(crate) const fn read_lanes<const N: usize>(bytes: &[u8], end: usize) -> Simd<u8, N>
 where
     LaneCount<N>: SupportedLaneCount,
     requires { (N ≤ end) × (end ≤ length bytes.now) }
     ensures { (k : ℕ) → k < N → specs.hash.get_or result k 0 ≡ specs.hash.get_or bytes.now (end - N + k) 0 }
 {
-    simd_from_array(read_array(&bytes[end - N..end]))
+    simd_from_array(read_array(bytes.split_at(end).0.split_at(end - N).1))
 }
 
 /// A bit for each of the 16 bytes before `end`, which is set where they have the byte.
 #[inline]
-pub(crate) fn match_bits(byte: u8, bytes: &[u8], end: usize) -> u16
+pub(crate) const fn match_bits(byte: u8, bytes: &[u8], end: usize) -> u16
     requires { (16 ≤ end) × (end ≤ length bytes.now) }
     ensures { specs.bytes.MarksMatches bytes.now byte (end - 16) result }
 {
@@ -144,14 +144,14 @@ pub(crate) fn match_bits(byte: u8, bytes: &[u8], end: usize) -> u16
 
 /// The eight bytes before `end`, as the digits of a number.
 #[inline]
-pub(crate) fn read_word(bytes: &[u8], end: usize) -> u64
+pub(crate) const fn read_word(bytes: &[u8], end: usize) -> u64
     requires { (8 ≤ end) × (end ≤ length bytes.now) }
     ensures { specs.bytes.IsWord bytes.now (end - 8) result }
 {
     read_u64(bytes, end)
 }
 
-fn first_place_by_one(byte: u8, bytes: &[u8], start: usize) -> Option<usize>
+const fn first_place_by_one(byte: u8, bytes: &[u8], start: usize) -> Option<usize>
     requires { start ≤ length bytes.now }
     ensures { specs.bytes.IsFirstPlace bytes.now byte start result }
 {
@@ -182,7 +182,7 @@ fn last_place_by_one(byte: u8, bytes: &[u8], end: usize) -> Option<usize>
 
 /// Whether the block before `end` may have the byte.
 #[inline]
-fn is_in_block(byte: u8, bytes: &[u8], end: usize) -> bool
+const fn is_in_block(byte: u8, bytes: &[u8], end: usize) -> bool
     requires { (32 ≤ end) × (end ≤ length bytes.now) }
     ensures { result ≡ false → specs.bytes.Lacks bytes.now byte (end - 32) end }
 {
@@ -192,7 +192,7 @@ fn is_in_block(byte: u8, bytes: &[u8], end: usize) -> bool
 
 /// How many of the eight bytes before `end` come before the first match, or all eight.
 #[inline]
-fn before_match(byte: u8, bytes: &[u8], end: usize) -> usize
+const fn before_match(byte: u8, bytes: &[u8], end: usize) -> usize
     requires { (8 ≤ end) × (end ≤ length bytes.now) }
     ensures within { result ≤ 8 }
     ensures before { specs.bytes.Lacks bytes.now byte (end - 8) (end - 8 + result) }
@@ -203,7 +203,7 @@ fn before_match(byte: u8, bytes: &[u8], end: usize) -> usize
 
 /// How many of them come after the last match, or all eight.
 #[inline]
-fn after_match(byte: u8, bytes: &[u8], end: usize) -> usize
+const fn after_match(byte: u8, bytes: &[u8], end: usize) -> usize
     requires { (8 ≤ end) × (end ≤ length bytes.now) }
     ensures within { result ≤ 8 }
     ensures after { specs.bytes.Lacks bytes.now byte (end - result) end }
@@ -214,7 +214,7 @@ fn after_match(byte: u8, bytes: &[u8], end: usize) -> usize
 
 /// Each byte of the result is 0x80 where the word matches, and otherwise 0.
 #[inline]
-fn match_flags(byte: u8, bytes: &[u8], end: usize) -> u64
+const fn match_flags(byte: u8, bytes: &[u8], end: usize) -> u64
     requires { (8 ≤ end) × (end ≤ length bytes.now) }
     ensures { result ≡ specs.bytes.match_flags bytes.now byte (end - 8) }
 {

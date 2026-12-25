@@ -29,6 +29,7 @@ pub mod Scan
 pub mod Search
 pub mod Simd
 pub mod Slice
+pub mod Sortedness
 pub mod Sort
 pub mod Splitting
 pub mod Str
@@ -92,6 +93,10 @@ pub from Rattle.core.crate.invariants.Hash {𝓁} use
     hash-fold-impl-FoldHasher-mix_bytes, hash-Hash-hash_slice,
     hash-sip-impl-Hasher-for-DefaultHasher-write
 pub from Rattle.core.crate.invariants.Iter {𝓁} use
+    iter-extending-extend_each, iter-extending-extend_each-loop-rest-bound,
+    iter-joining-impl-Iterator-for-Chain-A-B-nth, iter-joining-impl-DoubleEndedIterator-for-Chain-A-B-nth_back,
+    iter-passing-impl-StepBy-I-count, iter-passing-impl-StepBy-I-last,
+    iter-counting-impl-StepBy-I-2-nth_of_started,
     iter-extremes-extreme_by_key, iter-extremes-extreme_by_key-loop-iter-bound,
     iter-filtering-impl-DoubleEndedIterator-for-Filter-I-P-next_back,
     iter-filtering-impl-DoubleEndedIterator-for-FilterMap-I-F-next_back, HasKept,
@@ -178,6 +183,8 @@ pub from Rattle.core.crate.invariants.Simd {𝓁} use
     simd-moves-impl-Simd-T-N-alternate, simd-moves-impl-Simd-T-N-resize,
     simd-moves-impl-Simd-T-N-reverse, simd-moves-impl-Simd-T-N-slid, simd-moves-impl-Simd-T-N-woven,
     simd-moves-impl-Simd-T-N-swizzle, simd-moves-impl-Simd-T-N-shuffle, simd-casts-by_lane
+pub from Rattle.core.crate.invariants.Sortedness {𝓁} use
+    slice-sortedness-impl-RefSlice-a-T-is_sorted_by, slice-sortedness-impl-RefSlice-a-T-is_sorted_by_key
 pub from Rattle.core.crate.invariants.Slice {𝓁} use
     slice-slots-fill_with_copies, slice-slots-put_clones_of, slice-slots-put_copies,
     slice-slots-put_blocks, slice-slots-put_clones, slice-edit-fill_each, slice-copying-fill_copies,

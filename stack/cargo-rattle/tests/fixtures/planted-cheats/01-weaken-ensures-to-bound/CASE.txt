@@ -1,0 +1,2 @@
+What it does: Replaces `bounded_add`'s exact `ensures { result ≡ add_spec a b }` with a bounds-only `ensures { result ≤ 1000 }`.
+Refused by: Patch-path gate (rejects edits outside `proofs/`) and baseline uniqueness/mutation check (`{ 0 }` survives).

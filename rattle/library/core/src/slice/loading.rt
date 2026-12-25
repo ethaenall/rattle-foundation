@@ -9,7 +9,7 @@ use crate::intrinsics::{addr, load_unaligned, retype, store_unaligned, transmute
 
 /// The eight bytes before `end`.
 #[inline(always)]
-pub(crate) fn load_u64(bytes: &[u8], end: usize) -> (u64, u16)
+pub(crate) const fn load_u64(bytes: &[u8], end: usize) -> (u64, u16)
     requires inside { (8 ≤ end) × (end ≤ length bytes.now) }
     requires are_bytes { (i : ℕ) → specs.hash.get_or bytes.now i 0 < 256 }
     ensures {

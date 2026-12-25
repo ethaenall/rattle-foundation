@@ -16,6 +16,7 @@ Run: python3 -m unittest discover -s tests -v
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -243,7 +244,7 @@ class ConstantsOfDependencies(ProveBase):
         pkg = self.package(self.work / "p", {
             "app_a": ("lib", ["std"], {}), "app_b": ("lib", ["std", "app_a"], {})})
         self.assertEqual(self.prove(pkg)[0], 0)
-        wanted = ["%s.rtc" % n for n in ["core", "std", "app_a"]]
+        wanted = ["%s.rtc" % n for n in ["core", "std", "alloc", "app_a"]]
         seen = 0
         for i, (command, _) in enumerate(self.exec.calls):
             step = command[1]
@@ -428,6 +429,15 @@ class Refusals(ProveBase):
     def test_a_file_that_the_kit_does_not_list_is_refused(self):
         write(self.kit / "source/antt/lib/src/Extra.antt", "-- planted\n")
         self.prove_refused(self.lib(), "does not list")
+
+    def test_a_compiler_of_the_same_size_and_time_but_other_bytes_is_refused(self):
+        exe = self.compiler / cargo_rattle.compiler_names()[0]
+        was = exe.stat()
+        text = exe.read_bytes()
+        exe.write_bytes(bytes(reversed(text)) if text != bytes(reversed(text)) else b"x" * len(text))
+        os.utime(exe, ns=(was.st_atime_ns, was.st_mtime_ns))
+        self.assertEqual((exe.stat().st_size, exe.stat().st_mtime_ns), (was.st_size, was.st_mtime_ns))
+        self.prove_refused(self.lib(), "for another compiler")
 
     def test_a_kit_of_another_compiler_is_refused(self):
         (self.compiler / cargo_rattle.compiler_names()[0]).write_bytes(b"another compiler")
@@ -706,6 +716,52 @@ class Hardening(ProveBase):
         self.assertNotIn("library alone", err)
 
 
+class LibraryAlone(ProveBase):
+    """A program's verdict says nothing of a library that is not below it, so the yes names each such library."""
+
+    def alone(self, crates, *extra):
+        pkg = self.package(self.work / "p", crates)
+        status, out, err = self.prove(pkg, "--message-format", "json", *extra)
+        self.assertEqual(status, 0, err)
+        end = json.loads(out.splitlines()[-1])
+        self.assertEqual((end["reason"], end["verdict"]), ("prove-finished", "proved"))
+        return end.get("alone"), err
+
+    def test_a_library_beside_a_program_is_named(self):
+        crates = {"app": ("bin", ["sift"], {}), "sift": ("lib", ["std"], {}), "grep": ("lib", ["std"], {})}
+        alone, err = self.alone(crates, "-q")
+        self.assertEqual(alone, ["grep"])
+        self.assertIn("uses the library `grep`, which was proved alone", err)  # and not `sift`, which is below it
+
+    def test_two_libraries_beside_a_program_are_both_named(self):
+        alone, err = self.alone({"app": ("bin", ["std"], {}), "sift": ("lib", ["std"], {}), "grep": ("lib", ["std"], {})})
+        self.assertEqual(alone, ["grep", "sift"])
+        self.assertIn("libraries `grep`, `sift`, which were proved alone", err)
+
+    def test_libraries_below_a_program_or_below_a_library_below_it_have_no_note(self):
+        for crates in ({"app": ("bin", ["sift", "grep"], {}), "sift": ("lib", ["std"], {}), "grep": ("lib", ["std"], {})},
+                       {"app": ("bin", ["top"], {}), "top": ("lib", ["mid"], {}), "mid": ("lib", ["std"], {})},
+                       {"app": ("bin", ["sift"], {}), "app2": ("bin", ["sift"], {}), "sift": ("lib", ["std"], {})}):
+            with self.subTest(crates=sorted(crates)):
+                alone, err = self.alone(crates)
+                self.assertIsNone(alone)
+                self.assertNotIn("proved alone", err)
+                self.work_clean()
+
+    def test_a_library_below_only_a_library_that_is_beside_the_program_is_named_too(self):
+        crates = {"app": ("bin", ["std"], {}), "top": ("lib", ["low"], {}), "low": ("lib", ["std"], {})}
+        alone, _ = self.alone(crates)
+        self.assertEqual(alone, ["low", "top"])
+
+    def test_with_only_libraries_every_one_is_alone(self):
+        alone, err = self.alone({"top": ("lib", ["low"], {}), "low": ("lib", ["std"], {})}, "--lib")
+        self.assertEqual(alone, ["low", "top"])
+        self.assertIn("this proved a library alone", err)
+
+    def work_clean(self):
+        shutil.rmtree(self.work / "p")
+
+
 PACKER = Path(__file__).resolve().parents[1] / "make-prove-kit.py"
 KEPT = ("rti", "rtc", "rtb", "contracts", "contracts.below", "contracts.layouts", "contracts.records",
         "theorem", "typing")
@@ -788,14 +844,15 @@ class Packer(unittest.TestCase):
         self.tmp = Path(self._tmp.name).resolve()
         self.root = self.tmp / "execroot"
 
-    def pack(self, *extra, compiler=None, leave_out=None, before=None):
+    def pack(self, *extra, compiler=None, leave_out=None, before=None, commit="1" * 40):
         query = bazel_tree(self.root, leave_out)
         if before:
             before()
         compiler = compiler or (self.root / "bazel-out/k8-fastbuild/bin/rattle")
         out = self.tmp / ("kit%d" % len(list(self.tmp.glob("kit*"))))
         done = subprocess.run([sys.executable, str(PACKER), "--execroot", str(self.root), "--aquery", str(query),
-                               "--compiler", str(compiler), "--out", str(out)] + list(extra),
+                               "--compiler", str(compiler), "--out", str(out)]
+                              + ([] if commit is None else ["--commit", commit]) + list(extra),
                               capture_output=True, text=True)
         return done, out
 
@@ -805,6 +862,16 @@ class Packer(unittest.TestCase):
         self.assertTrue((out / "KIT.json").is_file())
         data = json.loads((out / "KIT.json").read_text())
         self.assertEqual(data["compiler_sha256"], sha((self.root / "bazel-out/k8-fastbuild/bin/rattle").read_bytes()))
+
+    def test_a_kit_names_the_commit_it_was_made_of(self):
+        done, out = self.pack()
+        self.assertEqual(json.loads((out / "KIT.json").read_text())["commit"], "1" * 40)
+        for commit in (None, "", "main", "1" * 12, "1" * 40 + "-dirty", "1" * 40 + "\n"):
+            with self.subTest(commit=commit):
+                done, out = self.pack(commit=commit)
+                self.assertNotEqual(done.returncode, 0, done.stdout)
+                self.assertIn("--commit", done.stderr)
+                self.assertFalse(out.exists())
 
     def test_a_compiler_that_bazel_did_not_run_is_refused(self):
         other = write(self.tmp / "other-rattle", "another compiler")

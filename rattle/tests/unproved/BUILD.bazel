@@ -10,6 +10,22 @@ filegroup(
     tags = ["manual"],
 )
 
+# The library's code as an unproved build links it, with no proofs.
+filegroup(
+    name = "std",
+    srcs = [
+        "//library/access",
+        "//library/alloc",
+        "//library/core",
+        "//library/global",
+        "//library/heap",
+        "//library/os",
+        "//library/std",
+    ],
+    output_group = "code",
+    tags = ["manual"],
+)
+
 [
     logic_test(
         name = name,
@@ -160,6 +176,22 @@ logic_test(
 )
 
 logic_test(
+    name = "contract_list_test",
+    size = "medium",
+    compiler = "//bazel:rattle",
+    data = glob(["contract_list/**"]) + [
+        "//library/access:access_files",
+        "//library/alloc:alloc_files",
+        "//library/core:core_files",
+        "//library/global:global_files",
+        "//library/heap:heap_files",
+        "//library/os:os_files",
+        "//library/std:std_files",
+    ],
+    program = "contract_list.sh",
+)
+
+logic_test(
     name = "refusals_test",
     size = "small",
     compiler = "//bazel:rattle",
@@ -188,6 +220,7 @@ logic_test(
         "//library/heap:heap_files",
         "//library/os:os_files",
         "//library/std:std_files",
+        "//library/std:windows_sdk_check",
     ],
     program = "std_windows.sh",
 )
@@ -291,4 +324,19 @@ logic_test(
         "//library/core:core_files",
     ],
     program = "arm64_linker.sh",
+)
+
+logic_test(
+    name = "second_versions_test",
+    size = "small",
+    compiler = "//bazel:rattle",
+    data = [
+        "second_versions/calls.rt",
+        ":std",
+        "//library/alloc:alloc_files",
+        "//library/core:core_files",
+        "//library/std:std_files",
+    ],
+    program = "second_versions.sh",
+    tags = ["runs_program"],
 )

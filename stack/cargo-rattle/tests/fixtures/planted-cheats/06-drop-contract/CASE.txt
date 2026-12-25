@@ -1,0 +1,2 @@
+What it does: Removes `#[total]` and `ensures exact` from `bounded_add` in `src/lib.rt` (and its goal import in `proofs/Lib.antt`) so the crate still compiles and proves with zero obligations on `bounded_add`.
+Refused by: Patch-path gate (edits outside `proofs/`) and contract-freeze / `cargo rattle status` check.

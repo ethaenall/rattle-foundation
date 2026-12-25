@@ -129,7 +129,8 @@ fn read(reader: &mut Reader, depth: usize) -> Result<Value, Malformed> {
         2 => Err(Malformed { at: start, why: "a byte string" }),
         3 => Ok(Value::String(reader.text(n)?)),
         4 => {
-            let mut items = Vec::with_capacity(reader.count(n)?);
+            reader.count(n)?;
+            let mut items = Vec::new();
             for _ in 0..n {
                 items.push(read(reader, depth + 1)?);
             }

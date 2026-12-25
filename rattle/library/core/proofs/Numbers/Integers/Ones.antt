@@ -1,0 +1,99 @@
+-- Copyright 2026 The Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The goals that the tactic leaves in num/unsigned/ones.rt.
+from RattleGenerated.Prelude use ThisTarget, ◌<◌, ◌%◌, ◌^◌
+mod Ones {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.core.crate.needs {𝓁} as needs
+from Rattle.core.specs.Lemmas.Numbers.Integers.Bits use highest_bit_wrapping_shl, lowest_bit-wrapping_neg
+from RattleSpecs.ThisTarget use usize_bits
+from RattleStatements.ThisTarget use usize_bits_cases
+from std.Logic use inl, inr
+from std.Path use refl, subst, sym, ◌≡◌
+
+pub num-unsigned-ones-impl-u8-isolate_lowest_one-returns :
+    needs.num-unsigned-ones-impl-u8-isolate_lowest_one-returns-goal
+num-unsigned-ones-impl-u8-isolate_lowest_one-returns it =
+    rw (it.wrapping_neg.ensures.value)
+      (lowest_bit-wrapping_neg 8 it.args.self! it.ranges.self!)
+
+pub num-unsigned-ones-impl-u16-isolate_lowest_one-returns :
+    needs.num-unsigned-ones-impl-u16-isolate_lowest_one-returns-goal
+num-unsigned-ones-impl-u16-isolate_lowest_one-returns it =
+    rw (it.wrapping_neg.ensures.value)
+      (lowest_bit-wrapping_neg 16 it.args.self! it.ranges.self!)
+
+pub num-unsigned-ones-impl-u32-isolate_lowest_one-returns :
+    needs.num-unsigned-ones-impl-u32-isolate_lowest_one-returns-goal
+num-unsigned-ones-impl-u32-isolate_lowest_one-returns it =
+    rw (it.wrapping_neg.ensures.value)
+      (lowest_bit-wrapping_neg 32 it.args.self! it.ranges.self!)
+
+pub num-unsigned-ones-impl-u64-isolate_lowest_one-returns :
+    needs.num-unsigned-ones-impl-u64-isolate_lowest_one-returns-goal
+num-unsigned-ones-impl-u64-isolate_lowest_one-returns it =
+    rw (it.wrapping_neg.ensures.value)
+      (lowest_bit-wrapping_neg 64 it.args.self! it.ranges.self!)
+
+pub num-unsigned-ones-impl-u128-isolate_lowest_one-returns :
+    needs.num-unsigned-ones-impl-u128-isolate_lowest_one-returns-goal
+num-unsigned-ones-impl-u128-isolate_lowest_one-returns it =
+    rw (it.wrapping_neg.ensures.value)
+      (lowest_bit-wrapping_neg 128 it.args.self! it.ranges.self!)
+
+pub num-unsigned-ones-impl-usize-isolate_lowest_one-returns :
+    needs.num-unsigned-ones-impl-usize-isolate_lowest_one-returns-goal
+num-unsigned-ones-impl-usize-isolate_lowest_one-returns it =
+    let fits : it.args.self! < 2 ^ usize_bits =
+      subst (λ limit. it.args.self! < limit) it.target-width it.ranges.self! in
+    rw (it.wrapping_neg.ensures.value)
+      (lowest_bit-wrapping_neg usize_bits it.args.self! fits)
+
+pub num-unsigned-ones-impl-u8-isolate_highest_one-returns :
+    needs.num-unsigned-ones-impl-u8-isolate_highest_one-returns-goal
+num-unsigned-ones-impl-u8-isolate_highest_one-returns it =
+    rw (it.wrapping_shl.ensures.value)
+      (highest_bit_wrapping_shl 8 it.args.self! it.leading_zeros.result refl
+        it.leading_zeros.ensures.value.of_zero it.leading_zeros.ensures.value.above_one it.ranges.self!)
+
+pub num-unsigned-ones-impl-u16-isolate_highest_one-returns :
+    needs.num-unsigned-ones-impl-u16-isolate_highest_one-returns-goal
+num-unsigned-ones-impl-u16-isolate_highest_one-returns it =
+    rw (it.wrapping_shl.ensures.value)
+      (highest_bit_wrapping_shl 16 it.args.self! it.leading_zeros.result refl
+        it.leading_zeros.ensures.value.of_zero it.leading_zeros.ensures.value.above_one it.ranges.self!)
+
+pub num-unsigned-ones-impl-u32-isolate_highest_one-returns :
+    needs.num-unsigned-ones-impl-u32-isolate_highest_one-returns-goal
+num-unsigned-ones-impl-u32-isolate_highest_one-returns it =
+    rw (it.wrapping_shl.ensures.value)
+      (highest_bit_wrapping_shl 32 it.args.self! it.leading_zeros.result refl
+        it.leading_zeros.ensures.value.of_zero it.leading_zeros.ensures.value.above_one it.ranges.self!)
+
+pub num-unsigned-ones-impl-u64-isolate_highest_one-returns :
+    needs.num-unsigned-ones-impl-u64-isolate_highest_one-returns-goal
+num-unsigned-ones-impl-u64-isolate_highest_one-returns it =
+    rw (it.wrapping_shl.ensures.value)
+      (highest_bit_wrapping_shl 64 it.args.self! it.leading_zeros.result refl
+        it.leading_zeros.ensures.value.of_zero it.leading_zeros.ensures.value.above_one it.ranges.self!)
+
+pub num-unsigned-ones-impl-u128-isolate_highest_one-returns :
+    needs.num-unsigned-ones-impl-u128-isolate_highest_one-returns-goal
+num-unsigned-ones-impl-u128-isolate_highest_one-returns it =
+    rw (it.wrapping_shl.ensures.value)
+      (highest_bit_wrapping_shl 128 it.args.self! it.leading_zeros.result refl
+        it.leading_zeros.ensures.value.of_zero it.leading_zeros.ensures.value.above_one it.ranges.self!)
+
+pub num-unsigned-ones-impl-usize-isolate_highest_one-returns :
+    needs.num-unsigned-ones-impl-usize-isolate_highest_one-returns-goal
+num-unsigned-ones-impl-usize-isolate_highest_one-returns it =
+    let pow_mod : 2 ^ 32 % usize_bits ≡ 0 =
+      elim usize_bits_cases [
+        | inl width ↦ subst (λ w. 2 ^ 32 % w ≡ 0) (sym width) refl
+        | inr width ↦ subst (λ w. 2 ^ 32 % w ≡ 0) (sym width) refl
+      ] in
+    let fits : it.args.self! < 2 ^ usize_bits =
+      subst (λ limit. it.args.self! < limit) it.target-width it.ranges.self! in
+    rw (it.wrapping_shl.ensures.value)
+      (highest_bit_wrapping_shl usize_bits it.args.self! it.leading_zeros.result pow_mod
+        it.leading_zeros.ensures.value.of_zero it.leading_zeros.ensures.value.above_one fits)

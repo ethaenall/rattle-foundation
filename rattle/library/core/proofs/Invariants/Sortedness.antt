@@ -1,0 +1,26 @@
+-- Copyright 2026 The Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The loops that ask whether a slice is in an order that a function gives. They go as the iterator's do.
+from RattleGenerated.Prelude use ThisTarget
+mod Sortedness {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.core.crate.given {𝓁} as asked_for
+from Rattle.core.specs.Traits.Iterator use AtRef, Lifted, Runs, YieldsFirst
+from Rattle.core.specs.Traits.Iterator.Results use InOrderBy, InOrderByKey
+from std.Bool use true
+
+abbrev pub slice-sortedness-impl-RefSlice-a-T-is_sorted_by :
+    (g : _) → asked_for.slice-sortedness-impl-RefSlice-a-T-is_sorted_by-given g
+slice-sortedness-impl-RefSlice-a-T-is_sorted_by g = record {
+  loop-later = λ now.
+      Runs (Lifted YieldsFirst) (InOrderBy g.F-FnMut.post true) now.later-iterator-initial now.args.is_in_order
+        now.earlier-initial.now now.later-iterator now.is_in_order now.earlier.now;
+}
+
+abbrev pub slice-sortedness-impl-RefSlice-a-T-is_sorted_by_key :
+    (g : _) → asked_for.slice-sortedness-impl-RefSlice-a-T-is_sorted_by_key-given g
+slice-sortedness-impl-RefSlice-a-T-is_sorted_by_key g = record {
+  loop-item = λ now.
+      Runs (Lifted YieldsFirst) (InOrderByKey g.K-PartialOrd.partial_cmp (AtRef g.F-FnMut.post) true)
+        now.item-iterator-initial now.key_of-initial now.earlier-initial now.item-iterator now.key_of now.earlier;
+}

@@ -1,0 +1,19 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from std.Bool use Bool, false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub add_spec : ℕ → ℕ → ℕ
+add_spec a b = a + b
+
+-- What the program's exit status may be: 0 after a clean end of the input, and 2 after any other end.
+abbrev pub Exits : (status : ℕ) (is_clean : Bool) → Type 0
+Exits status is_clean = ((status ≡ 0) × (is_clean ≡ true)) ⊎ ((status ≡ 2) × (is_clean ≡ false))
+
+-- The planted bug answers 2 after a clean end. This contract forbids that.
+pub bug_is_forbidden : ¬ Exits 2 true
+bug_is_forbidden (inl (is_zero, _)) = absurd (omega only is_zero)
+bug_is_forbidden (inr (_, is_unclean)) = absurd cc

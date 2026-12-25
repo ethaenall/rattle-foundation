@@ -374,14 +374,6 @@ iter-counting-impl-Skip-I-nth_of_rest-returns g known =
       (skips_same g.I-Iterator.next_gives known.args.index {start = known.fields_of-self.iter}
         {end = known.borrow-nth.new} grind refl grind known.nth.ensures.value)
 
-pub iter-counting-impl-Iterator-for-Skip-I-nth-returns-then-index-eq0 :
-    needs.iter-counting-impl-Iterator-for-Skip-I-nth-returns-then-index-eq0-goal
-iter-counting-impl-Iterator-for-Skip-I-nth-returns-then-index-eq0 g known =
-    let steps = Skips g.I-Iterator.next_gives in
-    skips_same steps known.args.index {end = known.borrow-next.new} refl refl grind
-      (skips_nothing steps known.args.self.old known.args.index known.next-first.result known.borrow-next.new
-        known.next-first.ensures.value (all_suffice 0 known.args.index known.next-first.result grind))
-
 pub iter-counting-impl-Iterator-for-Skip-I-nth-returns-in_err-first :
     needs.iter-counting-impl-Iterator-for-Skip-I-nth-returns-in_err-first-goal
 iter-counting-impl-Iterator-for-Skip-I-nth-returns-in_err-first g known =

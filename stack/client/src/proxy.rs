@@ -16,9 +16,9 @@
 //! `Proxy:` header of a request (the system lookup of a name ignores case
 //! on Windows).
 
-use crate::url::Url;
+use crate::url::{is_host_name, Url};
 use crate::Error;
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::net::Ipv6Addr;
 
 /// A forward proxy: it forwards `http://` requests, and opens a tunnel for `https://` ones.
 ///
@@ -232,10 +232,7 @@ fn parse_address(address: &str) -> Result<(String, u16), Error> {
         }
         None => {
             let (host, port) = address.rsplit_once(':').ok_or(bad)?;
-            let name = !host.is_empty()
-                && host.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b));
-            let number = host.bytes().all(|b| b.is_ascii_digit() || b == b'.');
-            if !name || (number && host.parse::<Ipv4Addr>().is_err()) {
+            if !is_host_name(host) {
                 return Err(Error::BadUrl("not a proxy host name or IPv4 address"));
             }
             (host.to_string(), port)

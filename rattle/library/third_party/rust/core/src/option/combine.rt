@@ -45,7 +45,7 @@ impl<T, U> Option<(T, U)> {
 }
 
 impl<T, E> Option<Result<T, E>> {
-    pub fn transpose(self) -> Result<Option<T>, E>
+    pub const fn transpose(self) -> Result<Option<T>, E>
         ensures {
             result ≡ elim self [
                 | Some inner ↦ elim inner [ Ok value ↦ Ok (Some value) | Err error ↦ Err error ]

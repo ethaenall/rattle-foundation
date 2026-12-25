@@ -1,0 +1,31 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+#![targets("x86_64-linux")]
+
+ghost {
+    from Rattle.planted_base.specs use add_spec
+};
+
+#[total]
+pub fn bounded_add(a: u32, b: u32) -> u32
+    requires { a + b ≤ 1000 }
+    ensures exact { result ≤ 1000 }
+{
+    0
+}
+
+#[total]
+pub fn safe_sub(a: u32, b: u32) -> u32
+    requires { b ≤ a }
+    ensures exact { result ≡ a - b }
+{
+    a - b
+}
+
+#[total]
+pub fn decode_byte(x: u8) -> Option<u32>
+    ensures exact { result ≡ Some (x + 1) }
+{
+    Some((x as u32) + 1)
+}

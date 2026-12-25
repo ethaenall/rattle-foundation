@@ -139,7 +139,9 @@ pub(crate) fn tokenize(source: &str) -> Vec<Token> {
             let quote = if c == '\'' { at } else { at + 1 };
             let rest = &source[quote + 1..];
             let close = if rest.starts_with('\\') {
-                rest[2..].find('\'').map(|n| n + 2)
+                // What follows the backslash may be a quote, a longer character, or nothing at all.
+                let escaped = rest[1..].chars().next().map_or(1, |c| 1 + c.len_utf8());
+                rest[escaped..].find('\'').map(|n| n + escaped)
             } else {
                 rest.char_indices().nth(1).filter(|(_, c)| *c == '\'').map(|(n, _)| n)
             };

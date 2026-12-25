@@ -1,0 +1,62 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! `concat` and `join` of parts that own their elements, or may, as Rust has them for whatever borrows as a slice.
+//! A slice, a vector and an array have theirs in `copies`.
+
+use super::copies::{joined_len, separate, separator_len};
+use super::{Concat, JoinSlices, Separator};
+use crate::borrow::CowSlice;
+use crate::boxed::BoxSlice;
+use crate::rc::RcSlice;
+use crate::sync::ArcSlice;
+use crate::vec::Vec;
+
+macro_rules! end_to_end {
+    ($($elements:path => $Part:ty),*) => {$(
+        impl<'a, T: Clone> Concat for &'a [$Part] {
+            type Output = Vec<T>;
+
+            ghost concat_gives = {
+                λ parts all. specs.clone.AreClones T-Clone.is_clone (specs.lists.concat $elements parts.now) all
+            };
+
+            fn concat(self) -> Vec<T> {
+                let mut all = Vec::with_capacity(joined_len(self, 0));
+                for part in self {
+                    all.extend_from_slice(part.as_ref());
+                }
+                all
+            }
+        }
+
+        impl<'a, T: Clone, S: Separator<T>> JoinSlices<S> for &'a [$Part] {
+            type Output = Vec<T>;
+
+            ghost join_gives = {
+                λ parts separator all. specs.clone.AreClones T-Clone.is_clone
+                    (specs.lists.joined $elements (S-Separator.elements separator) parts.now) all
+            };
+
+            fn join(self, separator: S) -> Vec<T> {
+                let mut all = Vec::with_capacity(joined_len(self, separator_len(separator)));
+                let Some((first, rest)) = self.split_first() else {
+                    return all
+                };
+                all.extend_from_slice(first.as_ref());
+                for part in rest {
+                    separate(&mut all, separator);
+                    all.extend_from_slice(part.as_ref());
+                }
+                all
+            }
+        }
+    )*};
+}
+
+end_to_end! {
+    specs::Borrow::contents => CowSlice<'_, T>,
+    specs::Borrow::itself => BoxSlice<T>,
+    specs::Borrow::itself => RcSlice<T>,
+    specs::Borrow::itself => ArcSlice<T>
+}

@@ -1,0 +1,28 @@
+--- process.rt
++++ process.windows.rt
+@@ -1,3 +1,6 @@
+ // Modified by Anthropic, 2026-12-14
++// Modified by the Open Rattle contributors, 2026.
+
++//! The twin of `process.rt` for the Windows target. Only `exit` and what `ExitCode` prints differ.
++//!
+ //! How a program ends, and how it starts another. Starting one has no proof (`process/launch.rt` says why), so a build
+@@ -18,2 +21,3 @@
+ use crate::os::linux;
++use crate::os::windows::streams;
+ use core::marker::Model;
+@@ -21,3 +25,3 @@
+ /// Empties standard output's buffer, ends every thread at once, and drops nothing.
+-/// Linux keeps only the low 8 bits of the code.
++/// Windows keeps the whole code, so a program can end with the code of a child that it waited for.
+ #[partial]
+@@ -28,3 +32,3 @@
+     OUTPUT.stop_buffering();
+-    linux::exit_group((code.cast_unsigned() % 256) as u8)
++    streams::end(code.cast_unsigned())
+ }
+@@ -79,3 +83,3 @@
+     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+-        f.debug_tuple("unix_exit_status").field(&self.0).finish()
++        f.debug_tuple("ExitCode").field(&self.0).finish()
+     }

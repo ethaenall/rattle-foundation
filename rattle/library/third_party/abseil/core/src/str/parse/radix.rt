@@ -22,7 +22,7 @@ use super::{IntErrorKind, ParseIntError};
 impl u8 {
     /// It panics unless the radix is from 2 to 36.
     #[inline]
-    pub fn from_str_radix(text: &str, radix: u32) -> Result<u8, ParseIntError>
+    pub const fn from_str_radix(text: &str, radix: u32) -> Result<u8, ParseIntError>
         ensures parses { specs.radix.ParsesNatural radix (2 ^ 8 - 1) text.now result }
         ensures radix { specs.radix.IsRadix radix }
         panics_only_if { ¬ specs.radix.IsRadix radix }
@@ -34,7 +34,7 @@ impl u8 {
 impl u16 {
     /// It panics unless the radix is from 2 to 36.
     #[inline]
-    pub fn from_str_radix(text: &str, radix: u32) -> Result<u16, ParseIntError>
+    pub const fn from_str_radix(text: &str, radix: u32) -> Result<u16, ParseIntError>
         ensures parses { specs.radix.ParsesNatural radix (2 ^ 16 - 1) text.now result }
         ensures radix { specs.radix.IsRadix radix }
         panics_only_if { ¬ specs.radix.IsRadix radix }
@@ -46,7 +46,7 @@ impl u16 {
 impl u32 {
     /// It panics unless the radix is from 2 to 36.
     #[inline]
-    pub fn from_str_radix(text: &str, radix: u32) -> Result<u32, ParseIntError>
+    pub const fn from_str_radix(text: &str, radix: u32) -> Result<u32, ParseIntError>
         ensures parses { specs.radix.ParsesNatural radix (2 ^ 32 - 1) text.now result }
         ensures radix { specs.radix.IsRadix radix }
         panics_only_if { ¬ specs.radix.IsRadix radix }
@@ -58,7 +58,7 @@ impl u32 {
 impl u64 {
     /// It panics unless the radix is from 2 to 36.
     #[inline]
-    pub fn from_str_radix(text: &str, radix: u32) -> Result<u64, ParseIntError>
+    pub const fn from_str_radix(text: &str, radix: u32) -> Result<u64, ParseIntError>
         ensures parses { specs.radix.ParsesNatural radix (2 ^ 64 - 1) text.now result }
         ensures radix { specs.radix.IsRadix radix }
         panics_only_if { ¬ specs.radix.IsRadix radix }
@@ -70,7 +70,7 @@ impl u64 {
 impl i8 {
     /// It panics unless the radix is from 2 to 36.
     #[inline]
-    pub fn from_str_radix(text: &str, radix: u32) -> Result<i8, ParseIntError>
+    pub const fn from_str_radix(text: &str, radix: u32) -> Result<i8, ParseIntError>
         ensures parses { specs.radix.ParsesInteger radix (2 ^ 7 - 1) text.now result }
         ensures radix { specs.radix.IsRadix radix }
         panics_only_if { ¬ specs.radix.IsRadix radix }
@@ -82,7 +82,7 @@ impl i8 {
 impl i16 {
     /// It panics unless the radix is from 2 to 36.
     #[inline]
-    pub fn from_str_radix(text: &str, radix: u32) -> Result<i16, ParseIntError>
+    pub const fn from_str_radix(text: &str, radix: u32) -> Result<i16, ParseIntError>
         ensures parses { specs.radix.ParsesInteger radix (2 ^ 15 - 1) text.now result }
         ensures radix { specs.radix.IsRadix radix }
         panics_only_if { ¬ specs.radix.IsRadix radix }
@@ -94,7 +94,7 @@ impl i16 {
 impl i32 {
     /// It panics unless the radix is from 2 to 36.
     #[inline]
-    pub fn from_str_radix(text: &str, radix: u32) -> Result<i32, ParseIntError>
+    pub const fn from_str_radix(text: &str, radix: u32) -> Result<i32, ParseIntError>
         ensures parses { specs.radix.ParsesInteger radix (2 ^ 31 - 1) text.now result }
         ensures radix { specs.radix.IsRadix radix }
         panics_only_if { ¬ specs.radix.IsRadix radix }
@@ -106,7 +106,7 @@ impl i32 {
 impl i64 {
     /// It panics unless the radix is from 2 to 36.
     #[inline]
-    pub fn from_str_radix(text: &str, radix: u32) -> Result<i64, ParseIntError>
+    pub const fn from_str_radix(text: &str, radix: u32) -> Result<i64, ParseIntError>
         ensures parses { specs.radix.ParsesInteger radix (2 ^ 63 - 1) text.now result }
         ensures radix { specs.radix.IsRadix radix }
         panics_only_if { ¬ specs.radix.IsRadix radix }
@@ -118,7 +118,7 @@ impl i64 {
 impl usize {
     /// It panics unless the radix is from 2 to 36.
     #[inline]
-    pub fn from_str_radix(text: &str, radix: u32) -> Result<usize, ParseIntError>
+    pub const fn from_str_radix(text: &str, radix: u32) -> Result<usize, ParseIntError>
         ensures parses { specs.radix.ParsesNatural radix (2 ^ usize_bits - 1) text.now result }
         ensures radix { specs.radix.IsRadix radix }
         panics_only_if { ¬ specs.radix.IsRadix radix }
@@ -131,7 +131,7 @@ impl usize {
 impl isize {
     /// It panics unless the radix is from 2 to 36.
     #[inline]
-    pub fn from_str_radix(text: &str, radix: u32) -> Result<isize, ParseIntError>
+    pub const fn from_str_radix(text: &str, radix: u32) -> Result<isize, ParseIntError>
         ensures parses { specs.radix.ParsesInteger radix ((2 ^ usize_bits - 1) / 2) text.now result }
         ensures radix { specs.radix.IsRadix radix }
         panics_only_if { ¬ specs.radix.IsRadix radix }
@@ -142,7 +142,7 @@ impl isize {
 }
 
 #[inline]
-fn checked(radix: u32) -> u64
+const fn checked(radix: u32) -> u64
     ensures { (result ≡ radix) × specs.radix.IsRadix radix }
     panics_only_if { ¬ specs.radix.IsRadix radix }
 {
@@ -152,7 +152,7 @@ fn checked(radix: u32) -> u64
     radix as u64
 }
 
-fn parse_unsigned(text: &str, radix: u64, most: u64) -> Result<u64, ParseIntError>
+const fn parse_unsigned(text: &str, radix: u64, most: u64) -> Result<u64, ParseIntError>
     requires { specs.radix.IsRadix radix }
     ensures parses { specs.radix.ParsesNatural radix most text.now result }
     ensures fits { (n : ℕ) → result ≡ Ok n → n ≤ most }
@@ -172,7 +172,7 @@ fn parse_unsigned(text: &str, radix: u64, most: u64) -> Result<u64, ParseIntErro
     )
 }
 
-fn parse_signed(text: &str, radix: u64, most: u64) -> Result<i64, ParseIntError>
+const fn parse_signed(text: &str, radix: u64, most: u64) -> Result<i64, ParseIntError>
     requires radix { specs.radix.IsRadix radix }
     requires most { most < 2 ^ 63 }
     ensures parses { specs.radix.ParsesInteger radix most text.now result }
@@ -196,7 +196,7 @@ fn parse_signed(text: &str, radix: u64, most: u64) -> Result<i64, ParseIntError>
 }
 
 /// The error is that of the first digit which is invalid or overflows.
-fn parse_digits(
+const fn parse_digits(
     digits: &[u8],
     radix: u64,
     most: u64,
@@ -257,7 +257,7 @@ const DIGIT_VALUES: &[u8; 256] = &[
 
 /// A table has no branch, which would be hard to predict since digits and letters come in no order.
 #[inline]
-fn digit_value(byte: u8) -> u64
+const fn digit_value(byte: u8) -> u64
     ensures { result ≡ specs.char.digit_value byte }
 {
     DIGIT_VALUES[byte as usize] as u64
@@ -303,7 +303,7 @@ const QUOTIENTS: &[u64; 35] = &[
 ];
 
 #[inline]
-fn max_over(radix: u64) -> u64
+const fn max_over(radix: u64) -> u64
     requires { specs.radix.IsRadix radix }
     ensures { result ≡ (2 ^ 64 - 1) / radix }
 {

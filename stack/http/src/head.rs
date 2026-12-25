@@ -319,18 +319,21 @@ fn is_chunked_value(text: &[u8], line: &Line) -> bool {
 
 /// The number that the digits of `text[at..end]` write after `acc`, if they are digits and it fits in 64 bits.
 fn number_from(text: &[u8], at: usize, end: usize, acc: u64) -> Option<u64> {
-    if at == end {
-        return Some(acc);
+    let mut i = at;
+    let mut n = acc;
+    while i < end {
+        let b = text[i];
+        if !is_digit(b) {
+            return None;
+        }
+        let d = (b - b'0') as u64;
+        if n > (18446744073709551615 - d) / 10 {
+            return None;
+        }
+        n = n * 10 + d;
+        i += 1;
     }
-    let b = text[at];
-    if !is_digit(b) {
-        return None;
-    }
-    let d = (b - b'0') as u64;
-    if acc > (18446744073709551615 - d) / 10 {
-        return None;
-    }
-    number_from(text, at + 1, end, acc * 10 + d)
+    Some(n)
 }
 
 /// The value of a field as a number: one digit or more, and it fits in 64 bits.

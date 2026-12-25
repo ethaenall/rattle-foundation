@@ -47,25 +47,25 @@ impl<T> Cursor<T> {
         Cursor { inner, pos: 0 }
     }
 
-    pub fn position(&self) -> u64
+    pub const fn position(&self) -> u64
         ensures { result ≡ self.now.pos }
     {
         self.pos
     }
 
-    pub fn set_position(&mut self, position: u64)
+    pub const fn set_position(&mut self, position: u64)
         ensures { self.new ≡ specs.memory.at self.old position }
     {
         self.pos = position;
     }
 
-    pub fn get_ref(&self) -> &T
+    pub const fn get_ref(&self) -> &T
         ensures { result.now ≡ self.now.inner }
     {
         &self.inner
     }
 
-    pub fn get_mut(&mut self) -> &mut T
+    pub const fn get_mut(&mut self) -> &mut T
         ensures before { result.old ≡ self.old.inner }
         ensures after { self.new ≡ record self.old { inner = result.new } }
     {

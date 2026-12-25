@@ -159,9 +159,10 @@ impl Connection {
                     // A frame that cannot be parsed: a stream error still has its
                     // length, so skip just that frame. A HEADERS frame's block was
                     // not decoded, so the HPACK tables are out of step: end the
-                    // connection instead (section 5.4.1 allows it).
+                    // connection instead (section 5.4.1 allows it). So does any frame
+                    // between a HEADERS and its last CONTINUATION (section 6.10).
                     let length = frame_length(&self.input[at..]);
-                    if matches!(e, FrameError::Stream(..)) && self.input[at + 3] == 0x1 {
+                    if matches!(e, FrameError::Stream(..)) && (self.input[at + 3] == 0x1 || self.pending.is_some()) {
                         e = FrameError::Connection(ErrorCode::PROTOCOL_ERROR);
                     }
                     self.error(e, &mut events);

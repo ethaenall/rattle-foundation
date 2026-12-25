@@ -65,7 +65,7 @@ A reply that is cut off, longer than 512 bytes or not a reply makes the `Client`
 - **Reading the clock**: the `Date` header is given by the caller.
 - **Message-ID**: when `message_id` is `None`, one is made from the time, the process id and a counter, with the domain of `From`. Set your own if you must find the message again.
 - **MIME boundary randomness**: boundaries are deterministic (`=_mail_alt_boundary_=`, `=_mail_mixed_boundary_=`) with underscores appended if they appear in the content. They are unique within the message but predictable across messages.
-- **Address parsing**: `From`, `To`, `Cc` are passed through as given (after injection checks and encoded-word encoding; in `Name <addr>` only the display name is encoded, and a non-ASCII addr-spec is refused — RFC 2047 section 5 forbids an encoded-word in an addr-spec). The caller is responsible for valid address syntax.
+- **Address parsing**: `From`, `To`, `Cc` are passed through as given (after injection checks and encoded-word encoding; in `Name <addr>` only the display name is encoded, and a non-ASCII addr-spec is refused — RFC 2047 section 5 forbids an encoded-word in an addr-spec). Each value has to be one address: an unquoted comma, or a quote, comment, group or bracket left open, is refused, because it would add or swallow a recipient (write `"Doe, Jane" <jane@example.com>`). Beyond that the caller is responsible for valid address syntax.
 - **Attachment fields**: `filename` and `content_type` are written as given (after the injection checks and quoting escapes); non-ASCII names are not RFC 2231 encoded.
 - **SMTP extensions** beyond `AUTH PLAIN`: no `8BITMIME`, `SIZE`, `PIPELINING`, etc. The client sends `EHLO` and reads the reply but does not act on the extensions.
 

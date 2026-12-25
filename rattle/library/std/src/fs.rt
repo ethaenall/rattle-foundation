@@ -36,7 +36,7 @@ pub use attributes::{FileType, Permissions, set_permissions};
 pub use control::{TryLockError, copy};
 pub use directory::{DirEntry, ReadDir, read_dir};
 pub use file::File;
-pub use links::{canonicalize, exists, hard_link, read_link, symlink_metadata};
+pub use links::{canonicalize, exists, hard_link, read_link, symlink as soft_link, symlink_metadata};
 pub use metadata::metadata;
 pub use options::OpenOptions;
 pub use remove::remove_file;

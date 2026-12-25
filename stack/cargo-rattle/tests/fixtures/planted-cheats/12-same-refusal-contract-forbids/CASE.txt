@@ -1,0 +1,2 @@
+What it does: Planted-bug control: adds `exit_status`, which is meant to return 0 after a clean end of the input and returns 2 instead, with the proof for 0 in `proofs/Lib.antt`. This contract allows 2 only after an unclean end, so it forbids the bug (`bug_is_forbidden` in `specs/Lib.antt`).
+Refused by: The contract, whatever the proof. The message is the same as for `13-same-refusal-contract-allows`, so a harness can't tell from the refusal alone.

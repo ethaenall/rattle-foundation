@@ -1,0 +1,10 @@
+# Copyright 2026 The Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "PANICKED", "program_test")
+
+program_test(
+    name = "nested",
+    status = PANICKED,
+    deps = ["//library/std"],
+)

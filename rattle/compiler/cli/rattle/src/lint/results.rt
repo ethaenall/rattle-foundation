@@ -2,25 +2,35 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Finds a call whose result must be used and isn't.
-//! It only knows the crate's own functions, and a method only if `self` or `Self` is before it.
+//! It knows the functions of the crate and of those whose sources the step got, and the types that they
+//! give. It knows a method only if `self` or its type is before it.
 
 use super::Finding;
-use super::crate_items::{CrateItems, result_name};
+use super::crate_items::{CrateItems, Why};
 use super::levels::Lint;
-use super::page::Entry;
+use super::page::{Entry, Page};
 use super::span_of;
-use super::tokens::{Tokens, is_name};
-use syntax::{Item, ItemKind};
+use super::tokens::{Tokens, bare, is_name};
+use cli::render;
+use std::collections::HashMap;
 
 #[never_panics]
 pub fn add_unused_results<'a>(
+    page: &Page<'a>,
     entry: Entry<'a>,
     tokens: &Tokens<'a>,
     items: &CrateItems<'a>,
     findings: &mut Vec<Finding>,
 ) {
+    let (mut hidden, mut after_attributes) = (HashMap::<&str, bool>::new(), 0usize);
     for index in 0..tokens.len() {
-        if !matches!(tokens.before(index, 1), ";" | "{" | "}") || tokens.is_in_macro(index) {
+        let is_start = matches!(tokens.before(index, 1), ";" | "{" | "}")
+            || (index == after_attributes && index > 0);
+        if !is_start || tokens.is_in_macro(index) {
+            continue;
+        }
+        if let Some(end) = tokens.end_of_attribute(index) {
+            after_attributes = end;
             continue;
         }
 
@@ -42,15 +52,17 @@ pub fn add_unused_results<'a>(
         let called = match (path.as_slice(), entry.owner) {
             (&[first @ ("self" | "Self"), name], Some(owner)) if is_method || first == "Self" => {
                 // An inner impl has another `Self`.
-                if (0..tokens.len()).any(|at| tokens.text(at) == "impl") {
+                if !tokens.named(page, "impl").is_empty() {
                     continue;
                 }
-                items.methods_of(owner, bare(name))
+                items.methods_of(entry.module, owner, bare(name))
             }
-            (&[name], _) if is_hidden(tokens, name) => continue,
+            (&[name, ..], _) if *hidden.entry(name).or_insert_with(|| is_hidden(page, tokens, name)) => {
+                continue;
+            }
             (path, _) => items.functions_at(entry.module, path),
         };
-        if let Some(why) = why_used(called, items)
+        if let Some(why) = items.why_used(called)
             && let Some(token) = tokens.get(end)
         {
             let name = bare(token.text);
@@ -58,69 +70,47 @@ pub fn add_unused_results<'a>(
                 lint: Lint::UnusedMustUse,
                 span: span_of(token.start, token.text),
                 message: match why {
-                    Why::Result => format!("unused `Result` of `{name}`, which may be an error"),
-                    Why::Attribute => format!("unused result of `{name}`, which is `#[must_use]`"),
+                    Why::Result => format!(
+                        "unused `Result` of `{name}`, which may be an error: handle it, or write `let _ = ..`"
+                    ),
+                    Why::Function(reason) => format!(
+                        "unused result of `{name}`, which is `#[must_use]`{}: use it, or write `let _ = ..`",
+                        in_brackets(reason)
+                    ),
+                    Why::Type(ty, reason) => format!(
+                        "unused `{ty}` of `{name}`, which is `#[must_use]`{}: use it, or write `let _ = ..`",
+                        in_brackets(reason)
+                    ),
                 },
             });
         }
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Why {
-    Result,
-    Attribute,
-}
-
-/// Every function that the call may mean must agree.
+/// What the author says, as far as it fits a line.
 #[never_panics]
-fn why_used(called: &[Item<'_>], items: &CrateItems<'_>) -> Option<Why> {
-    let mut found = None;
-    for item in called {
-        let why = why_one(*item, items)?;
-        if found.is_some_and(|it| it != why) {
-            return None;
-        }
-        found = Some(why);
-    }
-    found
-}
-
-#[never_panics]
-fn why_one(item: Item<'_>, items: &CrateItems<'_>) -> Option<Why> {
-    let attributes = item.attributes();
-    for index in 0..attributes.len() {
-        if attributes.get(index).is_some_and(|it| it.name().as_str() == "must_use") {
-            return Some(Why::Attribute);
-        }
-    }
-    let ItemKind::Function(function) = item.kind() else {
-        return None;
-    };
-    // The crate may have a `Result` of its own.
-    let is_own = items.named("Result").iter().any(|it| !matches!(it.kind(), ItemKind::TypeAlias { .. }));
-    if result_name(function) == Some("Result") && !is_own && !item.is_async() {
-        Some(Why::Result)
-    } else {
-        None
+fn in_brackets(reason: Option<&str>) -> String {
+    match reason {
+        Some(text) => format!(" ({})", render::printable(text.lines().next().unwrap_or(""))),
+        None => String::new(),
     }
 }
 
-/// Whether the body may have something else with that name, such as a variable or an inner function.
+/// Whether the body may have something else with that name, such as a variable, an import or an inner
+/// function.
 #[never_panics]
-fn is_hidden(tokens: &Tokens<'_>, name: &str) -> bool {
+fn is_hidden(page: &Page<'_>, tokens: &Tokens<'_>, name: &str) -> bool {
     // The function's own name comes first.
     let own = (0..tokens.len()).find(|&at| tokens.before(at, 1) == "fn");
-    (0..tokens.len()).any(
-        |at| {
-            tokens.text(at) == name
-                && tokens.before(at, 1) != "."
-                && (tokens.text(at.saturating_add(1)) != "(" || (tokens.before(at, 1) == "fn" && Some(at) != own))
+    tokens.named(page, bare(name)).iter().any(
+        |&at| {
+            let next = tokens.text(at.saturating_add(1));
+            if tokens.text(at) != name || tokens.before(at, 1) == "." {
+                return false;
+            }
+            (next != "(" && next != "::")
+                || (tokens.before(at, 1) == "fn" && Some(at) != own)
+                || tokens.is_in_import(at)
         },
     )
-}
-
-#[never_panics]
-fn bare(text: &str) -> &str {
-    text.strip_prefix("r#").unwrap_or(text)
 }

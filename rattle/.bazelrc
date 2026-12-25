@@ -7,4 +7,7 @@ build --sandbox_default_allow_network=false
 build --keep_going
 test --test_output=errors
 test --test_timeout=600,1800,10800,10800
+# Proves with less disk: a step's antt cache is not kept (see "Building from source" in README.md).
+build:small-disk --define=step_caches=drop
+
 try-import %workspace%/user.bazelrc

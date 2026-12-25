@@ -73,10 +73,11 @@ A ping is answered with a pong of the same payload while the state is `Open`. A 
 ## Over a socket
 
 ```rust
-use ws::{blocking::Socket, connection::Connection, decode::{Limits, Message}, handshake::accept};
+use ws::{blocking::Socket, connection::Connection, decode::{Limits, Message}, handshake::{accept, Refusal}};
 
-// In a server handler: answer the handshake and take the socket.
+// In a server handler: check the origin, answer the handshake and take the socket.
 match accept(call.request, &[]) {
+    Ok(handshake) if !handshake.origin_is_one_of(&["https://app.example.com"]) => Refusal::Forbidden.response(),
     Ok(handshake) => handshake.response().switching(|stream, early| {
         let mut socket = Socket::new(stream, Connection::server(Limits::new(1 << 20)), early);
         while let Ok(Some(Message::Text(text))) = socket.recv() {
@@ -128,7 +129,9 @@ Publishing never blocks and never waits for a slow subscriber: when a subscriber
 - No randomness: a client's handshake nonce and mask keys come from its caller. Keys a payload's author can predict let a hostile page poison a proxy's cache (section 10.3), so take them from a source of entropy.
 - No clock: pings on a timer, a peer that never answers our close, and a handshake or read timeout are the caller's. The RFC asks for a TCP close after the closing handshake (section 7.1.1); the caller does it.
 - No streaming of a message to the application: a message is held until its last fragment (up to `max_message`). A streaming API would return pieces of a message instead of the whole.
-- No HTTP/2 (RFC 8441) and no `wss`: TLS is not in this stack yet. A handshake whose request target is an absolute URI (section 4.2.1 allows it) is already refused as malformed by `http`, which takes only the origin form.
+- No HTTP/2 (RFC 8441).
+- No TLS in this crate. For `wss://`, serve with the [`https`](../https/README.md) crate, or connect with `websocket::connect_secure` of the [`client`](../client/README.md) crate.
+- No absolute URI as the request target, though section 4.2.1 allows it: `http` takes only the origin form, and refuses the request as malformed.
 - No proof: these are `.rs` files for now, like the other crates.
 
 ## Tests

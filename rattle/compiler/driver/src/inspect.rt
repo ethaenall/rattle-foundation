@@ -26,6 +26,10 @@ impl Session {
         self.passes.scope.definitions.items()
     }
 
+    pub fn definitions(&self) -> &Definitions {
+        &self.passes.scope.definitions
+    }
+
     pub fn codegen_interfaces(&self) -> Vec<Arc<Unit>> {
         let all = self.imported.interfaces.iter();
         all.map(|it| it.to_unit()).collect()

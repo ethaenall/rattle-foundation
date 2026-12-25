@@ -27,3 +27,20 @@ pub mod unconfined {
 pub mod v1 {
     pub use super::{Box, String, ToOwned, ToString, Vec};
 }
+
+/// The names of the newest edition are in scope in every crate, so these add nothing to `v1`.
+pub mod rust_2015 {
+    pub use super::v1::*;
+}
+
+pub mod rust_2018 {
+    pub use super::v1::*;
+}
+
+pub mod rust_2021 {
+    pub use super::v1::*;
+}
+
+pub mod rust_2024 {
+    pub use super::v1::*;
+}

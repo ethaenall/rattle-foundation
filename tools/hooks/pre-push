@@ -4,7 +4,8 @@ set -uo pipefail
 top=$(git rev-parse --show-toplevel) || exit 1
 # Git runs whatever hooks the checked-out branch has if it was told to look for them in this folder, and an earlier
 # version of the docs said to tell it so.
-hooks=$(cd "$top" && cd "$(git rev-parse --git-path hooks)" 2>/dev/null && pwd -P)
+me=$0; [ ! -L "$me" ] || me=$(readlink -f "$me")
+hooks=$(cd "$(dirname "$me")" 2>/dev/null && pwd -P)
 tree_of() { env -u GIT_DIR -u GIT_WORK_TREE git -C "$1" rev-parse --is-inside-work-tree --path-format=absolute --git-common-dir 2>/dev/null; }
 if [ -n "$hooks" ] && [ "$(tree_of "$hooks")" = "$(tree_of "$top")" ]; then
   echo "$(basename "$0"): Git takes its hooks from the checked-out tree, so any branch that you look at can run code here. Run bash tools/hooks/install.sh on main, once, and then this again" >&2

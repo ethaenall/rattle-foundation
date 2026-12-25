@@ -1,0 +1,22 @@
+error: `last` has goals that its tactic doesn't prove
+ --> src/lib.rt:7:1
+  |
+7 | pub fn last(v: &[u32]) -> u32
+  | ^
+      this-call : ThisCall
+      args : { v : slice-RefSlice-Value ℕ; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { v-length : (2 * (length args.v.now)) < (address_space target); v-items : EachItem ℕ (λ item. item < (2 ^ 32)) args.v.now; }
+      len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.v, result = len.result; }; range : len.result < (address_space target); }
+    goal overflow_sub-len, line 10 : 1 ≤ len.result
+    goal in_bounds-v, line 10 : (len.result - 1) < (length args.v.now)
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.c12.crate.needs use last-overflow_sub-len-goal
+      pub last-overflow_sub-len {𝓁} : last-overflow_sub-len-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      last-overflow_sub-len known = grind_qf

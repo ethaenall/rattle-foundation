@@ -1,0 +1,35 @@
+error: `count` has goals that its tactic doesn't prove
+ --> src/lib.rt:5:1
+  |
+5 | pub fn count(n: u32) -> u32
+  | ^
+    given loop-i : count-loop-i → Type κ
+    given loop-i-measure : count-loop-i-measure → ℕ
+      -- count-loop-i is { this-call : ThisCall; args : { n : ℕ; }; n : ℕ; i : ℕ; i-initial : ℕ; }
+      -- count-loop-i-measure is { args : { n : ℕ; }; n : ℕ; i : ℕ; }
+      this-call : ThisCall
+      args : { n : ℕ; }
+      requires : ⟦n < 1000⟧ where n = args.n
+      ranges : { n : args.n < (2 ^ 32); }
+      loop-i : { i : ℕ; invariant : count.loop-i { this-call = this-call; args = args; n = args.n; i = loop-i.i; i-initial = 0; }; }
+      ranges-loop-i : { i : loop-i.i < (2 ^ 32); }
+      loop-i-test : { is : loop-i.i < args.n; }
+      i : { result : ℕ; is : i.result ≡ loop-i.i + 1; range : i.result < (2 ^ 32); }
+    goal loop-i-preserved, line 10 : count.loop-i { this-call = this-call; args = args; n = args.n; i = i.result; i-initial = 0; }
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `(Rattle.c11.crate.invariants.count {𝓁}).loop-i record {this-call = known.this-call; args = known.args; n = known.args.n; i = known.i.result; i-initial = 0}`
+      -- at `known.i.result` = `6`, `known.loop-i.i` = `5`, `known.args.n` = `6`
+      -- no longer known: loop-i-test, i
+      loop-i-test : { is : args.n ≤ loop-i.i; }
+    goal returns, line 13 : ⟦result ≡ n⟧ where n = args.n, result = loop-i.i
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `Rattle.c11.contracts.count-ensures-as-written {𝓁} record {} known.this-call known.args.n known.loop-i.i`, at `known.args.n` = `0`
+      -- `known.loop-i.i` = `1`
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.c11.crate.needs use count-loop-i-preserved-goal
+      pub count-loop-i-preserved {𝓁} : count-loop-i-preserved-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      count-loop-i-preserved known = grind_qf

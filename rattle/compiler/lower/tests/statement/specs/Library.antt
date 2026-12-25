@@ -44,6 +44,7 @@ item id path table kind = record {
   stage = 0;
   defines = None;
   variant = None;
+  is_matchable = None;
 }
 
 abbrev no_table : Table

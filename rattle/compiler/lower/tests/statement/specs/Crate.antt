@@ -68,6 +68,7 @@ item id path lang table parameters inherited kind = record {
   stage = 0;
   defines = None;
   variant = None;
+  is_matchable = None;
 }
 
 abbrev pub named : String → Parameter

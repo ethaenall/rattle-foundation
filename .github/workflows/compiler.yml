@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 340
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,6 +50,34 @@ jobs:
       - name: Already stored
         if: ${{ steps.have.outputs.cache-hit == 'true' }}
         run: echo "The compiler of this tree is stored already (${{ steps.pin.outputs.key }})." >> "$GITHUB_STEP_SUMMARY"
+      - id: said
+        name: Has main said so (the entries that were stored before the sums were published have no sum)
+        if: ${{ steps.have.outputs.cache-hit == 'true' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          KEY: ${{ steps.pin.outputs.key }}
+        run: |
+          if python3 -B tools/ci/compiler.py main-sums --key "$KEY" --repo "$REPO" > "$RUNNER_TEMP/sums"; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            echo "main published no sum for $KEY yet: the stored compiler is read and its sum published." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - id: stored
+        if: ${{ steps.said.outputs.published == 'false' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/compiler
+          key: ${{ steps.pin.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Publish the sum of what is stored
+        if: ${{ steps.said.outputs.published == 'false' }}
+        uses: ./.github/actions/publish
+        with:
+          key: ${{ steps.pin.outputs.key }}
+          file: ${{ runner.temp }}/compiler/rattle
       - name: Build and store it
         if: ${{ steps.pin.outputs.key != '' && steps.have.outputs.cache-hit != 'true' }}
         uses: ./.github/actions/compiler

@@ -11,7 +11,7 @@ use crate::reads::Read;
 use crate::term::{Node, Terms, Tm};
 use crate::value::{Kind, Lenv, SYM, Tag, Val};
 use std::cmp::Ordering;
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::Ordering::{Acquire, Relaxed};
 
 const ROWS: usize = 1 << 12;
 /// A body of up to so many nodes is lowered in place of its call.
@@ -291,7 +291,7 @@ impl Machine<'_> {
                 (u, def.face())
             }
         };
-        let (known, bindings) = (def.shape.load(Relaxed), self.g.bindings.load(Relaxed));
+        let (known, bindings) = (def.shape.load(Relaxed), self.g.bindings.load(Acquire));
         let mut shape = if body == Tm(0) { 0 } else { known as u32 };
         if known >> 32 != bindings.into() && body != Tm(0) {
             self.meter.probe();
@@ -302,7 +302,7 @@ impl Machine<'_> {
             def.shape
                 .store(u64::from(bindings) << 32 | u64::from(shape), Relaxed);
         }
-        let ([takes, flags, ..], op) = (shape.to_le_bytes(), def.native.load(Relaxed));
+        let ([takes, flags, ..], op) = (shape.to_le_bytes(), def.native.load(Acquire));
         let flags = flags
             | (u8::from(sealed) * SEALED)
             | (u8::from(def.body == Body::Late) * LATE)

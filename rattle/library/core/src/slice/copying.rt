@@ -9,7 +9,7 @@ use crate::intrinsics;
 use crate::mem::size_of;
 
 #[inline]
-pub(super) fn copy_all<T: Copy>(target: &mut [T], source: &[T])
+pub(super) const fn copy_all<T: Copy>(target: &mut [T], source: &[T])
     requires { 0 < length source.now × (length target.old ≡ length source.now) }
     ensures { target.new ≡ source.now }
 {
@@ -87,7 +87,7 @@ pub fn fill_copies<T: Copy>(items: &mut [T], value: T)
 }
 
 #[inline]
-pub(crate) fn read_array<T: Copy, const N: usize>(items: &[T]) -> [T; N]
+pub(crate) const fn read_array<T: Copy, const N: usize>(items: &[T]) -> [T; N]
     requires { length items.now ≡ N }
     ensures { result ≡ items.now }
 {
@@ -96,7 +96,7 @@ pub(crate) fn read_array<T: Copy, const N: usize>(items: &[T]) -> [T; N]
 
 /// Only an element that can be read shows that a slice is aligned.
 #[inline]
-fn to_array<T: Copy, const N: usize>(items: &[T]) -> &[T; N]
+const fn to_array<T: Copy, const N: usize>(items: &[T]) -> &[T; N]
     requires { 0 < N × (length items.now ≡ N) }
     ensures { result.now ≡ items.now }
 {

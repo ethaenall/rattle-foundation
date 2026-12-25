@@ -52,6 +52,10 @@ const ADD: [usize; 1] = [0];
 const BOOM: [usize; 1] = [2];
 
 fn serve(live: Live<Counter>) -> (String, Arc<Live<Counter>>) {
+    serve_app(live)
+}
+
+fn serve_app<A: App<State: Send> + 'static>(live: Live<A>) -> (String, Arc<Live<A>>) {
     let live = Arc::new(live);
     let router = Router::new().route("GET", "/live", live.handler());
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -252,4 +256,269 @@ fn the_client_imports_only_what_the_renderer_it_is_served_with_exports() {
         assert!(exported.contains(name), "live.js imports {name}, which ui.js does not export: {exported:?}");
     }
     assert!(crate::CLIENT.contains("from \"./ui.js\""));
+}
+
+/// Its handler waits until the test lets it go on. Its state says how often it ran.
+struct Waits;
+
+static GATE: (std::sync::Mutex<[bool; 2]>, std::sync::Condvar) = (std::sync::Mutex::new([false; 2]), std::sync::Condvar::new());
+
+fn gate_set(which: usize) {
+    GATE.0.lock().unwrap()[which] = true;
+    GATE.1.notify_all();
+}
+
+fn gate_wait(which: usize) {
+    let (open, _) = GATE.1.wait_timeout_while(GATE.0.lock().unwrap(), Duration::from_secs(20), |set| !set[which]).unwrap();
+    assert!(open[which], "nobody opened the gate");
+}
+
+impl App for Waits {
+    type State = u32;
+    type Msg = Msg;
+
+    fn update(count: &mut u32, msg: Msg, _: &mut Outbox<Msg>) {
+        if let Msg::Boom = msg {
+            gate_set(0);
+            gate_wait(1);
+        }
+        *count += 1;
+    }
+
+    fn view(count: &u32) -> Element {
+        Counter::view(count)
+    }
+
+    fn message(name: &str) -> Option<Msg> {
+        Counter::message(name)
+    }
+}
+
+#[test]
+fn a_handler_that_waits_holds_up_only_its_own_visitor() {
+    let (address, live) = serve_app(Live::<Waits>::new(|| 0));
+    let (mut slow, mut other) = (Browser::open(&address, None), Browser::open(&address, None));
+    let waiting = thread::spawn(move || {
+        slow.click(&BOOM).expect("an answer in the end");
+        slow
+    });
+    gate_wait(0);
+    // While that handler waits: another visitor's click, a new visitor, and a count.
+    other.click(&ADD).expect("an answer at once");
+    assert_eq!(other.shown, Waits::view(&1));
+    let _third = Browser::open(&address, None);
+    assert_eq!(live.sessions(), 3);
+    gate_set(1);
+    assert_eq!(waiting.join().unwrap().shown, Waits::view(&1));
+}
+
+/// Hears whatever it is sent.
+struct Hears;
+
+impl App for Hears {
+    type State = u32;
+    type Msg = ();
+
+    fn update(_: &mut u32, _: (), _: &mut Outbox<()>) {}
+
+    fn on_event(count: &mut u32, _: &str, _: ui_state::events::Event<'_>, _: &mut ui_state::events::Control, _: &mut Outbox<()>) {
+        *count += 1;
+    }
+
+    fn view(count: &u32) -> Element {
+        let node = Node::new("div").unwrap().attr("data-on-click", "it").unwrap().attr("data-on-moved", "it").unwrap();
+        Element::node(node.child(Element::text(&count.to_string())).unwrap())
+    }
+
+    fn message(_: &str) -> Option<()> {
+        None
+    }
+}
+
+#[test]
+fn an_event_that_the_client_never_sends_does_not_run() {
+    let (address, _live) = serve_app(Live::<Hears>::new(|| 0));
+    let mut browser = Browser::open(&address, None);
+    // A custom event `moved` with the detail `1`, as `ui-web`'s own host would write it.
+    let kind = (0..200u32)
+        .find(|&kind| {
+            let words = [kind, 0, 5].iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>();
+            matches!(ui_web::event(&[&words[..], b"moved1"].concat()), Some((_, ui_state::events::Event::Custom { name: "moved", detail: "1" })))
+        })
+        .expect("the number of a custom event");
+    let mut bytes = browser.seq.to_le_bytes().to_vec();
+    [kind, 0, 5].iter().for_each(|w| bytes.extend_from_slice(&w.to_le_bytes()));
+    bytes.extend_from_slice(b"moved1");
+    browser.socket.send_binary(&bytes).unwrap();
+    // Each answer read is the answer to its click: the event before got none.
+    for clicks in 1..=2 {
+        browser.click(&[]).unwrap();
+        assert_eq!(browser.shown, Hears::view(&clicks), "the clicks ran, and nothing else");
+    }
+}
+
+/// A gate of one test's own, as the state of `Waits` has one for all.
+type Gate = Arc<(std::sync::Mutex<[bool; 2]>, std::sync::Condvar)>;
+
+struct Holds;
+
+impl App for Holds {
+    type State = (u32, Gate);
+    type Msg = Msg;
+
+    fn update((count, gate): &mut (u32, Gate), _: Msg, _: &mut Outbox<Msg>) {
+        let mut open = gate.0.lock().unwrap();
+        open[0] = true;
+        gate.1.notify_all();
+        let (open, _) = gate.1.wait_timeout_while(open, Duration::from_secs(20), |open| !open[1]).unwrap();
+        assert!(open[1], "nobody opened the gate");
+        *count += 1;
+    }
+
+    fn view((count, _): &(u32, Gate)) -> Element {
+        Counter::view(count)
+    }
+
+    fn message(name: &str) -> Option<Msg> {
+        Counter::message(name)
+    }
+}
+
+#[test]
+fn connections_that_race_for_one_session_never_get_an_empty_one() {
+    let gate = Gate::default();
+    let state = Arc::clone(&gate);
+    let (address, live) = serve_app(Live::<Holds>::new(move || (0, Arc::clone(&state))));
+    let mut first = Browser::open(&address, None);
+    let session = first.session.clone();
+    let slow = thread::spawn(move || first.click(&ADD));
+    drop(gate.1.wait_while(gate.0.lock().unwrap(), |open| !open[0]).unwrap());
+    // While that click runs, four connections ask for the session, as a browser does on a bad network.
+    let mut asking = Vec::new();
+    for _ in 0..4 {
+        let mut socket = connect(&format!("ws://{address}/live"), &[], &Options::default()).unwrap().socket;
+        socket.get_ref().set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        socket.send_text(&format!(r#"{{"session":"{session}"}}"#)).unwrap();
+        asking.push(Browser { socket, session: String::new(), seq: u32::MAX, shown: Element::text("") });
+    }
+    thread::sleep(Duration::from_millis(200));
+    gate.0.lock().unwrap()[1] = true;
+    gate.1.notify_all();
+    let frames: Vec<Value> = asking.iter_mut().filter_map(Browser::next).collect();
+    assert!(!frames.is_empty(), "one of them has the session");
+    for frame in &frames {
+        assert_eq!(frame.get("session").and_then(Value::as_str), Some(&*session), "whoever gets a frame gets the visitor's session");
+        assert_eq!(element(frame.get("tree").unwrap()), Counter::view(&1), "with its state");
+    }
+    assert_eq!(live.sessions(), 1, "and no empty session is left behind");
+    drop(slow.join());
+}
+
+#[test]
+fn an_app_that_starts_slowly_holds_up_only_its_own_visitor() {
+    let gate = Gate::default();
+    let (starts, waits) = (std::sync::atomic::AtomicUsize::new(0), Arc::clone(&gate));
+    // The second start waits until the test lets it go on.
+    let live = Live::<Counter>::new(move || {
+        if starts.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 1 {
+            let mut open = waits.0.lock().unwrap();
+            open[0] = true;
+            waits.1.notify_all();
+            drop(waits.1.wait_timeout_while(open, Duration::from_secs(20), |open| !open[1]).unwrap());
+        }
+        0
+    });
+    let (address, live) = serve(live.limits(Duration::from_secs(60), 2));
+    let mut first = Browser::open(&address, None);
+    first.socket.get_ref().set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    let second = thread::spawn(move || Browser::open(&address, None));
+    drop(gate.1.wait_while(gate.0.lock().unwrap(), |open| !open[0]).unwrap());
+    let answered = first.click(&ADD).is_some();
+    gate.0.lock().unwrap()[1] = true;
+    gate.1.notify_all();
+    assert_eq!(second.join().unwrap().shown, Counter::view(&0), "the slow start is answered in the end");
+    assert!(answered, "a visitor waited for the start of another one's session");
+    assert_eq!(live.sessions(), 2);
+}
+
+/// Its state asks how many sessions there are when it is dropped.
+struct Asks;
+
+struct Asking(Arc<std::sync::OnceLock<Arc<Live<Asks>>>>);
+
+impl Drop for Asking {
+    fn drop(&mut self) {
+        if let Some(live) = self.0.get() {
+            live.sessions();
+        }
+    }
+}
+
+impl App for Asks {
+    type State = Asking;
+    type Msg = ();
+
+    fn update(_: &mut Asking, _: (), _: &mut Outbox<()>) {}
+
+    fn view(_: &Asking) -> Element {
+        Element::text("")
+    }
+
+    fn message(_: &str) -> Option<()> {
+        None
+    }
+}
+
+#[test]
+fn a_state_may_ask_for_the_sessions_while_it_is_dropped() {
+    let place = Arc::new(std::sync::OnceLock::new());
+    let state = Arc::clone(&place);
+    let live = Live::<Asks>::new(move || Asking(Arc::clone(&state)));
+    let (address, live) = serve_app(live.limits(Duration::from_millis(50), 10));
+    let _ = place.set(Arc::clone(&live));
+    drop(Browser::open(&address, None));
+    thread::sleep(Duration::from_millis(200));
+    // This connection finds the one before too old, which drops its state.
+    let _next = Browser::open(&address, None);
+    assert_eq!(live.sessions(), 1);
+}
+
+/// Its first state panics when it is dropped.
+struct Fails;
+
+struct Failing(bool);
+
+impl Drop for Failing {
+    fn drop(&mut self) {
+        assert!(!self.0, "a state that can't be dropped");
+    }
+}
+
+impl App for Fails {
+    type State = Failing;
+    type Msg = ();
+
+    fn update(_: &mut Failing, _: (), _: &mut Outbox<()>) {}
+
+    fn view(_: &Failing) -> Element {
+        Element::text("")
+    }
+
+    fn message(_: &str) -> Option<()> {
+        None
+    }
+}
+
+#[test]
+fn a_state_that_panics_while_it_is_dropped_ends_no_other_connection() {
+    let first = std::sync::atomic::AtomicBool::new(true);
+    let live = Live::<Fails>::new(move || Failing(first.swap(false, std::sync::atomic::Ordering::Relaxed)));
+    let (address, live) = serve_app(live.limits(Duration::from_millis(50), 10));
+    drop(Browser::open(&address, None));
+    thread::sleep(Duration::from_millis(200));
+    // This connection finds the one before too old.
+    drop(Browser::open(&address, None));
+    thread::sleep(Duration::from_millis(200));
+    let _next = Browser::open(&address, None);
+    assert_eq!(live.sessions(), 1, "and the one after it expired as any other");
 }

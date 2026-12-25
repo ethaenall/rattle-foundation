@@ -1,0 +1,48 @@
+// Copyright 2026 The Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! A `with` inside a `with` on the same `KeyedRefCell` ends the program, as a second `borrow_mut` of a `RefCell`
+//! panics. The `try_with` inside the closure gets its closure back, and the `with` after it finds the cell lent.
+
+use std::cell::{HasKey, KeyedRefCell};
+
+#[derive(Clone, Copy)]
+struct Counter {
+    id: u32,
+    count: u8,
+}
+
+/// The key is the counter's number, which no closure may change.
+impl HasKey for Counter {
+    ghost Key = { ℕ };
+
+    ghost key = { λ it. it.id };
+}
+
+#[partial]
+fn main() -> u8 {
+    let cell = KeyedRefCell::new(Counter { id: 3, count: 0 });
+    cell.with(|it|
+        ensures key { it.new.id ≡ it.old.id }
+    {
+        it.count = 1;
+        // The cell is lent, so a second closure is given back, and nothing runs.
+        let busy = cell.try_with(|other|
+            ensures key { other.new.id ≡ other.old.id }
+        {
+            other.count = 9;
+        }).is_err();
+        if !busy {
+            it.count = 9;
+        }
+        // The second `with` ends the program here.
+        cell.with(|inner|
+            ensures key { inner.new.id ≡ inner.old.id }
+        {
+            inner.count = 2;
+        });
+        it.count = 3;
+    });
+    // Not reached.
+    0
+}

@@ -72,6 +72,27 @@ pub a_short_write :
 unfolding crash_with_none replicate
 a_short_write = refl
 
+-- ---- A write of no bytes, behind the end of the file, leaves the size as it is
+
+pub no_bytes_at_a_place :
+    left_after [ called "pwrite64" [ 3, 0, 3 ] [] 0, called "fsync" [ 3 ] [] 0 ] ≡ some (some [ 7 ])
+unfolding crash_with_none replicate
+no_bytes_at_a_place = refl
+
+-- The offset is still 2 after the file was cut.
+pub no_bytes_at_the_offset :
+    left_after [ called "write" [ 3, 2 ] [ [ 8, 9 ] ] 2, called "ftruncate" [ 3, 0 ] [] 0,
+      called "write" [ 3, 0 ] [] 0, called "fsync" [ 3 ] [] 0 ]
+    ≡ some (some [])
+unfolding crash_with_none replicate
+no_bytes_at_the_offset = refl
+
+pub one_byte_leaves_a_gap :
+    left_after [ called "pwrite64" [ 3, 1, 3 ] [ [ 8 ] ] 1, called "fsync" [ 3 ] [] 0 ]
+    ≡ some (some [ 7, 0, 0, 8 ])
+unfolding crash_with_none replicate
+one_byte_leaves_a_gap = refl
+
 -- ---- No answer, and not that nothing happened
 
 pub no_such_descriptor : ask paths now [ called "fsync" [ 9 ] [] 0 ] ≡ none
@@ -83,6 +104,29 @@ after_a_close = refl
 pub a_failed_fsync :
     ask paths now [ record (called "fsync" [ 3 ] [] 0) { result = negsuc 4 } ] ≡ none
 a_failed_fsync = refl
+
+-- 5 is EIO.
+pub a_rename_that_fails_with_an_error_of_the_disk :
+    ask paths now [ record (called "rename" [] [ [ 1 ], [ 2 ] ] 0) { result = negsuc 4 } ] ≡ none
+a_rename_that_fails_with_an_error_of_the_disk = refl
+
+-- 13 is EACCES. Then nothing happened, and that is an answer.
+pub a_rename_that_is_refused :
+    left_after [ record (called "rename" [] [ [ 1 ], [ 2 ] ] 0) { result = negsuc 12 } ]
+    ≡ some (some [ 7 ])
+unfolding crash_with_none
+a_rename_that_is_refused = refl
+
+-- What is in the folder has other paths afterwards.
+pub a_folder_renamed : ask paths now [ called "rename" [] [ [], [ 2 ] ] 0 ] ≡ none
+a_folder_renamed = refl
+
+pub a_file_renamed :
+    left_after [ called "rename" [] [ [ 1 ], [ 2 ] ] 0, called "open" [ 0x1_0000, 0 ] [ [] ] 6,
+      called "fsync" [ 6 ] [] 0 ]
+    ≡ some none
+unfolding crash_with_none
+a_file_renamed = refl
 
 pub another_call : ask paths now [ called "truncate" [ 0 ] [ [ 1 ] ] 0 ] ≡ none
 another_call = refl

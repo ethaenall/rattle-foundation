@@ -13,6 +13,7 @@ load(":checked.bzl", "CHECKED_ATTRIBUTES", "actions_for")
 load(":limits.bzl", "limit_words")
 load(":logic.bzl", "LogicInfo", unchecked_logic = "logic")
 load(":malloc.bzl", "MALLOC_TUNING")
+load(":words.bzl", "named")
 
 ProofInfo = provider(
     doc = "A proved crate.",
@@ -134,7 +135,7 @@ def _prover_action(ctx, step, logic, output, threads, arguments, inputs, other_o
     common.add_all(axiom_words(ctx))
     common.add("--logic-hashes", logic.hashes)
     for name, root in logic.roots.items():
-        common.add("--logic", "%s=%s" % (name, root.dirname))
+        common.add("--logic", named(name, root.dirname))
 
     return dict(
         arguments = [common] + arguments,
@@ -164,6 +165,19 @@ def _run_step(ctx, step, arguments, inputs, other_outputs = [], extension = None
     output = ctx.actions.declare_file("%s.%s" % (ctx.label.name, extension or step))
     logic = logic_for(ctx, step)
     arguments = ["--checked-logic", logic.checked.path] + limits_for(ctx, step) + arguments
+
+    if ctx.var.get("step_caches", "keep") == "drop":
+        # antt trusts the cache beside a step's output, and only the recheck of a proved compiler reads it afterwards
+        # (bootstrap/recheck/caches.sh). step_cache.sh empties it before the step and removes it when the step ends,
+        # however it ends, so nothing carries over. Take `--config=small-disk` to build this way.
+        action = _prover_action(ctx, step, logic, output, ctx.attr.threads, arguments, [logic.checked] + inputs, other_outputs)
+        action["env"] = action["env"] | {"RATTLE_STEP_CACHE": output.path + ".cache"}
+        actions_for(ctx).run_shell(
+            command = 'exec bash %s %s "$@"' % (ctx.file._step_cache.path, ctx.executable._rattle.path),
+            tools = [ctx.executable._rattle, ctx.file._step_cache],
+            **action
+        )
+        return output
 
     # antt trusts the cache beside a step's output. Declaring it has Bazel empty it first.
     cache = ctx.actions.declare_directory(output.basename + ".cache")
@@ -209,7 +223,7 @@ def if_io_tests(ctx, interfaces):
     return [word for file in interfaces for word in ["--if-io-tests", file.path]] if is_io_harness(ctx) else []
 
 def _antt_files(ctx, option, folder, files):
-    return [word for file in files for word in [option, "%s=%s" % (antt_name(ctx, folder, file), file.path)]]
+    return [word for file in files for word in [option, named(antt_name(ctx, folder, file), file.path)]]
 
 def _run_crate_step(ctx, step, interfaces, codegen_interfaces, contracts, options, other_inputs, other_outputs = [], extension = None):
     arguments = ctx.actions.args()
@@ -306,6 +320,7 @@ PROOF_ATTRIBUTES = CHECKED_ATTRIBUTES | {
     "specs": attr.label_list(doc = "The files of its specs/ and lemmas/.", allow_files = [".antt"]),
     "unproved": attr.string_list(doc = "Modules, like `io-error`, that its theorem leaves out, but for what the others use. A program that needs the rest gets no verdict."),
     "_linux_logic": attr.label(default = "//bazel:checked_linux_logic"),
+    "_step_cache": attr.label(default = "//bazel:step_cache.sh", allow_single_file = True),
 }
 
 def _checked_logic_impl(ctx):

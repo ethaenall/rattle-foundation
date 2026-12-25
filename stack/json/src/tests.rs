@@ -151,3 +151,15 @@ fn an_object_of_many_keys_is_read_in_time_that_grows_with_its_size() {
     assert!(start.elapsed() < std::time::Duration::from_secs(3), "took {:?}", start.elapsed());
     assert!(matches!(&value, Value::Object(entries) if entries.len() == 30_000));
 }
+
+/// The keys come from whoever wrote the input. A `HashMap` or `HashSet` made with its default hasher starts from a
+/// fixed value in a build with Rattle (rattle/library/std/README.md), so keys that collide can be chosen in advance.
+#[test]
+fn keys_from_the_input_are_kept_in_no_map_with_a_fixed_hash() {
+    for (file, source) in [("decode.rs", include_str!("decode.rs")), ("patch.rs", include_str!("patch.rs"))] {
+        for (n, line) in source.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or("");
+            assert!(!code.contains("HashMap") && !code.contains("HashSet"), "{file}:{}: {line}", n + 1);
+        }
+    }
+}

@@ -654,3 +654,22 @@ fn make_room_moves_to_the_next_tier_before_the_insert_and_only_once() {
     assert_eq!(iw.insert(h(9), 9), Err(IndexFull::Capacity { cap: 16 }));
     assert_eq!(ix.find(h(3), u32::MAX, |id| id == 3), Some(3));
 }
+
+/// What a reservation is on WebAssembly (`reserve::allocator_map`), run on the host so that Miri sees it: zeroed, whole pages, aligned to one, usable to the last byte,
+/// and a new one is zeroed again after one was released with its bytes written.
+#[test]
+fn a_reservation_from_the_allocator_is_zeroed_aligned_and_reused_clean() {
+    use crate::reserve::allocator_map::{PAGE, release, reserve};
+    let len = PAGE + 17;
+    for _ in 0..3 {
+        let p = reserve(len).expect("room");
+        assert_eq!(p as usize % PAGE, 0);
+        // SAFETY: the reservation is `2 * PAGE` bytes (a whole number of pages), zeroed, and nobody else has it.
+        let bytes = unsafe { std::slice::from_raw_parts_mut(p, 2 * PAGE) };
+        assert!(bytes.iter().all(|&b| b == 0));
+        bytes.fill(0xAB);
+        // SAFETY: the whole reservation, once.
+        unsafe { release(p, len) };
+    }
+    assert!(reserve(usize::MAX).is_err());
+}

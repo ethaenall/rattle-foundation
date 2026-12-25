@@ -1,0 +1,4 @@
+frame of 4 bytes, first payload byte Some(97)
+frame of 1 bytes, first payload byte None
+frame of 3 bytes, first payload byte Some(104)
+2 bytes are cut short

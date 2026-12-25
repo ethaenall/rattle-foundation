@@ -1,0 +1,12 @@
+# Fixtures on which the WebAssembly module ends in a limit of its own where native answers (tools/wasm/fixtures.mjs --known).
+# One line each: PATH wasm=EXIT native=EXIT, then # and what the limit is. A fixture that the module accepts and native does not may not be named here.
+fixtures/matches/R.21.2.21-two-large-numerals-equal/src.antt wasm=3 native=3  # the module's memory
+fixtures/matches/R.21.2.21-two-large-numerals-told-apart/src.antt wasm=3 native=3  # the module's memory
+fixtures/surface/accept/clauses/ANamedTermIsNotMovedWithItsName.antt wasm=3 native=0  # the stack budget of 1100 KiB
+fixtures/surface/accept/core/ADearCaseInsideACaseCostsNoOtherBlank.antt wasm=3 native=0  # the stack budget of 1100 KiB
+fixtures/surface/accept/core/ADearCaseIsBrokenOffAndALaterLetDecidesTheBlank.antt wasm=3 native=0  # the stack budget of 1100 KiB
+fixtures/surface/accept/core/AStandInShedsItsBinderThroughALargeLet.antt wasm=3 native=0  # the stack budget of 1100 KiB
+fixtures/surface/accept/core/NumeralThatIsLarge.antt wasm=3 native=0  # the stack budget of 1100 KiB
+fixtures/surface/accept/cubical/CopyUnderAFaceFarDown.antt wasm=3 native=0  # the stack budget of 1100 KiB
+fixtures/surface/report/LongConstraintIsCut.antt wasm=3 native=1  # the stack budget of 1100 KiB
+fixtures/surface/report/LongGoalIsCut.antt wasm=3 native=1  # the stack budget of 1100 KiB

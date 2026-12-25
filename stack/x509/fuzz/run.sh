@@ -7,7 +7,9 @@ set -eu
 target=${1:?name a target: certificate}
 seconds=${2:-60}
 here=$(cd "$(dirname "$0")" && pwd)
-out=${FUZZ_OUT:-/tmp/rattle-fuzz-x509}/$target
+# A program is built here and run from here, so no other user may write to it: not a fixed name in /tmp.
+umask 077
+out=${FUZZ_OUT:-${XDG_CACHE_HOME:-${HOME:?set HOME or FUZZ_OUT}/.cache}/rattle-fuzz-x509}/$target
 mkdir -p "$out/corpus" "$out/seeds"
 coverage="-Cpasses=sancov-module -Cllvm-args=-sanitizer-coverage-level=4 -Cllvm-args=-sanitizer-coverage-inline-8bit-counters
     -Cllvm-args=-sanitizer-coverage-pc-table -Cllvm-args=-sanitizer-coverage-trace-compares"

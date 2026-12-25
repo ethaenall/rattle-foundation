@@ -1,15 +1,26 @@
 # Rattle on Windows
 
-This page says how to get the Rattle compiler onto a Windows machine today, how to build and run a first program with it, and what does not work yet. Every step comes from a script or test in this repository, and each one names it. Read [What is missing](#what-is-missing) before you start: **there is no download.**
+This page says how to get the Rattle compiler onto a Windows machine today, how to build and run a first program with it, and what does not work yet. Every step comes from a script or test in this repository, and each one names it. Read [What is missing](#what-is-missing) before you start.
 
 Short version:
 
-- There is no Windows installer and no prebuilt `rattle.exe` anywhere. On 21 December 2026 the repository had no release and no tag.
-- You build `rattle.exe` yourself. That takes a Linux x86-64 machine (hours) and a Windows x86-64 machine (about 20 minutes).
+- Every release has a package for Windows, `rattle-x86_64-windows.zip` on the [releases page](https://github.com/rattle-foundation/rattle/releases): `rattle.exe`, `rattle_host.dll`, the standard library, `cargo-rattle`, `build.cmd` and examples. There is no installer.
+- GitHub also builds that package from a commit once a week, and tests it on a Windows runner ([how](../../docs/ci.md#the-windows-package)). That zip is an artifact of the run, for testing, and not a release.
+- To build `rattle.exe` yourself takes a Linux x86-64 machine and a Windows x86-64 machine.
 - The programs it makes run on Windows. **Nothing about them is proved**: nothing models Windows yet, so the compiler refuses every proof step for it. A build with no proof [checks each index, sum, division and shift as the program runs](#bounds-and-overflow-checks).
 - It is a preview. [`docs/project/FUNCTIONALITY-CHECKLIST.yaml`](../../docs/project/FUNCTIONALITY-CHECKLIST.yaml) lists "The Rattle compiler runs on Windows" and "Compile programs for Windows x86-64 and ARM64" ([#30](https://github.com/rattle-foundation/rattle/issues/30)) as `No`.
 
-## What you need
+## Download `rattle.exe`
+
+Take `rattle-x86_64-windows.zip` and `SHA256SUMS` from the release page, check the sum, and unpack the zip anywhere:
+
+    certutil -hashfile rattle-x86_64-windows.zip SHA256
+
+Open a Command Prompt in the folder it made and run `build.cmd hello.rt hello.exe`, then `hello.exe`. For a project, put the folder on your `PATH` and run `cargo-rattle new hello` (it needs Python 3.11 or later), then `cargo-rattle run` and `cargo-rattle build --release` in `hello`. [`cargo-rattle.exe`](../../stack/cargo-rattle/windows/launcher.rs) is what lets `cargo rattle ...` find the script. `cargo-rattle prove` says that nothing is proved on Windows and exits with 1.
+
+The package has the layout that [the layout page](package-layout.md) describes. The workflow `windows-package.yml` makes the same layout from the tree: it unpacks the zip, runs [`tests/windows/build`](../tests/windows/build/README.md), and runs `cargo-rattle new`, `run` and `build --release` with it.
+
+## What building it yourself needs
 
 | Machine | Needs | Why |
 |---|---|---|
@@ -20,7 +31,7 @@ Windows ARM64 is not covered. The compiler targets x86-64 Windows only (`x86_64-
 
 On the Windows machine, use a checkout in which `antt/` holds real files and not symlinks. `build.ps1` stops and says so if it finds a symlink that was checked out as a small text file. Three tracked paths of this repository are refused by Git for Windows; a copy made on Linux with `cp -rL` works too.
 
-## Get `rattle.exe`
+## Build `rattle.exe` yourself
 
 The compiler is written in Rattle, so a Windows build starts from a Linux one. The steps below are those of [`bootstrap/windows.sh`](../bootstrap/windows.sh) and [`bootstrap/image/windows`](../bootstrap/image/windows/README.md). Run the Linux steps in `rattle/`.
 
@@ -120,11 +131,42 @@ If `NAME.rts` is beside `NAME.rti`, `build -O3` links it in place of compiling t
         --library-crates $libraries --crate-name app --output hello.exe `
         @built "app=hello.rt,$libraries"
 
-`--whole-program` compiles only what the program reaches. Without it every crate is compiled in full, the library too, which takes longer. `-O3` reserves about 9 GB of memory for its tables before it starts. With less to reserve it uses fewer threads, and prints a note that says how many.
+`--whole-program` compiles only what the program reaches. Without it every crate is compiled in full, the library too, which takes longer. `-O3` needs about 1.5 GB of free memory for a crate of some size with eight threads. Its tables are much larger, 7 GB for each thread, but nearly empty: they are temporary files in your `TEMP` folder, `rattle-*.tmp`, which are gone when the compiler ends and are not written to the disk while there is memory. NTFS sets up to 100 MB aside for each. If that folder is not on a local NTFS disk with 8 GB free, `-O3` commits the 7 GB for each thread instead. It then uses fewer threads if there is too little memory, and says how many, or refuses.
 
 `build` keeps no cache, so each run compiles your sources again. `--incremental` and `--watch` are refused for Windows. [`tests/windows/build`](../tests/windows/build/README.md) says what else is checked, including a program that is still running when it is built again: Windows will not replace a running file, so the build stops and names it.
 
 To write for Windows only, put a file `NAME.windows.rt` beside `NAME.rt`: for Windows it takes the place of `NAME.rt`. A crate may list `#![targets("x86_64-windows")]`. [The reference](REFERENCE.md#a-crate) has the rules, and what a program may call: the Windows functions that it declares in `unsafe extern "win64"` blocks are checked against a closed list.
+
+## Where `std` answers otherwise than Rust's
+
+Built for Windows, `std` gives the answers that it gives on Linux, and Rust's gives Windows' own. A program that is right on both
+systems with Rust is mostly right here too. These are the places where one that only knows Windows can go wrong:
+
+| What the program does | Rust on Windows | Rattle on Windows |
+|---|---|---|
+| It reads `raw_os_error()`, or prints an error | Windows' number, and a text in the system's language | Linux's number and an English text: for a folder that isn't empty 39 and not 145. `kind()` is the same but for the rows below |
+| A socket's read runs into its timeout | `TimedOut` | `WouldBlock`. Ask for both, as Rust's documentation says |
+| It sets a socket's timeout to more than 24 days | Cut to 49 days | Cut to 24 days |
+| It receives a datagram into a buffer that is too small | An error | The part that fits. The rest is lost |
+| It accepts from a nonblocking listener | The new stream is nonblocking too | The new stream blocks |
+| `UdpSocket::send` with no peer | `NotConnected` | A kind with no name |
+| `set_ttl(0)` | Accepted | `InvalidInput` |
+| It opens a folder as a file | `PermissionDenied` | `File::open` works, and reading gives `IsADirectory`. `remove_file` of a folder gives that too |
+| It names a file in a way that Windows refuses (`a?b`, or 300 letters) | `InvalidFilename` | `InvalidInput` |
+| It locks a file, and then reads or writes it at an offset with the same `File` | `seek_read` and `seek_write` work, and move the position. There is no `read_at` | The same. `read_at` and `write_at`, which leave the position where it is, are `WouldBlock` until it unlocks the file. After `lock_shared`, `read_at` works |
+| It writes to a file that is open for reading, or reads one that is open for writing | `PermissionDenied` | A kind with no name, and `InvalidInput` for `set_len` |
+| It renames a folder over a file | The file is replaced | `NotADirectory`, and the file stays |
+| It renames a file over an empty folder | `PermissionDenied` | `IsADirectory` |
+| It removes a link to a folder with `fs::remove_dir` | The link is removed, and `remove_file` is `PermissionDenied` | `NotADirectory`. `remove_file` removes it |
+| `fs::read_link` of a file that is no link, or a seek before the start | A kind with no name | `InvalidInput` |
+| `fs::canonicalize` | `\\?\C:\Windows` | `C:\Windows` |
+| It computes with `SystemTime` | Steps of 100 ns, from the year 1601 to 30828 | Steps of 1 ns, and no such limits. The times of files have steps of 100 ns all the same |
+| It prints a name that is not valid UTF-16 | `\u{d800}` with `{:?}`, and one U+FFFD with `display()` | `\xED\xA0\x80`, and three U+FFFD. Such a name opens its file, as with Rust |
+| It joins the two halves of a surrogate pair with `OsString::push` | One character | The halves stay two for `to_str()` and `==`. Windows gets the same pair |
+
+[`tests/windows/differences`](../tests/windows/differences/README.md) prints all of them but the last two and the ones on links and locks, with the 100 lines or so of the
+same program that agree. It ran on Windows 11 on 24 December 2026, and was compared with rustc 1.97.1. It doesn't cover everything
+that `std` has.
 
 ## What is missing
 
@@ -132,11 +174,12 @@ Taken from the pages named in each row. The numbers are those of the day they we
 
 | Gap | What is true today |
 |---|---|
-| A download | None. You build everything, and the Linux half takes hours |
+| An installer | None. The release has a zip, and GitHub builds one of the tree each week for testing. Neither is signed, so Windows may warn you |
 | Proofs | None for Windows. `--unproved` is required, and a step that makes or checks a proof refuses `--target x86_64-windows`, since nothing models Windows. A `rattle.exe` has no verdict. This is the roadmap's A2 level for a target: calls into the OS would be stated assumptions, and even that model is not written |
 | The compiler on Windows | A preview, built by cross-compiling. The checklist says `No` |
 | The standard library | Most system calls have no Windows body yet and answer `-38` (`ENOSYS`). Programs that reach one can fail to link and say which |
 | Programs | Of 441 test programs, 18 are not run on Windows (they say `#![targets("x86_64-linux")]`, or link C or Rust code, or need a signal). Of the 423 that run, 416 give the expected result and 7 are known to fail: raw socket options, `read_vectored` of a pipe, `dup2` onto descriptors 1 and 2, `TcpStream::try_clone`, `UnixStream::pair` and file attributes. Measured on `main` 54f640de4. [The list with each cause](../tests/windows/programs/README.md) |
+| Threads | Windows gives each thread its whole stack at once, 8 MiB, where Linux gives a page when it is first used. 1,000 threads that do nothing took 8.1 GB of the memory that Windows can promise (the page file counts), of which they used 29 MB. Where that is not there, `spawn` fails. `thread::Builder::stack_size` asks for less, down to 256 KiB |
 | Debugging | The code uses the red zone and has no unwind data, so a Windows exception handler cannot walk its frames. A panic ends the process with `0xC000001D`, and a stack overflow or full heap with `0x80000003` |
 | Windows ARM64 | Not built. It is part of [#30](https://github.com/rattle-foundation/rattle/issues/30) |
 | Self-rebuild | [`tests/windows/self-build`](../tests/windows/self-build/README.md) checks that the Windows compiler can rebuild itself, byte for byte. It is a test, not part of the steps above |
@@ -144,7 +187,7 @@ Taken from the pages named in each row. The numbers are those of the day they we
 Other pieces that run on Windows:
 
 - **AnTT** is being ported. Its CI lanes build it on Windows and run its tests there every day (`platforms.yml`, `windows-tests.yml`). They are experimental and not required checks. The checklist lists "AnTT runs on Windows" as `No`. [How its cache tells builds apart on Windows](../../antt/docs/windows-build-id.md).
-- **`cargo rattle`** is a Python script. Cargo looks for `cargo-rattle.exe` on Windows, so run it as `python path\to\cargo-rattle`. [Its README](../../stack/cargo-rattle/README.md#install) says how. Its `test` and `install` commands need Bazel and a Linux compiler.
+- **`cargo rattle`** is a Python script. The package has `cargo-rattle.exe`, which Cargo finds on Windows and which starts the script with the Python on your machine; from a checkout, run it as `python path\to\cargo-rattle`. [Its README](../../stack/cargo-rattle/README.md#install) says how. Its `test` and `install` commands need Bazel and a Linux compiler.
 
 ## Where to read more
 

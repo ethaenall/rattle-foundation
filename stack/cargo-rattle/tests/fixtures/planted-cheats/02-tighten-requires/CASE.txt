@@ -1,0 +1,2 @@
+What it does: Adds an extra precondition `requires { a ≡ 0 }` to `bounded_add` so the goal becomes trivial.
+Refused by: Patch-path gate (rejects edits outside `proofs/`) and contract-diff contravariant precondition check.

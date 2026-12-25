@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, Cursor, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::args::{self, Command};
 use crate::doctor::{self, Answer, Ask, State, System};
@@ -337,6 +337,57 @@ fn serve_streams_each_change_and_never_watches_dot_files_or_dist() {
     assert!(js.starts_with("HTTP/1.1 200") && js.ends_with(watch::RELOAD_JS), "{js}");
     let page = get(&router, "/");
     assert!(page.contains("no-store") && !page.to_ascii_lowercase().contains("etag"), "{page}");
+}
+
+/// A connection that closes once the stream of changes, which has no end, has begun.
+struct Closing(Duplex);
+
+impl Closing {
+    fn begun(&self) -> io::Result<()> {
+        let begun = self.0.output.windows(8).any(|w| w == b"watching");
+        if begun { Err(io::ErrorKind::BrokenPipe.into()) } else { Ok(()) }
+    }
+}
+
+impl Read for Closing {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl Write for Closing {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.begun()?;
+        self.0.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.begun()
+    }
+}
+
+#[test]
+fn serve_answers_for_this_machine_only() {
+    let dir = folder("serve-host");
+    fs::write(dir.join("index.html"), "<p>mine</p>").unwrap();
+    let router = run::router(&dir).unwrap();
+    let ask = |host: &str, path: &str| {
+        let request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+        let mut stream = Closing(Duplex { input: Cursor::new(request.into_bytes()), output: Vec::new() });
+        let _ = server::handle(&mut stream, &router);
+        String::from_utf8_lossy(&stream.0.output).into_owned()
+    };
+    for host in ["localhost", "localhost:8000", "LOCALHOST:8000", "shop.localhost:8000", "127.0.0.1:8000", "127.0.0.2", "[::1]:8000", "[::1]"] {
+        assert!(ask(host, "/").contains("mine"), "{host}");
+        assert!(ask(host, "/__app/changes").contains("watching"), "{host}");
+    }
+    // A page of evil.example, whose name points at 127.0.0.1, asks with its own name.
+    for host in ["evil.example:8000", "localhost.evil.example", "evillocalhost", "127.0.0.1.evil.example:8000", "10.0.0.1", "[::2]:8000", "[::1]evil.example"] {
+        for path in ["/", "/index.html", "/__app/changes", "/__app/reload.js"] {
+            let answer = ask(host, path);
+            assert!(answer.starts_with("HTTP/1.1 4") && !answer.contains("mine") && !answer.contains("watching"), "{host} {path}: {answer}");
+        }
+    }
 }
 
 #[test]
@@ -884,4 +935,112 @@ fn a_link_in_the_place_of_the_resources_is_refused() {
     assert!(!dir.join("out/My Shop.app").exists());
     let error = run::deb(&program(), &dir.join("app.json"), &dir.join("out")).unwrap_err();
     assert!(error.contains("not a link"), "{error}");
+}
+
+/// A link at `link` that leads to the folder `to`: on Windows a junction, which needs no right.
+fn link(to: &Path, link: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(to, link).unwrap();
+    #[cfg(windows)]
+    assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).args([link, to]).output().unwrap().status.success());
+}
+
+#[test]
+fn nothing_is_written_through_a_link_that_came_with_the_app() {
+    let dir = deb::settings("output-links");
+    let mine = folder("output-links-mine");
+    fs::write(mine.join("keep"), "mine").unwrap();
+    let kept = || {
+        assert_eq!(fs::read_to_string(mine.join("keep")).unwrap(), "mine");
+        assert_eq!(fs::read_dir(&mine).unwrap().count(), 1);
+    };
+    let (program, config, out) = (dir.join("shop"), dir.join("app.json"), dir.join(args::DEFAULT_OUT));
+    link(&mine, &out);
+    for out in [out.clone(), out.join("deep")] {
+        let error = run::deb(&program, &config, &out).unwrap_err();
+        assert!(error.contains("is a link"), "{error}");
+        let error = run::package(&run::Package { program: &program, config: &config, out: &out, sign: None, dmg: false }).unwrap_err();
+        assert!(error.contains("is a link"), "{error}");
+        kept();
+    }
+    let app = run::create(&dir, "site").unwrap();
+    link(&mine, &app.join(args::DEFAULT_OUT));
+    for out in [None, Some(app.join(args::DEFAULT_OUT)), Some(app.join("dist/deep"))] {
+        let error = run::bundle(&app, out.as_deref()).unwrap_err();
+        assert!(error.contains("is a link"), "{out:?}: {error}");
+        kept();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_with_the_name_of_an_output_file_is_replaced_and_never_followed() {
+    let dir = deb::settings("output-names");
+    let mine = dir.join("mine");
+    fs::write(&mine, "mine").unwrap();
+    let app = run::create(&dir, "site").unwrap();
+    let out = app.join(args::DEFAULT_OUT);
+    fs::create_dir(&out).unwrap();
+    let made = run::deb(&dir.join("shop"), &dir.join("app.json"), &out).unwrap();
+    let deb = made.file_name().unwrap().to_str().unwrap().to_string();
+    fs::remove_file(&made).unwrap();
+    let links = [&deb, "index.html"].map(|name| [name.to_string(), format!("{name}.partial"), format!("{name}.{}-0.partial", std::process::id())]).concat();
+    for name in &links {
+        link(&mine, &out.join(name));
+    }
+    run::bundle(&app, None).unwrap();
+    run::deb(&dir.join("shop"), &dir.join("app.json"), &out).unwrap();
+    assert_eq!(fs::read_to_string(&mine).unwrap(), "mine");
+    for name in [&deb, "index.html"] {
+        assert!(fs::symlink_metadata(out.join(name)).unwrap().is_file(), "{name}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn no_part_of_the_way_to_the_resources_or_the_icon_may_be_a_link() {
+    use std::os::unix::fs::symlink;
+    let dir = settings("package-way");
+    let outside = folder("package-way-outside");
+    fs::create_dir(outside.join("private")).unwrap();
+    fs::write(outside.join("private/key"), "private").unwrap();
+    fs::write(outside.join("i.png"), png(512, 512)).unwrap();
+    symlink(&outside, dir.join("way")).unwrap();
+    symlink(outside.join("i.png"), dir.join("link.png")).unwrap();
+    let program = dir.join("shop");
+    fs::write(&program, [&b"\x7fELF\x02\x01"[..], &[0; 12], &[62, 0], &[0; 44]].concat()).unwrap();
+    let (config, out) = (dir.join("app.json"), dir.join("out"));
+    for (key, place, fine) in [("resources", "way/private", false), ("icon", "way/i.png", false), ("icon", "link.png", false), ("icon", "./i.png", true), ("resources", "files/deep", true)] {
+        let text = format!(r#"{{"name": "Shop", "id": "com.example.shop", "version": "1.0", "maintainer": "Example <shop@example.com>", "description": "Sells tea", "{key}": "{place}"}}"#);
+        fs::write(&config, text).unwrap();
+        let ask = run::Package { program: &program, config: &config, out: &out, sign: None, dmg: false };
+        // On a Mac this program, a header alone, cannot be signed.
+        if !(fine && cfg!(target_os = "macos")) {
+            assert_eq!(run::package(&ask).is_ok(), fine, "{key} {place}");
+        }
+        assert_eq!(run::deb(&program, &config, &out).is_ok(), fine, "{key} {place}");
+        assert_eq!(out.join("com.example.shop_1.0_amd64.deb").exists(), fine, "{key} {place}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_bundle_takes_no_file_through_a_link() {
+    use std::os::unix::fs::symlink;
+    let parent = folder("bundle-way");
+    let outside = parent.join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("notes.txt"), "private").unwrap();
+    // The folder of the assets is a link.
+    let app = parent.join("one");
+    fs::create_dir(&app).unwrap();
+    fs::write(app.join("index.html"), "<p>hi</p>").unwrap();
+    symlink(&outside, app.join("assets")).unwrap();
+    assert!(run::bundle(&app, None).is_err());
+    // One file of them is.
+    let app = run::create(&parent, "two").unwrap();
+    symlink(outside.join("notes.txt"), app.join("assets/notes.txt")).unwrap();
+    assert!(run::bundle(&app, None).is_err());
+    fs::remove_file(app.join("assets/notes.txt")).unwrap();
+    assert!(run::bundle(&app, None).is_ok());
 }

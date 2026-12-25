@@ -1,0 +1,308 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Where a part of the crate is in its files.
+
+use super::json::Object;
+use base::{ItemId, SourceFile, Span};
+use driver::Session;
+use expansion::Constant;
+use resolve::{Breaks, Expansion};
+use std::collections::HashMap;
+use syntax::{Item, ItemKind, KeptItem, Kind, List, ParsedFile, Walk};
+
+/// A module's file, or what a macro wrote outside a body.
+#[derive(Drop)]
+pub struct Text<'a> {
+    pub id: ItemId,
+    path: &'a str,
+    /// The module of its first items, or `None` if a macro names it in a way that only the compiler can follow.
+    module: Option<String>,
+    file: &'a ParsedFile,
+    source: &'a SourceFile,
+    expansion: Option<&'a Expansion>,
+    /// The files that its `include_str!` and `include_bytes!` name.
+    included: Vec<String>,
+    /// Of a module's file as it was read.
+    breaks: Option<Breaks>,
+    /// How many bytes the compiler left out at the start of that file.
+    left_out: usize,
+}
+
+/// The crate's texts, each after the one that led to it.
+#[derive(Drop)]
+pub struct Texts<'a> {
+    all: Vec<Text<'a>>,
+    by_id: HashMap<ItemId, usize>,
+}
+
+/// An item, and the text that it is in.
+#[derive(Clone, Drop)]
+pub struct Written {
+    pub item: KeptItem,
+    pub text: usize,
+}
+
+/// A span of a module's file.
+#[derive(Clone, Copy)]
+struct Place {
+    module: usize,
+    start: usize,
+    end: usize,
+}
+
+impl<'a> Texts<'a> {
+    #[never_panics]
+    pub fn new(krate: &str, session: &'a Session) -> Self {
+        let (mut texts, mut names) = (Texts { all: Vec::new(), by_id: HashMap::new() }, HashMap::new());
+        if let Some(root) = session.modules().first() {
+            names.insert(root.id(), String::from(krate));
+        }
+        for (position, module) in session.modules().iter().enumerate() {
+            if !session.is_declared(position) {
+                continue;
+            }
+            let (read, source) = (module.text_as_read(), module.source());
+            let name = names.get(&module.id()).cloned();
+            add_modules(module.id(), &name, module.file().file().items(), &mut names);
+            let mut included = Vec::new();
+            for (path, _) in &module.included_files() {
+                included.push(String::from(*path));
+            }
+            texts.add(Text {
+                id: module.id(),
+                included,
+                path: module.path(),
+                module: name,
+                file: &**module.file(),
+                source,
+                expansion: None,
+                breaks: Some(Breaks::of(read)),
+                left_out: read.len().saturating_sub(source.as_str().len()),
+            });
+        }
+        for expansion in session.expansions() {
+            texts.add(Text {
+                id: expansion.id,
+                included: Vec::new(),
+                path: "",
+                module: None,
+                file: &*expansion.file,
+                source: expansion.file.source(),
+                expansion: Some(expansion),
+                breaks: None,
+                left_out: 0,
+            });
+        }
+        texts
+    }
+
+    #[never_panics]
+    fn add(&mut self, text: Text<'a>) {
+        self.by_id.insert(text.id, self.all.len());
+        self.all.push(text);
+    }
+
+    #[never_panics]
+    pub fn all(&self) -> &[Text<'a>] {
+        &self.all
+    }
+
+    /// Of the text's own source.
+    #[never_panics]
+    pub fn snippet(&self, text: usize, span: Span) -> &str {
+        match self.all.get(text) {
+            Some(it) => it.source.find_snippet(0, span).unwrap_or(""),
+            None => "",
+        }
+    }
+
+    /// Code as it is written. Nothing separates the tokens that a macro wrote, so this puts blanks between some.
+    #[never_panics]
+    pub fn code(&self, text: usize, span: Span) -> String {
+        let snippet = self.snippet(text, span);
+        let Some(it) = self.all.get(text) else {
+            return String::new();
+        };
+        if it.expansion.is_some()
+            && !self.is_from_macro(text, span)
+            && let Some(place) = self.place(text, span)
+            && let Some(module) = self.all.get(place.module)
+        {
+            let (start, end) = (place.start.saturating_sub(module.left_out), place.end.saturating_sub(module.left_out));
+            return String::from(module.source.as_str().get(start..end).unwrap_or(snippet).trim());
+        }
+        // The tokens' own list says where each ends.
+        let Some(tokens) = it.expansion.and_then(|it| it.file.file().input().part(span)?.tokens()) else {
+            return String::from(snippet.trim());
+        };
+        let mut out = String::new();
+        for (_, token) in &tokens {
+            if !matches!(token.kind(), Kind::Plain(_)) {
+                continue;
+            }
+            let word = token.spelling();
+            if needs_blank(&out, word) {
+                out.push(' ');
+            }
+            out.push_str(word);
+        }
+        out
+    }
+
+    /// Moves a span out of what macros wrote, to the call that led to it.
+    #[never_panics]
+    fn place(&self, mut text: usize, mut span: Span) -> Option<Place> {
+        while let Some(expansion) = self.all.get(text)?.expansion {
+            span = expansion.place(span);
+            text = *self.by_id.get(&expansion.parent)?;
+        }
+        let start = (span.start() as usize).saturating_add(self.all.get(text)?.left_out);
+        Some(Place { module: text, start, end: start.saturating_add(span.len() as usize) })
+    }
+
+    /// Whether a macro wrote its start. What a macro wrote is all at the macro's call, which is longer than one
+    /// character.
+    #[never_panics]
+    pub fn is_from_macro(&self, text: usize, span: Span) -> bool {
+        match self.place(text, Span::new(span.start(), 1)) {
+            Some(place) => place.end.saturating_sub(place.start) != 1,
+            None => true,
+        }
+    }
+
+    /// Which file it is in, and where it starts there, to put the list in order.
+    #[never_panics]
+    pub fn order(&self, text: usize, span: Span) -> (usize, usize) {
+        match self.place(text, span) {
+            Some(place) => (place.module, place.start),
+            None => (usize::MAX, 0),
+        }
+    }
+
+    #[never_panics]
+    pub fn json(&self, text: usize, span: Span) -> Option<String> {
+        let place = self.place(text, span)?;
+        let module = self.all.get(place.module)?;
+        let breaks = module.breaks.as_ref()?;
+        let ((line, column), (end_line, end_column)) = (
+            breaks.line_and_column(place.start),
+            breaks.line_and_column(place.end),
+        );
+        let object = Object::new()
+            .text("file", module.path)
+            .number("line", line)
+            .number("column", column)
+            .number("end_line", end_line)
+            .number("end_column", end_column)
+            .number("byte_start", place.start)
+            .number("byte_end", place.end);
+        Some(object.end())
+    }
+
+    /// What each `$name` stands for in the AnTT text at this span, as an object.
+    #[never_panics]
+    pub fn values(&self, mut text: usize, mut span: Span) -> String {
+        let mut values = Object::new();
+        while let Some(it) = self.all.get(text)
+            && let Some(expansion) = it.expansion
+        {
+            let mut has_any = false;
+            for binding in expansion.origins.bindings() {
+                if let Some(offset) = span.start().checked_sub(binding.span.start())
+                    && offset < binding.span.len()
+                {
+                    has_any = true;
+                    values = values.text(binding.name.as_str(), &printed(&binding.value));
+                }
+            }
+            if has_any {
+                break;
+            }
+            // A later expansion may have copied the text.
+            let Some(&parent) = self.by_id.get(&expansion.parent) else {
+                break;
+            };
+            span = expansion.place(span);
+            text = parent;
+        }
+        values.end()
+    }
+}
+
+impl<'a> Text<'a> {
+    #[never_panics]
+    pub fn items(&self) -> List<'a, Item<'a>> {
+        self.file.file().items()
+    }
+
+    #[never_panics]
+    pub fn included(&self) -> &[String] {
+        &self.included
+    }
+
+    /// Without what the build leaves out.
+    #[never_panics]
+    pub fn code(&self) -> &'a str {
+        self.source.as_str()
+    }
+
+    /// The path and the module of a module's file, or `None` for what a macro wrote.
+    #[never_panics]
+    pub fn file(&self) -> Option<(&str, Option<&str>)> {
+        if self.expansion.is_none() { Some((self.path, self.module.as_deref())) } else { None }
+    }
+}
+
+/// Adds the path of each module that this one declares, and of those inside it.
+#[never_panics]
+fn add_modules(id: ItemId, name: &Option<String>, items: List<'_, Item<'_>>, names: &mut HashMap<ItemId, String>) {
+    let Some(name) = name else {
+        return;
+    };
+    let mut walk = Walk::new(items, (id, name.clone()));
+    while let Some(item) = walk.next() {
+        let (id, name) = walk.context().clone();
+        if let ItemKind::Module { name: inner, items } = item.kind() {
+            let (id, name) = (id.child(inner.as_str()), format!("{name}::{}", inner.bare()));
+            names.insert(id, name.clone());
+            if let Some(items) = items {
+                walk.enter(items, (id, name));
+            }
+        }
+    }
+}
+
+#[never_panics]
+fn needs_blank(before: &str, word: &str) -> bool {
+    let Some(last) = before.chars().next_back() else {
+        return false;
+    };
+    matches!(last, ',' | ';' | '=' | '+')
+        || (last == ':' && !before.ends_with("::"))
+        || matches!(word, "=" | "+" | "->")
+        || (is_of_word(last) && word.chars().next().is_some_and(is_of_word))
+        || before.ends_with("->")
+}
+
+#[never_panics]
+fn is_of_word(it: char) -> bool {
+    it.is_alphanumeric() || it == '_' || it == '\''
+}
+
+#[never_panics]
+fn printed(value: &Constant) -> String {
+    match value {
+        Constant::Bool(it) => it.to_string(),
+        Constant::Number(it) => it.to_string(),
+        Constant::Spec(modules, item) => {
+            let mut text = String::from("specs.");
+            for module in modules {
+                text.push_str(module.as_str());
+                text.push('.');
+            }
+            text.push_str(item.as_str());
+            text
+        }
+    }
+}

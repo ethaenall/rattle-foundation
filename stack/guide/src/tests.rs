@@ -2,7 +2,7 @@
 //! real `server::handle`.
 
 use crate::store::{Memory, Store, StoreError};
-use crate::{app, form, Settings, MAX_NOTE, MAX_NOTES, SESSION_SECONDS};
+use crate::{app, database, form, Settings, MAX_NOTE, MAX_NOTES, SESSION_SECONDS};
 use session::signed::Keys;
 use std::io::{Cursor, Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -411,4 +411,93 @@ fn the_login_page_has_both_forms_and_shows_a_message_as_text() {
     let refused = site.ask("POST", "/signup", &[], "name=%3Cscript%3E&password=correct+horse");
     assert_eq!(refused.status, 400);
     assert!(!refused.body.contains("<script"), "{}", refused.body);
+}
+
+/// ISRG Root X2, the root that a Let's Encrypt chain of ECDSA P-384 ends in (a public certificate; its SHA-256
+/// fingerprint is 69729B8E...CB1470).
+const ROOT: &str = "\
+-----BEGIN CERTIFICATE-----\n\
+MIICGzCCAaGgAwIBAgIQQdKd0XLq7qeAwSxs6S+HUjAKBggqhkjOPQQDAzBPMQsw\n\
+CQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJuZXQgU2VjdXJpdHkgUmVzZWFyY2gg\n\
+R3JvdXAxFTATBgNVBAMTDElTUkcgUm9vdCBYMjAeFw0yMDA5MDQwMDAwMDBaFw00\n\
+MDA5MTcxNjAwMDBaME8xCzAJBgNVBAYTAlVTMSkwJwYDVQQKEyBJbnRlcm5ldCBT\n\
+ZWN1cml0eSBSZXNlYXJjaCBHcm91cDEVMBMGA1UEAxMMSVNSRyBSb290IFgyMHYw\n\
+EAYHKoZIzj0CAQYFK4EEACIDYgAEzZvVn4CDCuwJSvMWSj5cz3es3mcFDR0HttwW\n\
++1qLFNvicWDEukWVEYmO6gbf9yoWHKS5xcUy4APgHoIYOIvXRdgKam7mAHf7AlF9\n\
+ItgKbppbd9/w+kHsOdx1ymgHDB/qo0IwQDAOBgNVHQ8BAf8EBAMCAQYwDwYDVR0T\n\
+AQH/BAUwAwEB/zAdBgNVHQ4EFgQUfEKWrt5LSDv6kviejM9ti6lyN5UwCgYIKoZI\n\
+zj0EAwMDaAAwZQIwe3lORlCEwkSHRhtFcP9Ymd70/aTSVaYgLXTWNLxBo1BfASdW\n\
+tL4ndQavEi51mI38AjEAi/V3bNTIZargCyzuFJ0nN6T5U6VR5CmD1/iQMVtCnwr1\n\
+/q4AaOeMSQ+2b1tbFfLn\n\
+-----END CERTIFICATE-----\n
+";
+
+/// The settings of `config_from` with the variables given and `ROOT` in a file named `root.pem`.
+fn pg_config(vars: &[(&str, &str)]) -> Result<Option<postgres::Config>, String> {
+    let var = |name: &str| vars.iter().find(|(n, _)| *n == name).map(|(_, v)| v.to_string());
+    let read = |path: &str| if path == "root.pem" { Ok(ROOT.to_string()) } else { Err(format!("{path}: no such file")) };
+    database::config_from(&var, &read)
+}
+
+#[test]
+fn without_pghost_the_data_stays_in_memory_and_a_setting_for_tls_is_not_dropped() {
+    assert!(pg_config(&[]).unwrap().is_none());
+    let error = pg_config(&[("PGSSLMODE", "verify-full"), ("PGSSLROOTCERT", "root.pem")]).unwrap_err();
+    assert!(error.contains("PGHOST is not"), "{error}");
+}
+
+#[test]
+fn with_no_tls_variables_the_connection_is_plain_as_before() {
+    let base = [("PGHOST", "db.test"), ("PGUSER", "ann"), ("PGPASSWORD", "x"), ("PGDATABASE", "notes"), ("PGPORT", "6543")];
+    let config = pg_config(&base).unwrap().unwrap();
+    assert_eq!((config.host.as_str(), config.port, config.user.as_str(), config.database.as_deref()), ("db.test", 6543, "ann", Some("notes")));
+    assert!(config.tls.is_none());
+    // an empty file name is none, as libpq reads it
+    let empty = pg_config(&[("PGHOST", "db.test"), ("PGUSER", "ann"), ("PGSSLROOTCERT", "")]).unwrap().unwrap();
+    assert!(empty.tls.is_none());
+    assert!(pg_config(&[("PGHOST", "db.test")]).unwrap_err().contains("PGUSER"));
+    assert!(pg_config(&[("PGHOST", "db.test"), ("PGUSER", "ann"), ("PGPORT", "x")]).unwrap_err().contains("PGPORT"));
+}
+
+#[test]
+fn verify_full_with_a_root_file_turns_tls_on_for_the_host_named() {
+    let config = pg_config(&[("PGHOST", "db.test"), ("PGUSER", "ann"), ("PGSSLMODE", "verify-full"), ("PGSSLROOTCERT", "root.pem")]).unwrap().unwrap();
+    let tls = config.tls.expect("TLS is on");
+    assert_eq!(tls.roots.len(), 1);
+    assert_eq!(tls.server_name, None, "the name checked is PGHOST");
+    assert!(!tls.direct);
+}
+
+#[test]
+fn channel_binding_that_is_required_is_refused_in_words_and_the_other_words_are_checked() {
+    let base = [("PGHOST", "db.test"), ("PGUSER", "ann")];
+    let with = |value: &str| pg_config(&[&base[..], &[("PGCHANNELBINDING", value)]].concat());
+    let error = with("require").unwrap_err();
+    assert!(error.contains("no channel binding") && error.contains("verify-full"), "{error}");
+    for fine in ["disable", "prefer"] {
+        assert!(with(fine).unwrap().is_some(), "{fine}");
+    }
+    for other in ["always", ""] {
+        assert!(with(other).unwrap_err().contains("not one of disable, prefer, require"), "{other}");
+    }
+}
+
+#[test]
+fn any_other_tls_setting_is_refused_with_what_to_change() {
+    let base = [("PGHOST", "db.test"), ("PGUSER", "ann")];
+    let with = |extra: &[(&str, &str)]| pg_config(&[&base[..], extra].concat()).unwrap_err();
+    for mode in ["require", "prefer", "allow", "verify-ca", "disable", "Verify-Full", ""] {
+        let error = with(&[("PGSSLMODE", mode), ("PGSSLROOTCERT", "root.pem")]);
+        assert!(error.contains(&format!("PGSSLMODE={mode} is not supported")) && error.contains("verify-full"), "{error}");
+    }
+    // set and empty (`PGSSLMODE=$MODE` with no `MODE`) is not "no TLS asked for": libpq refuses it too
+    assert!(with(&[("PGSSLMODE", ""), ("PGSSLROOTCERT", "")]).contains("PGSSLMODE= is not supported"));
+    assert!(with(&[("PGSSLMODE", "verify-full")]).contains("needs PGSSLROOTCERT"));
+    assert!(with(&[("PGSSLROOTCERT", "root.pem")]).contains("PGSSLMODE is not"));
+    assert!(with(&[("PGSSLMODE", "verify-full"), ("PGSSLROOTCERT", "system")]).contains("name the file"));
+    assert!(with(&[("PGSSLMODE", "verify-full"), ("PGSSLROOTCERT", "gone.pem")]).contains("cannot read gone.pem"));
+    // a file that is there and holds no certificate: the sentence names the variable and the file
+    let var = |name: &str| [("PGHOST", "db.test"), ("PGUSER", "ann"), ("PGSSLMODE", "verify-full"), ("PGSSLROOTCERT", "notes.txt")].iter().find(|(n, _)| *n == name).map(|(_, v)| v.to_string());
+    let error = database::config_from(&var, &|_| Ok("just some text\n".to_string())).unwrap_err();
+    assert!(error.starts_with("PGSSLROOTCERT: notes.txt: no certificate could be read"), "{error}");
 }

@@ -7,6 +7,9 @@ from Prim.Native.Nat use log2, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-�
 from RattleIeee.Bits use of_bits, to_bits
 from RattleIeee.Float use Float, binary32
 from native.List use length
+from native.Bool use eqb
+pub from native.Bits use lowest_bit
+from std.Bool use cond
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
@@ -25,6 +28,10 @@ IsLowestOne result n = elim result [
   | some place ↦ (n % 2 ^ place ≡ 0) × (n / 2 ^ place % 2 ≡ 1)
   | none ↦ n ≡ 0
 ]
+
+-- The highest set bit, as a power of two (0 for 0).
+abbrev pub highest_bit : ℕ → ℕ
+highest_bit n = cond (eqb n 0) 0 (2 ^ log2 n)
 
 abbrev pub IsWidth : (count n : ℕ) → Type 0
 IsWidth count n = (n ≡ 0 → count ≡ 0) × (0 < n → count ≡ log2 n + 1)

@@ -5,8 +5,22 @@
 from Rattle.std.types use borrow-cow-Cow as Cow
 pub mod Owning
 pub from Owning use IsOwned, IsOwnerOf, owned
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Text.Utf8 use IsUtf8
+from Rattle.core.specs.Text.Utf8Chunks use IsLossy
 from RattleOwnership.References use RefValue
+from std.List use List
+from std.Path use ◌≡◌
 
 abbrev pub contents : {T : Type 0} → Cow (RefValue T) T → T
 contents (Cow.Borrowed reference) = reference.now
 contents (Cow.Owned value) = value
+
+-- The bytes as they are if they are UTF-8, and else a new text with U+FFFD for each fault.
+abbrev pub IsMarked : (bytes : List ℕ) → Cow (RefValue (List ℕ)) (List ℕ) → Type 0
+IsMarked bytes (Cow.Borrowed text) = IsUtf8 bytes × (text.now ≡ bytes)
+IsMarked bytes (Cow.Owned text) = ¬ (IsUtf8 bytes) × IsLossy bytes text
+
+-- The same of a pointer that owns its elements, which a contract sees as their list.
+abbrev pub itself : {T : Type 0} → T → T
+itself value = value

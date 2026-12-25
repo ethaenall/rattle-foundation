@@ -87,6 +87,7 @@ impl Dialect {
                 settings.loose_comparisons = true;
                 settings.private_in_interfaces = true;
                 settings.resetting_patterns = true;
+                settings.comparing_patterns = true;
                 settings.unconfined_by_default = true;
             }
         }
@@ -254,6 +255,7 @@ impl Definitions {
                 self.pick_dialect(module, Dialect::Rust);
                 if let Some(settings) = self.settings.by_module.get_mut(&module) {
                     settings.late_temporaries = are_late;
+                    settings.comparing_patterns = false;
                 }
             } else if declared_in(self.names(), &files, module) == Some(Extension::Rs)
                 && !self.settings.by_module.contains_key(&module)

@@ -1,0 +1,32 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+// The same algorithm as ../programs/numbers.rs, as plain Rattle: no run-time checks, and prove shows that none is needed.
+// The input file has one decimal number per line. Parse them, add them up, and print each running total of every
+// 1000th line (formatting work).
+#![targets("x86_64-linux")]
+
+#[unconfined]
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 2 {
+        std::process::exit(2);
+    }
+    let Ok(text) = std::fs::read_to_string(&args[1]) else {
+        std::process::exit(2);
+    };
+    let mut sum = 0u64;
+    let mut out = String::new();
+    let mut n = 0u64;
+    for line in text.lines() {
+        let Ok(x) = line.trim().parse::<u64>() else {
+            std::process::exit(2);
+        };
+        sum = sum.wrapping_add(x);
+        n = n.wrapping_add(1);
+        if n % 1000 == 0 {
+            out.push_str(&format!("{}: {}\n", n, sum));
+        }
+    }
+    println!("{}", out.len());
+    println!("{} {}", n, sum);
+}

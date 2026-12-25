@@ -269,6 +269,8 @@ pub struct Globals {
     pub bindings: AtomicU32,
     /// held while a gift is looked at for a circle and given; the levels that gifts have lowered (reads.rs)
     pub gifts: Mutex<Map<u32, u32>>,
+    /// the frames in progress, all doors; a binding asks that it is the only one (bind.rs)
+    pub busy: AtomicU32,
     /// bit k: the operation number k has its definition
     pub operations: AtomicU32,
     pub rules: OnceLock<crate::kan::Rules>,
@@ -288,6 +290,7 @@ impl Globals {
             rooms: AtomicUsize::new(0),
             bindings: AtomicU32::new(1),
             gifts: Mutex::default(),
+            busy: AtomicU32::new(0),
             operations: AtomicU32::new(0),
             rules: OnceLock::new(),
         }

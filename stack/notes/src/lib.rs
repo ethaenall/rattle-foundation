@@ -319,7 +319,11 @@ fn attempts_limit(config: &Config) -> Result<Limit, String> {
         // A long value would fill the table with long names; it counts as no client, like a missing one.
         limit = limit.key(move |call| {
             let value = call.request.header(&header)?.trim();
-            (!value.is_empty() && value.len() <= MAX_CLIENT_NAME).then(|| value.to_string())
+            (!value.is_empty() && value.len() <= MAX_CLIENT_NAME).then(|| match value.parse() {
+                // As a peer's address counts: a host owns a whole IPv6 network, and would be a new client per address.
+                Ok(ip) => limit::client(ip),
+                Err(_) => value.to_string(),
+            })
         });
     }
     limit.build().map_err(|e| format!("attempts: {e:?}"))

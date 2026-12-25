@@ -52,7 +52,7 @@ roots.add_der(&std::fs::read("root.der")?)?;            // the CA that signed th
 let config = Config::new("db.example.com", 5432, "app").password(&secret).tls(std::sync::Arc::new(roots));
 ```
 
-This is libpq's **`sslmode=verify-full`** and nothing weaker. The server's certificate chain must lead to one of the roots you give (`sslrootcert`) and be valid now, and the certificate must be for the host name (or address) in `Config::host`, or for `Tls::server_name` when the name to check is not the one to connect to. A refusal, a server that does not do TLS, or a bad certificate is an error **before the start-up message, the password or any statement is sent**; the client never goes on in plain text.
+`postgres::roots::from_pem(text)` reads the roots from the text of a PEM file, as libpq reads `sslrootcert`. This is libpq's **`sslmode=verify-full`** and nothing weaker. The server's certificate chain must lead to one of the roots you give (`sslrootcert`) and be valid now, and the certificate must be for the host name (or address) in `Config::host`, or for `Tls::server_name` when the name to check is not the one to connect to. A refusal, a server that does not do TLS, or a bad certificate is an error **before the start-up message, the password or any statement is sent**; the client never goes on in plain text.
 
 - **There is no default set of roots** (the system's store is not read) and no setting that skips a check. An empty `Roots` trusts nothing. `sslmode=require` and `prefer` (encrypt, but talk to anyone) and `verify-ca` (no name check) are left out on purpose: they would give the feeling of safety without the thing that matters, that the server is the one you meant.
 - **`SSLRequest`** is the way in by default: eight bytes, then one byte back. Only `S` goes on. `N`, an `ErrorResponse`, another byte and a closed connection are all errors (`Error::NoTls` for the first two). The server's own text is never read, because it has not proved who it is.
@@ -60,6 +60,27 @@ This is libpq's **`sslmode=verify-full`** and nothing weaker. The server's certi
 - **`Tls::direct`** is `sslnegotiation=direct` (PostgreSQL 17 and later): no `SSLRequest`, the handshake starts at once, and the server has to pick the ALPN name `postgresql` or the connection is refused. (The name is also offered with `SSLRequest`, where it is not required, as libpq does.)
 - The secure channel is `tls::stream::TlsStream`: TLS 1.3 with ChaCha20-Poly1305 or AES-128-GCM, and X25519 or P-256 key exchange (the client offers both and a share of each, so a server with only P-256, such as PostgreSQL before 18, is reached); A server that allows only `TLS_AES_256_GCM_SHA384` cannot be reached. An end of the connection without the server's `close_notify` is an error (`Error::Tls(Truncated)`), so a cut answer cannot look like a whole one. The statement deadline reaches the socket as it does for plain text. A dropped connection sends `Terminate` and then `close_notify`.
 - `Options::connect_timeout` counts the handshake too. The system clock is read once for each handshake, for the validity of the certificates.
+
+## A hosted database
+
+A hosted PostgreSQL works if it speaks TLS 1.3 and SCRAM-SHA-256 and its certificate leads to a root that you give. It was tried with Neon on 23 December 2026 (a new project, PostgreSQL 18.7): connect, query, a transaction, `COPY`, a `Pool`, `LISTEN`, `migrate` and the guide's app all worked on the direct host, and all but `LISTEN` on the `-pooler` host. `stack/guide/neon-live.sh FILE` repeats this against your own project and prints a table without a secret. A first query, with the root that Neon's certificates end in (ISRG Root X2, SHA-256 of the DER `69729b8e...cb1470`, from `https://letsencrypt.org/certs/isrg-root-x2.pem`; check the fingerprint after the download):
+
+```rust
+use postgres::{roots, Config, Connection, Options};
+use std::sync::Arc;
+
+let roots = roots::from_pem(&std::fs::read_to_string("isrg-root-x2.pem")?)?;
+let config = Config::new("ep-cool-darkness-123456.us-east-2.aws.neon.tech", 5432, "neondb_owner")
+    .password(&std::env::var("PGPASSWORD")?).database("neondb").tls(Arc::new(roots));
+let mut db = Connection::connect(&config, &Options::default())?;
+let rows = db.query("SELECT version()", &[])?;
+```
+
+- `Config::host` is sent as the server name, which is how Neon picks the endpoint, and is checked against the certificate (ECDSA P-384 under Let's Encrypt). The client sends no `options`.
+- Channel binding is not done. A connection string that says `channel_binding=require` has no place here: the guide's app refuses `PGCHANNELBINDING=require` in words, and Neon signed us in without it. The checked certificate is what protects the connection.
+- The `-pooler` host is PgBouncer in transaction mode: `LISTEN`, session settings and the advisory lock of `migrate` are not meant to work there, so use the direct host for those; `query`, `transaction`, `copy_*` and `Pool` use the unnamed statement and worked.
+- A database that scales to zero ends its idle sessions: the next statement on one fails, and the connection is `Unusable`. Open a new one (the guide's `Database` does after 30 idle seconds).
+- Not done: the system's root store, `sslmode=require` and `verify-ca`, and `TLS_AES_256_GCM_SHA384` (a hello that offered ChaCha20-Poly1305 and AES-128-GCM was answered with ChaCha20-Poly1305).
 
 ## COPY
 
@@ -193,6 +214,7 @@ let applied = migrate(&mut db, &migrations)?;   // the versions it applied, in o
 - The list is a version, a name and one statement of SQL each. Versions must be strictly increasing; an empty name or SQL, or a duplicated or out-of-order version, is refused before anything is sent.
 - Each applied migration is recorded in a `schema_migrations` table (created if needed) together with the SHA-256 of its SQL text (`crypto::sha256`, as lower-case hex, with `\r\n` read as `\n`). The migration and its record run in one transaction: if either fails, both are rolled back.
 - An advisory lock (`pg_advisory_lock`) keeps two processes from migrating at once. It is released explicitly when the connection is usable, and by the session ending otherwise.
+- The `schema_migrations` table counts only if it is a plain table of this connection's role, of the owner of the database or of a superuser, with no trigger that can run another role's function. It is looked at before it is read, and again, locked, before a record is written. A role that may create tables in the schema could otherwise make the table first, and so say what has run or have its own code run by whoever migrates. A table of any other role is refused, also when the connection's role is a member of that one, since its other members could do the same. The way out, after a look at what the table holds: migrate as the owner (`SET ROLE app_owner` before `migrate`, or once and for all `ALTER ROLE deployer SET role TO app_owner`), or give the table to the role that migrates (`ALTER TABLE schema_migrations OWNER TO deployer`). Rows are not judged, so grant nobody else `INSERT` on it. The two functions are public for a program with a table of the same kind: `trusted_table` and `lock_trusted_table`.
 - It refuses to run when the connection is already inside a transaction, when an applied migration's SQL text changed (the stored hash no longer matches), when the database has a version the list lacks, or when a version that was not applied is older than one that was. Migrations already applied with an unchanged text are skipped.
 - The migration SQL runs as written, with no values bound to it; the record's values travel in `Bind`, never inside the SQL.
 
@@ -202,6 +224,7 @@ SCRAM-SHA-256 as in RFC 5802 with the details of RFC 7677 and the PostgreSQL doc
 
 - the server's nonce begins with ours and adds to it;
 - the iteration count is at most `Options::max_iterations` (default 600,000; PostgreSQL uses 4,096), before any hashing is done, so a server cannot keep us busy;
+- and at least `Options::min_iterations` (default 4,096): the server chooses the salt and the count, and the proof it gets lets it try passwords, so a small count would make each try cheap. A server that stores its passwords with fewer iterations (`scram_iterations`) is refused until the option is lowered;
 - the server's signature is right, compared in constant time. After SCRAM has started, `AuthenticationOk` counts only once that has happened: a server that says "ok" without proving it knows the password is an error.
 - when a password was given and there is no TLS, a server that says `AuthenticationOk` at once and never starts SCRAM is an error too (`Error::Auth`): nothing else shows that it is the server that was meant. With TLS the certificate has shown it, and with no password given a server that trusts the connection is as good as before.
 
@@ -234,7 +257,7 @@ fn main() {
 
 ## Limits and deadlines
 
-`Options`: `connect_timeout` 10 s; `timeout` 30 s for one statement (writing it and reading the whole answer, one deadline, so a server that sends a byte now and then cannot hold the caller); `max_message` 16 MiB, checked as soon as the five header bytes of a message are in, before anything is buffered; `max_rows` 1,000,000; `max_result_bytes` 256 MiB, in which each value counts as its bytes and 24 more (what a NULL costs in memory), so a million rows of a few small columns fit and a flood of NULLs does not; `max_iterations` 600,000; `max_notifications` 1,000, the most notifications one connection holds at once, and `max_notification_bytes` 64 MiB, the most bytes of channel and payload text the queue holds at once (counted like `max_result_bytes`); a notification that arrives when the queue is full is `Error::TooLarge` and makes the connection unusable, so on a listening connection a statement that failed this way may still have taken effect. Every count and length inside a message is checked against the bytes that are left before anything is allocated, and the decoder never panics, whatever a server sends. It takes bytes in any split.
+`Options`: `connect_timeout` 10 s; `timeout` 30 s for one statement (writing it and reading the whole answer, one deadline, so a server that sends a byte now and then cannot hold the caller); `max_message` 16 MiB, checked as soon as the five header bytes of a message are in, before anything is buffered, and 30,000 bytes until the sign-in is done (`login::MAX_MESSAGE`, as in libpq), since until then nothing has shown who the server is; the parameters it reports take at most 256 KiB (`login::MAX_PARAMETERS`); `max_rows` 1,000,000; `max_result_bytes` 256 MiB, in which each value counts as its bytes and 24 more (what a NULL costs in memory), so a million rows of a few small columns fit and a flood of NULLs does not; `max_iterations` 600,000 and `min_iterations` 4,096; `max_notifications` 1,000, the most notifications one connection holds at once, and `max_notification_bytes` 64 MiB, the most bytes of channel and payload text the queue holds at once (counted like `max_result_bytes`); a notification that arrives when the queue is full is `Error::TooLarge` and makes the connection unusable, so on a listening connection a statement that failed this way may still have taken effect. Every count and length inside a message is checked against the bytes that are left before anything is allocated, and the decoder never panics, whatever a server sends. It takes bytes in any split.
 
 A `COPY TO STDOUT` is bounded by `max_result_bytes` and `max_rows` (rows counted by newline) as well as `max_message` per `CopyData`, and the `timeout` covers the whole copy. Each `write`, `finish` and `fail` of a `COPY FROM STDIN` gets one `timeout` deadline of its own, and reading what the copy has already sent is bounded too, so a server that keeps sending cannot hold the caller past the deadline or grow the buffer without bound.
 

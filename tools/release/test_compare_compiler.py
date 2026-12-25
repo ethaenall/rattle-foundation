@@ -12,7 +12,7 @@ from unittest.mock import patch
 import warnings
 import zipfile
 
-from compare_compiler import LINUX, WINDOWS, compare_tar, compare_zip, difference
+from compare_compiler import LINUX, WINDOWS, compare_tar, compare_zip, describe, difference
 
 
 class ComparisonTest(unittest.TestCase):
@@ -44,6 +44,19 @@ class ComparisonTest(unittest.TestCase):
             self.assertEqual(difference(io.BytesIO(b"abcdg"), io.BytesIO(b"abcdf")), 4)
             self.assertEqual(difference(io.BytesIO(b"abcdef"), io.BytesIO(b"abcde")), 5)
             self.assertEqual(difference(io.BytesIO(b"abcde"), io.BytesIO(b"abcdef")), 5)
+
+    def test_a_file_that_only_ends_too_early_is_said_to_be_shorter_and_by_how_much(self):
+        with patch("compare_compiler.CHUNK", 3):
+            short = difference(io.BytesIO(b"abcdefgh"), io.BytesIO(b"abcde"))
+            self.assertEqual((int(short), short.side, short.extra), (5, "rebuilt", 3))
+            long = difference(io.BytesIO(b"ab"), io.BytesIO(b"abcdefg"))
+            self.assertEqual((int(long), long.side, long.extra), (2, "released", 5))
+            self.assertNotIsInstance(difference(io.BytesIO(b"abcdg"), io.BytesIO(b"abcdf")), type(short))
+        self.assertEqual(describe("rattle", short), "rattle: the rebuilt file is shorter: it ends at byte 5 "
+                         "(zero based) and the released one has 3 more bytes")
+        self.assertIn("the released file is shorter", describe("rattle", long))
+        self.assertIn("5 more bytes", describe("rattle", long))
+        self.assertEqual(describe("rattle", 4), "rattle differs at byte 4 (zero based)")
 
     def test_matches_exact_linux_member(self):
         archive = self.tar_archive(["notes/rattle", LINUX, "licenses/text"])

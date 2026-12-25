@@ -65,7 +65,9 @@ class CheckTests(Project):
         self.assertEqual(code, 0, out + err)
         builds = [c for c in seen if c[1] == "build"]
         self.assertEqual(len(builds), 1)
-        self.assertEqual([c[1] for c in seen if c[1] != "build"], [])
+        # the warnings, as on Linux; the compiler takes an ARM64 target only for a step that makes code
+        self.assertEqual([c[1] for c in seen if c[1] != "build"], ["lint"])
+        self.assertNotIn("--target", seen[-1])
         command = builds[0]
         self.assertEqual(command[1:3], ["build", "--unproved"])
         self.assertEqual(command[command.index("--target") + 1], "arm64-macos")
@@ -115,6 +117,18 @@ class CheckTests(Project):
 
     def test_the_note_after_a_check_says_where_proofs_are(self):
         self.assertIn("on Linux only", m.not_checked_note())
+
+
+class OneStepCommandTests(Project):
+    def test_contracts_and_try_say_that_they_are_not_on_a_mac_yet_and_run_no_compiler(self):
+        (self.folder / "Cargo.toml").write_text('[package]\nname = "hello"\nversion = "0.1.0"\n', encoding="utf-8")
+        for name in ("contracts", "try"):
+            seen = []
+            with self.subTest(name), mock.patch.object(m.Build, "run", fake_build(seen)), _cwd(self.folder):
+                code, out, err = run_cargo_rattle(name, "--compiler", str(self.package))
+                self.assertNotEqual(code, 0)
+                self.assertIn("`cargo rattle %s` is not there on a Mac yet" % name, out + err)
+                self.assertEqual(seen, [])
 
 
 class TestTests(Project):

@@ -11,8 +11,8 @@ from Rattle.head.crate.needs use
     content_length-field_number-n-requires-goal, content_length-is_length_name-requires-goal,
     content_length-returns-goal, content_length-returns-then-is_empty-goal,
     content_length-returns-then-not-is_length_name-goal, field_number-returns-goal,
-    number_from-returns-clause-unnamed-2-goal, number_from-returns-goal,
-    number_from-returns-then-at-end-clause-unnamed-2-goal, number_from-returns-then-at-end-goal,
+    number_from-loop-i-init-goal, number_from-loop-i-preserved-goal, number_from-returns-clause-unnamed-2-goal,
+    number_from-returns-goal,
     read-framing-chunked-requires-goal
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
 from Rattle.head.specs.FieldLine use field_of
@@ -20,7 +20,8 @@ from Rattle.head.specs.FieldLines use fields_of
 from Rattle.head.specs.Framing use
     Counted, IsNumber, ci_equal, chunked, content_length as length_name, counted_more, decimal_from, is_number_of,
     lone_chunked, transfer_encoding as coding_name, values_of, values_skip, values_take
-from Rattle.head.specs.FramingLemmas use ci_cons, ci_differs, ci_end, ci_lit_done, window_next
+from Rattle.head.specs.FramingLemmas use
+    Carried, carried_end, carried_init, carried_step, ci_cons, ci_differs, ci_end, ci_lit_done
 from Rattle.head.specs.Grammar use Field, is_digit
 from Rattle.head.specs.Host use all_digits, lower
 from Rattle.head.specs.HostRule use all_ok, head_tail, line_ok, line_ok_facts
@@ -66,30 +67,24 @@ ci_eq-returns known =
           (sym known.lower_byte.ensures.value ∙ known.if-lower_byte-lit.is))
 
 -- ---- number_from
-pub number_from-returns-then-at-end {𝓁} : number_from-returns-then-at-end-goal {𝓁}
-unfolding decimal_from all_digits
-number_from-returns-then-at-end known n r =
-    let e0 : known.args.end - known.args.at ≡ 0 = omega only known.if-at-end.is in
-    rw e0 (cc only r)
-pub number_from-returns-then-at-end-clause-unnamed-2 {𝓁} : number_from-returns-then-at-end-clause-unnamed-2-goal {𝓁}
-unfolding decimal_from all_digits
-number_from-returns-then-at-end-clause-unnamed-2 known n r =
-    let e0 : known.args.end - known.args.at ≡ 0 = omega only known.if-at-end.is in
-    rw e0 refl
+pub number_from-loop-i-init {𝓁} : number_from-loop-i-init-goal {𝓁}
+number_from-loop-i-init known =
+    carried_init known.args.text.now known.args.at known.args.end known.args.acc known.requires.unnamed-1
+pub number_from-loop-i-preserved {𝓁} : number_from-loop-i-preserved-goal {𝓁}
+number_from-loop-i-preserved known =
+    let step = carried_step known.args.text.now known.args.at known.args.end known.args.acc known.loop-i.i known.loop-i.n
+        known.element-text.value known.loop-i.invariant known.loop-i-test.is known.element-text.is
+        (sym (rw known.if-not-is_digit.is at known.is_digit.ensures.value)) in
+    rw (known.i.is, known.d.is) step
 pub number_from-returns {𝓁} : number_from-returns-goal {𝓁}
-unfolding decimal_from
 number_from-returns known n r =
-    let w = window_next known.args.text.now known.args.at known.args.end known.element-text.value
-        (omega only (known.requires.unnamed-1, known.if-at-end.is)) known.element-text.is in
-    rw w (rw known.d.is at (known.number_from.ensures.value n r))
+    let same : known.loop-i.n ≡ n = cc only r in
+    (carried_end known.args.text.now known.args.at known.args.end known.args.acc known.loop-i.i known.loop-i.n
+      known.loop-i.invariant (omega only known.loop-i-test.is)).0 ∙ same
 pub number_from-returns-clause-unnamed-2 {𝓁} : number_from-returns-clause-unnamed-2-goal {𝓁}
-unfolding all_digits
 number_from-returns-clause-unnamed-2 known n r =
-    let w = window_next known.args.text.now known.args.at known.args.end known.element-text.value
-        (omega only (known.requires.unnamed-1, known.if-at-end.is)) known.element-text.is in
-    let isd : is_digit known.element-text.value ≡ true = sym (rw known.if-not-is_digit.is at known.is_digit.ensures.value) in
-    let rest = known.number_from.ensures.unnamed-2 n r in
-    rw w (grind only (isd, rest))
+    (carried_end known.args.text.now known.args.at known.args.end known.args.acc known.loop-i.i known.loop-i.n
+      known.loop-i.invariant (omega only known.loop-i-test.is)).1
 pub field_number-returns {𝓁} : field_number-returns-goal {𝓁}
 field_number-returns known n r =
     let T = known.args.text.now in

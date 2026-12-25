@@ -19,7 +19,8 @@ pub const MAX_AAD: u64 = (1 << 61) - 1;
 
 /// A block cipher of 16-byte blocks, as `Gcm` needs it. `key` is the key that its blocks are encrypted under.
 /// It is `pub` only so that the crate `aes` can implement it. What is proved of `Gcm` holds for a type that keeps
-/// this contract, so `Gcm` has to stay private: only `Aes` is shown to keep it.
+/// this contract, so `Gcm` has to stay private: only `Aes` is shown to keep it. In this text `Gcm` and its three
+/// methods are `pub` only because the crate `aesgcm` that uses them is another crate; in `gcm.rs` they are `pub(crate)`.
 pub trait BlockCipher {
     ghost key: { Self → List ℕ };
 
@@ -44,7 +45,7 @@ pub trait BlockCipher {
 
 /// The cipher key and `H`, the encryption of the zero block.
 #[keyed_by(BlockCipher)]
-struct Gcm<C: BlockCipher> {
+pub struct Gcm<C: BlockCipher> {
     aes: C,
     h: [u8; 16],
     ghost hashed: { specs.hashed (C-BlockCipher.key aes) h },
@@ -57,14 +58,23 @@ impl<C: BlockCipher> Model for Gcm<C> {
 }
 
 impl<C: BlockCipher> Clone for Gcm<C> {
+    #[total]
     fn clone(&self) -> Gcm<C> {
-        Gcm { aes: self.aes.duplicate(), h: self.h }
+        self.duplicate()
     }
 }
 
 impl<C: BlockCipher> Gcm<C> {
+    /// A copy that has the same key and the same `H`.
     #[total]
-    fn new(aes: C) -> Gcm<C>
+    pub fn duplicate(&self) -> Gcm<C>
+        ensures { result C-BlockCipher.key ≡ self.now C-BlockCipher.key }
+    {
+        Gcm { aes: self.aes.duplicate(), h: self.h }
+    }
+
+    #[total]
+    pub fn new(aes: C) -> Gcm<C>
         ensures { result C-BlockCipher.key ≡ (C-BlockCipher.key aes, specs.hash_key (C-BlockCipher.key aes)) }
     {
         let h = aes.encrypt_block(&[0u8; 16]);
@@ -126,7 +136,7 @@ impl<C: BlockCipher> Gcm<C> {
     /// Encrypts the message in `buf` and appends the tag: `buf` becomes `ciphertext || tag`, 16 bytes longer.
     /// On an error `buf` is not changed.
     #[total]
-    fn seal_in_place(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], buf: &mut Vec<u8>) -> Result<(), Error>
+    pub fn seal_in_place(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], buf: &mut Vec<u8>) -> Result<(), Error>
         requires { specs.key_ok ((self.now C-BlockCipher.key).0) ≡ true }
         ensures refused_text { specs.max_plaintext < length buf.old → (specs.is_ok result ≡ false) × (buf.new ≡ buf.old) }
         ensures refused_aad { specs.max_aad < length aad.now → (specs.is_ok result ≡ false) × (buf.new ≡ buf.old) }
@@ -149,7 +159,8 @@ impl<C: BlockCipher> Gcm<C> {
     /// Checks the tag of the `ciphertext || tag` in `buf`; only if it is right, decrypts, removes the tag and
     /// leaves the plaintext in `buf`. On any error `buf` is exactly as it was: nothing is decrypted before the tag
     /// has been compared.
-    fn open_in_place(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], buf: &mut Vec<u8>) -> Result<(), Error>
+    #[total]
+    pub fn open_in_place(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], buf: &mut Vec<u8>) -> Result<(), Error>
         requires { specs.key_ok ((self.now C-BlockCipher.key).0) ≡ true }
         ensures failed {
             specs.gcm_open ((self.now C-BlockCipher.key).0) nonce.now aad.now buf.old ≡ None →

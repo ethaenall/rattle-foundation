@@ -19,8 +19,19 @@ LINUX = "rattle-x86_64-linux/rattle"
 WINDOWS = "rattle-x86_64-windows/rattle.exe"
 
 
+class Ended(int):
+    """The byte where one stream ended while the other went on: `side` is the stream that ended ("released" or
+    "rebuilt") and `extra` the number of bytes that the other one still has."""
+
+    def __new__(cls, offset, side, extra):
+        self = super().__new__(cls, offset)
+        self.side, self.extra = side, extra
+        return self
+
+
 def difference(released, rebuilt):
-    """Return the first differing byte (zero based), or None for identical streams."""
+    """Return the first differing byte (zero based), or None for identical streams. If one stream only ends too early,
+    the result is an `Ended` that says which one and by how many bytes."""
     offset = 0
     while True:
         a, b = released.read(CHUNK), rebuilt.read(CHUNK)
@@ -28,10 +39,24 @@ def difference(released, rebuilt):
             for index, (left, right) in enumerate(zip(a, b)):
                 if left != right:
                     return offset + index
-            return offset + min(len(a), len(b))
+            side, longer, rest = ("released", b, rebuilt) if len(a) < len(b) else ("rebuilt", a, released)
+            extra = len(longer) - min(len(a), len(b))
+            while chunk := rest.read(CHUNK):
+                extra += len(chunk)
+            return Ended(offset + min(len(a), len(b)), side, extra)
         if not a:
             return None
         offset += len(a)
+
+
+def describe(member, mismatch):
+    """What to print for a first difference at byte `mismatch` of `member`."""
+    if isinstance(mismatch, Ended):
+        who, other = ("the released file", "the rebuilt one") if mismatch.side == "released" else (
+            "the rebuilt file", "the released one")
+        return (f"{member}: {who} is shorter: it ends at byte {int(mismatch)} (zero based) and {other} has "
+                f"{mismatch.extra} more byte{'' if mismatch.extra == 1 else 's'}")
+    return f"{member} differs at byte {mismatch} (zero based)"
 
 
 def compare_tar(archive, rebuilt):
@@ -92,7 +117,7 @@ def main():
         print(f"compare-compiler: {error}", file=sys.stderr)
         return 2
     if mismatch is not None:
-        print(f"{member} differs at byte {mismatch} (zero based)")
+        print(describe(member, mismatch))
         return 1
     print(f"{member}: same")
     return 0

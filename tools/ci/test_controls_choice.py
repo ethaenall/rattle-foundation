@@ -23,6 +23,16 @@ class Choice(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("test_plan", out.getvalue())
 
+    def test_a_skipped_test_is_a_miss_everywhere_but_on_windows_and_is_told_apart_there(self):
+        want, skipped = {"test_a"}, {"test_a": "'needs bash'"}
+        self.assertEqual(controls.verdict(want, {"test_a"}, set(), {}, "linux")[0], "caught")
+        self.assertEqual(controls.verdict(want, set(), set(), skipped, "linux")[0], "missed")
+        self.assertEqual(controls.verdict(want, set(), set(), skipped, "win32"), ("skipped", "'needs bash'"))
+        # a test that ran and did not fail is a miss, also on Windows; so is a failure of another test
+        self.assertEqual(controls.verdict(want, set(), set(), {}, "win32")[0], "missed")
+        self.assertEqual(controls.verdict(want, {"test_b"}, set(), skipped, "win32")[0], "missed")
+        self.assertEqual(controls.verdict(want, set(), {"test_a"}, {}, "win32")[0], "missed")
+
 
 if __name__ == "__main__":
     unittest.main()

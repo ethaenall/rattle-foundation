@@ -7,7 +7,7 @@ pub mod program;
 mod unproved;
 
 pub use by_layout::{alloc, alloc_zeroed, dealloc, handle_alloc_error, realloc};
-pub use core::alloc::{AllocError, Allocator, Layout, LayoutError};
+pub use core::alloc::{AllocError, Allocator, Layout, LayoutErr, LayoutError};
 
 use core::marker::Owns;
 use core::ptr::NonNull;

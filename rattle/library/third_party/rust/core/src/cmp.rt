@@ -39,7 +39,7 @@ impl Model for Ordering {
 
 impl Ordering {
     #[inline]
-    pub fn is_eq(self) -> bool
+    pub const fn is_eq(self) -> bool
         ensures { result ≡ specs.cmp.is_eq self }
     {
         match self {
@@ -49,14 +49,14 @@ impl Ordering {
     }
 
     #[inline]
-    pub fn is_ne(self) -> bool
+    pub const fn is_ne(self) -> bool
         ensures { result ≡ not (specs.cmp.is_eq self) }
     {
         !self.is_eq()
     }
 
     #[inline]
-    pub fn is_lt(self) -> bool
+    pub const fn is_lt(self) -> bool
         ensures { (result ≡ true) ↔ (self ≡ specs.cmp.Less) }
     {
         match self {
@@ -66,7 +66,7 @@ impl Ordering {
     }
 
     #[inline]
-    pub fn is_gt(self) -> bool
+    pub const fn is_gt(self) -> bool
         ensures { (result ≡ true) ↔ (self ≡ specs.cmp.Greater) }
     {
         match self {
@@ -76,14 +76,14 @@ impl Ordering {
     }
 
     #[inline]
-    pub fn is_le(self) -> bool
+    pub const fn is_le(self) -> bool
         ensures { result ≡ specs.cmp.is_le (Some self) }
     {
         !self.is_gt()
     }
 
     #[inline]
-    pub fn is_ge(self) -> bool
+    pub const fn is_ge(self) -> bool
         ensures { result ≡ specs.cmp.is_ge (Some self) }
     {
         !self.is_lt()
@@ -101,7 +101,7 @@ impl Ordering {
     }
 
     #[inline]
-    pub fn then(self, other: Ordering) -> Ordering
+    pub const fn then(self, other: Ordering) -> Ordering
         ensures { result ≡ specs.cmp.and_then self other }
     {
         if self.is_eq() { other } else { self }

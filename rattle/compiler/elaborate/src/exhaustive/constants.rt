@@ -1,17 +1,19 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Which variant a constant is. A pattern compares it by `==`, so only exhaustiveness needs to know.
+//! Which variant a constant is, and whether a pattern may compare it by `==`.
 
 ghost { from Rattle.elaborate.specs.Internal.Trees use Agree };
 ghost { from Rattle.elaborate.specs.Internal.Typing use Extends, HasAnyTy, HasTy };
-ghost { from Rattle.typeck.specs.Ids use HasExpr, HasPattern };
+ghost { from Rattle.typeck.specs.Ids use Column, HasExpr, HasPattern, HasRun };
+ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Quantifiers use All };
 
 use crate::context::Context;
-use base::Span;
-use typeck::{ClosedTree, Expr, ExprKind, Pattern, PatternKind};
-use types::{Head, LangItem, Origin, Ty};
+use base::{ItemId, Span};
+use typeck::{ClosedTree, Expr, ExprKind, Pattern, PatternKind, Run, Tree};
+use types::{Access, Head, LangItem, Origin, Ty};
+use walk::Seen;
 
 /// What `Item::variant` gives for a constant with this value.
 pub(crate) fn variant_of_value(
@@ -63,6 +65,110 @@ fn find_variant(
             _ => return None,
         }
     }
+}
+
+/// What `Item::is_matchable` gives for a constant with this value. Like rustc, this looks at the value's own
+/// parts, and not at its type: `Token::End` may be a pattern though a `Token::Name` holds a `String`.
+pub(crate) fn is_matchable(cx: &mut Context<'_>, tree: &ClosedTree<'_>, value: Expr) -> Option<bool>
+    requires known { Agree cx.old.types tree.now × HasExpr tree.now value }
+    ensures typed { Extends cx.old.types cx.new.types }
+{
+    // Each part comes with whether the constant surely has it.
+    let (mut parts, mut seen, mut is_known) = (vec![(value, true)], Seen::new(), true);
+    while let Some((part, is_sure)) = parts.pop() {
+        let ty = tree.ty(part);
+        let is_fine = match (cx.types.head(ty), tree.kind(part)) {
+            (_, ExprKind::Static(id)) => match promoted_value(cx, tree, id) {
+                Some(moved) => {
+                    parts.push((moved, is_sure));
+                    Some(true)
+                }
+                None => None,
+            },
+            (Head::Scalar(_), _) => Some(!cx.is_nan(tree, part)),
+            (_, ExprKind::Text(..)) => Some(true),
+            (Head::Function { .. }, _) => Some(false),
+            (_, ExprKind::Const(id, _)) => cx.types.item(id).is_matchable(),
+            (
+                _,
+                ExprKind::Called(inner)
+                | ExprKind::Ascribe(inner, _)
+                | ExprKind::Value(inner)
+                | ExprKind::Block(_, inner)
+                | ExprKind::Borrow(Access::Shared, inner)
+                | ExprKind::Reborrow(inner)
+                | ExprKind::Elements(inner)
+                | ExprKind::Deref(inner)
+                | ExprKind::ToSlice(inner, _),
+            ) => {
+                parts.push((inner, is_sure));
+                Some(true)
+            }
+            (
+                _,
+                ExprKind::Field(inner, _) | ExprKind::Index(inner, _) | ExprKind::Repeat(inner, _),
+            ) => {
+                parts.push((inner, false));
+                Some(true)
+            }
+            (_, ExprKind::Construct(_, written)) => {
+                add_fields(tree, written, is_sure, &mut parts);
+                compares_by_fields(cx, &mut seen, tree.span(part), ty)
+            }
+            (_, ExprKind::Update(written, base)) => {
+                add_fields(tree, written, is_sure, &mut parts);
+                parts.push((base, false));
+                compares_by_fields(cx, &mut seen, tree.span(part), ty)
+            }
+            _ => None,
+        };
+        match is_fine {
+            Some(true) => {}
+            Some(false) if is_sure => return Some(false),
+            _ => is_known = false,
+        }
+    }
+    if is_known { Some(true) } else { None }
+}
+
+fn add_fields(tree: &ClosedTree<'_>, written: Run, is_sure: bool, parts: &mut Vec<(Expr, bool)>)
+    requires known {
+        HasRun tree.now Column.fields written × All (λ it. HasExpr tree.now it.0) parts.old
+    }
+    ensures typed { All (λ it. HasExpr tree.now it.0) parts.new }
+{
+    for &(_, field) in tree.fields(written) {
+        parts.push((field, is_sure));
+    }
+}
+
+/// The value of a static that type checking moved a borrowed one to.
+fn promoted_value(cx: &Context<'_>, tree: &ClosedTree<'_>, id: ItemId) -> Option<Expr>
+    ensures typed { IfSome result (HasExpr tree.now) }
+{
+    let owner = cx.header().id();
+    for (index, &initializer) in tree.promoted().iter().enumerate() {
+        if owner.child(&Tree::promoted_name(index)) == id {
+            return Some(initializer.body());
+        }
+    }
+    None
+}
+
+/// Whether the `==` of a type itself, leaving out its fields', is a derived one or `core`'s. A type is asked once.
+fn compares_by_fields(cx: &mut Context<'_>, seen: &mut Seen<Ty>, span: Span, ty: Ty) -> Option<bool>
+    requires known { HasTy cx.old.types ty }
+    ensures typed { Extends cx.old.types cx.new.types }
+{
+    if !seen.is_new(ty) {
+        return Some(true);
+    }
+    let witness = equality_of(cx, span, ty)?;
+    let Head::Impl(id) = cx.types.head(witness) else {
+        return None;
+    };
+    let is_derived = cx.types.impl_of(id).origin() == Origin::Derived;
+    Some(is_derived || Some(cx.types.item(id).krate()) == cx.crate_of(LangItem::PartialEq))
 }
 
 /// Whether a type has one variant, and its derives can see no named impl.

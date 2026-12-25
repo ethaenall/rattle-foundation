@@ -1,0 +1,13 @@
+error: nothing named `super` is in scope
+  --> super_in_path.rt:20:36
+   |
+20 |     pub use crate::vault::exposed::super::secret;
+   |                                    ^^^^^
+
+error: nothing named `super` is in scope
+  --> super_in_path.rt:21:36
+   |
+21 |     pub use crate::vault::exposed::super::Sealed;
+   |                                    ^^^^^
+
+found 2 errors

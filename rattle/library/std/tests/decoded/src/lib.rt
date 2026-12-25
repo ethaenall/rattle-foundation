@@ -1,0 +1,49 @@
+// Copyright 2026 The Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a proof can learn from bytes and C strings that are read as text, and from a string's capacity.
+
+#![targets("x86_64-linux")]
+
+use std::borrow::Cow;
+use std::ffi::{CString, RefCStr};
+
+ghost { from Rattle.core.specs.Text.Utf8 use IsUtf8 };
+ghost { from Rattle.core.specs.Text.Utf8Chunks use IsLossy };
+
+/// Bytes that are UTF-8 already are lent and not copied.
+pub fn is_lent(bytes: &[u8]) -> bool
+    requires { IsUtf8 bytes.now }
+    ensures { result ≡ true }
+{
+    matches!(String::from_utf8_lossy(bytes), Cow::Borrowed(_))
+}
+
+pub fn as_text(bytes: &[u8]) -> String
+    ensures valid { IsUtf8 bytes.now → result ≡ bytes.now }
+    ensures marked { ¬ (IsUtf8 bytes.now) → IsLossy bytes.now result }
+{
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+pub fn from_c(text: RefCStr<'_>) -> Option<&str>
+    ensures { elim result [ Some it ↦ it.now ++ [ 0 ] ≡ text.now | None ↦ ⊤ ] }
+{
+    text.to_str().ok()
+}
+
+/// If it isn't UTF-8, the caller gets it back as it was.
+pub fn owned_from_c(text: CString) -> Result<String, CString>
+    ensures { elim result [ Ok it ↦ it ++ [ 0 ] ≡ text | Err back ↦ back ≡ text ] }
+{
+    match text.into_string() {
+        Ok(text) => Ok(text),
+        Err(error) => Err(error.into_cstring()),
+    }
+}
+
+pub fn has_room(text: &String) -> bool
+    ensures { result ≡ true }
+{
+    text.len() <= text.capacity()
+}

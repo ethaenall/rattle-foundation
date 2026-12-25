@@ -194,7 +194,7 @@ impl<'a> Reader<'a> {
 
     /// Goes past one token, or a bracket and all that is in it.
     fn step(&mut self) {
-        self.at = (self.ends[self.at] + 1).min(self.end);
+        self.at = self.ends.get(self.at).map_or(self.end, |end| (end + 1).min(self.end));
     }
 
     /// What is in the bracket here, which it goes past.

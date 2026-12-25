@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::links::{Links, Place};
 use crate::page;
@@ -175,6 +175,50 @@ fn a_missing_module_file_stops_the_run_before_any_page() {
     assert!(run::generate(&dir, &dir.join("src/doc")).unwrap_err().contains("inside the crate's src"));
     assert!(!dir.join("src/doc").exists());
     assert_eq!(run::generate(&dir, &out).unwrap(), ["index.html", "k.both.html", "search-index.js", "search.js"]);
+}
+
+/// A link at `link` that leads to the folder `to`: on Windows a junction, which needs no right.
+fn link(to: &Path, link: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(to, link).unwrap();
+    #[cfg(windows)]
+    assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).args([link, to]).output().unwrap().status.success());
+}
+
+#[test]
+fn nothing_is_written_through_a_link_that_came_with_the_crate() {
+    let dir = folder("links").join("krate");
+    let mine = dir.with_file_name("mine");
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::create_dir(&mine).unwrap();
+    fs::write(dir.join("src/lib.rs"), "//! Root.\n").unwrap();
+    link(&mine, &dir.join("doc"));
+    for out in [dir.join("doc"), dir.join("doc/api")] {
+        let error = run::generate(&dir, &out).unwrap_err();
+        assert!(error.contains("is a link"), "{error}");
+        assert_eq!(fs::read_dir(&mine).unwrap().count(), 0);
+    }
+    // A folder that you name elsewhere is your own choice, a link or not.
+    link(&mine, &dir.with_file_name("elsewhere"));
+    run::generate(&dir, &dir.with_file_name("elsewhere")).unwrap();
+    assert!(mine.join("index.html").is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_with_the_name_of_a_page_is_replaced_and_never_followed() {
+    let dir = folder("link-names").join("krate");
+    let (out, mine) = (dir.join("doc"), dir.with_file_name("mine"));
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::create_dir(&out).unwrap();
+    fs::write(&mine, "mine").unwrap();
+    fs::write(dir.join("src/lib.rs"), "//! Root.\n").unwrap();
+    for name in ["index.html".to_string(), "index.html.partial".into(), format!("index.html.{}-0.partial", std::process::id())] {
+        link(&mine, &out.join(name));
+    }
+    run::generate(&dir, &out).unwrap();
+    assert_eq!(fs::read_to_string(&mine).unwrap(), "mine");
+    assert!(fs::symlink_metadata(out.join("index.html")).unwrap().is_file());
 }
 
 fn path(text: &str) -> Vec<String> {

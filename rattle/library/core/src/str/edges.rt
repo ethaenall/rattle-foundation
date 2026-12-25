@@ -13,7 +13,7 @@ impl<'a> RefStr<'a> {
     }
 
     /// The last boundary that isn't after this position.
-    pub fn floor_char_boundary(self, position: usize) -> usize
+    pub const fn floor_char_boundary(self, position: usize) -> usize
         ensures within { result ≤ position × specs.str.IsBoundary self.now result }
         ensures last { (i : ℕ) → i ≤ position → specs.str.IsBoundary self.now i → i ≤ result }
     {
@@ -26,7 +26,7 @@ impl<'a> RefStr<'a> {
     }
 
     /// The first that isn't before it, or else the end.
-    pub fn ceil_char_boundary(self, position: usize) -> usize
+    pub const fn ceil_char_boundary(self, position: usize) -> usize
         ensures within { min position (length self.now) ≤ result × specs.str.IsBoundary self.now result }
         ensures first { (i : ℕ) → position ≤ i → specs.str.IsBoundary self.now i → result ≤ i }
     {
@@ -47,21 +47,21 @@ impl<'a> RefStr<'a> {
     }
 
     #[inline]
-    pub fn trim_ascii(self) -> &'a str
+    pub const fn trim_ascii(self) -> &'a str
         ensures { specs.pattern.Trims specs.char.is_ascii_whitespace self.now result.now }
     {
         self.trim_ascii_start().trim_ascii_end()
     }
 
     #[inline]
-    pub fn trim_ascii_start(self) -> &'a str
+    pub const fn trim_ascii_start(self) -> &'a str
         ensures { specs.pattern.TrimsStart specs.char.is_ascii_whitespace self.now result.now }
     {
         RefStr { bytes: self.bytes.trim_ascii_start() }
     }
 
     #[inline]
-    pub fn trim_ascii_end(self) -> &'a str
+    pub const fn trim_ascii_end(self) -> &'a str
         ensures { specs.pattern.TrimsEnd specs.char.is_ascii_whitespace self.now result.now }
     {
         RefStr { bytes: self.bytes.trim_ascii_end() }

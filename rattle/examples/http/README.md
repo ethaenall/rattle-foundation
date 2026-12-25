@@ -1,6 +1,6 @@
 # Reading HTTP/1.1 requests
 
-This example is to become a parser for the head of an HTTP/1.1 request, proved against a written grammar. So far it has the grammar, a function in AnTT that reads a head, and the proofs that the two agree. The parser in Rattle comes next.
+This example has a written grammar for the head of an HTTP/1.1 request, a function in AnTT that reads a head, and the proofs that the two agree. It has no Rattle code. The parser in Rattle, proved against this grammar, is in the web stack: see [The parser](#the-parser).
 
 ## Why
 

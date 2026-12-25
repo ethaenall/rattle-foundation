@@ -658,3 +658,15 @@ fn many_keys_and_many_tables_are_read_in_linear_time() {
     // Scanning every earlier key for each new one takes far longer.
     assert!(start.elapsed() < std::time::Duration::from_secs(5), "{:?}", start.elapsed());
 }
+
+/// The keys come from whoever wrote the input. A `HashMap` or `HashSet` made with its default hasher starts from a
+/// fixed value in a build with Rattle (rattle/library/std/README.md), so keys that collide can be chosen in advance.
+#[test]
+fn keys_from_the_file_are_kept_in_no_map_with_a_fixed_hash() {
+    for (file, source) in [("reader.rs", include_str!("reader.rs"))] {
+        for (n, line) in source.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or("");
+            assert!(!code.contains("HashMap") && !code.contains("HashSet"), "{file}:{}: {line}", n + 1);
+        }
+    }
+}

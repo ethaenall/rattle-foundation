@@ -101,6 +101,18 @@ Carried h =
     (get_or h 0 0 < 2 ^ 26) × (get_or h 1 0 < 2 ^ 26 + 2 ^ 15) × (get_or h 2 0 < 2 ^ 26) × (get_or h 3 0 < 2 ^ 26)
     × (get_or h 4 0 < 2 ^ 26)
 
+-- What `block` gives to `mul`: a carried accumulator plus a block's limbs.
+abbrev pub Summed : List ℕ → Type 0
+Summed h =
+    (get_or h 0 0 < 2 ^ 28) × (get_or h 1 0 < 2 ^ 28) × (get_or h 2 0 < 2 ^ 28) × (get_or h 3 0 < 2 ^ 28)
+    × (get_or h 4 0 < 2 ^ 28)
+
+-- What `mul` leaves to `carry`: sums of products that are far from 2^64.
+abbrev pub Wide : List ℕ → Type 0
+Wide h =
+    (get_or h 0 0 < 2 ^ 60) × (get_or h 1 0 < 2 ^ 60) × (get_or h 2 0 < 2 ^ 60) × (get_or h 3 0 < 2 ^ 60)
+    × (get_or h 4 0 < 2 ^ 60)
+
 -- After a key and a message m, the state holds r, clamped, and s of the key, an accumulator equal modulo p to the
 -- RFC's after m's whole blocks, and in the first `used` bytes of `buf` the bytes after them. The tag of m is then
 -- what `finish` computes from it.

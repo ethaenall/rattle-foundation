@@ -140,9 +140,11 @@ impl State {
         if self.near.len() > 3000 {
             self.near.clear();
         }
+        // (what a seal's face opens is kept for the sets of this task, which are 0 and 1 even when it has none)
+        self.open.clear();
         if !self.sets.is_empty() {
             self.sets.clear();
-            (self.names, self.open) = Default::default();
+            self.names = Default::default();
         }
     }
 
@@ -300,4 +302,17 @@ pub fn place(a: &mut Advice, all: &[T], before: usize, clause: T) -> usize {
         .chain(front.max(before.saturating_sub(64))..before)
         .find(|&k| same(all[k], clause))
         .unwrap_or(all.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_face_opens_is_not_kept_into_the_next_task() {
+        let mut state = State::default();
+        state.open.insert((ALL, 7), true);
+        state.begin_task();
+        assert!(state.open.is_empty());
+    }
 }

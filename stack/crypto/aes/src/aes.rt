@@ -11,6 +11,7 @@ type Planes = [u64; 8];
 
 /// Multiplication of two bitsliced elements of GF(2^8), modulo `x^8 + x^4 + x^3 + x + 1` (FIPS 197
 /// section 4.2): the 15 coefficients of the plain product, then the reduction.
+#[total]
 fn gf_mul(a: &Planes, b: &Planes) -> Planes
     ensures { result ≡ specs.pgf_mul a.now b.now }
 {
@@ -24,6 +25,7 @@ fn gf_mul(a: &Planes, b: &Planes) -> Planes
 }
 
 /// The square, which is linear: bit `i` moves to bit `2 * i`, then the reduction.
+#[total]
 fn gf_square(a: &Planes) -> Planes
     ensures { result ≡ specs.pgf_sq a.now }
 {
@@ -39,6 +41,7 @@ fn gf_square(a: &Planes) -> Planes
 /// Brings 15 coefficients down to 8. `x^8 = x^4 + x^3 + x + 1`, so a coefficient of `x^k` for `k >= 8`
 /// goes to `k - 4`, `k - 5`, `k - 7` and `k - 8`. From the top down, so that a coefficient that lands at
 /// 8 or above is folded in turn.
+#[total]
 fn reduce(mut c: [u64; 15]) -> Planes
     ensures { result ≡ specs.cps (specs.red c 7) specs.zeros8 8 }
 {
@@ -63,6 +66,7 @@ fn reduce(mut c: [u64; 15]) -> Planes
 
 /// SubBytes on all 64 lanes (FIPS 197 section 5.1.1): inverse in GF(2^8) as `x^254`, then
 /// `b_i ^ b_(i+4) ^ b_(i+5) ^ b_(i+6) ^ b_(i+7) ^ c_i` with `c = 0x63`.
+#[total]
 fn sub_bytes(q: &mut Planes)
     ensures { q.new ≡ specs.psub (2 ^ 64 - 1) q.old }
 {
@@ -102,6 +106,7 @@ const ROW3_WRAP: u64 = 0x8880_8880_8880_8880;
 /// ShiftRows (section 5.1.2): row `r` of the state moves left by `r` columns, so the byte of column `c`
 /// comes from column `c + r`, wrapping. A column `4 * r` lanes up is a shift right by `4 * r`; the
 /// columns that wrap come from `16 - 4 * r` lanes down.
+#[total]
 fn shift_rows(q: &mut Planes)
     ensures { q.new ≡ specs.psr q.old }
 {
@@ -119,6 +124,7 @@ fn shift_rows(q: &mut Planes)
 
 /// Swaps the bit at row `m`, column `b` of an 8 by 8 bit matrix (bit `8 * m + b`) with the one at row
 /// `b`, column `m`. It is its own inverse.
+#[total]
 fn transpose8(x: u64) -> u64
     ensures { result ≡ specs.tr8 x }
 {
@@ -131,6 +137,7 @@ fn transpose8(x: u64) -> u64
 }
 
 /// 64 bytes into planes: lane `j` of word `b` is bit `b` of byte `j`.
+#[total]
 fn to_planes(bytes: &[u8; 64]) -> Planes
     ensures { specs.unslice result ≡ bytes.now }
 {
@@ -155,6 +162,7 @@ fn to_planes(bytes: &[u8; 64]) -> Planes
 }
 
 /// The inverse of [`to_planes`].
+#[total]
 fn from_planes(q: &Planes) -> [u8; 64]
     ensures { result ≡ specs.unslice q.now }
 {
@@ -179,18 +187,21 @@ fn from_planes(q: &Planes) -> [u8; 64]
 }
 
 /// The value of the next row down inside each column (a rotation of every group of 4 lanes).
+#[total]
 fn rotate_rows_1(x: u64) -> u64
     ensures { result ≡ specs.rr1 x }
 {
     ((x >> 1) & 0x7777_7777_7777_7777) | ((x << 3) & 0x8888_8888_8888_8888)
 }
 
+#[total]
 fn rotate_rows_2(x: u64) -> u64
     ensures { result ≡ specs.rr2 x }
 {
     ((x >> 2) & 0x3333_3333_3333_3333) | ((x << 2) & 0xcccc_cccc_cccc_cccc)
 }
 
+#[total]
 fn rotate_rows_3(x: u64) -> u64
     ensures { result ≡ specs.rr3 x }
 {
@@ -199,6 +210,7 @@ fn rotate_rows_3(x: u64) -> u64
 
 /// MixColumns (section 5.1.3). Row `r` of a column becomes
 /// `2 * a_r ^ 3 * a_(r+1) ^ a_(r+2) ^ a_(r+3)`, which is `2 * (a_r ^ a_(r+1)) ^ a_(r+1) ^ a_(r+2) ^ a_(r+3)`.
+#[total]
 fn mix_columns(q: &mut Planes)
     ensures { q.new ≡ specs.pmc q.old }
 {
@@ -246,6 +258,7 @@ fn mix_columns(q: &mut Planes)
 }
 
 /// AddRoundKey (section 5.1.4): the round key goes into all four states at once, because it is in all four slots.
+#[total]
 fn add_round_key(q: &mut Planes, key: &Planes)
     ensures { q.new ≡ specs.pxk q.old key.now }
 {
@@ -257,6 +270,7 @@ fn add_round_key(q: &mut Planes, key: &Planes)
 }
 
 /// The rounds of the cipher (FIPS 197 section 5.1, Algorithm 1) on the planes, with the round keys in all four slots.
+#[total]
 fn cipher_planes(rounds: usize, round_keys: &[Planes; 15], q: &mut Planes)
     requires { 1 ≤ rounds }
     requires { rounds ≤ 14 }
@@ -277,6 +291,7 @@ fn cipher_planes(rounds: usize, round_keys: &[Planes; 15], q: &mut Planes)
 }
 
 /// SubWord of the key schedule (FIPS 197 section 5.2): the S-box of 4 bytes, through the sliced code.
+#[total]
 fn sub_word(word: [u8; 4]) -> [u8; 4]
     ensures { result ≡ specs.sub_word word }
 {
@@ -293,6 +308,7 @@ fn sub_word(word: [u8; 4]) -> [u8; 4]
 
 /// Round constant `j` of the key schedule (FIPS 197 section 5.2): `x^(j-1)` in GF(2^8), for the first 10. It is a public
 /// number and never a secret.
+#[total]
 fn rcon(j: usize) -> u8
     requires { 1 ≤ j }
     requires { j ≤ 10 }
@@ -313,6 +329,7 @@ fn rcon(j: usize) -> u8
 }
 
 /// The XOR of two words.
+#[total]
 fn xor4(a: [u8; 4], b: [u8; 4]) -> [u8; 4]
     ensures { result ≡ specs.xor_bytes a b }
 {
@@ -320,6 +337,7 @@ fn xor4(a: [u8; 4], b: [u8; 4]) -> [u8; 4]
 }
 
 /// The `temp` of word `i` of the schedule (FIPS 197 section 5.2, Algorithms 2 and 3), from the word before it. `nk` is 4 or 8.
+#[total]
 fn schedule_temp(prev: [u8; 4], i: usize, nk: usize) -> [u8; 4]
     requires { 4 ≤ nk }
     requires { nk ≤ 8 }
@@ -341,6 +359,7 @@ fn schedule_temp(prev: [u8; 4], i: usize, nk: usize) -> [u8; 4]
 
 /// The expanded key (FIPS 197 section 5.2) as 4 bytes a word, 4 * (nk + 7) words of it (176 or 240 bytes), the rest zero.
 /// `key.len()` is 16 or 32.
+#[total]
 fn expand_key(key: &[u8]) -> [u8; 240]
     requires { 16 ≤ length key.now }
     requires { length key.now ≤ 32 }
@@ -386,6 +405,7 @@ impl Model for Aes {
 
 impl Aes {
     /// AES-128: a 16-byte key, 10 rounds.
+    #[total]
     pub fn new_128(key: &[u8; 16]) -> Aes
         ensures { result ≡ key.now }
     {
@@ -393,12 +413,14 @@ impl Aes {
     }
 
     /// AES-256: a 32-byte key, 14 rounds.
+    #[total]
     pub fn new_256(key: &[u8; 32]) -> Aes
         ensures { result ≡ key.now }
     {
         Aes::new(&key[..])
     }
 
+    #[total]
     fn new(key: &[u8]) -> Aes
         requires { 16 ≤ length key.now }
         requires { length key.now ≤ 32 }
@@ -422,6 +444,7 @@ impl Aes {
         Aes { rounds, round_keys }
     }
     /// Encrypts 4 independent blocks, one after the other in `input` (FIPS 197 section 5.1).
+    #[total]
     pub fn encrypt_blocks(&self, input: &[u8; 64]) -> [u8; 64]
         ensures {
             (result ≡ specs.ecb self.now input.now 4)
@@ -437,6 +460,7 @@ impl Aes {
     }
 
     /// Encrypts one block. It costs as much as 4: use `encrypt_blocks` when there is more than one.
+    #[total]
     pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16]
         ensures { result ≡ specs.aes_encrypt self.now block.now }
     {
@@ -461,14 +485,17 @@ impl Aes {
 impl BlockCipher for Aes {
     ghost key = { λ key. key };
 
+    #[total]
     fn duplicate(&self) -> Aes {
         self.clone()
     }
 
+    #[total]
     fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         Aes::encrypt_block(self, block)
     }
 
+    #[total]
     fn encrypt_blocks(&self, input: &[u8; 64]) -> [u8; 64] {
         Aes::encrypt_blocks(self, input)
     }

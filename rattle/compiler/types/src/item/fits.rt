@@ -42,6 +42,7 @@ impl Clone for Draft {
             stage: it.stage,
             defines: it.defines,
             variant: it.variant,
+            is_matchable: it.is_matchable,
         };
         Draft { header }
     }

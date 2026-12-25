@@ -59,7 +59,7 @@ impl<'a> RefStr<'a> {
     }
 
     #[inline]
-    pub fn split_at_checked(self, middle: usize) -> Option<(&'a str, &'a str)>
+    pub const fn split_at_checked(self, middle: usize) -> Option<(&'a str, &'a str)>
         ensures {
             elim result [
               | Some parts ↦ specs.str.IsBoundary self.now middle

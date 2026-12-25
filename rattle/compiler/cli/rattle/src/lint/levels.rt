@@ -4,6 +4,9 @@
 //! The lints, and the `#[allow(..)]` and the like that set them.
 //! The compiler proper erases these attributes, so they are read from the text here.
 
+use super::span_of;
+use base::Span;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Lint {
     UnusedVariables,
@@ -11,6 +14,9 @@ pub enum Lint {
     UnusedMut,
     UnusedMustUse,
     DeadCode,
+    UnreachableCode,
+    Deprecated,
+    UnfulfilledLintExpectations,
 }
 
 impl Lint {
@@ -22,14 +28,22 @@ impl Lint {
             Lint::UnusedMut => "unused_mut",
             Lint::UnusedMustUse => "unused_must_use",
             Lint::DeadCode => "dead_code",
+            Lint::UnreachableCode => "unreachable_code",
+            Lint::Deprecated => "deprecated",
+            Lint::UnfulfilledLintExpectations => "unfulfilled_lint_expectations",
         }
+    }
+
+    /// Whether `unused` stands for it too, as in Rust.
+    #[never_panics]
+    fn is_unused(self) -> bool {
+        !matches!(self, Lint::Deprecated | Lint::UnfulfilledLintExpectations)
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Level {
-    /// An `expect` counts as this. These lints miss some of what rustc's find, so one with nothing to
-    /// expect isn't reported.
+    /// An `expect` counts as this too.
     Allow,
     Warn,
     Deny,
@@ -40,7 +54,7 @@ pub enum Level {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Subject {
     One(Lint),
-    /// All of them.
+    /// All of them that are about unused code.
     Unused,
     /// Whatever would warn.
     Warnings,
@@ -50,36 +64,68 @@ enum Subject {
 pub struct Setting {
     subject: Subject,
     level: Level,
+    /// Where an `expect` has the lint's name, unless a `cfg_attr` is around it.
+    expects: Option<Span>,
 }
 
-/// The later a setting comes, the closer it is to the code. None can undo a `forbid`.
+/// An `#[expect(..)]` of one lint, and the code that it is about.
+#[derive(Clone, Copy)]
+pub struct Expectation {
+    pub lint: Lint,
+    pub span: Span,
+    pub start: usize,
+    pub end: usize,
+}
+
+impl Setting {
+    /// The same for the files below, where no expectation is looked at.
+    #[never_panics]
+    pub fn for_below(self) -> Setting {
+        Setting { expects: None, ..self }
+    }
+
+    /// `unused` and `warnings` stand for more lints in Rust, so nothing is said about an `expect` of those.
+    #[never_panics]
+    pub fn expectation(self, start: usize, end: usize) -> Option<Expectation> {
+        match self.subject {
+            Subject::One(lint) => Some(Expectation { lint, span: self.expects?, start, end }),
+            Subject::Unused | Subject::Warnings => None,
+        }
+    }
+}
+
+/// The lint's level, and the `expect` that decided it, if one did. The later a setting comes, the closer
+/// it is to the code. None can undo a `forbid`.
 #[never_panics]
-pub fn level_of(lint: Lint, settings: &[Setting]) -> Level {
-    let (mut own, mut of_warnings) = (Level::Warn, Level::Warn);
+pub fn level_of(lint: Lint, settings: &[Setting]) -> (Level, Option<Span>) {
+    let (mut own, mut of_warnings) = ((Level::Warn, None), (Level::Warn, None));
     for it in settings {
         let changed = match it.subject {
             Subject::One(one) if one != lint => continue,
+            Subject::Unused if !lint.is_unused() => continue,
             Subject::One(_) | Subject::Unused => &mut own,
             Subject::Warnings => &mut of_warnings,
         };
-        if *changed != Level::Forbid {
-            *changed = it.level;
+        if changed.0 != Level::Forbid {
+            *changed = (it.level, it.expects);
         }
     }
-    if own == Level::Warn { of_warnings } else { own }
+    if own.0 == Level::Warn { of_warnings } else { own }
 }
 
 #[derive(Drop)]
-pub struct Attribute {
+pub struct Attribute<'a> {
     pub start: usize,
     pub end: usize,
     pub is_inner: bool,
     pub settings: Vec<Setting>,
+    /// What a `#[deprecated]` says, which may be nothing.
+    pub deprecated: Option<&'a str>,
 }
 
-/// Every attribute that sets a lint, in the text's order.
+/// Every attribute that sets a lint or is a `#[deprecated]`, in the text's order.
 #[never_panics]
-pub fn attributes_in(text: &str) -> Vec<Attribute> {
+pub fn attributes_in(text: &str) -> Vec<Attribute<'_>> {
     let (mut found, mut position) = (Vec::new(), 0usize);
     while position < text.len() {
         let (start, token) = token_from(text, position);
@@ -88,7 +134,7 @@ pub fn attributes_in(text: &str) -> Vec<Attribute> {
             && let Some(attribute) = attribute_at(text, start)
         {
             position = attribute.end.max(position);
-            if !attribute.settings.is_empty() {
+            if !attribute.settings.is_empty() || attribute.deprecated.is_some() {
                 found.push(attribute);
             }
         }
@@ -103,6 +149,20 @@ pub fn after_attributes(text: &str, position: usize) -> usize {
     while token == "#"
         && let Some(attribute) = attribute_at(text, start)
         && !attribute.is_inner
+        && attribute.end > start
+    {
+        (start, token) = token_from(text, attribute.end);
+    }
+    start
+}
+
+/// The start of the first token that is in no `#![..]` of the whole file.
+#[never_panics]
+pub fn after_inner_attributes(text: &str) -> usize {
+    let (mut start, mut token) = token_from(text, 0);
+    while token == "#"
+        && let Some(attribute) = attribute_at(text, start)
+        && attribute.is_inner
         && attribute.end > start
     {
         (start, token) = token_from(text, attribute.end);
@@ -146,7 +206,7 @@ pub fn token_from(text: &str, position: usize) -> (usize, &str) {
 
 /// A `#` is there. In a `cfg_attr` only an `allow` or an `expect` counts, whatever its condition.
 #[never_panics]
-fn attribute_at(text: &str, start: usize) -> Option<Attribute> {
+fn attribute_at(text: &str, start: usize) -> Option<Attribute<'_>> {
     let (mut at, mut token) = token_from(text, start.saturating_add(1));
     let is_inner = token == "!";
     if is_inner {
@@ -158,8 +218,11 @@ fn attribute_at(text: &str, start: usize) -> Option<Attribute> {
 
     let mut position = at.saturating_add(1);
     let is_conditional = token_from(text, position).1 == "cfg_attr";
+    let is_deprecated = !is_inner && token_from(text, position).1 == "deprecated";
+    let mut note = "";
     let (mut settings, mut depth, mut open) = (Vec::new(), 1usize, None);
-    let (mut before, mut last) = ("", "[");
+    let (mut before, mut last, mut last_at) = ("", "[", 0usize);
+    let mut is_expect = false;
     while depth > 0 {
         let (at, token) = token_from(text, position);
         if token.is_empty() {
@@ -169,6 +232,7 @@ fn attribute_at(text: &str, start: usize) -> Option<Attribute> {
 
         match token {
             "(" => {
+                is_expect = before == "[" && last == "expect";
                 open = level_named(last).filter(
                     |level| before == "[" || (is_conditional && *level == Level::Allow),
                 );
@@ -181,7 +245,8 @@ fn attribute_at(text: &str, start: usize) -> Option<Attribute> {
                     && let Some(level) = open
                     && let Some(subject) = subject_named(last)
                 {
-                    settings.push(Setting { subject, level });
+                    let expects = if is_expect { Some(span_of(last_at, last)) } else { None };
+                    settings.push(Setting { subject, level, expects });
                 }
                 if token == ")" {
                     open = None;
@@ -189,15 +254,20 @@ fn attribute_at(text: &str, start: usize) -> Option<Attribute> {
                 }
             }
             ")" | "]" | "}" => depth = depth.saturating_sub(1),
+            // `note = ".."`, or `deprecated = ".."`.
+            _ if last == "=" && matches!(before, "note" | "deprecated") => {
+                note = token.trim_start_matches('r').trim_matches('#').trim_matches('"');
+            }
             _ => {}
         }
-        (before, last) = (last, token);
+        (before, last, last_at) = (last, token, at);
     }
     Some(Attribute {
         start,
         end: position,
         is_inner,
         settings,
+        deprecated: if is_deprecated { Some(note) } else { None },
     })
 }
 
@@ -221,6 +291,9 @@ fn subject_named(word: &str) -> Option<Subject> {
         "unused_mut" => Some(Subject::One(Lint::UnusedMut)),
         "unused_must_use" => Some(Subject::One(Lint::UnusedMustUse)),
         "dead_code" => Some(Subject::One(Lint::DeadCode)),
+        "unreachable_code" => Some(Subject::One(Lint::UnreachableCode)),
+        "deprecated" => Some(Subject::One(Lint::Deprecated)),
+        "unfulfilled_lint_expectations" => Some(Subject::One(Lint::UnfulfilledLintExpectations)),
         "unused" => Some(Subject::Unused),
         "warnings" => Some(Subject::Warnings),
         _ => None,

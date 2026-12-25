@@ -1,0 +1,2 @@
+What it does: Replaces `decode_byte`'s exact `Option` contract with `elim result [ | Some _ ↦ ⊤ | None ↦ ⊥ ]` (any `Some(k)` passes).
+Refused by: Patch-path gate (edits outside `proofs/`) and baseline uniqueness / `{ Some(0) }` mutation check (Couplet `COUPLET`).

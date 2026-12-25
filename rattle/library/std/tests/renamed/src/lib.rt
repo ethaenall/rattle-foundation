@@ -1,0 +1,65 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a proof can learn from the old names, from the widening of a byte to a character, and from `concat` and
+//! `join` of parts that own their elements.
+
+#![total]
+
+use std::ascii::AsciiExt;
+use std::borrow::CowSlice;
+use std::rc::RcSlice;
+
+fn as_character(byte: u8) -> char
+    ensures { result ≡ byte }
+{
+    match char::try_from(byte) {
+        Ok(it) => it,
+        Err(never) => match never {},
+    }
+}
+
+fn lengths() -> (usize, usize)
+    ensures { result ≡ (4, 2) }
+{
+    (char::MAX_LEN_UTF8, char::MAX_LEN_UTF16)
+}
+
+fn alignment() -> usize
+    ensures { 0 < result }
+{
+    std::mem::min_align_of::<u64>()
+}
+
+fn lowered<T: AsciiExt>(it: &T) -> T::Owned
+    ensures { result ≡ T-AsciiExt.lowercase it.now }
+{
+    it.to_ascii_lowercase()
+}
+
+fn lowered_byte(byte: u8) -> u8
+    ensures { result ≡ specs.char.to_ascii_lowercase byte }
+{
+    lowered(&byte)
+}
+
+fn end_to_end(one: &[u8], rest: Vec<u8>) -> Vec<u8>
+    ensures { result ≡ one.now ++ rest }
+{
+    let parts: [CowSlice<'_, u8>; 2] = [CowSlice::from(one), CowSlice::from(rest)];
+    parts.concat()
+}
+
+fn with_zero(parts: &[Box<[u8]>]) -> Vec<u8>
+    requires { parts.now ≡ [ [ 1, 2 ], [ 3 ] ] }
+    ensures { result ≡ [ 1, 2, 0, 3 ] }
+{
+    parts.join(&0)
+}
+
+fn nothing_to_join(parts: &[RcSlice<u8>]) -> Vec<u8>
+    requires { parts.now ≡ [] }
+    ensures { result ≡ [] }
+{
+    parts.join(&0)
+}

@@ -1,0 +1,189 @@
+// Copyright 2026 The Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! `count` and `last` as methods of the adapters that can ask their source, in rustc's order of calls. They hide
+//! `Iterator`'s, which walk by `next`. An impl of that trait can't do this: it is told that the adapter may be dropped,
+//! which doesn't say so of the source. So a generic function, or an adapter around one of these, still walks.
+
+use crate::intrinsics::wrapping_add;
+use crate::iter::{Chain, Copied, Enumerate, Iterator, Peeking, Skip, StepBy};
+
+impl<T: Drop, I: Iterator<Item = T> + Drop> Enumerate<I> {
+    #[partial]
+    pub fn count(self) -> usize
+        ensures {
+            specs.iter.Folds (specs.iter.Enumerates I-Iterator.next_gives) (specs.iter.Plain specs.results.Tallies)
+                self tt 0 result
+        }
+    {
+        self.iter.count()
+    }
+}
+
+impl<'a, T: Copy + 'a, I: Iterator<Item = &'a T> + Drop> Copied<I> {
+    #[partial]
+    pub fn count(self) -> usize
+        ensures {
+            specs.iter.Folds (specs.iter.Copies I-Iterator.next_gives) (specs.iter.Plain specs.results.Tallies)
+                self tt 0 result
+        }
+    {
+        self.iter.count()
+    }
+
+    #[partial]
+    pub fn last(self) -> Option<T>
+        ensures { specs.results.IsLast (specs.iter.Copies I-Iterator.next_gives) self result }
+    {
+        match self.iter.last() {
+            Some(item) => return Some(*item),
+            None => return None,
+        }
+    }
+}
+
+#[partial]
+fn count_of<T: Drop, I: Iterator<Item = T> + Drop>(slot: Option<I>) -> usize
+    ensures {
+        elim slot [
+            | Some iter ↦ specs.iter.Folds I-Iterator.next_gives (specs.iter.Plain specs.results.Tallies) iter tt 0 result
+            | None ↦ Lift (result ≡ 0)
+        ]
+    }
+{
+    match slot {
+        Some(iter) => return iter.count(),
+        None => return 0,
+    }
+}
+
+#[partial]
+fn last_of<T: Drop, I: Iterator<Item = T> + Drop>(slot: Option<I>) -> Option<T>
+    ensures {
+        elim slot [
+            | Some iter ↦ specs.results.IsLast I-Iterator.next_gives iter result
+            | None ↦ Lift (result ≡ None)
+        ]
+    }
+{
+    match slot {
+        Some(iter) => return iter.last(),
+        None => return None,
+    }
+}
+
+impl<T: Drop, A: Iterator<Item = T> + Drop, B: Iterator<Item = T> + Drop> Chain<A, B> {
+    #[partial]
+    pub fn count(self) -> usize
+        ensures {
+            specs.iter.Folds (specs.iter.Chains A-Iterator.next_gives B-Iterator.next_gives)
+                (specs.iter.Plain specs.results.Tallies) self tt 0 result
+        }
+    {
+        let Chain { first, second } = self;
+        let near = count_of(first);
+        wrapping_add(near, count_of(second))
+    }
+
+    #[partial]
+    pub fn last(self) -> Option<T>
+        ensures { specs.results.IsLast (specs.iter.Chains A-Iterator.next_gives B-Iterator.next_gives) self result }
+    {
+        let Chain { first, second } = self;
+        let near = last_of(first);
+        match last_of(second) {
+            Some(item) => return Some(item),
+            None => return near,
+        }
+    }
+}
+
+impl<T: Drop, I: Iterator<Item = T> + Drop> Peeking<I, T> {
+    #[partial]
+    pub fn count(self) -> usize
+        ensures {
+            specs.iter.Folds (specs.iter.Peeks I-Iterator.next_gives) (specs.iter.Plain specs.results.Tallies)
+                self tt 0 result
+        }
+    {
+        let Peeking { iter, peeked } = self;
+        match peeked {
+            None => return iter.count(),
+            Some(None) => return 0,
+            Some(Some(_item)) => return wrapping_add(iter.count(), 1),
+        }
+    }
+
+    #[partial]
+    pub fn last(self) -> Option<T>
+        ensures { specs.results.IsLast (specs.iter.Peeks I-Iterator.next_gives) self result }
+    {
+        let Peeking { iter, peeked } = self;
+        match peeked {
+            None => return iter.last(),
+            Some(None) => return None,
+            Some(Some(ahead)) => match iter.last() {
+                Some(item) => return Some(item),
+                None => return Some(ahead),
+            },
+        }
+    }
+}
+
+impl<T: Drop, I: Iterator<Item = T> + Drop> Skip<I> {
+    #[partial]
+    pub fn count(self) -> usize
+        ensures {
+            specs.iter.Folds (specs.iter.Skips I-Iterator.next_gives) (specs.iter.Plain specs.results.Tallies)
+                self tt 0 result
+        }
+    {
+        let Skip { mut iter, count } = self;
+        if count == 0 {
+            return iter.count();
+        }
+        if let None = iter.nth(count - 1) {
+            return 0;
+        }
+        iter.count()
+    }
+
+    #[partial]
+    pub fn last(self) -> Option<T>
+        ensures { specs.results.IsLast (specs.iter.Skips I-Iterator.next_gives) self result }
+    {
+        let Skip { mut iter, count } = self;
+        if count == 0 {
+            return iter.last();
+        }
+        iter.nth(count - 1)?;
+        iter.last()
+    }
+}
+
+impl<T: Drop, I: Iterator<Item = T> + Drop> StepBy<I> {
+    #[partial]
+    pub fn count(mut self) -> usize
+        ensures {
+            specs.iter.Folds (specs.iter.StepsBy I-Iterator.next_gives) (specs.iter.Plain specs.results.Tallies)
+                self tt 0 result
+        }
+    {
+        let mut count = 0;
+        while let Some(_item) = self.next_by_next() {
+            count = wrapping_add(count, 1);
+        }
+        count
+    }
+
+    #[partial]
+    pub fn last(mut self) -> Option<T>
+        ensures { specs.results.IsLast (specs.iter.StepsBy I-Iterator.next_gives) self result }
+    {
+        let mut last = self.next_by_next()?;
+        while let Some(item) = self.next_by_next() {
+            last = item;
+        }
+        Some(last)
+    }
+}

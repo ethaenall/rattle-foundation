@@ -1,0 +1,12 @@
+{
+  "name": "sha256",
+  "version": "0.1.0",
+  "crates": {
+    "sha256": {
+      "path": ".",
+      "deps": [
+        "std"
+      ]
+    }
+  }
+}

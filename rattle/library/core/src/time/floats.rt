@@ -59,14 +59,14 @@ impl Duration {
         Duration::try_from_secs_f64(secs).expect("the seconds are negative, too many or NaN")
     }
 
-    pub fn as_secs_f64(&self) -> f64
+    pub const fn as_secs_f64(&self) -> f64
         ensures { specs.f64.forget_nan_bits result ≡ specs.duration.in_seconds specs.floats.binary64 self.now }
     {
         choose_bits(self.seconds_f64())
     }
 
     #[inline]
-    fn seconds_f64(self) -> MaybeNan<f64>
+    const fn seconds_f64(self) -> MaybeNan<f64>
         ensures { result ≡ specs.duration.in_seconds specs.floats.binary64 self }
     {
         let nanos: MaybeNan<f64> = rounding_cast(self.subsec_nanos());
@@ -74,7 +74,7 @@ impl Duration {
     }
 
     #[inline]
-    fn nanos_f64(self) -> MaybeNan<f64>
+    const fn nanos_f64(self) -> MaybeNan<f64>
         ensures { result ≡ specs.duration.in_nanos specs.floats.binary64 self }
     {
         rounding_cast::<u64, MaybeNan<f64>>(self.secs) * 1e9 + rounding_cast(self.subsec_nanos())
@@ -94,7 +94,7 @@ impl Duration {
         Duration::from_secs_f64(choose_bits(self.seconds_f64() / MaybeNan::new(divisor)))
     }
 
-    pub fn div_duration_f64(self, other: Duration) -> f64
+    pub const fn div_duration_f64(self, other: Duration) -> f64
         ensures { specs.f64.forget_nan_bits result ≡ specs.duration.ratio specs.floats.binary64 self other }
     {
         choose_bits(self.nanos_f64() / other.nanos_f64())
@@ -108,14 +108,14 @@ impl Duration {
         Duration::try_from_secs_f32(secs).expect("the seconds are negative, too many or NaN")
     }
 
-    pub fn as_secs_f32(&self) -> f32
+    pub const fn as_secs_f32(&self) -> f32
         ensures { specs.f64.forget_nan_bits result ≡ specs.duration.in_seconds specs.floats.binary32 self.now }
     {
         choose_bits(self.seconds_f32())
     }
 
     #[inline]
-    fn seconds_f32(self) -> MaybeNan<f32>
+    const fn seconds_f32(self) -> MaybeNan<f32>
         ensures { result ≡ specs.duration.in_seconds specs.floats.binary32 self }
     {
         let nanos: MaybeNan<f32> = rounding_cast(self.subsec_nanos());
@@ -123,7 +123,7 @@ impl Duration {
     }
 
     #[inline]
-    fn nanos_f32(self) -> MaybeNan<f32>
+    const fn nanos_f32(self) -> MaybeNan<f32>
         ensures { result ≡ specs.duration.in_nanos specs.floats.binary32 self }
     {
         rounding_cast::<u64, MaybeNan<f32>>(self.secs) * 1e9 + rounding_cast(self.subsec_nanos())
@@ -143,7 +143,7 @@ impl Duration {
         self.div_f64(widen(divisor))
     }
 
-    pub fn div_duration_f32(self, other: Duration) -> f32
+    pub const fn div_duration_f32(self, other: Duration) -> f32
         ensures { specs.f64.forget_nan_bits result ≡ specs.duration.ratio specs.floats.binary32 self other }
     {
         choose_bits(self.nanos_f32() / other.nanos_f32())

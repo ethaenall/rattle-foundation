@@ -24,6 +24,33 @@ fn inline_refuses_values_that_break_out() {
 }
 
 #[test]
+fn what_a_value_or_selector_opens_it_closes() {
+    // Else the browser reads the rules after it as a part of it.
+    for bad in ["\"a", "'a", "calc(1px", "red /* a", "[a", "a)", "(a]", "url(a", "url(a'b)", "url(x')')", "URL( a(b)", "url(\"a)", "#url(/*)", "@url([)", "a /* b", "/*/"] {
+        assert_eq!(inline(&[("--x", bad)]), Err(StyleError::BadValue(bad.to_string())), "{bad:?}");
+        assert!(Sheet::new("c").unwrap().rule("p", &[("--x", bad)]).is_err(), "{bad:?}");
+    }
+    for good in [
+        "\"a ( ' /* b\"", "'\"'", "calc((1px + 2px) * 3)", "[full] 1fr [end]", "url(https://a.example/b/*.png)", "url( a.png )",
+        "url(\"a'(b.png\")", "my-url(\"a\")", "12px / 1.5 \"A B\", serif", "red /* ( ' */", "",
+    ] {
+        assert_eq!(inline(&[("--x", good)]).is_ok(), !good.is_empty(), "{good:?}");
+    }
+    for bad in ["p:not(a", "p[a", "p /* a", "p)"] {
+        assert_eq!(Sheet::new("c").unwrap().rule(bad, &[("color", "red")]), Err(StyleError::BadValue(bad.to_string())), "{bad:?}");
+    }
+    // A long list is looked at once, and not once for each of its parts.
+    let started = std::time::Instant::now();
+    assert!(Sheet::new("c").unwrap().rule(&vec!["p"; 40_000].join(","), &[("color", "red")]).is_ok());
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    // The scope would land in a comment, and the rule reach the whole page.
+    for bad in ["/* & */ p", "p, /* the & itself */ body", "p /* a, b */"] {
+        assert!(Sheet::new("c").unwrap().rule(bad, &[("color", "red")]).is_err(), "{bad:?}");
+    }
+    assert!(Sheet::new("c").unwrap().rule("p:not(.a), b[hidden], &:is(a, b)", &[("color", "red")]).is_ok());
+}
+
+#[test]
 fn sheet_rules_reach_only_inside_their_scope() {
     let sheet = Sheet::new("card").unwrap().rule("p, &:hover > b", &[("color", "red")]).unwrap().rule("&", &[("margin", "0")]).unwrap();
     assert_eq!(

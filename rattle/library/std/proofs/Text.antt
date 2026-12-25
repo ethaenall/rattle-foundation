@@ -8,6 +8,7 @@ pub mod ByRules
 pub mod Debug
 pub mod Derived
 pub mod Facts
+pub mod Lossy
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
 use Rattle.alloc.specs.Lists as Lists
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones
