@@ -1,0 +1,62 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.llrbt_rotateright.specs use
+    Tree, black_height, empty, fix1, fix2, fix3, fixup, flip, is_bst, is_llrbt, is_node, left, lift, meet, mem, node, red, red_props, right, rot_left, rot_right, size, toggle, val
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+pub mod Lemmas
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Rattle.llrbt_rotateright.crate.needs use fixup_rotate_right-returns-clause-is_node-goal, fixup_rotate_right-returns-clause-has_right-goal, fixup_rotate_right-returns-clause-is_bst-goal, fixup_rotate_right-returns-clause-view-goal, fixup_rotate_right-returns-clause-black_height-goal, fixup_rotate_right-returns-clause-color-goal, fixup_rotate_right-returns-clause-right_red-goal
+from Rattle.llrbt_rotateright.crate.proofs.Lemmas use rotated
+from Rattle.llrbt_common.specs.Lemmas.Tree use bh-rot_right, bst-rot_right, same-rot_right
+
+pub fixup_rotate_right-returns-clause-is_node {𝓁} : fixup_rotate_right-returns-clause-is_node-goal {𝓁}
+fixup_rotate_right-returns-clause-is_node known =
+  let e = known.rot_right_tree.ensures.is in
+  subst is_node (sym e) (rotated known.args.node known.requires.child).0
+
+pub fixup_rotate_right-returns-clause-has_right {𝓁} : fixup_rotate_right-returns-clause-has_right-goal {𝓁}
+fixup_rotate_right-returns-clause-has_right known =
+  let e = known.rot_right_tree.ensures.is in
+  subst (λ t. is_node (right t)) (sym e) (rotated known.args.node known.requires.child).1
+
+pub fixup_rotate_right-returns-clause-is_bst {𝓁} : fixup_rotate_right-returns-clause-is_bst-goal {𝓁}
+fixup_rotate_right-returns-clause-is_bst known =
+  let e = known.rot_right_tree.ensures.is in
+  subst is_bst (sym e) (bst-rot_right known.args.node known.requires.is_bst)
+
+pub fixup_rotate_right-returns-clause-view {𝓁} : fixup_rotate_right-returns-clause-view-goal {𝓁}
+fixup_rotate_right-returns-clause-view known =
+  let e = known.rot_right_tree.ensures.is in
+  subst (λ t. (x : ℕ) → (mem x t → mem x known.args.node) × (mem x known.args.node → mem x t)) (sym e) (same-rot_right known.args.node)
+
+pub fixup_rotate_right-returns-clause-black_height {𝓁} : fixup_rotate_right-returns-clause-black_height-goal {𝓁}
+fixup_rotate_right-returns-clause-black_height known =
+  let e = known.rot_right_tree.ensures.is in
+  ap black_height e ∙ bh-rot_right known.args.node known.requires.child_red
+
+pub fixup_rotate_right-returns-clause-color {𝓁} : fixup_rotate_right-returns-clause-color-goal {𝓁}
+fixup_rotate_right-returns-clause-color known =
+  let e = known.rot_right_tree.ensures.is in
+  ap red e ∙ (rotated known.args.node known.requires.child).2
+
+pub fixup_rotate_right-returns-clause-right_red {𝓁} : fixup_rotate_right-returns-clause-right_red-goal {𝓁}
+fixup_rotate_right-returns-clause-right_red known =
+  let e = known.rot_right_tree.ensures.is in
+  ap (λ t. red (right t)) e ∙ (rotated known.args.node known.requires.child).3

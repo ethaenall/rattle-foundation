@@ -1,0 +1,281 @@
+from Rattle.common.specs.Lemmas.Shared use M, Mat, Row, Sq, dec-lt, get-gor, gor-get, gor-last, gor-set-other, gor-set-same, rweight, upd, upd-other, upd-same, upd-sq
+from Rattle.edmond_karp.specs use CG, well_formed, has_capacity, capacities_bounded, FlowMap, sum_below, has_max_flow_of_value
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append, length-set
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+from Rattle.edmond_karp.crate.proofs.Theory use cap, Uniq, uniq-tail, rweight-found, cap-bounds
+from Rattle.edmond_karp.crate.proofs.Sums use sum-ext, sum-point, sum-bound, sum-nonneg
+
+abbrev pub rs : Mat → ℕ → ℕ → ℤ
+rs r n u = sum_below n (λ v. M r u v)
+
+abbrev pub cs : CG → ℕ → ℕ → ℤ
+cs g n u = sum_below n (λ v. cap g u v)
+
+abbrev pub St : CG → ℕ → Mat → Type 0
+St g n r = Sq r n × ((u v : ℕ) → u < n → v < n → pos 0 ≤ℤ M r u v)
+    × ((u v : ℕ) → u < n → v < n → M r u v +ℤ M r v u ≡ cap g u v +ℤ cap g v u)
+
+abbrev pub Run : CG → ℕ → ℕ → ℕ → Mat → ℤ → ℕ → Type 0
+Run g n s t r value rounds = St g n r
+    × ((x : ℕ) → x < n → x ≢ s → x ≢ t → rs r n x ≡ cs g n x)
+    × (rs r n s +ℤ value ≡ cs g n s)
+    × (pos rounds ≤ℤ value) × (pos 0 ≤ℤ value)
+
+abbrev pub Cut : ℕ → ℕ → ℕ → Mat → Type 0
+Cut n s t r = (S : ℕ → Bool) × (S s ≡ true) × (S t ≡ false)
+    × ((u v : ℕ) → u < n → v < n → S u ≡ true → S v ≡ false → M r u v ≡ pos 0)
+
+-- breadth-first search. parent v = n means not reached.
+abbrev pub P : List ℕ → ℕ → ℕ → ℕ
+P par n v = get_or par v n
+
+abbrev pub L : List ℕ → ℕ → ℕ
+L lvl v = get_or lvl v 0
+
+abbrev pub unv : ℕ → List ℕ → ℕ
+unv n [] = 0
+unv n (e ∷ rest) = cond (eqb e n) 1 0 + unv n rest
+
+abbrev pub BInv : ℕ → ℕ → Mat → List ℕ → List ℕ → List ℕ → ℕ → Type 0
+BInv n s r par lvl queue head =
+    (length par ≡ n) × (length lvl ≡ n) × (P par n s ≡ s) × (L lvl s ≡ 0)
+  × ((v : ℕ) → v < n → v ≢ s → P par n v ≢ n →
+        (P par n v < n) × (P par n (P par n v) ≢ n) × (L lvl v ≡ L lvl (P par n v) + 1) × (pos 1 ≤ℤ M r (P par n v) v))
+  × ((v : ℕ) → v < n → P par n v ≢ n → L lvl v < length queue)
+  × ((i x : ℕ) → get_elem? queue i ≡ Some x → (x < n) × (P par n x ≢ n))
+  × ((v : ℕ) → v < n → P par n v ≢ n → (i : ℕ) × (get_elem? queue i ≡ Some v))
+  × ((i x y : ℕ) → i < head → get_elem? queue i ≡ Some x → y < n → pos 1 ≤ℤ M r x y → P par n y ≢ n)
+  × (unv n par + length queue ≡ n) × (head ≤ length queue)
+
+-- the path from v back to s along parents, every edge of it with residue at least d
+abbrev pub Ch : Mat → ℕ → List ℕ → ℕ → ℤ → ℕ → ℕ → Type 0
+Ch r n par s d zero v = (v ≡ s)
+Ch r n par s d (suc k) v = (v ≢ s) × (d ≤ℤ M r (P par n v) v) × Ch r n par s d k (P par n v)
+
+pub upd-rs : (r : Mat) (n : ℕ) → Sq r n → (u v : ℕ) (x : ℤ) → u < n → v < n → (a : ℕ)
+    → rs (upd r u v x) n a ≡ rs r n a +ℤ cond (eqb a u) (x -ℤ M r u v) (pos 0)
+upd-rs r n sq u v x l lv a =
+  elim (same_or_not a u) [
+    inl q ↦
+      let p = sum-point n (λ b. M r u b) (λ b. M (upd r u v x) u b) v lv
+                (λ b bl ne. sym (upd-other r n sq u v x l lv u b (λ _ e. ne e))) in
+      let s = upd-same r n sq u v x l lv in
+      grind (q, p, s)
+  | inr na ↦
+      let e : rs r n a ≡ rs (upd r u v x) n a = sum-ext n (λ b. M r a b) (λ b. M (upd r u v x) a b)
+                (λ b bl. sym (upd-other r n sq u v x l lv a b (λ q _. na q))) in
+      grind (e, na) ]
+
+pub ch-mono : (r r' : Mat) (n : ℕ) (par lvl : List ℕ) (s : ℕ) (d : ℤ)
+    → ((v : ℕ) → v < n → v ≢ s → P par n v ≢ n →
+          (P par n v < n) × (P par n (P par n v) ≢ n) × (L lvl v ≡ L lvl (P par n v) + 1))
+    → (k v : ℕ) → v < n → P par n v ≢ n → L lvl v ≡ k
+    → ((x : ℕ) → x < n → x ≢ s → P par n x ≢ n → L lvl x ≤ k → d ≤ℤ M r (P par n x) x → d ≤ℤ M r' (P par n x) x)
+    → Ch r n par s d k v → Ch r' n par s d k v
+ch-mono r r' n par lvl s d tr zero v vl vis lv keep c = c
+ch-mono r r' n par lvl s d tr (suc k) v vl vis lv keep c =
+  let t = tr v vl c.0 vis in
+  ( c.0
+  , keep v vl c.0 vis (grind (lv)) c.1
+  , ch-mono r r' n par lvl s d tr k (P par n v) t.0 t.1 (grind (lv, t.2))
+      (λ x xl ns xv le h. keep x xl ns xv (grind (le)) h) c.2 )
+
+-- both residues of one edge of the path change
+pub push-step : (g : CG) (r : Mat) (n s q w : ℕ) (d : ℤ) → St g n r → q < n → w < n → q ≢ w
+    → pos 0 ≤ℤ d → d ≤ℤ M r q w
+    → (r' : Mat) → r' ≡ upd (upd r q w (M r q w -ℤ d)) w q (M r w q +ℤ d)
+    → St g n r'
+      × ((x : ℕ) → rs r' n x ≡ rs r n x +ℤ cond (eqb x w) d (pos 0) -ℤ cond (eqb x q) d (pos 0))
+      × ((a b : ℕ) → (a ≡ q → b ≡ w → ⊥) → (a ≡ w → b ≡ q → ⊥) → M r' a b ≡ M r a b)
+push-step g r n s q w d st ql wl ne d0 dle r' er =
+  let r1 = upd r q w (M r q w -ℤ d) in
+  let r2 = upd r1 w q (M r w q +ℤ d) in
+  let sq1 : Sq r1 n = upd-sq r n st.0 q w (M r q w -ℤ d) ql in
+  let sq2 : Sq r2 n = upd-sq r1 n sq1 w q (M r w q +ℤ d) wl in
+  let other : (a b : ℕ) → (a ≡ q → b ≡ w → ⊥) → (a ≡ w → b ≡ q → ⊥) → M r2 a b ≡ M r a b = λ a b n1 n2.
+    upd-other r1 n sq1 w q (M r w q +ℤ d) wl ql a b n2 ∙ upd-other r n st.0 q w (M r q w -ℤ d) ql wl a b n1 in
+  let atwq : M r2 w q ≡ M r w q +ℤ d = upd-same r1 n sq1 w q (M r w q +ℤ d) wl ql in
+  let r1wq : M r1 w q ≡ M r w q = upd-other r n st.0 q w (M r q w -ℤ d) ql wl w q (λ e _. ne (sym e)) in
+  let atqw : M r2 q w ≡ M r q w -ℤ d =
+    upd-other r1 n sq1 w q (M r w q +ℤ d) wl ql q w (λ e _. ne e) ∙ upd-same r n st.0 q w (M r q w -ℤ d) ql wl in
+  let kind : (a b : ℕ) → ((a ≡ q) × (b ≡ w)) ⊎ (((a ≡ w) × (b ≡ q)) ⊎ ((a ≡ q → b ≡ w → ⊥) × (a ≡ w → b ≡ q → ⊥))) = λ a b.
+    elim (same_or_not a q) [
+      inl aq ↦ elim (same_or_not b w) [
+        inl bw ↦ inl (aq, bw)
+      | inr nb ↦ inr (inr ((λ _ e. nb e), (λ e _. absurd (ne (grind (e, aq)))))) ]
+    | inr na ↦ elim (same_or_not a w) [
+        inl aw ↦ elim (same_or_not b q) [
+          inl bq ↦ inr (inl (aw, bq))
+        | inr nb ↦ inr (inr ((λ e _. na e), (λ _ e. nb e))) ]
+      | inr nw ↦ inr (inr ((λ e _. na e), (λ e _. nw e))) ] ] in
+  let nonneg : (a b : ℕ) → a < n → b < n → pos 0 ≤ℤ M r2 a b = λ a b al bl.
+    elim (kind a b) [
+      inl c ↦ grind (c.0, c.1, atqw, dle)
+    | inr rest ↦ elim rest [
+        inl c ↦ grind (c.0, c.1, atwq, st.1 w q wl ql, d0)
+      | inr c ↦ grind (other a b c.0 c.1, st.1 a b al bl) ] ] in
+  let skew : (a b : ℕ) → a < n → b < n → M r2 a b +ℤ M r2 b a ≡ cap g a b +ℤ cap g b a = λ a b al bl.
+    elim (kind a b) [
+      inl c ↦
+        let e1 : M r2 a b ≡ M r q w -ℤ d = grind (c.0, c.1, atqw) in
+        let e2 : M r2 b a ≡ M r w q +ℤ d = grind (c.0, c.1, atwq) in
+        grind (e1, e2, c.0, c.1, st.2 q w ql wl)
+    | inr rest ↦ elim rest [
+        inl c ↦
+          let e1 : M r2 a b ≡ M r w q +ℤ d = grind (c.0, c.1, atwq) in
+          let e2 : M r2 b a ≡ M r q w -ℤ d = grind (c.0, c.1, atqw) in
+          grind (e1, e2, c.0, c.1, st.2 w q wl ql)
+      | inr c ↦
+          let e1 = other a b c.0 c.1 in
+          let e2 = other b a (λ x y. c.1 y x) (λ x y. c.0 y x) in
+          grind (e1, e2, st.2 a b al bl) ] ] in
+  let sums : (x : ℕ) → rs r2 n x ≡ rs r n x +ℤ cond (eqb x w) d (pos 0) -ℤ cond (eqb x q) d (pos 0) = λ x.
+    let a = upd-rs r1 n sq1 w q (M r w q +ℤ d) wl ql x in
+    let b = upd-rs r n st.0 q w (M r q w -ℤ d) ql wl x in
+    grind (a, b, r1wq) in
+  let st2 : St g n r2 = (sq2, nonneg, skew) in
+  ( rw er st2, λ x. rw er (sums x), λ a b n1 n2. rw er (other a b n1 n2) )
+
+pub at-last : (l : List ℕ) (x : ℕ) → get_elem? (l ++ [ x ]) (length l) ≡ Some x
+at-last [] x = grind
+at-last (a ∷ r) x = grind (at-last r x)
+
+-- breadth-first search
+pub unv-set : (n : ℕ) (par : List ℕ) (y x : ℕ) → get_elem? par y ≡ Some n → x ≢ n → unv n (set par y x) + 1 ≡ unv n par
+unv-set n [] y x h ne = absurd (grind (at_bound [] y h))
+unv-set n (e ∷ rest) zero x h ne = grind (h, ne)
+unv-set n (e ∷ rest) (suc y) x h ne = grind (unv-set n rest y x (grind (h)) ne)
+
+pub unv-all : (n : ℕ) (par : List ℕ) → ((i v : ℕ) → get_elem? par i ≡ Some v → v ≡ n) → unv n par ≡ length par
+unv-all n [] h = refl
+unv-all n (e ∷ rest) h = grind (h 0 e refl, unv-all n rest (λ i v q. h (suc i) v q))
+
+pub bfs-init : (n s : ℕ) (r : Mat) (par lvl : List ℕ) → s < n → length par ≡ n → length lvl ≡ n
+    → ((i v : ℕ) → get_elem? par i ≡ Some v → v ≡ n) → ((i v : ℕ) → get_elem? lvl i ≡ Some v → v ≡ 0)
+    → BInv n s r (set par s s) lvl ([] ++ [ s ]) 0
+bfs-init n s r par lvl sl lp ll ap0 al0 =
+  let spl : s < length par = grind (sl, lp) in
+  let par' = set par s s in
+  let sn : s ≢ n = λ q. absurd (grind (q, sl)) in
+  let others : (v : ℕ) → v < n → v ≢ s → P par' n v ≡ n = λ v vl ne.
+    let g = get-gor par v n (grind (vl, lp)) in
+    grind (gor-set-other par s v s n spl ne, ap0 v (get_or par v n) g) in
+  let vis : (v : ℕ) → v < n → P par' n v ≢ n → v ≡ s = λ v vl h.
+    elim (same_or_not v s) [ inl q ↦ q | inr ne ↦ absurd (h (others v vl ne)) ] in
+  let ps : P par' n s ≡ s = gor-set-same par s s n spl in
+  let l0 : L lvl s ≡ 0 =
+    let g = get-gor lvl s 0 (grind (sl, ll)) in al0 s (get_or lvl s 0) g in
+  let un : unv n par' + 1 ≡ n =
+    let g = get-gor par s n spl in
+    let gn : get_elem? par s ≡ Some n = grind (g, ap0 s (get_or par s n) g) in
+    grind (unv-set n par s s gn sn, unv-all n par ap0, lp) in
+  let q1 : (i x : ℕ) → get_elem? ([] ++ [ s ]) i ≡ Some x → x ≡ s = λ i x h.
+    let h' : get_elem? [ s ] i ≡ Some x = grind (h) in
+    go i x h' in
+  ( grind (length-set par s s, lp), ll, ps, l0
+  , (λ v vl ne h. absurd (ne (vis v vl h)))
+  , (λ v vl h. grind (vis v vl h, l0))
+  , (λ i x h. let q = q1 i x h in (grind (q, sl), grind (q, ps, sn)))
+  , (λ v vl h. (0, grind (vis v vl h)))
+  , (λ i x y lt. absurd omega)
+  , grind (un)
+  , omega )
+  where
+    go : (i x : ℕ) → get_elem? [ s ] i ≡ Some x → x ≡ s
+    go zero x h = grind (h)
+    go (suc i) x h = absurd (grind (at_bound [ s ] (suc i) h))
+
+pub bfs-push : (n s : ℕ) (r : Mat) (par lvl queue : List ℕ) (head x y : ℕ) → s < n → BInv n s r par lvl queue head
+    → head < length queue → x < n → P par n x ≢ n → y < n → P par n y ≡ n → pos 1 ≤ℤ M r x y
+    → BInv n s r (set par y x) (set lvl y (L lvl x + 1)) (queue ++ [ y ]) head
+      × (P (set par y x) n x ≢ n)
+      × ((w : ℕ) → w < y + 1 → (w < y → pos 1 ≤ℤ M r x w → P par n w ≢ n) → pos 1 ≤ℤ M r x w → P (set par y x) n w ≢ n)
+bfs-push n s r par lvl queue head x y sl b hl xl xv yl yv e1 =
+  let lp = b.0 in
+  let ll = b.1 in
+  let ypl : y < length par = grind (yl, lp) in
+  let yll : y < length lvl = grind (yl, ll) in
+  let par' = set par y x in
+  let lvl' = set lvl y (L lvl x + 1) in
+  let xn : x ≢ n = λ q. absurd (grind (q, xl)) in
+  let sn : s ≢ n = λ q. absurd (grind (q, sl)) in
+  let ys : y ≢ s = λ q. absurd (sn (grind (q, yv, b.2))) in
+  let xy : x ≢ y = λ q. absurd (xv (grind (q, yv))) in
+  let paty : P par' n y ≡ x = gor-set-same par y x n ypl in
+  let pat : (v : ℕ) → v ≢ y → P par' n v ≡ P par n v = λ v ne. gor-set-other par y v x n ypl ne in
+  let laty : L lvl' y ≡ L lvl x + 1 = gor-set-same lvl y (L lvl x + 1) 0 yll in
+  let lat : (v : ℕ) → v ≢ y → L lvl' v ≡ L lvl v = λ v ne. gor-set-other lvl y v (L lvl x + 1) 0 yll ne in
+  let vis-ne : (v : ℕ) → P par n v ≢ n → v ≢ y = λ v h q. absurd (h (grind (q, yv))) in
+  let keep : (v : ℕ) → P par n v ≢ n → P par' n v ≢ n = λ v h e. h (sym (pat v (vis-ne v h)) ∙ e) in
+  let ynew : P par' n y ≢ n = λ e. xn (sym paty ∙ e) in
+  let qlen : length (queue ++ [ y ]) ≡ length queue + 1 = grind (length-append queue [ y ]) in
+  let qat : (i z : ℕ) → get_elem? (queue ++ [ y ]) i ≡ Some z → ((i < length queue) × (get_elem? queue i ≡ Some z)) ⊎ ((i ≡ length queue) × (z ≡ y)) =
+    λ i z h. elim (dec-lt i (length queue)) [
+        inl lt ↦ inl (lt, grind (at_front queue [ y ] i lt, h))
+      | inr ge ↦
+          let bnd : i < length (queue ++ [ y ]) = at_bound (queue ++ [ y ]) i h in
+          let ei : i ≡ length queue = grind (bnd, qlen, ge) in
+          let a : get_or (queue ++ [ y ]) i 0 ≡ z = gor-get (queue ++ [ y ]) i z 0 h in
+          inr (ei, grind (a, ei, gor-last queue y 0)) ] in
+  let qkeep : (i z : ℕ) → get_elem? queue i ≡ Some z → get_elem? (queue ++ [ y ]) i ≡ Some z = λ i z h.
+    let lt : i < length queue = at_bound queue i h in grind (at_front queue [ y ] i lt, h) in
+  let bx = b.5 x xl xv in
+  ( ( grind (length-set par y x, lp), grind (length-set lvl y (L lvl x + 1), ll)
+    , grind (pat s (λ q. absurd (ys (sym q))), b.2), grind (lat s (λ q. absurd (ys (sym q))), b.3)
+    , (λ v vl ne h. elim (same_or_not v y) [
+          inl q ↦
+            let pv : P par' n v ≡ x = grind (q, paty) in
+            ( grind (pv, xl), rw pv (keep x xv)
+            , grind (q, pv, laty, lat x xy), grind (q, pv, e1) )
+        | inr ny ↦
+            let pv : P par' n v ≡ P par n v = pat v ny in
+            let h0 : P par n v ≢ n = λ e. h (pv ∙ e) in
+            let tr = b.4 v vl ne h0 in
+            let py : P par n v ≢ y = vis-ne (P par n v) tr.1 in
+            ( grind (pv, tr.0), rw pv (keep (P par n v) tr.1)
+            , grind (pv, lat v ny, lat (P par n v) py, tr.2), grind (pv, tr.3) ) ])
+    , (λ v vl h. elim (same_or_not v y) [
+          inl q ↦ grind (q, laty, bx, qlen)
+        | inr ny ↦
+            let h0 : P par n v ≢ n = λ e. h (pat v ny ∙ e) in
+            grind (lat v ny, b.5 v vl h0, qlen) ])
+    , (λ i z h. elim (qat i z h) [
+          inl c ↦ let o = b.6 i z c.1 in (o.0, keep z o.1)
+        | inr c ↦ (grind (c.1, yl), rw c.1 ynew) ])
+    , (λ v vl h. elim (same_or_not v y) [
+          inl q ↦ (length queue, grind (q, at-last queue y))
+        | inr ny ↦
+            let h0 : P par n v ≢ n = λ e. h (pat v ny ∙ e) in
+            let o = b.7 v vl h0 in (o.0, qkeep o.0 v o.1) ])
+    , (λ i z w lt h wl m.
+          let il : i < length queue = grind (lt, b.10) in
+          let h0 : get_elem? queue i ≡ Some z = grind (at_front queue [ y ] i il, h) in
+          keep w (b.8 i z w lt h0 wl m))
+    , grind (unv-set n par y x (grind (get-gor par y n ypl, yv)) xn, b.9, qlen)
+    , grind (b.10, qlen) )
+  , keep x xv
+  , (λ w lt old m. elim (same_or_not w y) [
+        inl q ↦ rw q ynew
+      | inr ny ↦ keep w (old (grind (lt, ny)) m) ]) )
+
+pub rweight-take : (row : Row) → Uniq row → (i v : ℕ) (c : ℤ) → get_elem? row i ≡ Some (v, c) → (b : ℕ)
+    → rweight (take (i + 1) row) b ≡ cond (eqb v b) c (rweight (take i row) b)
+rweight-take [] uq i v c h b = absurd (grind (at_bound [] i h))
+rweight-take (e ∷ rest) uq zero v c h b = grind (h)
+rweight-take (e ∷ rest) uq (suc i) v c h b =
+  let ih = rweight-take rest (uniq-tail e rest uq) i v c h b in
+  let ne : e.0 ≢ v = uq 0 (suc i) e (v, c) refl h omega in
+  grind (ih, ne)

@@ -1,0 +1,11 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+sh_test(
+    name = "kernel_default_test",
+    size = "small",
+    srcs = ["kernel_default_test.sh"],
+    data = ["recheck.sh"],
+)

@@ -52,7 +52,7 @@ impl Future for Ready {
 impl Ready {
     fn forget(&mut self) {
         if let Some(key) = self.key.take() {
-            with_current(|core| core.reactor.borrow_mut().forget(key));
+            with_current(|core| core.reactor.borrow_mut().forget(self.fd, key));
         }
     }
 }
@@ -196,6 +196,11 @@ impl TcpStream {
 
     pub fn peer_addr(&self) -> io::Result<SocketAddr> {
         self.inner.peer_addr()
+    }
+
+    /// As `set_nodelay` of `std`.
+    pub fn set_nodelay(&self, nodelay: bool) -> io::Result<()> {
+        self.inner.set_nodelay(nodelay)
     }
 
     /// Reads what has arrived, waiting until something has; `Ok(0)` at

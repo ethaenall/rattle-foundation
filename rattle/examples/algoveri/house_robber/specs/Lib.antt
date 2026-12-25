@@ -1,0 +1,27 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub all_small : List ℕ → Type 0
+all_small nums = (i : ℕ) → (x : ℕ) → get_elem? nums i ≡ Some x → x ≤ 10000
+
+-- AlgoVeri house_robber, preamble. `get_or` gives 0 outside |nums|, as the benchmark's `if` does.
+abbrev pub total_loot : List ℕ → List ℕ → ℕ
+total_loot [] nums = 0
+total_loot (h ∷ rest) nums = get_or nums h 0 + total_loot rest nums
+
+-- Each house is one of the street, and the next one is at least two further on.
+abbrev pub is_valid_robbery : List ℕ → ℕ → Type 0
+is_valid_robbery houses len =
+    ((i a : ℕ) → get_elem? houses i ≡ Some a → a < len)
+    × ((i a b : ℕ) → get_elem? houses i ≡ Some a → get_elem? houses (suc i) ≡ Some b → a + 2 ≤ b)

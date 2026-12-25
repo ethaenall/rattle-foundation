@@ -1,0 +1,27 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.unionfind_find.crate.given use find-given
+from Rattle.uf_common.specs use valid, spec_find
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub find {𝓁} : find-given {𝓁, _}
+find = record {
+  loop-uf = λ now. valid now.uf.old.parent now.uf.old.rank
+    × (length now.uf.old.parent ≡ length now.args.uf.old.parent) × (now.x < length now.uf.old.parent)
+    × ((j : ℕ) → j < length now.uf.old.parent → spec_find now.uf.old.parent j ≡ spec_find now.args.uf.old.parent j)
+    × (spec_find now.uf.old.parent now.x ≡ spec_find now.args.uf.old.parent now.args.i);
+  loop-uf-measure = λ now. length now.uf.parent - get_or now.uf.rank now.x 0;
+}

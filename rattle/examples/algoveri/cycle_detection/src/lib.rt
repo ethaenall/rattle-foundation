@@ -1,0 +1,66 @@
+ghost { from native.List use get_elem? as item_at };
+
+/// Does some out-neighbor of `u` have its flag set?
+#[total]
+fn any_next(adj: &[Vec<usize>], w: &[bool], u: usize) -> bool
+    requires wf { specs.well_formed adj.now }
+    requires same_len { length w.now ≡ length adj.now }
+    requires u_in { u < length adj.now }
+    ensures decides {
+        (result ≡ true) ↔ ((row : List ℕ) × (item_at adj.now u ≡ Some row) × (i : ℕ) × (v : ℕ) × (item_at row i ≡ Some v) × (item_at w.now v ≡ Some true))
+    }
+{
+    let row = &adj[u];
+    let mut i = 0;
+    while i < row.len() {
+        if w[row[i]] {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Is some flag set?
+#[total]
+fn any_true(w: &[bool]) -> bool
+    ensures decides { (result ≡ true) ↔ ((u : ℕ) × (item_at w.now u ≡ Some true)) }
+{
+    let mut u = 0;
+    while u < w.len() {
+        if w[u] {
+            return true;
+        }
+        u += 1;
+    }
+    false
+}
+
+/// A graph has a cycle exactly when it has a walk of n edges: n + 1 nodes among n places repeat one.
+/// `w[u]` says that a walk with `k` edges starts at `u`.
+#[total]
+pub fn has_cycle(adj: &[Vec<usize>]) -> bool
+    requires wf { specs.well_formed adj.now }
+    ensures matches_spec { (result ≡ true) ↔ specs.graph_has_cycle adj.now }
+{
+    let n = adj.len();
+    let mut w: Vec<bool> = Vec::new();
+    let mut u = 0;
+    while u < n {
+        w.push(true);
+        u += 1;
+    }
+    let mut k = 0;
+    while k < n {
+        let mut next: Vec<bool> = Vec::new();
+        let mut v = 0;
+        while v < n {
+            let b = any_next(adj, &w, v);
+            next.push(b);
+            v += 1;
+        }
+        w = next;
+        k += 1;
+    }
+    any_true(&w)
+}

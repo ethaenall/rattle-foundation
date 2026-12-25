@@ -1,0 +1,102 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub mod Lemmas
+
+-- AlgoVeri's byte trie. `Trie` is `Option<Node>`: `empty` is None, `node is_end children` a Node.
+-- The vector of children is a `Forest`, AnTT's copy of a list of tries. The view is `contains key trie`.
+mutual
+  pub data Trie : Type 0 where
+    empty : Trie
+    node : Bool → Forest → Trie
+
+  pub data Forest : Type 0 where
+    fnil : Forest
+    fcons : Trie → Forest → Forest
+
+abbrev pub forest : List Trie → Forest
+forest [] = fnil
+forest (x ∷ xs) = fcons x (forest xs)
+
+abbrev pub flen : Forest → ℕ
+flen fnil = 0
+flen (fcons _ xs) = suc (flen xs)
+
+abbrev pub at : Forest → ℕ → Trie
+at fnil _ = empty
+at (fcons x _) zero = x
+at (fcons _ xs) (suc n) = at xs n
+
+abbrev pub upd : Forest → ℕ → Trie → Forest
+upd fnil _ _ = fnil
+upd (fcons _ xs) zero y = fcons y xs
+upd (fcons x xs) (suc n) y = fcons x (upd xs n y)
+
+-- 256 absent children
+abbrev pub blanks : ℕ → List Trie
+blanks zero = []
+blanks (suc n) = empty ∷ blanks n
+
+abbrev pub blank : Forest
+blank = forest (blanks 256)
+
+abbrev pub contains : List ℕ → Trie → Bool
+contains _ empty = false
+contains [] (node e _) = e
+contains (c ∷ s) (node _ f) = contains s (at f c)
+
+abbrev pub is_empty : Trie → Bool
+is_empty empty = true
+is_empty (node _ _) = false
+
+abbrev pub all_empty : Forest → Bool
+all_empty fnil = true
+all_empty (fcons x xs) = cond (is_empty x) (all_empty xs) false
+
+-- a node that marks no key and has no child
+abbrev pub useless : Trie → Bool
+useless empty = false
+useless (node e f) = cond e false (all_empty f)
+
+-- well_formed: 256 slots, every child well formed and not useless
+abbrev mutual
+  pub wf : Trie → Type 0
+  wf empty = ⊤
+  wf (node _ f) = (flen f ≡ 256) × wfs f
+
+  pub wfs : Forest → Type 0
+  wfs fnil = ⊤
+  wfs (fcons x xs) = wf x × (useless x ≡ false) × wfs xs
+
+-- opt_well_formed
+abbrev pub valid : Trie → Type 0
+valid t = wf t × (useless t ≡ false)
+
+abbrev pub prune : Trie → Trie
+prune t = cond (useless t) empty t
+
+abbrev mutual
+  pub size : Trie → ℕ
+  size empty = 0
+  size (node _ f) = sizes f + 1
+
+  pub sizes : Forest → ℕ
+  sizes fnil = 0
+  sizes (fcons x xs) = size x + sizes xs + 1
+
+abbrev pub eql : List ℕ → List ℕ → Bool
+eql [] [] = true
+eql (a ∷ x) (b ∷ y) = cond (eqb a b) (eql x y) false
+eql [] (_ ∷ _) = false
+eql (_ ∷ _) [] = false

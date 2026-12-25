@@ -1,12 +1,23 @@
 //! What a server answers to a `ClientHello`, as a function: the parsed hello and the server's policy in, the
 //! choice (or a refusal with its alert) out. No I/O, no state, no randomness.
 //!
-//! The server of this stack speaks one thing: TLS 1.3 (RFC 9846) with `TLS_CHACHA20_POLY1305_SHA256` (0x1303),
-//! the group X25519 (0x001d), and one signature algorithm that the caller names in [`Policy`] (the one its
-//! `Signer` makes; `ecdsa_secp256r1_sha256`, 0x0403, is the one that `crypto` has). There is no PSK, no 0-RTT
-//! and no client authentication, so `pre_shared_key`, `psk_key_exchange_modes` and `early_data` are ignored
-//! (section 4.2.9: a server may ignore a PSK), and no cookie is sent: this version of the module never asks a
-//! client for one.
+//! The server of this stack speaks TLS 1.3 (RFC 9846) with the suites [`CIPHER_SUITES`], the group X25519
+//! (0x001d), and one signature algorithm that the caller names in [`Policy`] (the one its `Signer` makes;
+//! `ecdsa_secp256r1_sha256`, 0x0403, is the one that `crypto` has). There is no PSK, no 0-RTT and no client
+//! authentication, so `pre_shared_key`, `psk_key_exchange_modes` and `early_data` are ignored (section 4.2.9: a
+//! server may ignore a PSK): `common` below does not read them, and `connection` writes its `ServerHello` with
+//! `pre_shared_key: None` and sends no `NewSessionTicket`, so there is no ticket or early data that could be
+//! taken under another suite. No cookie is sent: this version of the module never asks a client for one.
+//!
+//! # The suite
+//!
+//! The order is the server's, fixed: `TLS_CHACHA20_POLY1305_SHA256` (0x1303) if the client offers it, else
+//! `TLS_AES_128_GCM_SHA256` (0x1301). Of the first's records the nonce, header,
+//! counter and AEAD are proved, and it is about ten times as fast here (our
+//! AES and GHASH use no special instructions and no tables, to take constant time); the second is the one that
+//! section 9.1 makes a MUST, and some clients offer no ChaCha20 (Windows' own, whose `curl` offers 0x1302 and
+//! 0x1301). The suite of a `HelloRetryRequest` is that of the `ServerHello` after it (section 4.1.4): both come
+//! from [`cipher_suite`], and the second hello must offer the suites of the first, to the byte.
 //!
 //! * [`first_hello`] answers the first `ClientHello` of a connection: [`Outcome::Proceed`] with what to put into
 //!   the `ServerHello` and the rest of the flight, [`Outcome::Retry`] with the group for a `HelloRetryRequest`
@@ -30,7 +41,7 @@
 //! | no `supported_versions` with 0x0304 | `protocol_version` | 4.2.1, 4.3.1 |
 //! | first only: has a `cookie` | `illegal_parameter` (a choice: the RFC names no alert) | 4.3.2 |
 //! | no `signature_algorithms`, `supported_groups` or `key_share`, even with a PSK | `missing_extension` | 9.2 |
-//! | cipher suite 0x1303 not offered | `handshake_failure` | 4.2.1 |
+//! | neither 0x1303 nor 0x1301 offered | `handshake_failure` | 4.2.1 |
 //! | X25519 not in `supported_groups` | `handshake_failure` | 4.2.1 |
 //! | our signature algorithm not in `signature_algorithms` | `handshake_failure` | 4.2.1, 4.3.3 |
 //! | ALPN offered, our list is not empty and none of ours is in it | `no_application_protocol` | RFC 7301 3.2 |
@@ -52,8 +63,10 @@ use crate::client_hello::ClientHello;
 use crate::error::{AlertDescription, Error, Result};
 use crate::extension::{types, KeyShareEntry, KeyShares};
 
-/// `TLS_CHACHA20_POLY1305_SHA256`, the one suite of this server (RFC 9846 appendix B.4).
+/// `TLS_CHACHA20_POLY1305_SHA256`, the suite that this server prefers (RFC 9846 appendix B.4).
 pub const CIPHER_SUITE: u16 = 0x1303;
+/// The suites of this server, the one it prefers first (see the module doc).
+pub const CIPHER_SUITES: [u16; 2] = [CIPHER_SUITE, 0x1301];
 /// X25519, the one group (RFC 9846 section 4.2.7).
 pub const GROUP: u16 = 0x001d;
 /// The length of an X25519 public value.
@@ -103,8 +116,13 @@ fn refuse(alert: AlertDescription, reason: &'static str) -> Error {
     Error::new(alert, reason)
 }
 
+/// The suite for a hello: the first of ours that it offers.
+pub fn cipher_suite(hello: &ClientHello<'_>) -> Option<u16> {
+    CIPHER_SUITES.into_iter().find(|suite| hello.cipher_suites.contains(*suite))
+}
+
 /// The decisions that both hellos have in common. Gives the key shares for the caller to look at.
-type Found<'a> = (KeyShares<'a>, Option<&'a [u8]>);
+type Found<'a> = (KeyShares<'a>, u16, Option<&'a [u8]>);
 
 fn common<'a>(hello: &ClientHello<'a>, policy: &Policy<'_>) -> Result<Found<'a>> {
     if !hello.offers_tls13() {
@@ -114,16 +132,16 @@ fn common<'a>(hello: &ClientHello<'a>, policy: &Policy<'_>) -> Result<Found<'a>>
     let signatures = hello.signature_algorithms.ok_or_else(|| missing("no signature_algorithms"))?;
     let groups = hello.supported_groups.ok_or_else(|| missing("no supported_groups"))?;
     let shares = hello.key_shares.ok_or_else(|| missing("no key_share"))?;
-    if !hello.cipher_suites.contains(CIPHER_SUITE) {
+    let Some(suite) = cipher_suite(hello) else {
         return Err(refuse(AlertDescription::HandshakeFailure, "no cipher suite in common"));
-    }
+    };
     if !groups.contains(GROUP) {
         return Err(refuse(AlertDescription::HandshakeFailure, "no group in common"));
     }
     if !signatures.contains(policy.signature_algorithm) {
         return Err(refuse(AlertDescription::HandshakeFailure, "no signature algorithm in common"));
     }
-    Ok((shares, select_alpn(hello, policy)?))
+    Ok((shares, suite, select_alpn(hello, policy)?))
 }
 
 /// The first protocol of the policy that the client offered (the server's preference decides).
@@ -144,12 +162,13 @@ fn choice<'a>(
     hello: &ClientHello<'a>,
     policy: &Policy<'_>,
     share: &[u8],
+    cipher_suite: u16,
     alpn: Option<&'a [u8]>,
 ) -> Result<Choice<'a>> {
     let share: [u8; SHARE_LEN] =
         share.try_into().map_err(|_| refuse(AlertDescription::IllegalParameter, "an X25519 share is not 32 bytes"))?;
     Ok(Choice {
-        cipher_suite: CIPHER_SUITE,
+        cipher_suite,
         group: GROUP,
         share,
         signature_algorithm: policy.signature_algorithm,
@@ -163,9 +182,9 @@ pub fn first_hello<'a>(hello: &ClientHello<'a>, policy: &Policy<'_>) -> Result<O
     if hello.offers_tls13() && hello.cookie.is_some() {
         return Err(refuse(AlertDescription::IllegalParameter, "a cookie in a first ClientHello"));
     }
-    let (shares, alpn) = common(hello, policy)?;
+    let (shares, suite, alpn) = common(hello, policy)?;
     match shares.find(GROUP) {
-        Some(KeyShareEntry { key_exchange, .. }) => Ok(Outcome::Proceed(choice(hello, policy, key_exchange, alpn)?)),
+        Some(KeyShareEntry { key_exchange, .. }) => Ok(Outcome::Proceed(choice(hello, policy, key_exchange, suite, alpn)?)),
         None => Ok(Outcome::Retry(GROUP)),
     }
 }
@@ -174,10 +193,10 @@ pub fn first_hello<'a>(hello: &ClientHello<'a>, policy: &Policy<'_>) -> Result<O
 /// with `Outcome::Retry`.
 pub fn second_hello<'a>(first: &ClientHello<'_>, second: &ClientHello<'a>, policy: &Policy<'_>) -> Result<Choice<'a>> {
     same_but_the_share(first, second)?;
-    let (shares, alpn) = common(second, policy)?;
+    let (shares, suite, alpn) = common(second, policy)?;
     let mut entries = shares.iter();
     match (entries.next(), entries.next()) {
-        (Some(entry), None) if entry.group == GROUP => choice(second, policy, entry.key_exchange, alpn),
+        (Some(entry), None) if entry.group == GROUP => choice(second, policy, entry.key_exchange, suite, alpn),
         _ => Err(refuse(AlertDescription::IllegalParameter, "the second hello has not one share, for the group asked")),
     }
 }
@@ -387,8 +406,26 @@ mod tests {
     }
 
     #[test]
+    fn chacha20_is_taken_when_it_is_offered_and_aes_128_gcm_when_it_is_not() {
+        for (offered, taken) in [
+            (vec![0x13, 0x01, 0x13, 0x03], 0x1303),
+            (vec![0x13, 0x03, 0x13, 0x01], 0x1303),
+            (vec![0x13, 0x02, 0x13, 0x01], 0x1301),
+        ] {
+            let mut h = Hello::tls13();
+            h.suites = offered.clone();
+            h.remove(types::ALPN);
+            let message = h.message();
+            let hello = ClientHello::parse_message(&message).unwrap();
+            let policy = Policy { alpn: &[], signature_algorithm: SIGN };
+            let Ok(Outcome::Proceed(choice)) = first_hello(&hello, &policy) else { panic!("{offered:?}") };
+            assert_eq!(choice.cipher_suite, taken, "{offered:?}");
+        }
+    }
+
+    #[test]
     fn no_common_cipher_suite_is_handshake_failure() {
-        for suites in [vec![0x13, 0x01], vec![0x13, 0x02, 0xc0, 0x2f], vec![0x00, 0x2f]] {
+        for suites in [vec![0x13, 0x04], vec![0x13, 0x02, 0xc0, 0x2f], vec![0x00, 0x2f]] {
             let mut h = Hello::tls13();
             h.suites = suites;
             assert_eq!(first_h(&h), Err(A::HandshakeFailure));

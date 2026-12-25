@@ -1,0 +1,812 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.llrbt_delete.specs use
+    Tree, black_height, empty, fix1, fix2, fix3, fixup, flip, is_bst, is_llrbt, is_node, left, lift, meet, mem, node, red, red_props, right, rot_left, rot_right, size, toggle, val, balance_right, delete_post, delete_pre, is_empty, lean, mrl, mrr, paint, prep, prep_right, set_right
+from Rattle.llrbt_common.specs.Lemmas.Tree use
+    deceq, split, not-red, meet-nz, lift-nz, lift-back, Same, same-refl, same-trans, same-rot_left, same-rot_right, same-node, same-flip, same-fixup, bst-rot_left, bst-rot_right, bst-flip, bst-fixup, bh-rot_left, bh-rot_right, bh-flip, size-rot_left, size-rot_right, size-flip, eqb-true, eqb-false, ltb-true, ltb-false
+from Rattle.llrbt_common.specs.Lemmas.Fix use
+    cond-true, cond-false, fix1-black-right, fix1-red-left, fix1-rotates, fix2-noop, fix3-black-right, fix3-flips, fixup-is, fixup-noop, node-of-mem, Flipsafe, bh-fixup, safe-black-right, bst-left, bst-right
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff, ltb-eq-false_iff, ltb-eq-true_iff
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+abbrev pub Good : Tree → Tree → Type 0
+Good h r = red_props r × (red r ≡ true → (red h ≡ true) × (red (left r) ≡ false))
+
+abbrev pub Done : Tree → Tree → Type 0
+Done h u = Good h (fixup u) × Flipsafe u
+
+pub toggle-props : (t : Tree) → red_props t → red_props (toggle t)
+toggle-props empty h = h
+toggle-props (node v c l r) h = h
+
+pub toggled : (t : Tree) → red t ≡ true → red (toggle t) ≡ false
+toggled empty h = absurd (cc h)
+toggled (node v c l r) h = ap not h
+
+pub toggle-left : (t : Tree) → left (toggle t) ≡ left t
+toggle-left empty = refl
+toggle-left (node v c l r) = refl
+
+-- the fixups have nothing to do
+pub done-noop : (h : Tree) (y : ℕ) (d : Bool) (a b : Tree) → red_props a → red_props b → red b ≡ false
+    → (red a ≡ true → (red (left a) ≡ false) × (d ≡ false)) → (d ≡ true → red h ≡ true)
+    → Done h (node y d a b)
+done-noop h y d a b sa sb rb ra top =
+  let u = node y d a b in
+  let e : fixup u ≡ u = fixup-noop u rb (λ z. (ra z).0) in
+  let su : red_props u = (sa, sb, rb, (λ z. (ra z).0)) in
+  let gu : red u ≡ true → (red h ≡ true) × (red (left u) ≡ false) = λ t.
+    (top t, elim (split (red a)) [
+        inl z ↦ absurd (not-red d (ra z).1 t)
+      | inr z ↦ z ]) in
+  ( subst (Good h) (sym e) (su, gu)
+  , safe-black-right u (ap fix2 (fix1-black-right u rb) ∙ fix2-noop u (λ z. (ra z).0)) rb )
+
+-- two red children under a black node: flip_colors
+pub done-flip : (h : Tree) (y : ℕ) (a b : Tree) → red a ≡ true → red b ≡ true → red (left a) ≡ false
+    → red_props a → red_props b → red h ≡ true → Done h (node y false a b)
+done-flip h y a b ra rb la sa sb rh =
+  let u = node y false a b in
+  let v1 : fix1 u ≡ u = fix1-red-left u ra in
+  let v2 : fix2 u ≡ u = fix2-noop u (λ z. la) in
+  let v3 : fix3 u ≡ flip u = fix3-flips u ra rb in
+  let out = node y true (toggle a) (toggle b) in
+  let e : fixup u ≡ out = fixup-is u u u v1 v2 out v3 in
+  let na : red (toggle a) ≡ false = toggled a ra in
+  let su : red_props out =
+    (toggle-props a sa, toggle-props b sb, toggled b rb, (λ z. absurd (not-red (red (toggle a)) na z))) in
+  ( subst (Good h) (sym e) (su, (λ z. (rh, na)))
+  , (λ f g i. absurd (not-red (red (fix2 (fix1 u))) (ap (λ t. red (fix2 t)) v1 ∙ ap red v2) i)) )
+
+-- a black node with a black left child: rotate_left if the right child is red
+pub done-rotate : (h : Tree) (v : ℕ) (a b : Tree) → red a ≡ false → red_props a → red_props b
+    → (red b ≡ true → red (left b) ≡ false) → red b ≡ true → Done h (node v false a b)
+done-rotate h v a empty ra sa sb lb isred = absurd (cc isred)
+done-rotate h v a (node w cw p q) ra sa sb lb isred =
+  let u = node v false a (node w cw p q) in
+  let t = node w false (node v true a p) q in
+  let v1 : fix1 u ≡ t = fix1-rotates u isred ra in
+  let v2 : fix2 t ≡ t = fix2-noop t (λ z. ra) in
+  let qb : red q ≡ false = sb.2 in
+  let v3 : fix3 t ≡ t = fix3-black-right t qb in
+  let e : fixup u ≡ t = fixup-is u t t v1 v2 t v3 in
+  let pb : red p ≡ false = lb isred in
+  let su : red_props t =
+    ( (sa, sb.0, pb, (λ z. absurd (not-red (red a) ra z))), sb.1, qb, (λ z. ra) ) in
+  ( subst (Good h) (sym e) (su, (λ z. absurd (cc z)))
+  , (λ f g i. absurd (cc (sym (ap red (ap fix2 v1 ∙ v2)) ∙ i))) )
+
+-- what each step on the way down keeps
+abbrev pub Struct : Tree → Tree → Type 0
+Struct t u = Same t u × (is_bst t → is_bst u) × (black_height u ≡ black_height t) × (size u ≡ size t)
+
+pub done-lean : (h : Tree) (v : ℕ) (a b : Tree) → red a ≡ false → red_props a → red_props b
+    → (red b ≡ true → red (left b) ≡ false) → Done h (node v false a b)
+done-lean h v a b ra sa sb lb = elim (split (red b)) [
+    inr black ↦ done-noop h v false a b sa sb black (λ z. absurd (not-red (red a) ra z)) (λ t. absurd (cc t))
+  | inl isred ↦ done-rotate h v a b ra sa sb lb isred ]
+
+pub st-refl : (t : Tree) → Struct t t
+st-refl t = (same-refl t, (λ h. h), refl, refl)
+
+pub st-trans : (t u w : Tree) → Struct t u → Struct u w → Struct t w
+st-trans t u w p q = (same-trans t u w p.0 q.0, (λ h. q.1 (p.1 h)), q.2 ∙ p.2, q.3 ∙ p.3)
+
+pub st-flip : (t : Tree) → is_node (left t) → is_node (right t) → red (left t) ≡ not (red t) → red (right t) ≡ not (red t)
+    → Struct t (flip t)
+st-flip t a b c d = (same-flip t, bst-flip t, bh-flip t a b c d, size-flip t)
+
+pub st-rot_left : (t : Tree) → red (right t) ≡ true → Struct t (rot_left t)
+st-rot_left t a = (same-rot_left t, bst-rot_left t, bh-rot_left t a, size-rot_left t)
+
+pub st-rot_right : (t : Tree) → red (left t) ≡ true → Struct t (rot_right t)
+st-rot_right t a = (same-rot_right t, bst-rot_right t, bh-rot_right t a, size-rot_right t)
+
+pub st-right : (v : ℕ) (c : Bool) (a b b' : Tree) → Struct b b' → Struct (node v c a b) (node v c a b')
+st-right v c a b b' p =
+  ( same-node v c c a a b b' (same-refl a) p.0
+  , (λ h. bst-right v c c a b b' h (p.1 h.1.1) (λ x m. h.1.0 x ((p.0 x).0 m)))
+  , ap (λ z. lift c (meet (black_height a) z)) p.2
+  , ap (λ z. size a + z + 1) p.3 )
+
+-- what `prep` must establish before the recursion goes down
+abbrev pub Xor : Tree → Type 0
+Xor t = red_props t × (red t ≡ not (red (left t)))
+
+abbrev pub LComb : Tree → ℕ → Bool → Tree → Tree → Type 0
+LComb h y d a b = (a' : Tree) → Good a a' → Done h (node y d a' b)
+
+abbrev pub RComb : Tree → Bool → Tree → Tree → Type 0
+RComb h d a b = (v : ℕ) (b' : Tree) → Good b b' → Done h (node v d a b')
+
+abbrev pub Ready : Tree → ℕ → Tree → Type 0
+Ready h k empty = ⊥
+Ready h k (node y d a b) =
+  (k < y → Xor a × LComb h y d a b)
+  × (y ≤ k → is_empty b ≡ false → (Xor b ⊎ (lean b × (y < k) × (val b ≤ k))) × RComb h d a b)
+  × (y ≤ k → is_empty b ≡ true → (a ≡ empty) × (d ≡ true))
+
+abbrev pub Prepared : Tree → ℕ → Tree → Type 0
+Prepared h k t = Struct h t × Ready h k t
+
+-- heights
+pub kids : (v : ℕ) (c : Bool) (l r : Tree) → (black_height (node v c l r) ≡ 0 → ⊥)
+    → (black_height l ≡ black_height r) × (black_height l ≡ 0 → ⊥)
+kids v c l r h =
+  let m = meet-nz (black_height l) (black_height r) (lift-back c (meet (black_height l) (black_height r)) h) in
+  (m.0, m.1)
+
+pub not-one : (m : ℕ) → lift false m ≡ 1 → ⊥
+not-one zero e = absurd (omega (e))
+not-one (suc m) e = absurd (omega (e))
+
+pub height-one : (t : Tree) → red t ≡ false → black_height t ≡ 1 → t ≡ empty
+height-one empty a b = refl
+height-one (node v c l r) a b =
+  let m : ℕ = meet (black_height l) (black_height r) in
+  let e : lift false m ≡ 1 = ap (λ z. lift z m) (sym a) ∙ b in
+  absurd (not-one m e)
+
+pub black-two : (m : ℕ) → (lift false m ≡ 0 → ⊥) → lift false m ≡ 1 → ⊥
+black-two zero nz one = nz refl
+black-two (suc m) nz one = absurd (omega (one))
+
+-- the smaller side of a black node is there when the other one is
+pub sibling : (v : ℕ) (l r t : Tree) → t ≡ node v false l r → (black_height t ≡ 0 → ⊥) → black_height t ≡ 1 → ⊥
+sibling v l r t e nz one =
+  let m : ℕ = meet (black_height l) (black_height r) in
+  let s : black_height t ≡ lift false m = ap black_height e in
+  black-two m (λ z. nz (s ∙ z)) (sym s ∙ one)
+
+-- k < h.val
+pub mrl-a : (h : Tree) (x k lv rv : ℕ) (la lb ra rb : Tree)
+    → h ≡ node x true (node lv false la lb) (node rv false ra rb) → red_props h → red la ≡ false
+    → mem k (node lv false la lb) → is_bst h → (black_height h ≡ 0 → ⊥) → k < x → red ra ≡ false
+    → Prepared h k (flip (node x true (node lv false la lb) (node rv false ra rb)))
+mrl-a h x k lv rv la lb ra rb e sp laf mk bs nz lt raf =
+  let l = node lv false la lb in
+  let r = node rv false ra rb in
+  let h0 = node x true l r in
+  let t = node x false (node lv true la lb) (node rv true ra rb) in
+  let st : Struct h0 t = st-flip h0 tt tt refl refl in
+  let s0 : red_props h0 = subst red_props e sp in
+  let sl = s0.0 in
+  let sr = s0.1 in
+  let a = node lv true la lb in
+  let b = node rv true ra rb in
+  let sa : red_props a = (sl.0, sl.1, sl.2, (λ z. absurd (not-red (red la) laf z))) in
+  let sb : red_props b = (sr.0, sr.1, sr.2, (λ z. absurd (not-red (red ra) raf z))) in
+  let rh : red h ≡ true = ap red e in
+  let comb : LComb h x false a b = λ a' g. elim (split (red a')) [
+        inl isred ↦ done-flip h x a' b isred refl (g.1 isred).1 g.0 sb rh
+      | inr black ↦ done-lean h x a' b black g.0 sb (λ z. raf) ] in
+  ( subst (λ z. Struct z t) (sym e) st
+  , ( (λ q. ((sa, ap not (sym laf)), comb))
+    , (λ q z. absurd (omega (q, lt)))
+    , (λ q z. absurd (omega (q, lt))) ) )
+
+pub mrl-b : (h : Tree) (x k lv rv bv : ℕ) (la lb b1 b2 rb : Tree)
+    → h ≡ node x true (node lv false la lb) (node rv false (node bv true b1 b2) rb) → red_props h → red la ≡ false
+    → mem k (node lv false la lb) → is_bst h → (black_height h ≡ 0 → ⊥) → k < x
+    → Prepared h k (node bv true (node x false (node lv true la lb) b1) (node rv false b2 rb))
+mrl-b h x k lv rv bv la lb b1 b2 rb e sp laf mk bs nz lt =
+  let l = node lv false la lb in
+  let inner = node bv true b1 b2 in
+  let r = node rv false inner rb in
+  let h0 = node x true l r in
+  let tl = node lv true la lb in
+  let f = node x false tl (node rv true inner rb) in
+  let g = node x false tl (node bv true b1 (node rv true b2 rb)) in
+  let gl = node bv false (node x true tl b1) (node rv true b2 rb) in
+  let t = node bv true (node x false tl b1) (node rv false b2 rb) in
+  let s1 : Struct h0 f = st-flip h0 tt tt refl refl in
+  let s2 : Struct f g = st-right x false tl (node rv true inner rb) (node bv true b1 (node rv true b2 rb))
+        (st-rot_right (node rv true inner rb) refl) in
+  let s3 : Struct g gl = st-rot_left g refl in
+  let s4 : Struct gl t = st-flip gl tt tt refl refl in
+  let st : Struct h0 t = st-trans h0 gl t (st-trans h0 g gl (st-trans h0 f g s1 s2) s3) s4 in
+  let s0 : red_props h0 = subst red_props e sp in
+  let sl = s0.0 in
+  let sr = s0.1 in
+  let sin = sr.0 in
+  let b1f : red b1 ≡ false = sr.3 refl in
+  let b2f : red b2 ≡ false = sin.2 in
+  let a = node x false tl b1 in
+  let b = node rv false b2 rb in
+  let sa : red_props a =
+    ( (sl.0, sl.1, sl.2, (λ z. absurd (not-red (red la) laf z))), sin.0, b1f, (λ z. laf) ) in
+  let sb : red_props b = (sin.1, sr.1, sr.2, (λ z. absurd (not-red (red b2) b2f z))) in
+  let rh : red h ≡ true = ap red e in
+  let bsx : is_bst h0 = subst is_bst e bs in
+  let above : x < bv = bsx.1.0 bv (inl (inl (inr refl))) in
+  let comb : LComb h bv true a b = λ a' gd.
+    done-noop h bv true a' b gd.0 sb refl (λ z. absurd (cc (gd.1 z).0)) (λ q. rh) in
+  ( subst (λ z. Struct z t) (sym e) st
+  , ( (λ q. ((sa, refl), comb))
+    , (λ q z. absurd (omega (q, lt, above)))
+    , (λ q z. absurd (omega (q, lt, above))) ) )
+
+pub ready-mrl : (h : Tree) (x k lv rv : ℕ) (la lb ra rb : Tree)
+    → h ≡ node x true (node lv false la lb) (node rv false ra rb) → red_props h → red la ≡ false
+    → mem k (node lv false la lb) → is_bst h → (black_height h ≡ 0 → ⊥) → k < x
+    → Prepared h k (mrl (node x true (node lv false la lb) (node rv false ra rb)))
+ready-mrl h x k lv rv la lb empty rb e sp laf mk bs nz lt = mrl-a h x k lv rv la lb empty rb e sp laf mk bs nz lt refl
+ready-mrl h x k lv rv la lb (node bv false b1 b2) rb e sp laf mk bs nz lt =
+  mrl-a h x k lv rv la lb (node bv false b1 b2) rb e sp laf mk bs nz lt refl
+ready-mrl h x k lv rv la lb (node bv true b1 b2) rb e sp laf mk bs nz lt =
+  mrl-b h x k lv rv bv la lb b1 b2 rb e sp laf mk bs nz lt
+
+pub ready-left-black : (h : Tree) (x k : ℕ) (l r : Tree) → h ≡ node x true l r → red_props h → mem k l → is_bst h
+    → (black_height h ≡ 0 → ⊥) → k < x → red l ≡ false → red (left l) ≡ false
+    → Prepared h k (mrl (node x true l r))
+ready-left-black h x k empty r e sp mk bs nz lt a b = absurd mk
+ready-left-black h x k (node lv true la lb) r e sp mk bs nz lt a b = absurd (cc a)
+ready-left-black h x k (node lv false la lb) empty e sp mk bs nz lt a b =
+  let l = node lv false la lb in
+  let n0 : black_height (node x true l empty) ≡ 0 → ⊥ = λ z. nz (ap black_height e ∙ z) in
+  let q = kids x true l empty n0 in
+  absurd (sibling lv la lb l refl q.1 q.0)
+ready-left-black h x k (node lv false la lb) (node rv true ra rb) e sp mk bs nz lt a b =
+  let s0 : red_props (node x true (node lv false la lb) (node rv true ra rb)) = subst red_props e sp in
+  absurd (cc s0.2)
+ready-left-black h x k (node lv false la lb) (node rv false ra rb) e sp mk bs nz lt a b =
+  ready-mrl h x k lv rv la lb ra rb e sp b mk bs nz lt
+
+pub ready-left-keep : (h : Tree) (x k : ℕ) (c : Bool) (l r : Tree) → h ≡ node x c l r → red_props h
+    → c ≡ not (red l) → k < x → (red l ≡ true ⊎ (red (left l) ≡ true))
+    → Prepared h k (node x c l r)
+ready-left-keep h x k c l r e sp xo lt why =
+  let t = node x c l r in
+  let s0 : red_props t = subst red_props e sp in
+  let sl = s0.0 in
+  let rh : red h ≡ c = ap red e in
+  let xa : red l ≡ not (red (left l)) = elim (split (red l)) [
+        inl p ↦ p ∙ ap not (sym (s0.3 p))
+      | inr p ↦ elim why [
+            inl q ↦ absurd (not-red (red l) p q)
+          | inr q ↦ p ∙ ap not (sym q) ] ] in
+  let comb : LComb h x c l r = λ a' g. done-noop h x c a' r g.0 s0.1 s0.2
+        (λ z. ((g.1 z).1, xo ∙ ap not (g.1 z).0))
+        (λ q. rh ∙ q) in
+  ( subst (λ z. Struct z t) (sym e) (st-refl t)
+  , ( (λ q. ((sl, xa), comb))
+    , (λ q z. absurd (omega (q, lt)))
+    , (λ q z. absurd (omega (q, lt))) ) )
+
+-- k ≥ h.val, the left child is red: rotate_right
+pub ready-rotate : (h : Tree) (x k : ℕ) (c : Bool) (l r : Tree) → h ≡ node x c l r → red_props h
+    → c ≡ not (red l) → red l ≡ true → x ≤ k → is_bst h
+    → Prepared h k (prep_right k (rot_right (node x c l r)))
+ready-rotate h x k c empty r e sp xo lr le bs = absurd (cc lr)
+ready-rotate h x k c (node lv lc ll lb) r e sp xo lr le bs =
+  let l = node lv lc ll lb in
+  let h0 = node x c l r in
+  let b = node x true lb r in
+  let t = node lv c ll b in
+  let s0 : red_props h0 = subst red_props e sp in
+  let sl = s0.0 in
+  let bsx : is_bst h0 = subst is_bst e bs in
+  let below : lv < x = bsx.0.0 lv (inr refl) in
+  let cf : c ≡ false = xo ∙ ap not lr in
+  let ne : eqb k lv ≡ false = eqb-false k lv (λ q. absurd (omega (q, below, le))) in
+  let rr : balance_right t ≡ t = cond-true true t (cond (red (left b)) t (mrr t)) refl in
+  let shape : prep_right k t ≡ t =
+    cond-false (eqb k lv) (cond (is_empty b) t (balance_right t)) (balance_right t) ne ∙ rr in
+  let st : Struct h0 t = st-rot_right h0 lr in
+  let llf : red ll ≡ false = s0.3 lr in
+  let lbf : red lb ≡ false = sl.2 in
+  let sb : red_props b = (sl.1, s0.1, s0.2, (λ z. absurd (not-red (red lb) lbf z))) in
+  let comb : RComb h c ll b = λ v b' g.
+    subst (λ z. Done h (node v z ll b')) (sym cf)
+      (done-lean h v ll b' llf sl.0 g.0 (λ z. (g.1 z).1)) in
+  let ready : Prepared h k t =
+    ( subst (λ z. Struct z t) (sym e) st
+    , ( (λ q. absurd (omega (q, below, le)))
+      , (λ q z. (inl (sb, ap not (sym lbf)), comb))
+      , (λ q z. absurd (cc z)) ) ) in
+  subst (Prepared h k) (sym shape) ready
+
+-- k ≥ h.val, the left child is black, the right child is not empty
+pub mrr-c : (h : Tree) (x k lv rv : ℕ) (la lb ra rb : Tree)
+    → h ≡ node x true (node lv false la lb) (node rv false ra rb) → red_props h → red ra ≡ false
+    → is_bst h → x ≤ k → red la ≡ false
+    → Prepared h k (flip (node x true (node lv false la lb) (node rv false ra rb)))
+mrr-c h x k lv rv la lb ra rb e sp raf bs le laf =
+  let l = node lv false la lb in
+  let r = node rv false ra rb in
+  let h0 = node x true l r in
+  let a = node lv true la lb in
+  let b = node rv true ra rb in
+  let t = node x false a b in
+  let st : Struct h0 t = st-flip h0 tt tt refl refl in
+  let s0 : red_props h0 = subst red_props e sp in
+  let sl = s0.0 in
+  let sr = s0.1 in
+  let sa : red_props a = (sl.0, sl.1, sl.2, (λ z. absurd (not-red (red la) laf z))) in
+  let sb : red_props b = (sr.0, sr.1, sr.2, (λ z. absurd (not-red (red ra) raf z))) in
+  let rh : red h ≡ true = ap red e in
+  let comb : RComb h false a b = λ v b' g. elim (split (red b')) [
+        inl isred ↦ done-flip h v a b' refl isred laf sa g.0 rh
+      | inr black ↦ done-noop h v false a b' sa g.0 black (λ z. (laf, refl)) (λ q. absurd (cc q)) ] in
+  ( subst (λ z. Struct z t) (sym e) st
+  , ( (λ q. absurd (omega (q, le)))
+    , (λ q z. (inl (sb, ap not (sym raf)), comb))
+    , (λ q z. absurd (cc z)) ) )
+
+pub mrr-d : (h : Tree) (x k lv rv z : ℕ) (p q lb ra rb : Tree)
+    → h ≡ node x true (node lv false (node z true p q) lb) (node rv false ra rb) → red_props h → red ra ≡ false
+    → is_bst h → x ≤ k
+    → Prepared h k (node lv true (node z false p q) (node x false lb (node rv true ra rb)))
+mrr-d h x k lv rv z p q lb ra rb e sp raf bs le =
+  let la = node z true p q in
+  let l = node lv false la lb in
+  let r = node rv false ra rb in
+  let h0 = node x true l r in
+  let br = node rv true ra rb in
+  let f = node x false (node lv true la lb) br in
+  let g = node lv false la (node x true lb br) in
+  let a = node z false p q in
+  let b = node x false lb br in
+  let t = node lv true a b in
+  let s1 : Struct h0 f = st-flip h0 tt tt refl refl in
+  let s2 : Struct f g = st-rot_right f refl in
+  let s3 : Struct g t = st-flip g tt tt refl refl in
+  let st : Struct h0 t = st-trans h0 g t (st-trans h0 f g s1 s2) s3 in
+  let s0 : red_props h0 = subst red_props e sp in
+  let sl = s0.0 in
+  let sr = s0.1 in
+  let sla = sl.0 in
+  let lbf : red lb ≡ false = sl.2 in
+  let bsx : is_bst h0 = subst is_bst e bs in
+  let below : lv < x = bsx.0.0 lv (inr refl) in
+  let sa : red_props a = (sla.0, sla.1, sla.2, sla.3) in
+  let sbr : red_props br = (sr.0, sr.1, sr.2, (λ t2. absurd (not-red (red ra) raf t2))) in
+  let ln : lean b = (refl, lbf, refl, raf, sl.1, sbr) in
+  let rh : red h ≡ true = ap red e in
+  let pf : red p ≡ false = sl.3 refl in
+  let comb : RComb h true a b = λ v b' gd.
+    done-noop h v true a b' sa gd.0
+      (elim (split (red b')) [ inl i ↦ absurd (cc (gd.1 i).0) | inr o ↦ o ])
+      (λ t2. absurd (cc t2)) (λ q2. rh) in
+  ( subst (λ y. Struct y t) (sym e) st
+  , ( (λ q2. absurd (omega (q2, below, le)))
+    , (λ q2 y. (inr (ln, omega (below, le), le), comb))
+    , (λ q2 y. absurd (cc y)) ) )
+
+-- k ≥ h.val, the left child is black
+pub ready-empty-right : (h : Tree) (x k : ℕ) (c : Bool) (l : Tree) → h ≡ node x c l empty → c ≡ true → red l ≡ false
+    → (black_height h ≡ 0 → ⊥) → x ≤ k → Prepared h k (node x c l empty)
+ready-empty-right h x k c l e ct lf nz le =
+  let t = node x c l empty in
+  let n0 : black_height t ≡ 0 → ⊥ = λ z. nz (ap black_height e ∙ z) in
+  let q = kids x c l empty n0 in
+  let el : l ≡ empty = height-one l lf q.0 in
+  ( subst (λ z. Struct z t) (sym e) (st-refl t)
+  , ( (λ w. absurd (omega (w, le)))
+    , (λ w z. absurd (cc z))
+    , (λ w z. (el, ct)) ) )
+
+pub ready-mrr : (h : Tree) (x k lv rv : ℕ) (la lb ra rb : Tree)
+    → h ≡ node x true (node lv false la lb) (node rv false ra rb) → red_props h → red ra ≡ false
+    → is_bst h → x ≤ k
+    → Prepared h k (mrr (node x true (node lv false la lb) (node rv false ra rb)))
+ready-mrr h x k lv rv empty lb ra rb e sp raf bs le = mrr-c h x k lv rv empty lb ra rb e sp raf bs le refl
+ready-mrr h x k lv rv (node z false p q) lb ra rb e sp raf bs le =
+  mrr-c h x k lv rv (node z false p q) lb ra rb e sp raf bs le refl
+ready-mrr h x k lv rv (node z true p q) lb ra rb e sp raf bs le = mrr-d h x k lv rv z p q lb ra rb e sp raf bs le
+
+pub ready-right-black : (h : Tree) (x k : ℕ) (l r : Tree) → h ≡ node x true l r → red_props h → is_bst h
+    → (black_height h ≡ 0 → ⊥) → x ≤ k → red l ≡ false → red r ≡ false → is_empty r ≡ false
+    → Prepared h k (balance_right (node x true l r))
+ready-right-black h x k l empty e sp bs nz le lf rf ne = absurd (cc ne)
+ready-right-black h x k l (node rv true ra rb) e sp bs nz le lf rf ne = absurd (cc rf)
+ready-right-black h x k empty (node rv false ra rb) e sp bs nz le lf rf ne =
+  let r = node rv false ra rb in
+  let n0 : black_height (node x true empty r) ≡ 0 → ⊥ = λ z. nz (ap black_height e ∙ z) in
+  let q = kids x true empty r n0 in
+  absurd (sibling rv ra rb r refl (λ z. q.1 (q.0 ∙ z)) (sym q.0))
+ready-right-black h x k (node lv true la lb) (node rv false ra rb) e sp bs nz le lf rf ne = absurd (cc lf)
+ready-right-black h x k (node lv false la lb) (node rv false ra rb) e sp bs nz le lf rf ne =
+  let l = node lv false la lb in
+  let r = node rv false ra rb in
+  let t = node x true l r in
+  let s0 : red_props t = subst red_props e sp in
+  let sl = s0.0 in
+  let sr = s0.1 in
+  let rh : red h ≡ true = ap red e in
+  let mid : balance_right t ≡ cond (red ra) t (mrr t) = cond-false false t (cond (red ra) t (mrr t)) refl in
+  elim (split (red ra)) [
+      inl isred ↦
+        let comb : RComb h true l r = λ v b' g.
+          done-noop h v true l b' sl g.0
+            (elim (split (red b')) [ inl i ↦ absurd (cc (g.1 i).0) | inr o ↦ o ])
+            (λ t2. absurd (cc t2)) (λ q2. rh) in
+        let ready : Prepared h k t =
+          ( subst (λ z. Struct z t) (sym e) (st-refl t)
+          , ( (λ w. absurd (omega (w, le)))
+            , (λ w z. (inl (sr, ap not (sym isred)), comb))
+            , (λ w z. absurd (cc z)) ) ) in
+        subst (Prepared h k) (sym (mid ∙ cond-true (red ra) t (mrr t) isred)) ready
+    | inr black ↦
+        subst (Prepared h k) (sym (mid ∙ cond-false (red ra) t (mrr t) black))
+          (ready-mrr h x k lv rv la lb ra rb e sp black bs le) ]
+
+pub ready-lean : (h : Tree) (x k : ℕ) (l r : Tree) → h ≡ node x false l r → lean h → x ≤ k → is_empty r ≡ false
+    → Prepared h k (balance_right (node x false l r))
+ready-lean h x k l r e ln le ne =
+  let t = node x false l r in
+  let l0 : lean t = subst lean e ln in
+  let lf : red l ≡ false = l0.1 in
+  let rr : red r ≡ true = l0.2 in
+  let shape : balance_right t ≡ t = cond-true (red r) t (cond (red (left r)) t (mrr t)) rr in
+  let sr : red_props r = l0.5 in
+  let sl : red_props l = l0.4 in
+  let xb : red r ≡ not (red (left r)) = rr ∙ ap not (sym l0.3) in
+  let comb : RComb h false l r = λ v b' g.
+    done-lean h v l b' lf sl g.0 (λ z. (g.1 z).1) in
+  let ready : Prepared h k t =
+    ( subst (λ z. Struct z t) (sym e) (st-refl t)
+    , ( (λ w. absurd (omega (w, le)))
+      , (λ w z. (inl (sr, xb), comb))
+      , (λ w z. absurd (cc (sym z ∙ ne))) ) ) in
+  subst (Prepared h k) (sym shape) ready
+
+pub not-empty : (k : ℕ) (r : Tree) → mem k r → is_empty r ≡ false
+not-empty k empty m = absurd m
+not-empty k (node v c a b) m = refl
+
+pub empty-is : (r : Tree) → is_empty r ≡ true → r ≡ empty
+empty-is empty h = refl
+empty-is (node v c a b) h = absurd (cc h)
+
+pub ready-right : (h : Tree) (x k : ℕ) (c : Bool) (l r : Tree) → h ≡ node x c l r → delete_pre h k → x ≤ k
+    → Prepared h k (prep_right k (cond (red l) (rot_right (node x c l r)) (node x c l r)))
+ready-right h x k c l r e p le =
+  let t = node x c l r in
+  let bs = p.1 in
+  let nz = p.2 in
+  let bsx : is_bst t = subst is_bst e bs in
+  let mk : mem k t = subst (mem k) e p.0 in
+  elim (split (red l)) [
+      inl isred ↦
+        let shape : cond (red l) (rot_right t) t ≡ rot_right t = cond-true (red l) (rot_right t) t isred in
+        let goal : Prepared h k (prep_right k (rot_right t)) = elim p.3 [
+              inl xo ↦
+                let sp = xo.0 in
+                let ct : c ≡ not (red l) = sym (ap red e) ∙ xo.1 ∙ ap (λ z. not (red (left z))) e in
+                ready-rotate h x k c l r e sp ct isred le bs
+            | inr ln ↦
+                let l1 : red l ≡ false = sym (ap (λ z. red (left z)) e) ∙ ln.0.1 in
+                absurd (not-red (red l) l1 isred) ] in
+        subst (λ z. Prepared h k (prep_right k z)) (sym shape) goal
+    | inr black ↦
+        let shape : cond (red l) (rot_right t) t ≡ t = cond-false (red l) (rot_right t) t black in
+        let goal : Prepared h k (prep_right k t) = elim (split (is_empty r)) [
+              inl em ↦
+                let er : r ≡ empty = empty-is r em in
+                let kx : k ≡ x = elim mk [
+                      inl m1 ↦ elim m1 [
+                          inl a ↦ absurd (omega (bsx.0.0 k a, le))
+                        | inr b ↦ absurd (subst (mem k) er b) ]
+                    | inr q ↦ q ] in
+                let inner : prep_right k t ≡ t =
+                  cond-true (eqb k x) (cond (is_empty r) t (balance_right t)) (balance_right t) (eqb-true k x kx)
+                    ∙ cond-true (is_empty r) t (balance_right t) em in
+                let e2 : h ≡ node x c l empty = e ∙ ap (λ z. node x c l z) er in
+                let got : Prepared h k t = elim p.3 [
+                      inl xo ↦
+                        let ct : c ≡ true = sym (ap red e) ∙ xo.1 ∙ ap (λ z. not (red (left z))) e ∙ ap not black in
+                        subst (λ z. Prepared h k (node x c l z)) (sym er) (ready-empty-right h x k c l e2 ct black nz le)
+                    | inr ln ↦
+                        let rr : red r ≡ true = sym (ap (λ z. red (right z)) e) ∙ ln.0.2 in
+                        absurd (cc (sym (ap red er) ∙ rr)) ] in
+                subst (Prepared h k) (sym inner) got
+            | inr ne ↦
+                let inner : prep_right k t ≡ balance_right t = elim (split (eqb k x)) [
+                      inl q ↦ cond-true (eqb k x) (cond (is_empty r) t (balance_right t)) (balance_right t) q
+                        ∙ cond-false (is_empty r) t (balance_right t) ne
+                    | inr q ↦ cond-false (eqb k x) (cond (is_empty r) t (balance_right t)) (balance_right t) q ] in
+                let got : Prepared h k (balance_right t) = elim p.3 [
+                      inl xo ↦
+                        let sp = xo.0 in
+                        let ct : c ≡ true = sym (ap red e) ∙ xo.1 ∙ ap (λ z. not (red (left z))) e ∙ ap not black in
+                        let e2 : h ≡ node x true l r = e ∙ ap (λ z. node x z l r) ct in
+                        let s0 : red_props (node x true l r) = subst red_props e2 sp in
+                        subst (λ z. Prepared h k (balance_right (node x z l r))) (sym ct)
+                          (ready-right-black h x k l r e2 sp bs nz le black s0.2 ne)
+                    | inr ln ↦
+                        let cf : c ≡ false = sym (ap red e) ∙ ln.0.0 in
+                        let e2 : h ≡ node x false l r = e ∙ ap (λ z. node x z l r) cf in
+                        subst (λ z. Prepared h k (balance_right (node x z l r))) (sym cf)
+                          (ready-lean h x k l r e2 ln.0 le ne) ] in
+                subst (Prepared h k) (sym inner) got ] in
+        subst (λ z. Prepared h k (prep_right k z)) (sym shape) goal ]
+
+pub ready-left : (h : Tree) (x k : ℕ) (c : Bool) (l r : Tree) → h ≡ node x c l r → delete_pre h k → k < x
+    → Prepared h k (cond (red l) (node x c l r) (cond (red (left l)) (node x c l r) (mrl (node x c l r))))
+ready-left h x k c l r e p lt =
+  let t = node x c l r in
+  let bsx : is_bst t = subst is_bst e p.1 in
+  let mk : mem k t = subst (mem k) e p.0 in
+  let ml : mem k l = elim mk [
+        inl m1 ↦ elim m1 [ inl a ↦ a | inr b ↦ absurd (omega (bsx.1.0 k b, lt)) ]
+      | inr q ↦ absurd (omega (q, lt)) ] in
+  let other = cond (red (left l)) t (mrl t) in
+  elim p.3 [
+      inl xo ↦
+        let sp = xo.0 in
+        let ct : c ≡ not (red l) = sym (ap red e) ∙ xo.1 ∙ ap (λ z. not (red (left z))) e in
+        elim (split (red l)) [
+            inl isred ↦
+              subst (Prepared h k) (sym (cond-true (red l) t other isred))
+                (ready-left-keep h x k c l r e sp ct lt (inl isred))
+          | inr black ↦
+              let down : cond (red l) t other ≡ other = cond-false (red l) t other black in
+              elim (split (red (left l))) [
+                  inl under ↦
+                    subst (Prepared h k) (sym (down ∙ cond-true (red (left l)) t (mrl t) under))
+                      (ready-left-keep h x k c l r e sp ct lt (inr under))
+                | inr under ↦
+                    let ctt : c ≡ true = ct ∙ ap not black in
+                    let e2 : h ≡ node x true l r = e ∙ ap (λ z. node x z l r) ctt in
+                    subst (Prepared h k) (sym (down ∙ cond-false (red (left l)) t (mrl t) under))
+                      (subst (λ z. Prepared h k (mrl (node x z l r))) (sym ctt)
+                        (ready-left-black h x k l r e2 sp ml p.1 p.2 lt black under)) ] ]
+    | inr ln ↦
+        let v : val h ≡ x = ap val e in
+        absurd (omega (ln.1, v, lt)) ]
+
+pub prepared : (h : Tree) (k : ℕ) → delete_pre h k → Prepared h k (prep h k)
+prepared empty k p = absurd p.0
+prepared (node x c l r) k p =
+  let h = node x c l r in
+  let low = cond (red l) h (cond (red (left l)) h (mrl h)) in
+  let high = prep_right k (cond (red l) (rot_right h) h) in
+  let t : (k < x) ⊎ (x ≤ k) = omega in
+  elim t [
+      inl lt ↦ subst (Prepared h k) (sym (cond-true (ltb k x) low high (ltb-true k x lt))) (ready-left h x k c l r refl p lt)
+    | inr ge ↦ subst (Prepared h k) (sym (cond-false (ltb k x) low high (ltb-false k x ge))) (ready-right h x k c l r refl p ge) ]
+
+-- the way back up
+pub child-left : (h : Tree) (k y : ℕ) (d : Bool) (a b : Tree) → delete_pre h k → Prepared h k (node y d a b) → k < y
+    → delete_pre a k × (size a < size h)
+child-left h k y d a b p r lt =
+  let t = node y d a b in
+  let bst_t : is_bst t = r.0.1 p.1 in
+  let mk : mem k t = (r.0.0 k).1 p.0 in
+  let nz : black_height t ≡ 0 → ⊥ = λ z. p.2 (sym r.0.2 ∙ z) in
+  let ma : mem k a = elim mk [
+        inl m1 ↦ elim m1 [ inl u ↦ u | inr w ↦ absurd (omega (bst_t.1.0 k w, lt)) ]
+      | inr q ↦ absurd (omega (q, lt)) ] in
+  let xo = (r.1.0 lt).0 in
+  ((ma, bst_t.0.1, (kids y d a b nz).1, inl xo), omega (r.0.3))
+
+pub child-right : (h : Tree) (k y : ℕ) (d : Bool) (a b : Tree) → delete_pre h k → Prepared h k (node y d a b) → y < k
+    → delete_pre b k × (size b < size h)
+child-right h k y d a b p r lt =
+  let t = node y d a b in
+  let bst_t : is_bst t = r.0.1 p.1 in
+  let mk : mem k t = (r.0.0 k).1 p.0 in
+  let nz : black_height t ≡ 0 → ⊥ = λ z. p.2 (sym r.0.2 ∙ z) in
+  let mb : mem k b = elim mk [
+        inl m1 ↦ elim m1 [ inl u ↦ absurd (omega (bst_t.0.0 k u, lt)) | inr w ↦ w ]
+      | inr q ↦ absurd (omega (q, lt)) ] in
+  let both = kids y d a b nz in
+  let shape = (r.1.1 (omega (lt)) (not-empty k b mb)).0 in
+  let which : (red_props b × (red b ≡ not (red (left b)))) ⊎ (lean b × (val b ≤ k)) =
+    elim shape [ inl xo ↦ inl xo | inr ln ↦ inr (ln.0, ln.2) ] in
+  ((mb, bst_t.1.1, (λ z. both.1 (both.0 ∙ z)), which), omega (r.0.3))
+
+pub child-min : (h : Tree) (k y m : ℕ) (d : Bool) (a b : Tree) → delete_pre h k → Prepared h k (node y d a b) → y ≡ k
+    → mem m b → ((x : ℕ) → mem x b → m ≤ x) → delete_pre b m × (size b < size h)
+child-min h k y m d a b p r q mm least =
+  let t = node y d a b in
+  let bst_t : is_bst t = r.0.1 p.1 in
+  let nz : black_height t ≡ 0 → ⊥ = λ z. p.2 (sym r.0.2 ∙ z) in
+  let both = kids y d a b nz in
+  let shape = (r.1.1 (omega (q)) (not-empty m b mm)).0 in
+  let xo : red_props b × (red b ≡ not (red (left b))) =
+    elim shape [ inl u ↦ u | inr ln ↦ absurd (omega (ln.1, q)) ] in
+  ((mm, bst_t.1.1, (λ z. both.1 (both.0 ∙ z)), inl xo), omega (r.0.3))
+
+pub step-left : (h : Tree) (k y : ℕ) (d : Bool) (a b a' : Tree) → delete_pre h k → Prepared h k (node y d a b) → k < y
+    → delete_post a k a' → delete_post h k (fixup (node y d a' b))
+step-left h k y d a b a' p r lt po =
+  let t = node y d a b in
+  let u = node y d a' b in
+  let bst_t : is_bst t = r.0.1 p.1 in
+  let nz : black_height t ≡ 0 → ⊥ = λ z. p.2 (sym r.0.2 ∙ z) in
+  let both = kids y d a b nz in
+  let done = (r.1.0 lt).1 a' (po.3, po.4) in
+  let bu : is_bst u = bst-left y d d a a' b bst_t po.0 (λ x m. bst_t.0.0 x ((po.1 x).0 m).0) in
+  let same : black_height u ≡ black_height t = ap (λ z. lift d (meet z (black_height b))) po.2 in
+  ( bst-fixup u bu
+  , (λ x.
+      let f = same-fixup u x in
+      ( (λ m. elim (f.0 m) [
+            inl m1 ↦ elim m1 [
+                inl ina ↦
+                  let got = (po.1 x).0 ina in
+                  ((r.0.0 x).0 (inl (inl got.0)), got.1)
+              | inr inb ↦ ((r.0.0 x).0 (inl (inr inb)), (λ q. absurd (omega (bst_t.1.0 x inb, lt, q)))) ]
+          | inr e ↦ ((r.0.0 x).0 (inr e), (λ q. absurd (omega (e, lt, q)))) ])
+      , (λ m. f.1 (elim ((r.0.0 x).1 m.0) [
+            inl m1 ↦ elim m1 [ inl ina ↦ inl (inl ((po.1 x).1 (ina, m.1))) | inr inb ↦ inl (inr inb) ]
+          | inr e ↦ inr e ])) ))
+  , bh-fixup u done.1 ∙ same ∙ r.0.2
+  , done.0.0
+  , done.0.1 )
+
+pub step-right : (h : Tree) (k y : ℕ) (d : Bool) (a b b' : Tree) → delete_pre h k → Prepared h k (node y d a b) → y < k
+    → delete_post b k b' → delete_post h k (fixup (node y d a b'))
+step-right h k y d a b b' p r lt po =
+  let t = node y d a b in
+  let u = node y d a b' in
+  let bst_t : is_bst t = r.0.1 p.1 in
+  let mk : mem k t = (r.0.0 k).1 p.0 in
+  let mb : mem k b = elim mk [
+        inl m1 ↦ elim m1 [ inl w ↦ absurd (omega (bst_t.0.0 k w, lt)) | inr w ↦ w ]
+      | inr q ↦ absurd (omega (q, lt)) ] in
+  let done = (r.1.1 (omega (lt)) (not-empty k b mb)).1 y b' (po.3, po.4) in
+  let bu : is_bst u = bst-right y d d a b b' bst_t po.0 (λ x m. bst_t.1.0 x ((po.1 x).0 m).0) in
+  let same : black_height u ≡ black_height t = ap (λ z. lift d (meet (black_height a) z)) po.2 in
+  ( bst-fixup u bu
+  , (λ x.
+      let f = same-fixup u x in
+      ( (λ m. elim (f.0 m) [
+            inl m1 ↦ elim m1 [
+                inl ina ↦ ((r.0.0 x).0 (inl (inl ina)), (λ q. absurd (omega (bst_t.0.0 x ina, lt, q))))
+              | inr inb ↦
+                  let got = (po.1 x).0 inb in
+                  ((r.0.0 x).0 (inl (inr got.0)), got.1) ]
+          | inr e ↦ ((r.0.0 x).0 (inr e), (λ q. absurd (omega (e, lt, q)))) ])
+      , (λ m. f.1 (elim ((r.0.0 x).1 m.0) [
+            inl m1 ↦ elim m1 [ inl ina ↦ inl (inl ina) | inr inb ↦ inl (inr ((po.1 x).1 (inb, m.1))) ]
+          | inr e ↦ inr e ])) ))
+  , bh-fixup u done.1 ∙ same ∙ r.0.2
+  , done.0.0
+  , done.0.1 )
+
+pub step-min : (h : Tree) (k y m : ℕ) (d : Bool) (a b b' : Tree) → delete_pre h k → Prepared h k (node y d a b) → y ≡ k
+    → mem m b → ((x : ℕ) → mem x b → m ≤ x) → delete_post b m b' → delete_post h k (fixup (node m d a b'))
+step-min h k y m d a b b' p r q mm least po =
+  let t = node y d a b in
+  let u = node m d a b' in
+  let bst_t : is_bst t = r.0.1 p.1 in
+  let above : y < m = bst_t.1.0 m mm in
+  let done = (r.1.1 (omega (q)) (not-empty m b mm)).1 m b' (po.3, po.4) in
+  let la : (x : ℕ) → mem x a → x < m = λ x w. omega (bst_t.0.0 x w, above) in
+  let gb : (x : ℕ) → mem x b' → m < x = λ x w.
+    let got = (po.1 x).0 w in
+    let le : m ≤ x = least x got.0 in
+    let c : (m < x) ⊎ (x ≡ m) = omega (le) in
+    elim c [ inl z ↦ z | inr z ↦ absurd (got.1 z) ] in
+  let bu : is_bst u = ((la, bst_t.0.1), (gb, po.0)) in
+  let same : black_height u ≡ black_height t = ap (λ z. lift d (meet (black_height a) z)) po.2 in
+  ( bst-fixup u bu
+  , (λ x.
+      let f = same-fixup u x in
+      ( (λ w. elim (f.0 w) [
+            inl m1 ↦ elim m1 [
+                inl ina ↦ ((r.0.0 x).0 (inl (inl ina)), (λ z. absurd (omega (bst_t.0.0 x ina, q, z))))
+              | inr inb ↦
+                  let got = (po.1 x).0 inb in
+                  ((r.0.0 x).0 (inl (inr got.0)), (λ z. absurd (omega (bst_t.1.0 x got.0, q, z)))) ]
+          | inr ev ↦ ((r.0.0 x).0 (inl (inr (subst (λ n. mem n b) (sym ev) mm))), (λ z. absurd (omega (ev, above, q, z)))) ])
+      , (λ w. f.1 (elim ((r.0.0 x).1 w.0) [
+            inl m1 ↦ elim m1 [
+                inl ina ↦ inl (inl ina)
+              | inr inb ↦ elim (deceq x m) [ inl ev ↦ inr ev | inr ne ↦ inl (inr ((po.1 x).1 (inb, ne))) ] ]
+          | inr ey ↦ absurd (w.1 (ey ∙ q)) ])) ))
+  , bh-fixup u done.1 ∙ same ∙ r.0.2
+  , done.0.0
+  , done.0.1 )
+
+pub step-gone : (h : Tree) (k y : ℕ) (d : Bool) (a b : Tree) → delete_pre h k → Prepared h k (node y d a b) → y ≡ k
+    → is_empty b ≡ true → delete_post h k empty
+step-gone h k y d a b p r q em =
+  let t = node y d a b in
+  let got = r.1.2 (omega (q)) em in
+  let eb : b ≡ empty = empty-is b em in
+  let e : t ≡ node y true empty empty =
+    ap (λ z. node y z a b) got.1 ∙ ap (λ z. node y true z b) got.0 ∙ ap (λ z. node y true empty z) eb in
+  let one : black_height h ≡ 1 = sym r.0.2 ∙ ap black_height e in
+  ( tt
+  , (λ x.
+      ( (λ m. absurd m)
+      , (λ m.
+          let w : mem x (node y true empty empty) = subst (mem x) e ((r.0.0 x).1 m.0) in
+          elim w [
+              inl m1 ↦ elim m1 [ inl u ↦ u | inr u ↦ u ]
+            | inr ey ↦ absurd (m.1 (ey ∙ q)) ]) ))
+  , sym one
+  , tt
+  , (λ z. absurd (cc z)) )
+
+-- the root: color it so that it or its left child is red, and black again at the end
+pub paint-props : (c : Bool) (t : Tree) → red_props t → red_props (paint c t)
+paint-props c empty h = h
+paint-props c (node v d l r) h = h
+
+pub paint-same : (c : Bool) (t : Tree) → Same t (paint c t)
+paint-same c empty x = ((λ m. m), (λ m. m))
+paint-same c (node v d l r) x = ((λ m. m), (λ m. m))
+
+pub paint-bst : (c : Bool) (t : Tree) → is_bst t → is_bst (paint c t)
+paint-bst c empty h = h
+paint-bst c (node v d l r) h = h
+
+pub paint-height : (c : Bool) (t : Tree) → (black_height t ≡ 0 → ⊥) → black_height (paint c t) ≡ 0 → ⊥
+paint-height c empty h q = h q
+paint-height c (node v d l r) h q =
+  let m : ℕ = meet (black_height l) (black_height r) in
+  lift-nz c m (lift-back d m h) q
+
+pub paint-root : (c : Bool) (t : Tree) → is_node t → (red (paint c t) ≡ c) × (red (left (paint c t)) ≡ red (left t))
+paint-root c empty h = absurd h
+paint-root c (node v d l r) h = (refl, refl)
+
+pub start : (t : Tree) (v : ℕ) → is_llrbt t → mem v t → delete_pre (paint (not (red (left t))) t) v
+start t v h m =
+  let c : Bool = not (red (left t)) in
+  let n : is_node t = node-of-mem v t m in
+  let rt = paint-root c t n in
+  ( (paint-same c t v).1 m
+  , paint-bst c t h.0
+  , paint-height c t h.1
+  , inl (paint-props c t h.2, rt.0 ∙ ap not (sym rt.1)) )
+
+pub finish : (t out : Tree) (v : ℕ) (c : Bool) → (black_height (paint c t) ≡ 0 → ⊥) → delete_post (paint c t) v out
+    → ((x : ℕ) → (mem x (paint false out) → mem x t × (x ≢ v)) × (mem x t × (x ≢ v) → mem x (paint false out)))
+      × is_llrbt (paint false out)
+finish t out v c nz p =
+  ( (λ x.
+      ( (λ m.
+          let got = (p.1 x).0 ((paint-same false out x).0 m) in
+          ((paint-same c t x).0 got.0, got.1))
+      , (λ m. (paint-same false out x).1 ((p.1 x).1 ((paint-same c t x).1 m.0, m.1))) ))
+  , ( paint-bst false out p.0
+    , paint-height false out (λ z. nz (sym p.2 ∙ z))
+    , paint-props false out p.3 ) )
+
+pub min-here : (v : ℕ) (c : Bool) (l r : Tree) → is_bst (node v c l r) → is_empty l ≡ true
+    → (x : ℕ) → mem x (node v c l r) → v ≤ x
+min-here v c l r bs em x m = elim m [
+    inl m1 ↦ elim m1 [
+        inl a ↦ absurd (subst (mem x) (empty-is l em) a)
+      | inr b ↦ omega (bs.1.0 x b) ]
+  | inr q ↦ omega (q) ]
+
+pub min-down : (v : ℕ) (c : Bool) (l r : Tree) (m : ℕ) → is_bst (node v c l r) → mem m l
+    → ((x : ℕ) → mem x l → m ≤ x) → (x : ℕ) → mem x (node v c l r) → m ≤ x
+min-down v c l r m bs mm least x w =
+  let below : m < v = bs.0.0 m mm in
+  elim w [
+      inl m1 ↦ elim m1 [
+          inl a ↦ least x a
+        | inr b ↦ omega (bs.1.0 x b, below) ]
+    | inr q ↦ omega (q, below) ]
+
+pub mem-left : (v : ℕ) (c : Bool) (l r : Tree) (k : ℕ) → is_bst (node v c l r) → k < v → mem k (node v c l r) → mem k l
+mem-left v c l r k bs lt m = elim m [
+    inl m1 ↦ elim m1 [ inl a ↦ a | inr b ↦ absurd (omega (bs.1.0 k b, lt)) ]
+  | inr q ↦ absurd (omega (q, lt)) ]
+
+pub mem-right : (v : ℕ) (c : Bool) (l r : Tree) (k : ℕ) → is_bst (node v c l r) → v < k → mem k (node v c l r) → mem k r
+mem-right v c l r k bs lt m = elim m [
+    inl m1 ↦ elim m1 [ inl a ↦ absurd (omega (bs.0.0 k a, lt)) | inr b ↦ b ]
+  | inr q ↦ absurd (omega (q, lt)) ]

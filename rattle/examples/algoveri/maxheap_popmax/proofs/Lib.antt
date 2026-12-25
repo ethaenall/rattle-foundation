@@ -1,0 +1,261 @@
+from Rattle.common.specs.Lemmas.Shared use gor-get, other, swap-at, swap-is
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.maxheap_popmax.crate.needs use pop_max-loop-done-init-goal, pop_max-loop-done-preserved-goal, pop_max-returns-clause-maximum-goal
+from Rattle.maxheap_popmax.specs use occurs, one, is_heap
+from Rattle.maxheap_popmax.crate.invariants use pop_max
+from Rattle.maxheap_popmax.crate.proofs.Model use occ-set, occ-out, occ-succ, occ-swap, occ-pos, root-max
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append, length-set
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub mod Model
+
+pub pop_max-loop-done-init {𝓁} : pop_max-loop-done-init-goal {𝓁}
+pop_max-loop-done-init known =
+  let N = known.args.heap.old.len in
+  let old = known.args.heap.old.storage in
+  let n = known.n.result in
+  let ok = known.requires.heap_ok in
+  let max = known.element-value.value in
+  let hmax : get_or old 0 0 ≡ max =
+    gor-get old 0 max 0 (subst (λ l. get_elem? l 0 ≡ Some max) known.deref-max.ensures.value known.element-value.is) in
+  let nN : n + 1 ≡ N = omega only (known.n.is, known.requires.nonempty) in
+  let nl : n < length old = omega only (nN, ok.1) in
+  let last = known.element-value-2.value in
+  let hlast : get_or old n 0 ≡ last =
+    gor-get old n last 0 (subst (λ l. get_elem? l n ≡ Some last) known.deref-last.ensures.value known.element-value-2.is) in
+  let t = set old 0 last in
+  let s = known.borrow-deref_mut.new in
+  let es : s ≡ t = grind (known.deref_mut.ensures.after, known.deref_mut.ensures.before, known.end-value) in
+  let z : 0 < length old = omega only nl in
+  let lt : length t ≡ length old = length-set old 0 last in
+  let occ : (x : ℕ) → occurs x t n + one x max ≡ occurs x old N = λ x.
+    let top : occurs x old (n + 1) ≡ occurs x old n + one x last =
+      occ-succ x old n nl ∙ ap (λ q. occurs x old n + one x q) hlast in
+    let goal1 : occurs x t n + one x max ≡ occurs x old (n + 1) =
+      elim (same_or_not n 0) [
+        inl q ↦
+          let e1 : occurs x t n ≡ 0 = ap (occurs x t) q in
+          let lm : last ≡ max = sym hlast ∙ ap (λ z. get_or old z 0) q ∙ hmax in
+          let e2 : occurs x old n ≡ 0 = ap (occurs x old) q in
+          omega only (e1, e2, top, ap (one x) lm)
+      | inr ne ↦
+          let os = occ-set x old 0 last n (omega only ne) z in
+          let os' : occurs x t n + one x max ≡ occurs x old n + one x last =
+            subst (λ q. occurs x t n + one x q ≡ occurs x old n + one x last) hmax os in
+          os' ∙ sym top ] in
+    goal1 ∙ ap (occurs x old) nN in
+  let oth : (j : ℕ) → 1 ≤ j → get_or t j 0 ≡ get_or old j 0 = λ j j1. other old 0 last j (λ e. absurd (omega only (e, j1))) in
+  let down : (j : ℕ) → 1 ≤ j → j < n → (j - 1) / 2 ≢ 0 → get_or t j 0 ≤ get_or t ((j - 1) / 2) 0 = λ j j1 jn ne.
+    let p1 : 1 ≤ (j - 1) / 2 = omega only ne in
+    let le : get_or old j 0 ≤ get_or old ((j - 1) / 2) 0 = ok.2 j j1 (omega only (jn, nN)) in
+    let a = oth j j1 in
+    let b = oth ((j - 1) / 2) p1 in
+    omega only (a, b, le) in
+  ( nN
+  , ap length es ∙ lt
+  , omega only (ap length es, lt, nl)
+  , ok.0
+  , sym hmax
+  , (λ x. ap (λ l. occurs x l n + one x max) es ∙ occ x)
+  , inl refl
+  , (λ j j1 jn ne. subst (λ l. get_or l j 0 ≤ get_or l ((j - 1) / 2) 0) (sym es) (down j j1 jn ne))
+  , (λ j j1 jn pj i1. absurd (omega only i1))
+  , λ d. absurd (grind (d)) )
+
+pub pop_max-loop-done-preserved {𝓁} : pop_max-loop-done-preserved-goal {𝓁}
+pop_max-loop-done-preserved known =
+  let N = known.args.heap.old.len in
+  let old = known.args.heap.old.storage in
+  let n = known.n.result in
+  let max = known.element-value.value in
+  let inv = known.loop-done.invariant in
+  let i = known.loop-done.i in
+  let s = known.loop-done.heap-storage in
+  let c' = known.after-if-c-len.c in
+  let il : i < n = omega only known.if-i-len.is in
+  let nl : n < length s = omega only inv.2 in
+  let ck : (c' < n) × ((c' ≡ (2 * i) + 1) ⊎ (c' ≡ (2 * i) + 2))
+      × ((j : ℕ) → j < n → (j ≡ (2 * i) + 1) ⊎ (j ≡ (2 * i) + 2) → get_or s j 0 ≤ get_or s c' 0) =
+    let c0 : known.c.result ≡ (2 * i) + 1 = known.c.is in
+    elim known.after-if-c-len.branch [
+      inl way ↦
+        let v4 = way.element-value-4.value in
+        let v5 = way.element-value-5.value in
+        let h4 : get_or s (known.c.result + 1) 0 ≡ v4 =
+          gor-get s (known.c.result + 1) v4 0 (subst (λ l. get_elem? l (known.c.result + 1) ≡ Some v4) way.deref.ensures.value way.element-value-4.is) in
+        let h5 : get_or s known.c.result 0 ≡ v5 =
+          gor-get s known.c.result v5 0 (subst (λ l. get_elem? l known.c.result ≡ Some v5) way.deref-then-c-len.ensures.value way.element-value-5.is) in
+        let ec : c' ≡ known.c.result + 1 = way.c-is ∙ way.c-2.is in
+        ( omega only (ec, way.if-c-len.is)
+        , inr (omega only (ec, c0))
+        , λ j jn w. elim w [
+              inl a ↦
+                let e : get_or s j 0 ≡ v5 = ap (λ z. get_or s z 0) (a ∙ sym c0) ∙ h5 in
+                let f : get_or s c' 0 ≡ v4 = ap (λ z. get_or s z 0) ec ∙ h4 in
+                omega only (e, f, way.if-deref-deref.is)
+            | inr b ↦
+                let q : j ≡ c' = omega only (b, ec, c0) in
+                subst (λ z. get_or s j 0 ≤ get_or s z 0) q omega ] )
+    | inr way ↦
+        ( omega only (way.c-is, c0, known.if-i-len.is)
+        , inl (way.c-is ∙ c0)
+        , λ j jn w. elim w [
+              inl a ↦
+                let q : j ≡ c' = a ∙ sym (way.c-is ∙ c0) in
+                subst (λ z. get_or s j 0 ≤ get_or s z 0) q omega
+            | inr b ↦
+                elim way.not-then-c-len.branch [
+                  inl x ↦ absurd (omega only (x.if-c-len.is, b, c0, jn))
+                | inr y ↦
+                    let v4 = y.element-value-4.value in
+                    let v5 = y.element-value-5.value in
+                    let h4 : get_or s (known.c.result + 1) 0 ≡ v4 =
+                      gor-get s (known.c.result + 1) v4 0 (subst (λ l. get_elem? l (known.c.result + 1) ≡ Some v4) y.deref.ensures.value y.element-value-4.is) in
+                    let h5 : get_or s known.c.result 0 ≡ v5 =
+                      gor-get s known.c.result v5 0 (subst (λ l. get_elem? l known.c.result ≡ Some v5) y.deref-then-c-len.ensures.value y.element-value-5.is) in
+                    let e : get_or s j 0 ≡ v4 = ap (λ z. get_or s z 0) (omega only (b, c0)) ∙ h4 in
+                    let f : get_or s c' 0 ≡ v5 = ap (λ z. get_or s z 0) way.c-is ∙ h5 in
+                    omega only (e, f, y.if-deref-deref.is) ] ] ) ] in
+  let cn : c' < n = ck.0 in
+  let ic : i < c' = elim ck.1 [ inl a ↦ omega only a | inr b ↦ omega only b ] in
+  let parc : (c' - 1) / 2 ≡ i = elim ck.1 [ inl a ↦ omega only a | inr b ↦ omega only b ] in
+  let kids : (j : ℕ) → 1 ≤ j → j < n → (j - 1) / 2 ≡ i → get_or s j 0 ≤ get_or s c' 0 = λ j j1 jn pj.
+    let w : (j ≡ (2 * i) + 1) ⊎ (j ≡ (2 * i) + 2) = omega only (j1, pj) in
+    ck.2 j jn w in
+  let v4 = known.element-value-4.value in
+  let v5 = known.element-value-5.value in
+  let h4 : get_or s c' 0 ≡ v4 =
+    gor-get s c' v4 0 (subst (λ l. get_elem? l c' ≡ Some v4) known.deref-then-i-len.ensures.value known.element-value-4.is) in
+  let h5 : get_or s i 0 ≡ v5 =
+    gor-get s i v5 0 (subst (λ l. get_elem? l i ≡ Some v5) known.deref-then-i-len-2.ensures.value known.element-value-5.is) in
+  let s' = known.if-deref-deref-then-i-len.heap-storage in
+  let i' = known.if-deref-deref-then-i-len.i in
+  let d' = known.if-deref-deref-then-i-len.done in
+  let res : (length s' ≡ length old)
+      × ((x : ℕ) → occurs x s' n + one x max ≡ occurs x old N)
+      × ((i' ≡ 0) ⊎ (i' < n))
+      × ((j : ℕ) → 1 ≤ j → j < n → (j - 1) / 2 ≢ i' → get_or s' j 0 ≤ get_or s' ((j - 1) / 2) 0)
+      × ((j : ℕ) → 1 ≤ j → j < n → (j - 1) / 2 ≡ i' → 1 ≤ i' → get_or s' j 0 ≤ get_or s' ((i' - 1) / 2) 0)
+      × (d' ≡ true → (j : ℕ) → 1 ≤ j → j < n → (j - 1) / 2 ≡ i' → get_or s' j 0 ≤ get_or s' i' 0) =
+    elim known.if-deref-deref-then-i-len.branch [
+      inl way ↦
+        let es : s' ≡ s = way.heap-storage-is in
+        let ei : i' ≡ i = way.i-is in
+        let le : get_or s c' 0 ≤ get_or s i 0 = omega only (h4, h5, way.if-deref-deref-then-i-len.is) in
+        ( ap length es ∙ inv.1
+        , (λ x. ap (λ l. occurs x l n + one x max) es ∙ inv.5 x)
+        , subst (λ z. (z ≡ 0) ⊎ (z < n)) (sym ei) (inr il)
+        , (λ j j1 jn ne. subst (λ l. get_or l j 0 ≤ get_or l ((j - 1) / 2) 0) (sym es) (inv.7 j j1 jn (λ e. ne (e ∙ sym ei))))
+        , (λ j j1 jn pj i1.
+            let r = inv.8 j j1 jn (pj ∙ ei) (omega only (i1, ei)) in
+            subst (λ l. get_or l j 0 ≤ get_or l ((i' - 1) / 2) 0) (sym es)
+              (subst (λ z. get_or s j 0 ≤ get_or s ((z - 1) / 2) 0) (sym ei) r))
+        , λ d j j1 jn pj.
+            let a = kids j j1 jn (pj ∙ ei) in
+            let r : get_or s j 0 ≤ get_or s i 0 = omega only (a, le) in
+            subst (λ l. get_or l j 0 ≤ get_or l i' 0) (sym es) (subst (λ z. get_or s j 0 ≤ get_or s z 0) (sym ei) r) )
+    | inr way ↦
+        let lt : get_or s i 0 < get_or s c' 0 = omega only (h4, h5, way.if-deref-deref-then-i-len.is) in
+        let t = set (set s i (get_or s c' 0)) c' (get_or s i 0) in
+        let ilen : i < length s = omega only (il, nl) in
+        let clen : c' < length s = omega only (cn, nl) in
+        let ne : i ≢ c' = λ e. absurd (omega only (e, ic)) in
+        let sw = swap-is way.deref_mut-else-deref-deref.result.old way.deref_mut-else-deref-deref.result.new i c' way.swap.ensures.value in
+        let eo : way.deref_mut-else-deref-deref.result.old ≡ s = grind (way.deref_mut-else-deref-deref.ensures.before) in
+        let es : s' ≡ t = way.heap-storage-is ∙ grind (way.deref_mut-else-deref-deref.ensures.after)
+            ∙ sw.2 ∙ ap (λ l. set (set l i (get_or l c' 0)) c' (get_or l i 0)) eo in
+        let ei : i' ≡ c' = way.i-is in
+        let at : (j : ℕ) → ((j ≡ i) × (get_or t j 0 ≡ get_or s c' 0))
+            ⊎ (((j ≡ c') × (get_or t j 0 ≡ get_or s i 0)) ⊎ ((j ≢ i) × (j ≢ c') × (get_or t j 0 ≡ get_or s j 0))) =
+          λ j. swap-at s i c' j ilen clen ne in
+        let ati : get_or t i 0 ≡ get_or s c' 0 = elim (at i) [
+            inl a ↦ a.1
+          | inr b ↦ elim b [ inl c ↦ absurd (ne c.0) | inr d ↦ absurd (d.0 refl) ] ] in
+        let atc : get_or t c' 0 ≡ get_or s i 0 = elim (at c') [
+            inl a ↦ absurd (ne (sym a.0))
+          | inr b ↦ elim b [ inl c ↦ c.1 | inr d ↦ absurd (d.1 refl) ] ] in
+        let ato : (j : ℕ) → j ≢ i → j ≢ c' → get_or t j 0 ≡ get_or s j 0 = λ j ni nc. elim (at j) [
+            inl a ↦ absurd (ni a.0)
+          | inr b ↦ elim b [ inl c ↦ absurd (nc c.0) | inr d ↦ d.2 ] ] in
+        let lt' : length t ≡ length s = length-set (set s i (get_or s c' 0)) c' (get_or s i 0) ∙ length-set s i (get_or s c' 0) in
+        let occ : (x : ℕ) → occurs x t n + one x max ≡ occurs x old N = λ x.
+          ap (λ q. q + one x max) (occ-swap x s i c' n il cn ilen clen ne) ∙ inv.5 x in
+        let down : (j : ℕ) → 1 ≤ j → j < n → (j - 1) / 2 ≢ c' → get_or t j 0 ≤ get_or t ((j - 1) / 2) 0 = λ j j1 jn np.
+          elim (same_or_not j c') [
+            inl q ↦
+              let a : get_or t j 0 ≡ get_or s i 0 = ap (λ z. get_or t z 0) q ∙ atc in
+              let b : get_or t ((j - 1) / 2) 0 ≡ get_or s c' 0 = ap (λ z. get_or t ((z - 1) / 2) 0) q ∙ ap (λ z. get_or t z 0) parc ∙ ati in
+              omega only (a, b, lt)
+          | inr nc ↦ elim (same_or_not j i) [
+                inl q ↦
+                  let i1 : 1 ≤ i = omega only (q, j1) in
+                  let pi : (i - 1) / 2 < i = omega only i1 in
+                  let a : get_or t j 0 ≡ get_or s c' 0 = ap (λ z. get_or t z 0) q ∙ ati in
+                  let b : get_or t ((j - 1) / 2) 0 ≡ get_or s ((i - 1) / 2) 0 =
+                    ap (λ z. get_or t ((z - 1) / 2) 0) q
+                      ∙ ato ((i - 1) / 2) (λ e. absurd (omega only (e, pi))) (λ e. absurd (omega only (e, pi, ic))) in
+                  let g : get_or s c' 0 ≤ get_or s ((i - 1) / 2) 0 = inv.8 c' (omega only ic) cn parc i1 in
+                  omega only (a, b, g)
+              | inr ni ↦
+                  let a : get_or t j 0 ≡ get_or s j 0 = ato j ni nc in
+                  elim (same_or_not ((j - 1) / 2) i) [
+                    inl q ↦
+                      let b : get_or t ((j - 1) / 2) 0 ≡ get_or s c' 0 = ap (λ z. get_or t z 0) q ∙ ati in
+                      let g = kids j j1 jn q in
+                      omega only (a, b, g)
+                  | inr nq ↦
+                      let b : get_or t ((j - 1) / 2) 0 ≡ get_or s ((j - 1) / 2) 0 = ato ((j - 1) / 2) nq np in
+                      let g : get_or s j 0 ≤ get_or s ((j - 1) / 2) 0 = inv.7 j j1 jn nq in
+                      omega only (a, b, g) ] ] ] in
+        let gc : (j : ℕ) → 1 ≤ j → j < n → (j - 1) / 2 ≡ c' → get_or t j 0 ≤ get_or t i 0 = λ j j1 jn pj.
+          let cj : c' < j = omega only (pj, j1) in
+          let a : get_or t j 0 ≡ get_or s j 0 =
+            ato j (λ e. absurd (omega only (e, cj, ic))) (λ e. absurd (omega only (e, cj))) in
+          let g : get_or s j 0 ≤ get_or s ((j - 1) / 2) 0 = inv.7 j j1 jn (λ e. absurd (omega only (e, pj, ic))) in
+          let g' : get_or s j 0 ≤ get_or s c' 0 = subst (λ z. get_or s j 0 ≤ get_or s z 0) pj g in
+          omega only (a, ati, g') in
+        ( ap length es ∙ lt' ∙ inv.1
+        , (λ x. ap (λ l. occurs x l n + one x max) es ∙ occ x)
+        , subst (λ z. (z ≡ 0) ⊎ (z < n)) (sym ei) (inr cn)
+        , (λ j j1 jn np. subst (λ l. get_or l j 0 ≤ get_or l ((j - 1) / 2) 0) (sym es) (down j j1 jn (λ e. np (e ∙ sym ei))))
+        , (λ j j1 jn pj i1.
+            let r : get_or t j 0 ≤ get_or t i 0 = gc j j1 jn (pj ∙ ei) in
+            let p : (i' - 1) / 2 ≡ i = ap (λ z. (z - 1) / 2) ei ∙ parc in
+            subst (λ l. get_or l j 0 ≤ get_or l ((i' - 1) / 2) 0) (sym es)
+              (subst (λ z. get_or t j 0 ≤ get_or t z 0) (sym p) r))
+        , λ d. absurd (grind (d, way.done-is, known.if-not-done.is)) ) ] in
+  ( inv.0, res.0, omega only (inv.2, res.0, inv.1), inv.3, inv.4, res.1, res.2, res.3, res.4, res.5 )
+
+pub pop_max-returns-clause-maximum {𝓁} : pop_max-returns-clause-maximum-goal {𝓁}
+pop_max-returns-clause-maximum known =
+  let N = known.args.heap.old.len in
+  let old = known.args.heap.old.storage in
+  let n = known.n.result in
+  let ok = known.requires.heap_ok in
+  let max = known.element-value.value in
+  let hmax : get_or old 0 0 ≡ max =
+    gor-get old 0 max 0 (subst (λ l. get_elem? l 0 ≡ Some max) known.deref-max.ensures.value known.element-value.is) in
+  let nN : n + 1 ≡ N = omega only (known.n.is, known.requires.nonempty) in
+  let nl : n < length old = omega only (nN, ok.1) in
+  λ x h.
+    let w = occ-pos x old N h in
+    let r = root-max old N ok N w.0 w.1 w.1 in
+    omega only (r, w.2, hmax)

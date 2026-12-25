@@ -1,0 +1,118 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lemmas
+from Rattle.uf_common.specs use valid, spec_find
+from Rattle.uf_common.specs.Lemmas.Forest use read, spec_find-root
+from Rattle.unionfind_find.crate.proofs.Lemmas use halve
+from Rattle.unionfind_find.crate.needs use find-loop-uf-init-goal, find-loop-uf-preserved-goal, find-loop-uf-smaller-goal, find-returns-clause-kept-goal, find-returns-clause-root-goal, find-returns-clause-stable-goal, find-returns-clause-size-goal, find-returns-clause-ranks-goal, find-in_bounds-value-3-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub find-loop-uf-init {𝓁} : find-loop-uf-init-goal {𝓁}
+find-loop-uf-init known =
+  ( known.requires.wf, refl, known.requires.node, (λ j _. refl), refl )
+
+pub find-loop-uf-preserved {𝓁} : find-loop-uf-preserved-goal {𝓁}
+find-loop-uf-preserved known =
+  let inv = known.loop-uf.invariant in
+  let par = known.loop-uf.uf-parent in
+  let rank = known.args.uf.old.rank in
+  let x = known.loop-uf.x in
+  let p = known.element-value-2.value in
+  let g = known.element-value-3.value in
+  let s0 : known.deref.result.now ≡ par = grind (known.deref.ensures.value) in
+  let s1 : known.deref-p.result.now ≡ par = grind (known.deref-p.ensures.value) in
+  let s2 : known.deref-above.result.now ≡ par = grind (known.deref-above.ensures.value) in
+  let t = read known.deref.result.now par x known.element-value.value s0 known.element-value.is in
+  let up : get_or par x 0 ≢ x = λ e. known.loop-uf-test.is (sym t ∙ e) in
+  let pe = read known.deref-p.result.now par x p s1 known.element-value-2.is in
+  let ge = read known.deref-above.result.now par p g s2 known.element-value-3.is in
+  let eg : g ≡ get_or par (get_or par x 0) 0 = sym ge ∙ sym (ap (λ k. get_or par k 0) pe) in
+  let new : known.borrow-deref_mut.new ≡ set par x g =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let h = halve par rank known.borrow-deref_mut.new x g inv.0 inv.2 up eg new in
+  ( h.0
+  , h.1 ∙ inv.1
+  , grind (h.1, h.2)
+  , (λ j jl. let jl' : j < length par = grind (jl, h.1) in h.5 j jl' ∙ inv.3 j jl')
+  , h.5 g h.2 ∙ h.4 ∙ inv.4 )
+
+pub find-loop-uf-smaller {𝓁} : find-loop-uf-smaller-goal {𝓁}
+find-loop-uf-smaller known =
+  let inv = known.loop-uf.invariant in
+  let par = known.loop-uf.uf-parent in
+  let rank = known.args.uf.old.rank in
+  let x = known.loop-uf.x in
+  let p = known.element-value-2.value in
+  let g = known.element-value-3.value in
+  let s0 : known.deref.result.now ≡ par = grind (known.deref.ensures.value) in
+  let s1 : known.deref-p.result.now ≡ par = grind (known.deref-p.ensures.value) in
+  let s2 : known.deref-above.result.now ≡ par = grind (known.deref-above.ensures.value) in
+  let t = read known.deref.result.now par x known.element-value.value s0 known.element-value.is in
+  let up : get_or par x 0 ≢ x = λ e. known.loop-uf-test.is (sym t ∙ e) in
+  let pe = read known.deref-p.result.now par x p s1 known.element-value-2.is in
+  let ge = read known.deref-above.result.now par p g s2 known.element-value-3.is in
+  let eg : g ≡ get_or par (get_or par x 0) 0 = sym ge ∙ sym (ap (λ k. get_or par k 0) pe) in
+  let new : known.borrow-deref_mut.new ≡ set par x g =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let h = halve par rank known.borrow-deref_mut.new x g inv.0 inv.2 up eg new in
+  grind (h.1, h.3, (inv.0.1 g h.2).1)
+
+pub find-returns-clause-kept {𝓁} : find-returns-clause-kept-goal {𝓁}
+find-returns-clause-kept known =
+  let inv = known.loop-uf.invariant in
+  subst (λ u. valid u.parent u.rank) (sym known.end-uf) inv.0
+
+pub find-returns-clause-root {𝓁} : find-returns-clause-root-goal {𝓁}
+find-returns-clause-root known =
+  let inv = known.loop-uf.invariant in
+  let par = known.loop-uf.uf-parent in
+  let x = known.loop-uf.x in
+  let s0 : known.deref.result.now ≡ par = grind (known.deref.ensures.value) in
+  let t = read known.deref.result.now par x known.element-value.value s0 known.element-value.is in
+  let root : get_or par x 0 ≡ x = t ∙ known.loop-uf-test.is in
+  let i = known.args.i in
+  let il : i < length par = grind (known.requires.node, inv.1) in
+  let e : x ≡ spec_find par i = sym (spec_find-root par x root) ∙ inv.4 ∙ sym (inv.3 i il) in
+  e ∙ sym (ap (λ u. spec_find u.parent i) known.end-uf)
+
+pub find-returns-clause-stable {𝓁} : find-returns-clause-stable-goal {𝓁}
+find-returns-clause-stable known j jl =
+  let inv = known.loop-uf.invariant in
+  let jl' : j < length known.loop-uf.uf-parent =
+    subst (λ u. j < length u.parent) known.end-uf jl in
+  ap (λ u. spec_find u.parent j) known.end-uf ∙ inv.3 j jl'
+
+pub find-returns-clause-size {𝓁} : find-returns-clause-size-goal {𝓁}
+find-returns-clause-size known =
+  ap (λ u. length u.parent) known.end-uf ∙ known.loop-uf.invariant.1
+
+pub find-returns-clause-ranks {𝓁} : find-returns-clause-ranks-goal {𝓁}
+find-returns-clause-ranks known = ap (λ u. u.rank) known.end-uf
+
+pub find-in_bounds-value-3 {𝓁} : find-in_bounds-value-3-goal {𝓁}
+find-in_bounds-value-3 known =
+  let inv = known.loop-uf.invariant in
+  let par = known.loop-uf.uf-parent in
+  let x = known.loop-uf.x in
+  let p = known.element-value-2.value in
+  let s1 : known.deref-p.result.now ≡ par = grind (known.deref-p.ensures.value) in
+  let s2 : known.deref-above.result.now ≡ par = grind (known.deref-above.ensures.value) in
+  let pe = read known.deref-p.result.now par x p s1 known.element-value-2.is in
+  let pl : p < length par = grind (pe, (inv.0.1 x inv.2).0) in
+  grind (s2, pl)

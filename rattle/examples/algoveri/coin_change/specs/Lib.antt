@@ -1,0 +1,37 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- AlgoVeri coin_change, preamble. The Verus text uses Seq<int> for counts and coins; here ℤ.
+abbrev pub minus_one : ℤ
+minus_one = pos 0 -ℤ pos 1
+
+-- seq_u64_to_int
+abbrev pub as_ints : List ℕ → List ℤ
+as_ints [] = []
+as_ints (c ∷ cs) = pos c ∷ as_ints cs
+
+-- sum(counts[i] * coins[i]); where the lists differ in length the Verus text reads past the end, here 0
+abbrev pub total_amount : List ℤ → List ℤ → ℤ
+total_amount [] _ = pos 0
+total_amount (c ∷ cs) [] = pos 0
+total_amount (c ∷ cs) (k ∷ ks) = c *ℤ k +ℤ total_amount cs ks
+
+abbrev pub total_coins : List ℤ → ℤ
+total_coins [] = pos 0
+total_coins (c ∷ cs) = c +ℤ total_coins cs
+
+abbrev pub is_valid_change : List ℤ → List ℤ → ℤ → Type 0
+is_valid_change counts coins amount = (length counts ≡ length coins)
+  × ((i : ℕ) (c : ℤ) → get_elem? counts i ≡ Some c → pos 0 ≤ℤ c)
+  × (total_amount counts coins ≡ amount)

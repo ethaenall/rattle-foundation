@@ -1,0 +1,161 @@
+from Rattle.common.specs.Lemmas.Lists use count, count-le, count-set, count-false
+from Rattle.common.specs.Lemmas.Graph use path-ext, path-single
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+from Rattle.dfs.crate.proofs.Defs use Sound, D, Done, OnStack, Closure, Inner
+from Rattle.dfs.specs use path_from_to, is_path, has_edge, reachable, well_formed
+from Rattle.core.specs.Lemmas.Auto use auto
+from native.List use length-append, length-set, take-length, length-replicate
+from Rattle.core.specs.Lemmas.Lists use at_replicate
+from Rattle.core.specs.Lemmas.Lists use at_pushed
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub d-init : (g : List (List ℕ)) (s n : ℕ) → length g ≡ n → s < n
+    → D g s n (set (replicate n false) s true) (set (replicate n 0) 0 s) 1 0
+      × Closure g (set (replicate n false) s true) (set (replicate n 0) 0 s) 1
+d-init g s n hl hs =
+  let lr : length (replicate n false) ≡ n = length-replicate n false in
+  let lz : length (replicate n 0) ≡ n = length-replicate {A = ℕ} n 0 in
+  let hs2 : s < length (replicate n false) = grind (lr, hs) in
+  let z : 0 < length (replicate n 0) = grind (lz, hs) in
+  let seen0 : get_elem? (replicate n false) s ≡ Some false = at_replicate {A = Bool} n s false hs in
+  let top : get_elem? (set (replicate n 0) 0 s) 0 ≡ Some s = at_set_same (replicate n 0) 0 s z in
+  let only : (v : ℕ) → get_elem? (set (replicate n false) s true) v ≡ Some true → v ≡ s =
+    λ v hv.
+      elim (at_set (replicate n false) s v true hv) [
+        inl hit ↦ hit.0
+      | inr miss ↦ absurd (grind (at_replicate {A = Bool} n v false (grind (at_bound (replicate n false) v {x = true} miss.1, lr)), miss.1)) ] in
+  ( ( grind (lr, length-set)
+    , grind (lz, length-set)
+    , hl
+    , (λ v hv. ([ s ], rw (only v hv) (path-single g s)))
+    , at_set_same (replicate n false) s true hs2
+    , grind ((count-set (replicate n false) s hs2).0 seen0, count-false n)
+    , (λ j q hj h.
+        let e : j ≡ 0 = grind (hj) in
+        let eq : q ≡ s = grind (h, top, e) in
+        rw eq (at_set_same (replicate n false) s true hs2)) )
+  , (λ w hw. inl (0, grind, grind (only w hw, top))) )
+
+-- Taking the top node off the stack.
+pub pop-step : (g : List (List ℕ)) (s n : ℕ) (seen : List Bool) (stack : List ℕ) (size done u : ℕ)
+    → D g s n seen stack (size + 1) done → Closure g seen stack (size + 1) → get_elem? stack size ≡ Some u
+    → D g s n seen stack size (done + 1) × (get_elem? seen u ≡ Some true) × Inner g seen stack size u 0
+pop-step g s n seen stack size done u d cl hu =
+  ( ( d.0, d.1, d.2, d.3, d.4, grind (d.5)
+    , (λ j q hj h. d.6 j q (grind (hj)) h) )
+  , d.6 size u (grind) hu
+  , ( (λ w hw.
+        elim (cl w hw) [
+          inl on ↦
+            let cs : (on.0 < size) ⊎ (on.0 ≡ size) = grind (on.1) in
+            elim cs [
+              inl lt ↦ inr (inl (on.0, lt, on.2))
+            | inr eq ↦ inl (grind (on.2, hu, eq)) ]
+        | inr dn ↦ inr (inr dn) ])
+    , (λ idx v row lt. absurd (grind (lt))) ) )
+
+pub mark-keep : (seen : List Bool) (v w : ℕ) → get_elem? seen w ≡ Some true → get_elem? (set seen v true) w ≡ Some true
+mark-keep seen v w h =
+  let lt = at_bound seen w h in
+  elim (same_or_not v w) [
+    inl e ↦ grind (at_set_same seen v true (grind (lt, e)), e)
+  | inr ne ↦ grind (at_set_other seen v w true (λ e. ne (sym e)), h) ]
+
+pub done-keep : (g : List (List ℕ)) (seen : List Bool) (v w : ℕ) → Done g seen w → Done g (set seen v true) w
+done-keep g seen v w dn = λ idx x row hg hr. mark-keep seen v x (dn idx x row hg hr)
+
+pub stack-keep : (stack : List ℕ) (size v w : ℕ) → size < length stack → OnStack stack size w
+    → OnStack (set stack size v) (size + 1) w
+stack-keep stack size v w lt on =
+  let ne : on.0 ≢ size = λ e. absurd (grind (on.1, e)) in
+  (on.0, grind (on.1), grind (at_set_other stack size on.0 v ne, on.2))
+
+pub push-step : (g : List (List ℕ)) (s n : ℕ) (seen : List Bool) (stack : List ℕ) (size done u i v : ℕ) (row : List ℕ)
+    → D g s n seen stack size done → Inner g seen stack size u i → get_elem? seen u ≡ Some true
+    → get_elem? g u ≡ Some row → get_elem? row i ≡ Some v → v < n → get_elem? seen v ≡ Some false
+    → D g s n (set seen v true) (set stack size v) (size + 1) done
+      × Inner g (set seen v true) (set stack size v) (size + 1) u (i + 1)
+push-step g s n seen stack size done u i v row d inner hu hrow hv hvn hf =
+  let lt : v < length seen = grind (d.0, hvn) in
+  let cnt : count (set seen v true) ≡ count seen + 1 = (count-set seen v lt).0 hf in
+  let room : size < length stack =
+    grind (d.5, cnt, count-le (set seen v true), length-set seen v true, d.0, d.1) in
+  let new : get_elem? (set seen v true) v ≡ Some true = at_set_same seen v true lt in
+  let top : get_elem? (set stack size v) size ≡ Some v = at_set_same stack size v room in
+  let ev : has_edge g u v = (row, hrow, i, hv) in
+  ( ( grind (d.0, length-set)
+    , grind (d.1, length-set)
+    , d.2
+    , (λ w hw.
+        elim (at_set seen v w true hw) [
+          inl hit ↦
+            let pu = d.3 u hu in
+            (pu.0 ++ [ v ], rw hit.0 (path-ext g pu.0 s u v pu.1 ev))
+        | inr miss ↦ d.3 w miss.1 ])
+    , mark-keep seen v s d.4
+    , grind (d.5, cnt)
+    , (λ j q hj h.
+        let cs : (j < size) ⊎ (j ≡ size) = grind (hj) in
+        elim cs [
+          inl lo ↦
+            let ne : j ≢ size = λ e. absurd (grind (lo, e)) in
+            mark-keep seen v q (d.6 j q lo (grind (at_set_other stack size j v ne, h)))
+        | inr eq ↦ let qv : q ≡ v = grind (h, top, eq) in grind (qv, new) ]) )
+  , ( (λ w hw.
+        elim (at_set seen v w true hw) [
+          inl hit ↦ inr (inl (size, grind, grind (hit.0, top)))
+        | inr miss ↦
+            elim (inner.0 w miss.1) [
+              inl e ↦ inl e
+            | inr r ↦ elim r [
+                inl on ↦ inr (inl (stack-keep stack size v w room on))
+              | inr dn ↦ inr (inr (done-keep g seen v w dn)) ] ] ])
+    , (λ idx x row' hidx hg hr.
+        let cs : (idx < i) ⊎ (idx ≡ i) = grind (hidx) in
+        elim cs [
+          inl lo ↦ mark-keep seen v x (inner.1 idx x row' lo hg hr)
+        | inr eq ↦ let xv : x ≡ v = grind (hg, hrow, hr, hv, eq) in grind (xv, new) ]) ) )
+
+pub skip-step : (g : List (List ℕ)) (seen : List Bool) (stack : List ℕ) (size u i v : ℕ) (row : List ℕ)
+    → Inner g seen stack size u i → get_elem? g u ≡ Some row → get_elem? row i ≡ Some v
+    → get_elem? seen v ≡ Some true → Inner g seen stack size u (i + 1)
+skip-step g seen stack size u i v row inner hrow hv hs =
+  ( inner.0
+  , (λ idx x row' hidx hg hr.
+      let cs : (idx < i) ⊎ (idx ≡ i) = grind (hidx) in
+      elim cs [
+        inl lo ↦ inner.1 idx x row' lo hg hr
+      | inr eq ↦ let xv : x ≡ v = grind (hg, hrow, hr, hv, eq) in grind (xv, hs) ]) )
+
+pub leave-step : (g : List (List ℕ)) (seen : List Bool) (stack : List ℕ) (size u : ℕ) (row : List ℕ)
+    → Inner g seen stack size u (length row) → get_elem? g u ≡ Some row → Closure g seen stack size
+leave-step g seen stack size u row inner hrow =
+  λ w hw.
+    elim (inner.0 w hw) [
+      inl e ↦ inr (λ idx v row' hg hr.
+        let er : row' ≡ row = grind (hg, hrow, e) in
+        inner.1 idx v row (at_bound row idx {x = v} (grind (hr, er))) hrow (grind (hr, er)))
+    | inr r ↦ r ]
+
+pub reach-seen : (g : List (List ℕ)) (s : ℕ) (seen : List Bool) → get_elem? seen s ≡ Some true
+    → ((w : ℕ) → get_elem? seen w ≡ Some true → Done g seen w) → (p : List ℕ) → is_path g p
+    → get_elem? p 0 ≡ Some s → (i a : ℕ) → get_elem? p i ≡ Some a → get_elem? seen a ≡ Some true
+reach-seen g s seen hs cl p hp h0 zero a h = grind (hs, h, h0)
+reach-seen g s seen hs cl p hp h0 (suc i) a h =
+  let hi : i < length p = grind (at_bound p (suc i) h) in
+  let hx = has_some p i hi in
+  let ih = reach-seen g s seen hs cl p hp h0 i hx.0 hx.1 in
+  let e = hp.1 i hx.0 a hx.1 (grind (h)) in
+  cl hx.0 ih e.2 a e.0 e.1 e.3

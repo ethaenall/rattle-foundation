@@ -6,15 +6,15 @@
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.aes.crate.proofs.Mix use pmc-block
-from Rattle.aes.crate.proofs.Round use psub-block, psub-len, pxk-block, pxk-len
+from Rattle.aes.crate.proofs.Round use cps-len, psub-block, pxk-block, pxk-len
 from Rattle.aes.crate.proofs.Shift use psr-block, psr-len
 from Rattle.aes.crate.proofs.Mix use pmc-len
 from Rattle.aes.crate.proofs.Blocks use block-get, block-len, ext16, unslice-len
-from Rattle.aes.specs use keyed, keyof, words_of, pcipher, pget, pinv, pmc, pmc_from, pround, prounds, psr, psr_from, psub, pxk, unslice
+from Rattle.aes.specs use keyed, keyof, words_of, pcipher, pget, pmc, prounds, psr, psub, pxk, sbox_planes, unslice
 from Rattle.gcm.specs use aes_encrypt, block, ecb, full_rounds, mix_columns, round_key, rounds_of, shift_rows, sub_bytes, xor_bytes
 from native.Bool use ltb
-from native.List use drop, ext_get_or, get_or, get_or-append, get_or-append_right, length, length-append, length-take_of_le, take
-from std.Bool use cond, false, true
+from native.List use ext_get_or, get_or, get_or-append, get_or-append_right, length, length-append, length-take_of_le
+from std.Bool use false, true
 from std.List use ◌++◌
 from Prim.Native.Nat use ◌%◌, ◌/◌
 from std.List use List
@@ -27,7 +27,8 @@ pub len-psr : (q : List ℕ) → length (psr q) ≡ length q
 len-psr q = psr-len q 8
 
 pub len-psub : (q : List ℕ) → length (psub (2 ^ 64 - 1) q) ≡ length q
-len-psub q = psub-len q (pinv q) (2 ^ 64 - 1) 8
+len-psub q =
+    cps-len (sbox_planes (2 ^ 64 - 1) (get_or q 7 0) (get_or q 6 0) (get_or q 5 0) (get_or q 4 0) (get_or q 3 0) (get_or q 2 0) (get_or q 1 0) (get_or q 0 0)) q 8
 
 pub len-pxk : (q k : List ℕ) → length (pxk q k) ≡ length q
 len-pxk q k = pxk-len q k 8

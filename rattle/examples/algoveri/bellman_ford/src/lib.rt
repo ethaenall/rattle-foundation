@@ -1,0 +1,76 @@
+ghost { from native.List use get_elem? as item_at };
+
+#[total]
+pub fn bellman_ford(adj: &[Vec<(usize, i64)>], start: usize) -> Option<Vec<Option<i64>>>
+    requires wf { specs.well_formed adj.now }
+    requires start_in { start < length adj.now }
+    requires bounded { specs.weights_and_size_bounded adj.now }
+    ensures dists {
+        (ds : List (Option ℤ)) → result ≡ Some ds →
+        (length ds ≡ length adj.now)
+        × ((v : ℕ) → v < length adj.now → (e : Option ℤ) → item_at ds v ≡ Some e →
+            (d : ℤ) → e ≡ Some d → specs.is_shortest_dist adj.now start v d)
+        × ((v : ℕ) → v < length adj.now → item_at ds v ≡ Some None →
+            (p : List ℕ) → specs.path_from_to adj.now p start v → ⊥)
+    }
+    ensures cycle { result ≡ None → specs.has_negative_cycle adj.now }
+{
+    let n = adj.len();
+    let mut dist: Vec<Option<i64>> = Vec::new();
+    let mut k = 0;
+    while k < n {
+        dist.push(None);
+        k += 1;
+    }
+    dist[start] = Some(0);
+    let mut round = 0;
+    while round < n {
+        let mut next: Vec<Option<i64>> = Vec::new();
+        let mut c = 0;
+        while c < n {
+            next.push(dist[c]);
+            c += 1;
+        }
+        let mut u = 0;
+        while u < n {
+            if let Some(du) = dist[u] {
+                let mut i = 0;
+                while i < adj[u].len() {
+                    let (v, w) = adj[u][i];
+                    let nd = du + w;
+                    let better = match next[v] {
+                        None => true,
+                        Some(dv) => nd < dv,
+                    };
+                    if better {
+                        next[v] = Some(nd);
+                    }
+                    i += 1;
+                }
+            }
+            u += 1;
+        }
+        dist = next;
+        round += 1;
+    }
+    let mut u = 0;
+    while u < n {
+        if let Some(du) = dist[u] {
+            let mut i = 0;
+            while i < adj[u].len() {
+                let (v, w) = adj[u][i];
+                match dist[v] {
+                    None => return None,
+                    Some(dv) => {
+                        if du + w < dv {
+                            return None;
+                        }
+                    }
+                }
+                i += 1;
+            }
+        }
+        u += 1;
+    }
+    Some(dist)
+}

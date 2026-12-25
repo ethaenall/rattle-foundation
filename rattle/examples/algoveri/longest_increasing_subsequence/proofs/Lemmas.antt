@@ -1,0 +1,198 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.longest_increasing_subsequence.specs use is_valid_is
+from Rattle.longest_increasing_subsequence.crate.proofs.Defs use Ends, Upper, Table, Most, Here
+from Rattle.common.specs.Lemmas.Lists use snoc-cases, snoc-old, snoc-new
+from native.List use length-append
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub none : (s : List ℤ) → is_valid_is s []
+none s = ((λ k m lt a b ha hb. absurd (cc ha)), (λ k a h. absurd (cc h)), (λ k m lt a b ha hb. absurd (cc ha)))
+
+pub one : (s : List ℤ) (i : ℕ) → i < length s → Ends s i 1
+one s i lt =
+  let none-past : (k a : ℕ) → get_elem? [ i ] k ≡ Some a → (k ≡ 0) × (a ≡ i) =
+    λ k a h.
+      let cs = snoc-cases [] i k a h in
+      elim cs [ inl o ↦ absurd (grind (o.0)) | inr n ↦ (grind (n.0), n.1) ] in
+  ( [ i ]
+  , ( (λ k m km a b ha hb. absurd (grind (km, (none-past m b hb).0)))
+    , (λ k a h. grind ((none-past k a h).1, lt))
+    , (λ k m km a b ha hb x y hx hy. absurd (grind (km, (none-past m b hb).0))) )
+  , refl
+  , grind
+  , refl )
+
+pub extend : (s : List ℤ) (p n i : ℕ) → Ends s p n → p < i → i < length s → (x y : ℤ) → get_elem? s p ≡ Some x
+    → get_elem? s i ≡ Some y → x <ℤ y → Ends s i (n + 1)
+extend s p n i e pi il x y hx hy xy =
+  let sub = e.0 in
+  let v = e.1 in
+  let len : length sub ≡ n = e.2 in
+  let last : get_elem? sub (n - 1) ≡ Some p = e.4 in
+  let new = sub ++ [ i ] in
+  let lnew : length new ≡ n + 1 = let l : length new ≡ length sub + 1 = length-append sub [ i ] in grind (l, len) in
+  -- an earlier index is at most p, and its value at most x
+  let below : (k a : ℕ) → get_elem? sub k ≡ Some a → a < i =
+    λ k a h.
+      let kl : k < length sub = at_bound sub k h in
+      let cs : (k ≡ n - 1) ⊎ (k < n - 1) = grind (kl, len) in
+      elim cs [
+        inl same ↦
+          let q : Some a ≡ Some p = sym h ∙ ap (λ j. get_elem? sub j) same ∙ last in
+          grind (q, pi)
+      | inr lo ↦
+          let ap2 = v.0 k (n - 1) lo a p h last in
+          grind (ap2, pi) ] in
+  let value : (k a : ℕ) → get_elem? sub k ≡ Some a → (z : ℤ) → get_elem? s a ≡ Some z → z <ℤ y =
+    λ k a h z hz.
+      let kl : k < length sub = at_bound sub k h in
+      let cs : (k ≡ n - 1) ⊎ (k < n - 1) = grind (kl, len) in
+      elim cs [
+        inl same ↦
+          let q : Some a ≡ Some p = sym h ∙ ap (λ j. get_elem? sub j) same ∙ last in
+          let ap1 : a ≡ p = cc (q) in
+          let q2 : Some z ≡ Some x = sym hz ∙ ap (λ j. get_elem? s j) ap1 ∙ hx in
+          let zx : z ≡ x = cc (q2) in
+          grind (zx, xy)
+      | inr lo ↦
+          let lt1 = v.2 k (n - 1) lo a p h last z x hz hx in
+          grind (lt1, xy) ] in
+  let split : (k a : ℕ) → get_elem? new k ≡ Some a
+        → ((k < n) × (get_elem? sub k ≡ Some a)) ⊎ ((k ≡ n) × (a ≡ i)) =
+    λ k a h.
+      elim (snoc-cases sub i k a h) [
+        inl o ↦ inl (grind (o.0, len), o.1)
+      | inr q ↦ inr (grind (q.0, len), q.1) ] in
+  ( new
+  , ( (λ k m km a b ha hb.
+        elim (split m b hb) [
+          inl om ↦
+            elim (split k a ha) [
+              inl ok ↦ v.0 k m km a b ok.1 om.1
+            | inr nk ↦ absurd (grind (nk.0, om.0, km)) ]
+        | inr nm ↦
+            elim (split k a ha) [
+              inl ok ↦ grind (below k a ok.1, nm.1)
+            | inr nk ↦ absurd (grind (nk.0, nm.0, km)) ] ])
+    , (λ k a h.
+        elim (split k a h) [ inl o ↦ v.1 k a o.1 | inr q ↦ grind (q.1, il) ])
+    , (λ k m km a b ha hb z w hz hw.
+        elim (split m b hb) [
+          inl om ↦
+            elim (split k a ha) [
+              inl ok ↦ v.2 k m km a b ok.1 om.1 z w hz hw
+            | inr nk ↦ absurd (grind (nk.0, om.0, km)) ]
+        | inr nm ↦
+            elim (split k a ha) [
+              inl ok ↦
+                let q : Some w ≡ Some y = sym hw ∙ ap (λ j. get_elem? s j) nm.1 ∙ hy in
+                let wy : w ≡ y = cc (q) in
+                grind (value k a ok.1 z hz, wy)
+            | inr nk ↦ absurd (grind (nk.0, nm.0, km)) ] ]) )
+  , lnew
+  , grind
+  , (let at : n + 1 - 1 ≡ length sub = grind (len) in
+     ap (λ j. get_elem? new j) at ∙ snoc-new sub i) )
+
+pub pushed-old : (l : List ℕ) (v i : ℕ) → i < length l → get_or (l ++ [ v ]) i 0 ≡ get_or l i 0
+pushed-old [] v i lt = absurd omega
+pushed-old (x ∷ l) v zero lt = refl
+pushed-old (x ∷ l) v (suc i) lt = pushed-old l v i (omega (lt))
+
+pub pushed-new : (l : List ℕ) (v i : ℕ) → i ≡ length l → get_or (l ++ [ v ]) i 0 ≡ v
+pushed-new [] v i e = ap (λ k. get_or [ v ] k 0) e
+pushed-new (x ∷ l) v zero e = absurd (grind (e))
+pushed-new (x ∷ l) v (suc i) e = pushed-new l v i (grind (e))
+
+-- The place of `i` itself in a subsequence: its predecessor is below i and smaller.
+pub place : (s : List ℤ) (best sub : List ℕ) (i here k : ℕ) → Upper s best i → Here s best i i here
+    → is_valid_is s sub → get_elem? sub k ≡ Some i → k + 1 ≤ here
+place s best sub i here zero u h v at = grind (h.1)
+place s best sub i here (suc k) u h v at =
+  let kl : suc k < length sub = at_bound sub (suc k) at in
+  let got = has_some sub k (grind (kl)) in
+  let p = got.0 in
+  let pi : p < i = v.0 k (suc k) omega p i got.1 at in
+  let pl : p < length s = v.1 k p got.1 in
+  let il : i < length s = v.1 (suc k) i at in
+  let x = has_some s p pl in
+  let y = has_some s i il in
+  let xy = v.2 k (suc k) omega p i got.1 at x.0 y.0 x.1 y.1 in
+  let up = u sub v k p got.1 pi in
+  let step = h.3 p pi x.0 y.0 x.1 y.1 xy in
+  grind (up, step)
+
+pub table-push : (s : List ℤ) (best new : List ℕ) (i here : ℕ) → Table s best i → Here s best i i here
+    → new ≡ best ++ [ here ] → Table s new (i + 1)
+table-push s best new i here t h hn =
+  let lenb : length best ≡ i = t.0 in
+  let len : length (best ++ [ here ]) ≡ length best + 1 = length-append best [ here ] in
+  let old : (e : ℕ) → e < i → get_or new e 0 ≡ get_or best e 0 =
+    λ e lt. ap (λ l. get_or l e 0) hn ∙ pushed-old best here e (grind (lt, lenb)) in
+  let fresh : get_or new i 0 ≡ here =
+    ap (λ l. get_or l i 0) hn ∙ pushed-new best here i (sym lenb) in
+  ( grind (hn, len, lenb)
+  , (λ e lt.
+      let cs : (e < i) ⊎ (e ≡ i) = grind (lt) in
+      elim cs [
+        inl lo ↦ subst (λ n. Ends s e n) (sym (old e lo)) (t.1 e lo)
+      | inr eq ↦
+          let v : get_or new e 0 ≡ here = ap (λ j. get_or new j 0) eq ∙ fresh in
+          subst (λ n. Ends s e n) (sym v) (subst (λ j. Ends s j here) (sym eq) h.0) ])
+  , (λ e lt.
+      let cs : (e < i) ⊎ (e ≡ i) = grind (lt) in
+      elim cs [
+        inl lo ↦ grind (old e lo, t.2 e lo)
+      | inr eq ↦
+          let v : get_or new e 0 ≡ here = ap (λ j. get_or new j 0) eq ∙ fresh in
+          grind (v, h.2, eq) ])
+  , (λ sub valid k a at lt.
+      let cs : (a < i) ⊎ (a ≡ i) = grind (lt) in
+      elim cs [
+        inl lo ↦ grind (old a lo, t.3 sub valid k a at lo)
+      | inr eq ↦
+          let v : get_or new a 0 ≡ here = ap (λ j. get_or new j 0) eq ∙ fresh in
+          let at' : get_elem? sub k ≡ Some i = at ∙ ap (λ j. Some j) eq in
+          grind (v, place s best sub i here k t.3 h valid at') ]) )
+
+pub most-push : (s : List ℤ) (best new : List ℕ) (i here result top : ℕ) → length best ≡ i
+    → Most s best i result → Here s best i i here → new ≡ best ++ [ here ] → result ≤ top → here ≤ top
+    → (top ≡ result) ⊎ (top ≡ here) → Most s new (i + 1) top
+most-push s best new i here result top lenb m h hn le1 le2 which =
+  let old : (e : ℕ) → e < i → get_or new e 0 ≡ get_or best e 0 =
+    λ e lt. ap (λ l. get_or l e 0) hn ∙ pushed-old best here e (grind (lt, lenb)) in
+  let fresh : get_or new i 0 ≡ here =
+    ap (λ l. get_or l i 0) hn ∙ pushed-new best here i (sym lenb) in
+  ( (λ e lt.
+      let cs : (e < i) ⊎ (e ≡ i) = grind (lt) in
+      elim cs [
+        inl lo ↦ grind (old e lo, m.0 e lo, le1)
+      | inr eq ↦
+          let v : get_or new e 0 ≡ here = ap (λ j. get_or new j 0) eq ∙ fresh in
+          grind (v, le2) ])
+  , elim which [ inl a ↦ grind (a, m.1) | inr b ↦ grind (b, h.2) ]
+  , elim which [
+      inl a ↦ (m.2.0, m.2.1, m.2.2 ∙ sym a)
+    | inr b ↦
+        let e = h.0 in
+        (e.0, e.1, e.2 ∙ sym b) ] )
+
+pub read : (r l : List ℕ) (k v : ℕ) → r ≡ l → get_elem? r k ≡ Some v → get_or l k 0 ≡ v
+read r l k v same found =
+  let e : get_elem? l k ≡ Some v = sym (ap (λ x. get_elem? x k) same) ∙ found in
+  let lt : k < length l = at_bound l k e in
+  cc (get_elem?-eq-get_or l 0 {n = k} lt, e)

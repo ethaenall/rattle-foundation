@@ -1,0 +1,86 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Lists use at_pushed
+from Rattle.ac_automata.specs use matches_at, sound
+from Rattle.ac_automata.crate.needs use ac_automata_search-loop-idx-preserved-goal, ac_automata_search-returns-clause-completeness-goal
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append
+
+pub push-old : (r : List (ℕ × ℕ)) (x : ℕ × ℕ) (k : ℕ) (e : ℕ × ℕ) → get_elem? r k ≡ Some e → get_elem? (r ++ [ x ]) k ≡ Some e
+push-old r x k e h = grind (at_front r [ x ] k (at_bound r k h), h)
+
+pub push-new : (r : List (ℕ × ℕ)) (x : ℕ × ℕ) → get_elem? (r ++ [ x ]) (length r) ≡ Some x
+push-new r x = at_pushed r x (length r) refl
+
+pub push-split : (r : List (ℕ × ℕ)) (x : ℕ × ℕ) (k : ℕ) (e : ℕ × ℕ) → get_elem? (r ++ [ x ]) k ≡ Some e
+    → (get_elem? r k ≡ Some e) ⊎ ((k ≡ length r) × (e ≡ x))
+push-split r x k e h =
+  let kb : k < length (r ++ [ x ]) = at_bound (r ++ [ x ]) k h in
+  let cases : (k < length r) ⊎ (k ≡ length r) = grind (kb, length-append r [ x ]) in
+  elim cases [
+    inl lt ↦ inl (grind (at_front r [ x ] k lt, h))
+  | inr eq ↦ inr (eq, grind (at_pushed r x k eq, h)) ]
+
+-- results after one more step stay sound
+pub sound-push : (hay : List ℕ) (pats : List (List ℕ)) (r : List (ℕ × ℕ)) (pid idx : ℕ)
+    → sound hay pats r → (pid < length pats) → ((p : List ℕ) → get_elem? pats pid ≡ Some p → matches_at hay p idx)
+    → sound hay pats (r ++ [ (pid, idx) ])
+sound-push hay pats r pid idx s pl pm = λ k a b h.
+  elim (push-split r (pid, idx) k (a, b) h) [
+    inl old ↦ s k a b old
+  | inr new ↦ let e : (a, b) ≡ (pid, idx) = new.1 in
+        (grind (e, pl), λ p g. grind (pm p, e, g)) ]
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc, push-old, push-new)
+
+pub ac_automata_search-returns-clause-completeness {𝓁} : ac_automata_search-returns-clause-completeness-goal {𝓁}
+ac_automata_search-returns-clause-completeness known = λ pid idx p g m.
+  known.loop-pid.invariant.2 pid idx p (grind (at_bound known.args.patterns.now pid g, known.loop-pid-test.is, known.len.ensures.value)) g m
+
+pub ac_automata_search-loop-idx-preserved {𝓁} : ac_automata_search-loop-idx-preserved-goal {𝓁}
+ac_automata_search-loop-idx-preserved known =
+  let inv = known.loop-idx.invariant in
+  let ib : known.idx.result ≤ length known.args.haystack.now + 1 =
+    grind (known.idx.is, known.loop-idx-test.is, known.len-2.ensures.value) in
+  elim known.if-is_match.branch [
+    inl way ↦
+      let rs : known.if-is_match.results ≡ known.loop-idx.results ++ [ (known.loop-pid.pid, known.loop-idx.idx) ] =
+        grind (way.push.ensures.value, way.results-is) in
+      let mm : matches_at known.args.haystack.now known.deref.result.now known.loop-idx.idx =
+        known.is_match.ensures.decides.0 way.if-is_match.is in
+      ( inv.0, ib
+      , rw rs (sound-push known.args.haystack.now known.args.patterns.now known.loop-idx.results known.loop-pid.pid known.loop-idx.idx inv.2 inv.0
+          (λ p g. let pe : known.deref.result.now ≡ p = grind (known.deref.ensures.value, known.element-patterns.is, g) in rw (sym pe) mm))
+      , (λ q idx p lt g m. let old = inv.3 q idx p lt g m in (old.0, rw rs (push-old known.loop-idx.results (known.loop-pid.pid, known.loop-idx.idx) old.0 (q, idx) old.1)))
+      , (λ idx p lt g m.
+          let cs : (idx < known.loop-idx.idx) ⊎ (idx ≡ known.loop-idx.idx) = grind (lt, known.idx.is) in
+          elim cs [
+            inl l ↦ let old = inv.4 idx p l g m in
+              (old.0, rw rs (push-old known.loop-idx.results (known.loop-pid.pid, known.loop-idx.idx) old.0 (known.loop-pid.pid, idx) old.1))
+          | inr e ↦ (length known.loop-idx.results,
+              rw rs (rw e (push-new known.loop-idx.results (known.loop-pid.pid, known.loop-idx.idx)))) ]) )
+  | inr way ↦
+      let rs : known.if-is_match.results ≡ known.loop-idx.results = way.results-is in
+      ( inv.0, ib, rw rs inv.2, (λ q idx p lt g m. let old = inv.3 q idx p lt g m in (old.0, rw rs old.1))
+      , (λ idx p lt g m.
+          let cs : (idx < known.loop-idx.idx) ⊎ (idx ≡ known.loop-idx.idx) = grind (lt, known.idx.is) in
+          elim cs [
+            inl l ↦ let old = inv.4 idx p l g m in (old.0, rw rs old.1)
+          | inr e ↦
+              let pe : known.deref.result.now ≡ p = grind (known.deref.ensures.value, known.element-patterns.is, g) in
+              let mm : matches_at known.args.haystack.now known.deref.result.now known.loop-idx.idx = rw pe (rw (sym e) m) in
+              absurd (cc (known.is_match.ensures.decides.1 mm, way.if-is_match.is)) ]) ) ]

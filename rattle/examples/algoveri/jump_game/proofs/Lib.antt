@@ -1,0 +1,79 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Defs
+pub mod Lemmas
+from Rattle.jump_game.crate.proofs.Lemmas use to-zero, within-step, stays
+from Rattle.jump_game.crate.proofs.Defs use Within, To
+from Rattle.jump_game.specs use is_valid_jump_path
+from Rattle.jump_game.crate.needs use can_jump-loop-i-init-goal, can_jump-loop-i-preserved-goal, can_jump-returns-clause-complete-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub can_jump-loop-i-init {𝓁} : can_jump-loop-i-init-goal {𝓁}
+can_jump-loop-i-init known =
+  ( grind
+  , ( grind
+    , (λ p pr pn.
+        let z : p ≡ 0 = omega in
+        subst (λ q. To known.args.nums.now q) (sym z) (to-zero known.args.nums.now known.requires.nonempty))
+    , (λ a lt x hx. absurd (grind (lt))) ) )
+
+pub can_jump-loop-i-preserved {𝓁} : can_jump-loop-i-preserved-goal {𝓁}
+can_jump-loop-i-preserved known =
+  let inv = known.loop-i.invariant in
+  let nums = known.args.nums.now in
+  let i = known.loop-i.i in
+  let r = known.loop-i.reach in
+  let x = known.element-nums.value in
+  let lt : i < length nums = grind (known.if-i-len.is, known.len.ensures.value) in
+  let r2 = known.if-far-reach.reach in
+  let facts : (r ≤ r2) × (i + x ≤ r2) × ((r2 ≡ r) ⊎ (r2 ≡ i + x)) =
+    elim known.if-far-reach.branch [
+      inl way ↦
+        ( grind (way.reach-is, way.if-far-reach.is)
+        , grind (way.reach-is, known.far.is)
+        , inr (grind (way.reach-is, known.far.is)) )
+    | inr way ↦
+        ( grind (way.reach-is)
+        , grind (way.reach-is, way.if-far-reach.is, known.far.is)
+        , inl (way.reach-is) ) ] in
+  let w = within-step nums i r x r2 inv.1 lt known.if-i-reach.is known.element-nums.is facts.0 facts.1 facts.2 in
+  let next : known.i.result ≡ i + 1 = known.i.is in
+  ( grind (next, lt)
+  , subst (λ j. Within nums j r2) (sym next) w )
+
+pub can_jump-returns-clause-complete {𝓁} : can_jump-returns-clause-complete-goal {𝓁}
+can_jump-returns-clause-complete known got =
+  let inv = known.loop-i.invariant in
+  let nums = known.args.nums.now in
+  let i = known.loop-i.i in
+  let done : i ≡ length nums =
+    let cs : (i ≡ length nums) ⊎ (i < length nums) = grind (inv.0) in
+    elim cs [
+      inl yes-done ↦ yes-done
+    | inr short ↦
+        let behind : known.loop-i.reach < i =
+          elim known.not-then-i-len.branch [
+            inl way ↦ absurd (grind (way.if-i-len.is, known.len.ensures.value, short))
+          | inr way ↦ way.if-i-reach.is ] in
+        let path = got.0 in
+        let p = got.1 in
+        let last = stays nums path i known.loop-i.reach inv.1 behind p.1 p.3 p.4 short (length path - 1)
+                     (length nums - 1) p.2 in
+        absurd (grind (last, behind, short)) ] in
+  grind (done, known.len-2.ensures.value)

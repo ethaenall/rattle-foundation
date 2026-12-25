@@ -1,0 +1,31 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as item_at };
+
+#[total]
+pub fn naive_search(haystack: &[u8], needle: &[u8]) -> Vec<usize>
+    requires short_h { length haystack.now < 1000000 }
+    requires short_n { length needle.now < 1000000 }
+    ensures sound {
+        (i a : ℕ) → item_at result i ≡ Some a → specs.matches_at haystack.now needle.now a
+    }
+    ensures complete {
+        (a : ℕ) → specs.matches_at haystack.now needle.now a → (k : ℕ) × (item_at result k ≡ Some a)
+    }
+{
+    let mut indices: Vec<usize> = Vec::new();
+    let n = haystack.len();
+    let m = needle.len();
+    let mut start = 0;
+    while start + m <= n {
+        let mut j = 0;
+        while j < m && haystack[start + j] == needle[j] {
+            j += 1;
+        }
+        if j == m {
+            indices.push(start);
+        }
+        start += 1;
+    }
+    indices
+}

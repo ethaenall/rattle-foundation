@@ -1,0 +1,75 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.ternarysearchtree_search.specs use
+    Tst, contains, empty, is_empty, is_nil, node, prune, size, useless, valid, wf
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Rattle.ternarysearchtree_search.crate.needs use search_at-returns-clause-is-goal
+from Rattle.tst_common.specs.Lemmas.Tst use cond-false, cond-true, at-eq, at-gt, at-lt, contains-nil, drop-end, nil-drop
+
+pub search_at-returns-clause-is {𝓁} : search_at-returns-clause-is-goal {𝓁}
+search_at-returns-clause-is known =
+  let k = known.args.key.now in
+  let i = known.args.i in
+  let out = known.match-tree.value in
+  elim known.match-tree.branch [
+    inl way ↦
+      way.value-is ∙ sym (ap (λ t. contains t (drop i k)) way.in-Empty.is)
+  | inr way ↦
+      let v = way.in-Node.field-0 in
+      let e = way.in-Node.field-1 in
+      let l = way.in-Node.field-2 in
+      let m = way.in-Node.field-3 in
+      let r = way.in-Node.field-4 in
+      let got : out ≡ contains (node v e l m r) (drop i k) = elim way.if-i-len.branch [
+          inl w ↦
+            let c = w.element-key.value in
+            let s = drop (i + 1) k in
+            let d : drop i k ≡ c ∷ s = drop_next k i w.element-key.is in
+            let at : out ≡ contains (node v e l m r) (c ∷ s) = elim w.if-c-v.branch [
+                inl w2 ↦
+                  way.value-is ∙ w.value-is ∙ w2.value-is ∙ w2.search_at.ensures.is
+                    ∙ ap (λ t. contains t (drop i k)) w2.deref-l.ensures.value
+                    ∙ ap (contains l) d ∙ sym (at-lt v e l m r c s w2.if-c-v.is)
+              | inr w2 ↦ elim w2.if-v-c.branch [
+                    inl w3 ↦
+                      way.value-is ∙ w.value-is ∙ w2.value-is ∙ w3.value-is ∙ w3.search_at-then-v-c.ensures.is
+                        ∙ ap (λ t. contains t (drop i k)) w3.deref-r.ensures.value
+                        ∙ ap (contains r) d ∙ sym (at-gt v e l m r c s w3.if-v-c.is)
+                  | inr w3 ↦
+                      let q : c ≡ v = omega (w2.if-c-v.is, w3.if-v-c.is) in
+                      let len : w3.len-else-v-c.result ≡ length k = w3.len-else-v-c.ensures.value in
+                      elim w3.if-i-len-else-v-c.branch [
+                          inl w4 ↦
+                            let nn : is_nil s ≡ false = nil-drop k (i + 1) (omega (w4.if-i-len-else-v-c.is, len)) in
+                            way.value-is ∙ w.value-is ∙ w2.value-is ∙ w3.value-is ∙ w4.value-is
+                              ∙ w4.search_at-then-i-len.ensures.is
+                              ∙ ap (λ t. contains t s) w4.deref-m.ensures.value
+                              ∙ sym (at-eq v e l m r c s q ∙ cond-false (is_nil s) e (contains m s) nn)
+                        | inr w4 ↦
+                            let end : s ≡ [] = drop-end k (i + 1) (omega (w4.if-i-len-else-v-c.is, len)) in
+                            let nn : is_nil s ≡ true = ap is_nil end in
+                            way.value-is ∙ w.value-is ∙ w2.value-is ∙ w3.value-is ∙ w4.value-is
+                              ∙ sym (at-eq v e l m r c s q ∙ cond-true (is_nil s) e (contains m s) nn) ] ] ] in
+            at ∙ ap (contains (node v e l m r)) (sym d)
+        | inr w ↦
+            let len : way.len.result ≡ length k = way.len.ensures.value in
+            let end : drop i k ≡ [] = drop-end k i (omega (w.if-i-len.is, len)) in
+            way.value-is ∙ w.value-is ∙ sym (ap (contains (node v e l m r)) end) ] in
+      got ∙ sym (ap (λ t. contains t (drop i k)) way.in-Node.is) ]

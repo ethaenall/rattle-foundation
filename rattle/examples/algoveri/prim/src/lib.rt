@@ -1,0 +1,54 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_or };
+
+/// Prim's algorithm: grow one tree from node 0, each time by the lightest edge that has exactly one
+/// end in the tree. Edge direction does not matter to the tree, so both directions are looked at.
+#[total]
+pub fn prim_mst(graph: &[Vec<(usize, i64)>]) -> Vec<(usize, usize, i64)>
+    requires wf { specs.well_formed graph.now }
+    requires nonempty { 0 < length graph.now }
+    requires bounded { specs.weights_bounded graph.now }
+    requires connected { specs.graph_is_connected graph.now }
+    ensures mst { specs.is_mst graph.now result }
+{
+    let n = graph.len();
+    let mut inside: Vec<usize> = Vec::new();
+    let mut x = 0;
+    while x < n {
+        inside.push(0);
+        x += 1;
+    }
+    inside[0] = 1;
+    let mut edges: Vec<(usize, usize, i64)> = Vec::new();
+    while edges.len() < n - 1 {
+        let mut found = false;
+        let mut bu = 0;
+        let mut bv = 0;
+        let mut bw: i64 = 0;
+        let mut u = 0;
+        while u < n {
+            let mut i = 0;
+            while i < graph[u].len() {
+                let (v, w) = graph[u][i];
+                if inside[u] != inside[v] {
+                    if !found || w < bw {
+                        found = true;
+                        bu = u;
+                        bv = v;
+                        bw = w;
+                    }
+                }
+                i += 1;
+            }
+            u += 1;
+        }
+        edges.push((bu, bv, bw));
+        if inside[bu] == 1 {
+            inside[bv] = 1;
+        } else {
+            inside[bu] = 1;
+        }
+    }
+    edges
+}

@@ -14,11 +14,14 @@
 //!   in an address value only the display name is encoded, never the
 //!   addr-spec: a value whose addr-spec is not ASCII is refused
 //!   (`Error::NonAsciiAddrSpec`), because an encoded-word must not
-//!   appear in an addr-spec (RFC 2047 section 5);
+//!   appear in an addr-spec (RFC 2047 section 5). A quoted display name is
+//!   encoded without its quotes and escapes, which are not part of the name;
 //! - An address value is one address: a comma, or an open quote, comment or
 //!   group, which would add or swallow a recipient, is refused;
 //! - No line of the output exceeds 998 bytes (RFC 5322 section 2.1.1);
-//!   a line that cannot fit is refused with `Error::LineTooLong`;
+//!   a line that cannot fit is refused with `Error::LineTooLong`. A header
+//!   with an encoded-word is folded to lines of 76 characters (RFC 2047
+//!   section 2), as far as its spaces allow;
 //! - Text parts are quoted-printable (line breaks in the text become
 //!   CRLF line breaks), attachments are base64 wrapped at 76 characters
 //!   (RFC 2045);
@@ -36,6 +39,10 @@ use crate::encoding::{base64_wrapped, encoded_word, quoted_printable};
 
 /// The longest line RFC 5322 section 2.1.1 allows, excluding CRLF.
 pub const MAX_LINE: usize = 998;
+
+/// The longest line of a header with an encoded-word in it, excluding CRLF
+/// (RFC 2047 section 2). A space and the longest encoded-word just fit.
+const MAX_ENCODED_LINE: usize = 76;
 
 /// One attachment: a file named `filename`, of type `content_type`
 /// (for example `application/pdf`), with its raw `data`.
@@ -302,7 +309,8 @@ fn check_line(line: &str) -> Result<(), Error> {
 /// already have been checked for injection and encoded.
 fn push_line(out: &mut String, name: &'static str, value: &str) -> Result<(), Error> {
     let line = format!("{name}: {value}\r\n");
-    if line.len() <= MAX_LINE + 2 {
+    let limit = if value.contains("=?UTF-8?") { MAX_ENCODED_LINE } else { MAX_LINE };
+    if line.len() <= limit + 2 {
         out.push_str(&line);
         return Ok(());
     }
@@ -354,14 +362,48 @@ fn encode_phrase(header: &'static str, value: &str) -> Result<String, Error> {
             let phrase = value[..i].trim();
             if phrase.is_empty() {
                 Ok(value[i..].to_string())
+            } else if phrase.is_ascii() {
+                // Only a space that `trim` took off was outside ASCII. The name is
+                // written as it is, and there its quotes are syntax.
+                Ok(format!("{phrase} {}", &value[i..]))
             } else {
-                Ok(format!("{} {}", encoded_word(phrase), &value[i..]))
+                Ok(format!("{} {}", encoded_word(&unquoted(phrase)), &value[i..]))
             }
         }
         // Anything else has a non-ASCII addr-spec, which cannot be
         // written as an encoded-word (RFC 2047 section 5).
         _ => Err(Error::NonAsciiAddrSpec(header)),
     }
+}
+
+/// The text that the display name `phrase` stands for: a quoted-string
+/// without its quotes and escapes (RFC 5322 section 3.2.4), the rest as it is.
+/// A reader shows an encoded-word as it decodes, so quotes put inside one
+/// would be shown as part of the name. A comment keeps its text, where a quote
+/// is an ordinary character.
+fn unquoted(phrase: &str) -> String {
+    let (mut quoted, mut comments) = (false, 0usize);
+    let mut out = String::with_capacity(phrase.len());
+    let mut chars = phrase.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if quoted => out.extend(chars.next()),
+            '\\' if comments > 0 => {
+                out.push(c);
+                out.extend(chars.next());
+            }
+            '"' if comments == 0 => quoted = !quoted,
+            _ => {
+                match c {
+                    '(' if !quoted => comments += 1,
+                    ')' if !quoted => comments = comments.saturating_sub(1),
+                    _ => {}
+                }
+                out.push(c);
+            }
+        }
+    }
+    out
 }
 
 /// Whether `value`, as it is written, stays one entry of a list of addresses

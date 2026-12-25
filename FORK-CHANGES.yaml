@@ -100,6 +100,7 @@ files:
   - {"path": "antt/kernels/proved/tests/ulimit.rs", "change": "edited", "why": "These tests are for Unix"}
   - {"path": "antt/kernels/proved/store/src/raw/tests.rs", "change": "edited", "why": "Tests of a large heap after a reset, and of the steps on Windows"}
   - {"path": "antt/mathlib/GUIDE.md", "change": "edited", "why": "Say that the module for `Con` is `Names.Con_` (#33)"}
+  - {"path": "antt/mathlib/third_party/mathlib/src/Names.antt", "change": "edited", "why": "The module line names Names/Con_.antt, as the file is called since it was renamed for Windows (#33)"}
   - {"path": "antt/mathlib/third_party/mathlib/src/Names/Con.antt", "change": "renamed to `Names/Con_.antt`", "why": "`CON` is a reserved name on Windows, so the file could not be checked out there (#33)"}
   - {"path": "antt/tools/agda2antt/src/emit/mod.rs", "change": "edited", "why": "Override file names escape the characters Windows refuses (`*` as `%2A`) (#33)"}
   - {"path": "antt/tools/agda2antt/src/main.rs", "change": "edited", "why": "Look overrides up by the escaped file name (#33)"}
@@ -944,7 +945,9 @@ files:
   - {"path": "rattle/library/core/src/ops/flow.rt", "change": "edited", "why": "`break_ok` and `continue_ok` (#881)"}
   - {"path": "rattle/library/std/src/collections/linked_list.rt", "change": "edited", "why": "`push_front_mut` and `push_back_mut` (#881)"}
   - {"path": "rattle/library/third_party/rust/core/src/num/signed/dividing.rt", "change": "edited", "why": "the wrapping, overflowing and strict Euclidean forms (#881)"}
+  - {"path": "rattle/library/third_party/rust/core/src/num/signed/powers.rt", "change": "edited", "why": "`ilog`, `ilog2` and `ilog10` panic with Rust's messages (#450)"}
   - {"path": "rattle/library/third_party/rust/core/src/num/unsigned/dividing.rt", "change": "edited", "why": "the wrapping, overflowing and strict Euclidean forms (#881)"}
+  - {"path": "rattle/library/third_party/rust/core/src/num/unsigned/powers.rt", "change": "edited", "why": "`ilog`, `ilog2` and `ilog10` panic with Rust's messages (#450)"}
   - {"path": "rattle/library/third_party/rust/core/src/time.rt", "change": "edited", "why": "`from_nanos_u128` (#881)"}
   - {"path": "rattle/library/third_party/rust/std/src/collections/binary_heap/methods.rt", "change": "edited", "why": "`try_reserve_exact` and `shrink_to` (#881)"}
   - {"path": "rattle/tests/library/collections/BUILD.bazel", "change": "edited", "why": "a test of rarer methods (#881)"}
@@ -1089,7 +1092,7 @@ files:
   - {"path": "antt/crates/antt-core/tests/core/forged.rs", "change": "edited", "why": "Test a checked file with a number past `u128::MAX` (anthropics/rattle#1462)"}
   - {"path": "antt/crates/antt-tree/src/bytes.rs", "change": "edited", "why": "Decode a bool from 0 and 1 alone (anthropics/rattle#1623)"}
   - {"path": "antt/crates/antt-tree/tests/tree.rs", "change": "edited", "why": "Test that no other byte decodes as a bool (anthropics/rattle#1623)"}
-  - {"path": "rattle/docs/GUIDE.md", "change": "edited", "why": "A section for people who come from Rust: where Cargo.toml, crates.io, cargo test, overflow checks and contract syntax differ in the first hour"}
+  - {"path": "rattle/docs/GUIDE.md", "change": "edited", "why": "A section for people who come from Rust: where Cargo.toml, crates.io, cargo test, overflow checks and contract syntax differ in the first hour; one sentence linking the Verified FFI gap to the new page"}
   - {"path": "antt/crates/antt-cli/src/lib.rs", "change": "edited", "why": "A parse refusal of a file reached through a symbolic link quotes none of its text (#243)"}
   - {"path": "antt/crates/antt-elab/src/fillings.rs", "change": "edited", "why": "A parse refusal of a file reached through a symbolic link quotes none of its text (#243)"}
   - {"path": "antt/crates/antt-elab/src/ide.rs", "change": "edited", "why": "A parse refusal of a file reached through a symbolic link quotes none of its text (#243)"}
@@ -1521,3 +1524,32 @@ files:
   - {"path": "rattle/README.md", "change": "edited", "why": "Say what --config=small-disk saves and what it breaks"}
   - {"path": "rattle/bootstrap/recheck/caches.sh", "change": "edited", "why": "Refuse, and say why, when no cache was kept"}
   - {"path": "rattle/bootstrap/recheck/README.md", "change": "edited", "why": "Build what is rechecked without --config=small-disk"}
+  - {"path": "rattle/compiler/backend/refinement/assembly/lemmas/Direct.antt", "change": "edited", "why": "`pub mod Funnels`, the proofs of rotations and shifts across two lanes"}
+  - {"path": "rattle/compiler/backend/refinement/assembly/lemmas/Direct/All.antt", "change": "edited", "why": "The 19 instructions do on the x86 model what they do on the machine of `asm fn`"}
+  - {"path": "rattle/compiler/backend/refinement/assembly/lemmas/Direct/Decodes.antt", "change": "edited", "why": "The x86 model decodes the bytes of the 19 instructions"}
+  - {"path": "rattle/compiler/backend/refinement/assembly/lemmas/Direct/Integers.antt", "change": "edited", "why": "The proof of `vpmadd52luq` and `vpmadd52huq`; `by_lanes` is `pub`"}
+  - {"path": "rattle/compiler/backend/refinement/assembly/lemmas/Direct/Rule.antt", "change": "edited", "why": "The 19 instructions are in the allowed subset"}
+  - {"path": "rattle/compiler/backend/refinement/assembly/lemmas/Direct/Shuffles.antt", "change": "edited", "why": "A part of `by_lanes` is a lemma of its own, for `vpmultishiftqb`"}
+  - {"path": "rattle/compiler/backend/refinement/assembly/specs/Direct.antt", "change": "edited", "why": "The x86 model's instruction for each of the 19 instructions"}
+  - {"path": "rattle/compiler/backend/refinement/x86/specs/Subset.antt", "change": "edited", "why": "Allow `vpshld`, `vpshrd`, `vpshldv`, `vpshrdv`, `vpmadd52` and `vpmultishiftqb` on 512 bits with no mask or broadcast, and list IFMA among what AVX-512 code needs"}
+  - {"path": "rattle/compiler/backend/refinement/x86/tests/lemmas/Subset.antt", "change": "edited", "why": "Test that those instructions are allowed with no mask and no broadcast only"}
+  - {"path": "rattle/logic/assembly/README.md", "change": "edited", "why": "The AVX-512 processor has IFMA too"}
+  - {"path": "rattle/logic/assembly/src/Forms.antt", "change": "edited", "why": "The bytes of the 19 instructions for them, and the operands that they take"}
+  - {"path": "rattle/logic/assembly/src/Mnemonics/Avx512.antt", "change": "edited", "why": "The mnemonics of the 19 instructions"}
+  - {"path": "rattle/logic/assembly/src/Wide.antt", "change": "edited", "why": "Rotations, shifts across two lanes, products of 52 bits and `vpmultishiftqb` in the machine of `asm fn`"}
+  - {"path": "rattle/logic/assembly/src/WideNotation.antt", "change": "edited", "why": "Names for the 19 instructions"}
+  - {"path": "rattle/tests/programs/assembly/avx512_instructions/proofs/Lib.antt", "change": "edited", "why": "The proof of what that code gives"}
+  - {"path": "rattle/tests/programs/assembly/avx512_instructions/specs/Lib.antt", "change": "edited", "why": "The code that runs the 19 instructions"}
+  - {"path": "rattle/tests/programs/assembly/avx512_instructions/src/main.rt", "change": "edited", "why": "Run the 19 instructions"}
+  - {"path": "rattle/docs/THREAT_MODEL_DETAILS.md", "change": "edited", "why": "Say that the AVX-512 processor has IFMA too"}
+  - {"path": "rattle/compiler/cli/rattle/src/proofs.rt", "change": "edited", "why": "The note on an AVX-512 verdict says that it needs IFMA too"}
+  - {"path": "rattle/compiler/cli/src/arguments.rt", "change": "edited", "why": "The help on `--processor` says that the AVX-512 processor has IFMA too"}
+  - {"path": "rattle/compiler/backend/refinement/linux/tests/lemmas/Avx512.antt", "change": "edited", "why": "The processor with AVX-512 in this test reports IFMA too"}
+  - {"path": "antt/devloop.sh", "change": "edited", "why": "A lane that runs alone under `DEVLOOP_SERIAL=1` fails when a step in its middle fails: `set -e` does nothing left of `||`"}
+  - {"path": "antt/crates/antt-elab/src/matter/scope.rs", "change": "edited", "why": "Add typed `Finding::CoveredModuleOperator` for a qualified module operator that a co-named type's member covers (E269)"}
+  - {"path": "antt/crates/antt-elab/src/scope/means.rs", "change": "edited", "why": "Carry the co-named type beside a module through the walk (`At::Module`, `Step::To`, `Begins::Modules`) (E269)"}
+  - {"path": "antt/crates/antt-elab/src/scope/members.rs", "change": "edited", "why": "Update the `Begins::Modules` patterns for the co-named type field (E269)"}
+  - {"path": "antt/crates/antt-elab/src/scope/named.rs", "change": "edited", "why": "Return the co-named type beside a named block from `block_below` (E269)"}
+  - {"path": "antt/crates/antt-elab/src/scope/unbound.rs", "change": "edited", "why": "Update the `Begins::Modules` pattern for the co-named type field (E269)"}
+  - {"path": "antt/docs/elaborator/codes/Scope-a-c.md", "change": "edited", "why": "Regenerated catalog of scope findings: `covered-module-operator` (E269)"}
+  - {"path": "antt/docs/soundness-record.md", "change": "edited", "why": "Row E269 is shut: what it was, which releases, how it was found, which tests hold it"}

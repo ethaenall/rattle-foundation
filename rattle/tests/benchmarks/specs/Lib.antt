@@ -1,0 +1,41 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Definitions adapted from AlgoVeri. See NOTICE.
+
+from RattleGenerated.Prelude use
+    Bool, List, Some, false, length, take, true, ℕ, ℤ, ⊤, ◌-◌, ◌<◌, ◌<ℤ◌, ◌||◌, ◌≡◌, ◌≤◌, ◌≤ℤ◌
+from Rattle.core.specs.Traits.Cmp use IsSorted, int_cmp
+from RattleIntegers.Integer use eqb_ℤ
+from native.List use get_elem?
+
+abbrev pub Sorted : List ℤ → Type 0
+Sorted = IsSorted int_cmp
+
+abbrev pub Least : ℤ → List ℤ → Type 0
+Least first rest = (i : ℕ) (x : ℤ) → get_elem? rest i ≡ Some x → first ≤ℤ x
+
+abbrev pub Before : List ℤ → ℤ → ℕ → Type 0
+Before items target cut = (i : ℕ) (x : ℤ) → i < cut → get_elem? items i ≡ Some x → x <ℤ target
+
+abbrev pub After : List ℤ → ℤ → ℕ → Type 0
+After items target cut = (i : ℕ) (x : ℤ) → cut ≤ i → get_elem? items i ≡ Some x → target ≤ℤ x
+
+abbrev pub Last : {A : Type 0} → List A → A → Type 0
+Last old value = get_elem? old (length old - 1) ≡ Some value
+
+abbrev pub Rest : {A : Type 0} → List A → List A → Type 0
+Rest old new = new ≡ take (length old - 1) old
+
+pub data Tree : Type 0 where
+  empty : Tree
+  node : ℤ → Tree → Tree → Tree
+
+abbrev pub contains : Tree → ℤ → Bool
+contains empty _ = false
+contains (node value left right) key =
+    eqb_ℤ key value || (contains left key || contains right key)
+
+abbrev pub IsSearchTree : Tree → Type 0
+IsSearchTree empty = ⊤
+IsSearchTree (node value left right) =
+    ((x : ℤ) → contains left x ≡ true → x <ℤ value) × IsSearchTree left
+    × ((x : ℤ) → contains right x ≡ true → value <ℤ x) × IsSearchTree right

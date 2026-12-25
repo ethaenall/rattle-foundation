@@ -1,0 +1,119 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.rod_cutting.specs use sum_lengths, calculate_revenue, all_cuts, is_valid_strategy
+from Rattle.rod_cutting.crate.proofs.Defs use Most, Table, Upto
+from native.List use length-append
+from Rattle.common.specs.Lemmas.Lists use pushed-old, pushed-new
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub nothing : (prices cuts : List ℕ) → all_cuts cuts (length prices) → sum_lengths cuts ≡ 0
+    → calculate_revenue cuts prices ≤ 0
+nothing prices [] a s = omega
+nothing prices (c ∷ rest) a s =
+  let e : sum_lengths (c ∷ rest) ≡ c + sum_lengths rest = refl in
+  absurd (grind (e, s, a.0))
+
+pub most-zero : (prices : List ℕ) → Most prices 0 0
+most-zero prices =
+  ( (λ cuts v. nothing prices cuts v.0 v.1)
+  , ([], (tt, refl), refl) )
+
+pub read : (r l : List ℕ) (k v : ℕ) → r ≡ l → get_elem? r k ≡ Some v → get_or l k 0 ≡ v
+read r l k v same found =
+  let e : get_elem? l k ≡ Some v = sym (ap (λ x. get_elem? x k) same) ∙ found in
+  let lt : k < length l = at_bound l k e in
+  cc (get_elem?-eq-get_or l 0 {n = k} lt, e)
+
+pub upto-start : (prices : List ℕ) (len : ℕ) → Upto prices len 1 0
+upto-start prices len = ((λ c rest pos lt _. absurd (grind (pos, lt))), inl refl)
+
+pub upto-step : (prices : List ℕ) (len cut top next pc bc : ℕ) → Upto prices len cut top
+    → 1 ≤ cut → cut ≤ len → cut ≤ length prices → get_or prices (cut - 1) 0 ≡ pc → Most prices (len - cut) bc
+    → top ≤ next → pc + bc ≤ next → (next ≡ top) ⊎ (next ≡ pc + bc) → Upto prices len (cut + 1) next
+upto-step prices len cut top next pc bc u one le inside hp m a b which =
+  ( (λ c rest pos lt v.
+      let cs : (c < cut) ⊎ (c ≡ cut) = grind (lt) in
+      elim cs [
+        inl old ↦ grind (u.0 c rest pos old v, a)
+      | inr eq ↦
+          let v' : is_valid_strategy rest (len - cut) prices =
+            subst (λ k. is_valid_strategy rest (len - k) prices) eq v in
+          let le1 = m.0 rest v' in
+          let at : get_or prices (c - 1) 0 ≡ pc = ap (λ k. get_or prices (k - 1) 0) eq ∙ hp in
+          grind (at, le1, b) ])
+  , elim which [
+      inl same ↦
+        elim u.1 [
+          inl z ↦ inl (same ∙ z)
+        | inr w ↦ inr (w.0, w.1, w.2 ∙ sym same) ]
+    | inr new ↦
+        let w = m.1 in
+        inr ( cut ∷ w.0
+            , ( (grind (one), grind (one, inside), w.1.0)
+              , (let e : sum_lengths (cut ∷ w.0) ≡ cut + sum_lengths w.0 = refl in grind (e, w.1.1, le)) )
+            , (let e : calculate_revenue (cut ∷ w.0) prices
+                     ≡ get_or prices (cut - 1) 0 + calculate_revenue w.0 prices = refl in
+               grind (e, hp, w.2, new)) ) ] )
+
+pub bound : (prices : List ℕ) (len top : ℕ) → 1 ≤ len → Upto prices len (len + 1) top → (cuts : List ℕ)
+    → all_cuts cuts (length prices) → sum_lengths cuts ≡ len → calculate_revenue cuts prices ≤ top
+bound prices len top one u [] a s =
+  let e : sum_lengths [] ≡ 0 = refl in
+  absurd (grind (e, s, one))
+bound prices len top one u (c ∷ rest) a s =
+  let e : sum_lengths (c ∷ rest) ≡ c + sum_lengths rest = refl in
+  let r : calculate_revenue (c ∷ rest) prices ≡ get_or prices (c - 1) 0 + calculate_revenue rest prices = refl in
+  let le = u.0 c rest a.0 (grind (e, s)) (a.2, grind (e, s)) in
+  grind (r, le)
+
+pub full : (prices : List ℕ) (len top : ℕ) → 1 ≤ len → Upto prices len (len + 1) top → len ≤ length prices
+    → Most prices len top
+full prices len top one u inside =
+  ( (λ cuts v. bound prices len top one u cuts v.0 v.1)
+  , elim u.1 [
+      inl z ↦
+        -- one whole piece has a price, so 0 is attained only if that price is 0
+        let le = u.0 len [] (grind (one)) (grind) (tt, (let e : len - len ≡ 0 = omega in sym e)) in
+        ( [ len ]
+        , ( (grind (one), grind (one, inside), tt)
+          , (let e : sum_lengths [ len ] ≡ len + 0 = refl in grind (e)) )
+        , (let e : calculate_revenue [ len ] prices ≡ get_or prices (len - 1) 0 + 0 = refl in
+           let f : calculate_revenue [] prices ≡ 0 = refl in
+           grind (e, f, le, z)) )
+    | inr w ↦ w ] )
+
+pub table-push : (prices best new : List ℕ) (len top : ℕ) → Table prices best len → Most prices len top
+    → top ≤ len * 10000 → new ≡ best ++ [ top ] → Table prices new (len + 1)
+table-push prices best new len top t m small hn =
+  let lenb : length (best ++ [ top ]) ≡ length best + 1 = length-append best [ top ] in
+  let old : (k : ℕ) → k < len → get_or new k 0 ≡ get_or best k 0 =
+    λ k lt. ap (λ l. get_or l k 0) hn ∙ pushed-old best top k (grind (lt, t.0)) in
+  let fresh : get_or new len 0 ≡ top = ap (λ l. get_or l len 0) hn ∙ pushed-new best top len (sym t.0) in
+  ( grind (hn, lenb, t.0)
+  , (λ k lt.
+      let cs : (k < len) ⊎ (k ≡ len) = grind (lt) in
+      elim cs [
+        inl lo ↦ subst (λ v. Most prices k v) (sym (old k lo)) (t.1 k lo)
+      | inr eq ↦
+          let v : get_or new k 0 ≡ top = ap (λ j. get_or new j 0) eq ∙ fresh in
+          subst (λ x. Most prices k x) (sym v) (subst (λ j. Most prices j top) (sym eq) m) ])
+  , (λ k lt.
+      let cs : (k < len) ⊎ (k ≡ len) = grind (lt) in
+      elim cs [
+        inl lo ↦ grind (old k lo, t.2 k lo)
+      | inr eq ↦
+          let v : get_or new k 0 ≡ top = ap (λ j. get_or new j 0) eq ∙ fresh in
+          grind (v, small, eq) ]) )

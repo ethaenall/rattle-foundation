@@ -21,6 +21,8 @@ pub enum ScheduleError {
     BadCron(String),
     /// Not an `https://` URL without spaces, quotes, backslashes or controls.
     BadUrl(String),
+    /// Not the email of a service account, `NAME@PROJECT.iam.gserviceaccount.com`.
+    BadServiceAccount(String),
     /// Not one of `GET`, `POST` or `PUT`.
     BadMethod(String),
     /// A region outside `a-z`, `0-9` and `-`.
@@ -45,6 +47,7 @@ pub struct Schedule {
     pub(crate) region: String,
     pub(crate) timezone: String,
     pub(crate) retries: u32,
+    pub(crate) oidc: Option<String>,
 }
 
 fn is_label(s: &str, min: usize, max: usize) -> bool {
@@ -106,6 +109,7 @@ impl Schedule {
             region: "us-central1".to_string(),
             timezone: "UTC".to_string(),
             retries: 3,
+            oidc: None,
         })
     }
 
@@ -114,6 +118,19 @@ impl Schedule {
             return Err(ScheduleError::BadMethod(method.to_string()));
         }
         self.method = method.to_string();
+        Ok(self)
+    }
+
+    /// Calls the URL with an identity token of this service account, which a
+    /// private Cloud Run service asks for: the account needs `roles/run.invoker`
+    /// on it. The token is for the URL's host, the service's own address.
+    pub fn oidc(mut self, account: &str) -> Result<Schedule, ScheduleError> {
+        let fine = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'.'));
+        let ok = account.split_once('@').is_some_and(|(name, domain)| fine(name) && fine(domain) && domain.ends_with(".gserviceaccount.com"));
+        if !ok {
+            return Err(ScheduleError::BadServiceAccount(account.to_string()));
+        }
+        self.oidc = Some(account.to_string());
         Ok(self)
     }
 
@@ -149,6 +166,14 @@ impl Schedule {
 
 /// Google Cloud Scheduler REST v1 Job JSON (`projects.locations.jobs.create`).
 pub fn cloud_scheduler_json(s: &Schedule) -> String {
+    // The audience is the URL up to its path: Cloud Run refuses one with a path.
+    let token = match &s.oidc {
+        Some(account) => {
+            let host = s.target_url["https://".len()..].split(['/', '?', '#']).next().unwrap_or_default();
+            format!(",\n    \"oidcToken\": {{\n      \"serviceAccountEmail\": \"{account}\",\n      \"audience\": \"https://{host}\"\n    }}")
+        }
+        None => String::new(),
+    };
     format!(
         "{{\n\
          \x20 \"name\": \"projects/{project}/locations/{region}/jobs/{name}\",\n\
@@ -156,7 +181,7 @@ pub fn cloud_scheduler_json(s: &Schedule) -> String {
          \x20 \"timeZone\": \"{tz}\",\n\
          \x20 \"httpTarget\": {{\n\
          \x20   \"uri\": \"{url}\",\n\
-         \x20   \"httpMethod\": \"{method}\"\n\
+         \x20   \"httpMethod\": \"{method}\"{token}\n\
          \x20 }},\n\
          \x20 \"retryConfig\": {{\n\
          \x20   \"retryCount\": {retries}\n\

@@ -1,0 +1,40 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.ac_automata.crate.given use ac_automata_search-given, is_match-given
+from Rattle.ac_automata.specs use matches_at, sound
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub is_match {𝓁} : is_match-given {𝓁, _}
+is_match = record {
+  loop-j = λ now. (now.j ≤ length now.pat.now) × (now.start + length now.pat.now ≤ length now.hay.now)
+    × ((i : ℕ) → i < now.j → (a b : ℕ) → get_elem? now.hay.now (now.start + i) ≡ Some a → get_elem? now.pat.now i ≡ Some b → a ≡ b);
+  loop-j-measure = λ now. length now.pat - now.j;
+}
+
+abbrev pub ac_automata_search {𝓁} : ac_automata_search-given {𝓁, _}
+ac_automata_search = record {
+  loop-pid = λ now. (now.pid ≤ length now.patterns.now) × sound now.haystack.now now.patterns.now now.results
+    × ((q idx : ℕ) (p : List ℕ) → q < now.pid → get_elem? now.patterns.now q ≡ Some p → matches_at now.haystack.now p idx
+        → (k : ℕ) × (get_elem? now.results k ≡ Some (q, idx)));
+  loop-idx = λ now. (now.pid < length now.patterns.now) × (now.idx ≤ length now.haystack.now + 1)
+    × sound now.haystack.now now.patterns.now now.results
+    × ((q idx : ℕ) (p : List ℕ) → q < now.pid → get_elem? now.patterns.now q ≡ Some p → matches_at now.haystack.now p idx
+        → (k : ℕ) × (get_elem? now.results k ≡ Some (q, idx)))
+    × ((idx : ℕ) (p : List ℕ) → idx < now.idx → get_elem? now.patterns.now now.pid ≡ Some p → matches_at now.haystack.now p idx
+        → (k : ℕ) × (get_elem? now.results k ≡ Some (now.pid, idx)));
+  loop-pid-measure = λ now. length now.patterns - now.pid;
+  loop-idx-measure = λ now. length now.haystack + 1 - now.idx;
+}

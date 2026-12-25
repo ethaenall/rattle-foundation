@@ -1,0 +1,16 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.binary_search.crate.given use binary_search_lower_bound-given
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], ℕ, ℤ, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ◌≤ℤ◌, ◌<ℤ◌, ◌≥◌
+from native.List use get_elem?, length
+
+abbrev pub binary_search_lower_bound {𝓁} : binary_search_lower_bound-given {𝓁, _}
+binary_search_lower_bound = record {
+  loop-low = λ now. (now.low ≤ now.high) × (now.high ≤ length now.seq.now)
+    × ((i : ℕ) → i < now.low → (x : ℤ) → get_elem? now.seq.now i ≡ Some x → x <ℤ now.target)
+    × ((i : ℕ) → now.high ≤ i → (x : ℤ) → get_elem? now.seq.now i ≡ Some x → now.target ≤ℤ x);
+  loop-low-measure = λ now. now.high - now.low;
+}

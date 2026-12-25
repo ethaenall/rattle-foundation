@@ -1,0 +1,100 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.uf_common.specs use valid, spec_find
+from Rattle.uf_common.specs.Lemmas.Forest use is-root, spec_find-step, spec_find-root, set-same, set-other
+from native.List use length-set
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub same : (par rank new : List ℕ) (x g : ℕ) → valid par rank → valid new rank → length new ≡ length par
+    → x < length par → g ≢ x → g < length par → get_or rank x 0 < get_or rank g 0
+    → spec_find par g ≡ spec_find par x → get_or new x 0 ≡ g
+    → ((j : ℕ) → j ≢ x → get_or new j 0 ≡ get_or par j 0)
+    → (d j : ℕ) → j < length par → length par - get_or rank j 0 ≤ d → spec_find new j ≡ spec_find par j
+same par rank new x g v vn len lt gx gl gr gf at-x at-o zero j jl le =
+  absurd (omega (le, (v.1 j jl).1))
+same par rank new x g v vn len lt gx gl gr gf at-x at-o (suc d) j jl le =
+  let cs : (j ≡ x) ⊎ (j ≢ x) = grind in
+  elim cs [
+    inl here ↦
+      let up : get_or new x 0 ≢ x = λ e. gx (sym at-x ∙ e) in
+      let a : spec_find new x ≡ spec_find new g =
+        spec_find-step new rank x vn (grind (lt, len)) up ∙ ap (λ k. spec_find new k) at-x in
+      let le2 : length par - get_or rank g 0 ≤ d =
+        omega (ap (λ k. length par - get_or rank k 0) here, le, gr, (v.1 g gl).1) in
+      let b = same par rank new x g v vn len lt gx gl gr gf at-x at-o d g gl le2 in
+      ap (λ k. spec_find new k) here ∙ a ∙ b ∙ gf ∙ sym (ap (λ k. spec_find par k) here)
+  | inr other ↦
+      let e : get_or new j 0 ≡ get_or par j 0 = at-o j other in
+      elim (is-root par j) [
+        inl root ↦ spec_find-root new j (e ∙ root) ∙ sym (spec_find-root par j root)
+      | inr up ↦
+          let at = v.1 j jl in
+          let q = get_or par j 0 in
+          let a : spec_find new j ≡ spec_find new q =
+            spec_find-step new rank j vn (grind (jl, len)) (λ w. up (sym e ∙ w)) ∙ ap (λ k. spec_find new k) e in
+          let le2 : length par - get_or rank q 0 ≤ d = omega (le, at.2 up, (v.1 q at.0).1) in
+          let b = same par rank new x g v vn len lt gx gl gr gf at-x at-o d q at.0 le2 in
+          a ∙ b ∙ sym (spec_find-step par rank j v jl up) ] ]
+
+-- hang x under its grandparent: still a forest of the same sets
+pub halve : (par rank new : List ℕ) (x g : ℕ) → valid par rank → x < length par → get_or par x 0 ≢ x
+    → g ≡ get_or par (get_or par x 0) 0 → new ≡ set par x g
+    → valid new rank × (length new ≡ length par) × (g < length par) × (get_or rank x 0 < get_or rank g 0)
+      × (spec_find par g ≡ spec_find par x)
+      × ((j : ℕ) → j < length par → spec_find new j ≡ spec_find par j)
+halve par rank new x g v lt up eg en =
+  let at = v.1 x lt in
+  let p = get_or par x 0 in
+  let atp = v.1 p at.0 in
+  let higher = at.2 up in
+  let xp : spec_find par x ≡ spec_find par p = spec_find-step par rank x v lt up in
+  let gfacts : (g < length par) × (get_or rank x 0 < get_or rank g 0) × (spec_find par g ≡ spec_find par x) =
+    elim (is-root par p) [
+      inl root ↦
+        let gp : g ≡ p = eg ∙ root in
+        ( grind (gp, at.0)
+        , grind (ap (λ k. get_or rank k 0) gp, higher)
+        , ap (λ k. spec_find par k) gp ∙ sym xp )
+    | inr more ↦
+        ( grind (eg, atp.0)
+        , (let h2 = atp.2 more in
+           grind (ap (λ k. get_or rank k 0) eg, higher, h2))
+        , ap (λ k. spec_find par k) eg ∙ sym (spec_find-step par rank p v at.0 more) ∙ sym xp ) ] in
+  let len : length new ≡ length par = ap length en ∙ length-set par x g in
+  let gx : g ≢ x = λ e. absurd (grind (ap (λ k. get_or rank k 0) e, gfacts.1)) in
+  let at-x : get_or new x 0 ≡ g = ap (λ l. get_or l x 0) en ∙ set-same par x g lt in
+  let at-o : (j : ℕ) → j ≢ x → get_or new j 0 ≡ get_or par j 0 =
+    λ j ne. ap (λ l. get_or l j 0) en ∙ set-other par x j g ne in
+  let vnew : valid new rank =
+    ( len ∙ v.0
+    , (λ i ilt.
+        let ip : i < length par = grind (ilt, len) in
+        let old = v.1 i ip in
+        let cs : (i ≡ x) ⊎ (i ≢ x) = grind in
+        elim cs [
+          inl here ↦
+            let e : get_or new i 0 ≡ g = ap (λ k. get_or new k 0) here ∙ at-x in
+            ( grind (e, len, gfacts.0)
+            , grind (old.1, len)
+            , (λ _. grind (ap (λ k. get_or rank k 0) e, ap (λ k. get_or rank k 0) here, gfacts.1)) )
+        | inr other ↦
+            let e : get_or new i 0 ≡ get_or par i 0 = at-o i other in
+            ( grind (e, len, old.0)
+            , grind (old.1, len)
+            , (λ ne. let h = old.2 (λ q. ne (e ∙ q)) in grind (ap (λ k. get_or rank k 0) e, h)) ) ]) ) in
+  ( vnew, len, gfacts.0, gfacts.1, gfacts.2
+  , (λ j jlt. same par rank new x g v vnew len lt gx gfacts.0 gfacts.1 gfacts.2 at-x at-o (length par) j jlt
+        omega) )

@@ -1,0 +1,72 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- AlgoVeri kruskal: the preamble of the Dafny and Verus texts. A graph is its adjacency lists.
+abbrev pub has_edge : List (List (ℕ × ℤ)) → ℕ → ℕ → ℤ → Type 0
+has_edge g u v w = (row : List (ℕ × ℤ)) × (get_elem? g u ≡ Some row) × (i : ℕ) × (get_elem? row i ≡ Some (v, w))
+
+-- targets in range, and no two entries of one row with the same target
+abbrev pub well_formed : List (List (ℕ × ℤ)) → Type 0
+well_formed g = ((u : ℕ) (v : ℕ) (w : ℤ) → has_edge g u v w → v < length g)
+  × ((u : ℕ) (row : List (ℕ × ℤ)) (i : ℕ) (j : ℕ) (x : ℕ × ℤ) (y : ℕ × ℤ) → get_elem? g u ≡ Some row
+      → get_elem? row i ≡ Some x → get_elem? row j ≡ Some y → i ≢ j → x.0 ≢ y.0)
+
+abbrev pub weights_bounded : List (List (ℕ × ℤ)) → Type 0
+weights_bounded g = (length g ≤ 100000)
+  × ((u : ℕ) (v : ℕ) (w : ℤ) → has_edge g u v w → (pos 0 -ℤ pos 100000 ≤ℤ w) × (w ≤ℤ pos 100000))
+
+-- a nonempty sequence from u to v whose neighbors are related
+abbrev pub connected : (ℕ → ℕ → Type 0) → ℕ → ℕ → Type 0
+connected R u v = (p : List ℕ) × (0 < length p) × (get_elem? p 0 ≡ Some u)
+  × (get_elem? p (length p - 1) ≡ Some v)
+  × ((k : ℕ) (x : ℕ) (y : ℕ) → get_elem? p k ≡ Some x → get_elem? p (k + 1) ≡ Some y → R x y)
+
+abbrev pub graph_step : List (List (ℕ × ℤ)) → ℕ → ℕ → Type 0
+graph_step g u v = (w : ℤ) × has_edge g u v w
+
+abbrev pub graph_is_connected : List (List (ℕ × ℤ)) → Type 0
+graph_is_connected g = (u : ℕ) (v : ℕ) → u < length g → v < length g → connected (graph_step g) u v
+
+abbrev pub edge_in_set : List (ℕ × ℕ × ℤ) → ℕ → ℕ → Type 0
+edge_in_set es u v = (k : ℕ) × (e : ℕ × ℕ × ℤ) × (get_elem? es k ≡ Some e)
+  × (((e.0 ≡ u) × (e.1 ≡ v)) ⊎ ((e.0 ≡ v) × (e.1 ≡ u)))
+
+abbrev pub are_valid_edges : List (List (ℕ × ℤ)) → List (ℕ × ℕ × ℤ) → Type 0
+are_valid_edges g es = (k : ℕ) (e : ℕ × ℕ × ℤ) → get_elem? es k ≡ Some e → has_edge g e.0 e.1 e.2
+
+abbrev pub is_spanning : List (List (ℕ × ℤ)) → List (ℕ × ℕ × ℤ) → Type 0
+is_spanning g es = (u : ℕ) (v : ℕ) → u < length g → v < length g → connected (edge_in_set es) u v
+
+-- `|edges| == |g| - 1`, written without subtraction
+abbrev pub is_spanning_tree : List (List (ℕ × ℤ)) → List (ℕ × ℕ × ℤ) → Type 0
+is_spanning_tree g es = are_valid_edges g es × is_spanning g es × (length es + 1 ≡ length g)
+
+abbrev pub total_weight : List (ℕ × ℕ × ℤ) → ℤ
+total_weight [] = pos 0
+total_weight (e ∷ es) = e.2 +ℤ total_weight es
+
+abbrev pub is_mst : List (List (ℕ × ℤ)) → List (ℕ × ℕ × ℤ) → Type 0
+is_mst g es = is_spanning_tree g es
+  × ((other : List (ℕ × ℕ × ℤ)) → is_spanning_tree g other → total_weight es ≤ℤ total_weight other)
+
+-- the helpers' contracts
+abbrev pub sw : ℕ → ℕ → ℕ → ℕ
+sw a b x = cond (eqb x a) b x
+
+abbrev pub inserted : List (ℕ × ℕ × ℤ) → ℕ × ℕ × ℤ → ℕ → List (ℕ × ℕ × ℤ) → Type 0
+inserted s e p r = (p ≤ length s) × (length r ≡ length s + 1) × (get_elem? r p ≡ Some e)
+  × ((t : ℕ) → t < p → get_elem? r t ≡ get_elem? s t)
+  × ((t : ℕ) → p ≤ t → get_elem? r (t + 1) ≡ get_elem? s t)
+  × ((t : ℕ) (x : ℕ × ℕ × ℤ) → t < p → get_elem? s t ≡ Some x → x.2 ≤ℤ e.2)
+  × ((x : ℕ × ℕ × ℤ) → get_elem? s p ≡ Some x → e.2 ≤ℤ x.2)

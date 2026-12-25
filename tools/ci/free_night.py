@@ -42,8 +42,9 @@ EPOCH = datetime.date(2026, 1, 1)
 SHARDS = 15          # 12 on Linux (0..11), 3 on Windows (12..14)
 LINUX_SHARDS = 12
 STRIDE = 100_000     # the seeds one shard may use in a night; far more than it can build
-CHUNK = 8            # seeds per call of run.py, a multiple of O3_EVERY
+CHUNK = 8            # seeds per call of run.py, a multiple of O3_EVERY and of WHOLE_EVERY
 O3_EVERY = 4
+WHOLE_EVERY = 8      # one seed in a chunk is also built with -O3 --whole-program (the slowest build: the shard's minutes still end it)
 ASSETS = {"linux": "rattle-x86_64-linux.tar.xz", "windows": "rattle-x86_64-windows.zip"}
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -229,7 +230,7 @@ def fuzz_shard(args, runner=subprocess.run, clock=time.monotonic, queue=None):
         first = start + result["seeds"]
         t0 = clock()
         done = runner([sys.executable, "-B", str(ROOT / "tools/fuzz/run.py"), "--rattle", str(args.rattle), "--start", str(first),
-                       "--seeds", str(args.chunk), "--o3-every", str(O3_EVERY), "--out", str(out / "found"),
+                       "--seeds", str(args.chunk), "--o3-every", str(O3_EVERY), "--whole-program-every", str(WHOLE_EVERY), "--out", str(out / "found"),
                        "--build-timeout", str(args.build_timeout)], capture_output=True, text=True)
         longest = max(longest, clock() - t0)
         log.write(done.stdout + done.stderr)

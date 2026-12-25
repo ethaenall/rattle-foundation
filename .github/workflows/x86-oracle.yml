@@ -7,9 +7,9 @@ name: x86-oracle
 on:
   push:
     branches: [main]
-    paths: ["x86-model/x86/lean/**", "x86-model/third_party/**", "x86-model/x86-oracle/**", ".github/workflows/x86-oracle.yml"]
+    paths: ["x86-model/x86/lean/**", "x86-model/third_party/**", "x86-model/x86-oracle/**", ".github/actions/lean/**", ".github/workflows/x86-oracle.yml"]
   pull_request:
-    paths: ["x86-model/x86/lean/**", "x86-model/third_party/**", "x86-model/x86-oracle/**", ".github/workflows/x86-oracle.yml"]
+    paths: ["x86-model/x86/lean/**", "x86-model/third_party/**", "x86-model/x86-oracle/**", ".github/actions/lean/**", ".github/workflows/x86-oracle.yml"]
   workflow_dispatch:
 
 permissions: {}
@@ -29,24 +29,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The same archive and sha256 as .github/actions/lean (#185). Once that is merged, this step can use it.
-      - name: Install Lean, checked by its sha256
-        env:
-          VERSION: 4.33.1
-          SHA256: 890afd185370f85666025b883914ab4f4b339136f8c96167b69cfb62aecaf235
-        run: |
-          want=$(cat x86-model/x86-oracle/lean-toolchain x86-model/x86/lean/lean-toolchain | sort -u)
-          if [ "$want" != "leanprover/lean4:v$VERSION" ]; then
-            echo "::error::the model asks for '$want', this step installs v$VERSION: change both, with the new sha256"
-            exit 1
-          fi
-          f="lean-$VERSION-linux.tar.zst"
-          curl --proto '=https' --tlsv1.2 -fsSL -o "$RUNNER_TEMP/$f" "https://github.com/leanprover/lean4/releases/download/v$VERSION/$f"
-          echo "$SHA256  $RUNNER_TEMP/$f" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/lean"
-          zstd -dc "$RUNNER_TEMP/$f" | tar -x -C "$RUNNER_TEMP/lean" --strip-components=1
-          rm "$RUNNER_TEMP/$f"
-          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/lean
+        with:
+          model: x86-model
       - name: Build the part of the model that runs instructions
         working-directory: x86-model/x86-oracle
         run: |

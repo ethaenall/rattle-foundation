@@ -1,0 +1,144 @@
+#![targets("x86_64-linux")]
+
+use core::marker::Model;
+
+/// `Option<Box<Node>>` of the benchmark: `Empty` is `None`, `Node(val, is_red, left, right)` a node.
+#[derive(Drop)]
+#[total]
+pub enum Tree {
+    Empty,
+    Node(u64, bool, Box<Tree>, Box<Tree>),
+}
+
+impl Model for Tree {
+    ghost Value = { specs.Tree };
+    ghost Empty = { specs.empty };
+    ghost Node = { λ val is_red left right. specs.node val is_red left right };
+}
+
+#[total]
+pub fn rot_left_tree(tree: Tree) -> Tree
+    ensures is { result ≡ specs.rot_left tree }
+{
+    match tree {
+        Tree::Node(v, c, a, r) => match *r {
+            Tree::Node(rv, _rc, b, d) => Tree::Node(rv, c, Box::new(Tree::Node(v, true, a, b)), d),
+            Tree::Empty => Tree::Node(v, c, a, Box::new(Tree::Empty)),
+        },
+        Tree::Empty => Tree::Empty,
+    }
+}
+
+#[total]
+pub fn rot_right_tree(tree: Tree) -> Tree
+    ensures is { result ≡ specs.rot_right tree }
+{
+    match tree {
+        Tree::Node(v, c, l, d) => match *l {
+            Tree::Node(lv, _lc, a, b) => Tree::Node(lv, c, a, Box::new(Tree::Node(v, true, b, d))),
+            Tree::Empty => Tree::Node(v, c, Box::new(Tree::Empty), d),
+        },
+        Tree::Empty => Tree::Empty,
+    }
+}
+
+#[total]
+pub fn toggle_tree(tree: Tree) -> Tree
+    ensures is { result ≡ specs.toggle tree }
+{
+    match tree {
+        Tree::Node(v, c, l, r) => Tree::Node(v, !c, l, r),
+        Tree::Empty => Tree::Empty,
+    }
+}
+
+#[total]
+pub fn flip_tree(tree: Tree) -> Tree
+    ensures is { result ≡ specs.flip tree }
+{
+    match tree {
+        Tree::Node(v, c, l, r) => Tree::Node(v, !c, Box::new(toggle_tree(*l)), Box::new(toggle_tree(*r))),
+        Tree::Empty => Tree::Empty,
+    }
+}
+
+#[total]
+pub fn red_tree(tree: &Tree) -> bool
+    ensures is { result ≡ specs.red tree.now }
+{
+    match tree {
+        Tree::Node(_, c, _, _) => *c,
+        Tree::Empty => false,
+    }
+}
+
+#[total]
+pub fn left_red(tree: &Tree) -> bool
+    ensures is { result ≡ specs.red (specs.left tree.now) }
+{
+    match tree {
+        Tree::Node(_, _, l, _) => red_tree(l),
+        Tree::Empty => false,
+    }
+}
+
+#[total]
+pub fn right_red(tree: &Tree) -> bool
+    ensures is { result ≡ specs.red (specs.right tree.now) }
+{
+    match tree {
+        Tree::Node(_, _, _, r) => red_tree(r),
+        Tree::Empty => false,
+    }
+}
+
+#[total]
+pub fn left_left_red(tree: &Tree) -> bool
+    ensures is { result ≡ specs.red (specs.left (specs.left tree.now)) }
+{
+    match tree {
+        Tree::Node(_, _, l, _) => left_red(l),
+        Tree::Empty => false,
+    }
+}
+
+#[total]
+pub fn fix_right_leaning(tree: Tree) -> Tree
+    ensures is { result ≡ specs.fix1 tree }
+{
+    if right_red(&tree) {
+        if left_red(&tree) { tree } else { rot_left_tree(tree) }
+    } else {
+        tree
+    }
+}
+
+#[total]
+pub fn fix_two_left(tree: Tree) -> Tree
+    ensures is { result ≡ specs.fix2 tree }
+{
+    if left_red(&tree) {
+        if left_left_red(&tree) { rot_right_tree(tree) } else { tree }
+    } else {
+        tree
+    }
+}
+
+#[total]
+pub fn fix_both_red(tree: Tree) -> Tree
+    ensures is { result ≡ specs.fix3 tree }
+{
+    if left_red(&tree) {
+        if right_red(&tree) { flip_tree(tree) } else { tree }
+    } else {
+        tree
+    }
+}
+
+/// rotate_left, rotate_right, flip_colors, each where its test asks for it, in that order.
+#[total]
+pub fn fixup_tree(tree: Tree) -> Tree
+    ensures is { result ≡ specs.fixup tree }
+{
+    fix_both_red(fix_two_left(fix_right_leaning(tree)))
+}

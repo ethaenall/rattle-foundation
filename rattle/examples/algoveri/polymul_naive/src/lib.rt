@@ -1,0 +1,34 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_or };
+
+// AlgoVeri polymul_naive.
+#[total]
+pub fn poly_multiply(a: Vec<i64>, b: Vec<i64>) -> Vec<i64>
+    requires a_some { 0 < length a }
+    requires b_some { 0 < length b }
+    requires short { length a + length b ≤ 1000 }
+    requires a_small { specs.coeffs_bounded a }
+    requires b_small { specs.coeffs_bounded b }
+    ensures size { length result ≡ length a + length b - 1 }
+    ensures product { (k : ℕ) → k < length result → get_or result k (pos 0) ≡ specs.coeff a b k }
+{
+    let n = a.len();
+    let m = b.len();
+    let len = n + m - 1;
+    let mut out: Vec<i64> = Vec::new();
+    let mut k = 0;
+    while k < len {
+        let mut sum: i64 = 0;
+        let mut i = 0;
+        while i <= k {
+            if i < n && k - i < m {
+                sum += a[i] * b[k - i];
+            }
+            i += 1;
+        }
+        out.push(sum);
+        k += 1;
+    }
+    out
+}

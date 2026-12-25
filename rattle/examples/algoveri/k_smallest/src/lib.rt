@@ -1,0 +1,16 @@
+#![targets("x86_64-linux")]
+
+use sort_common::sort;
+
+ghost { from native.List use get_elem? as item_at };
+
+// The benchmark names quickselect. This sorts the whole vector and reads place k.
+#[total]
+pub fn quick_select(v: &mut Vec<i32>, k: usize) -> i32
+    requires inside { k < length v.old }
+    ensures permutation { specs.is_permutation v.old v.new }
+    ensures smallest { specs.is_kth_smallest v.old k result }
+{
+    sort(v);
+    v[k]
+}

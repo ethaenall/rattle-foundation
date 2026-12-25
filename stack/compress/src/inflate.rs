@@ -1,38 +1,74 @@
 //! The DEFLATE decoder (RFC 1951): stored, fixed and dynamic blocks, with a
-//! limit on the output. Canonical codes are decoded a bit at a time from
-//! their counts per length, as in Mark Adler's `puff`.
+//! limit on the output. A code of up to `QUICK_BITS` bits is found in one look
+//! at a table; a longer one, and any code near the end of the input, is decoded
+//! a bit at a time from the counts per length, as in Mark Adler's `puff`.
 
 use crate::{DIST_BASE, DIST_EXTRA, Error, LENGTH_BASE, LENGTH_EXTRA};
 
 const MAX_BITS: usize = 15;
+/// The most bits of a code that the quick table looks at.
+const QUICK_BITS: usize = 9;
 
 struct Input<'a> {
     data: &'a [u8],
+    /// The next byte not counted in `count`.
     pos: usize,
+    /// The bits not yet used, from the least significant end. Above `count`
+    /// there may be bits of the bytes from `pos` on, or zeros.
     buf: u64,
     count: u32,
 }
 
 impl Input<'_> {
-    fn bits(&mut self, need: u32) -> Result<u32, Error> {
-        while self.count < need {
-            let byte = *self.data.get(self.pos).ok_or(Error::Truncated)?;
+    /// Moves whole bytes into `buf` until it holds at least 56 bits, or all
+    /// that are left.
+    fn fill(&mut self) {
+        if let Some(&[a, b, c, d, e, f, g, h]) = self.data.get(self.pos..self.pos + 8) {
+            self.buf |= u64::from_le_bytes([a, b, c, d, e, f, g, h]) << self.count;
+            let bytes = (63 - self.count) / 8;
+            self.pos += bytes as usize;
+            self.count += 8 * bytes;
+            return;
+        }
+        while self.count < 56 {
+            let Some(&byte) = self.data.get(self.pos) else { return };
             self.buf |= (byte as u64) << self.count;
             self.pos += 1;
             self.count += 8;
+        }
+    }
+
+    fn bits(&mut self, need: u32) -> Result<u32, Error> {
+        if self.count < need {
+            self.fill();
+            if self.count < need {
+                return Err(Error::Truncated);
+            }
         }
         let value = (self.buf & ((1u64 << need) - 1)) as u32;
         self.buf >>= need;
         self.count -= need;
         Ok(value)
     }
+
+    /// Drops the rest of the current byte, and gives back the whole bytes
+    /// after it: `pos` is then the next byte of the stream.
+    fn align(&mut self) {
+        self.pos -= (self.count / 8) as usize;
+        self.buf = 0;
+        self.count = 0;
+    }
 }
 
-/// A canonical Huffman code: how many codes of each length, and the
-/// symbols in code order.
+/// A canonical Huffman code: how many codes of each length, the symbols in
+/// code order, and a table for the short codes.
 struct Huffman {
     count: [u16; MAX_BITS + 1],
     symbol: Vec<u16>,
+    /// For each value of the next bits, as many as the longest code has but at
+    /// most `QUICK_BITS`: the symbol whose code they start with, shifted up by
+    /// 4, and the code's length; 0 when no code that short fits.
+    quick: Vec<u16>,
 }
 
 impl Huffman {
@@ -61,10 +97,41 @@ impl Huffman {
                 offset[len as usize] += 1;
             }
         }
-        Ok(Huffman { count, symbol })
+        let longest = count[1..].iter().rposition(|&c| c > 0).map_or(0, |i| i + 1);
+        let mut quick = vec![0u16; 1 << longest.min(QUICK_BITS)];
+        let (mut code, mut next) = (0u16, 0usize);
+        for len in 1..=longest.min(QUICK_BITS) {
+            for _ in 0..count[len] {
+                // A code is sent from its top bit, so it is reversed in `buf`.
+                let first = (code.reverse_bits() >> (16 - len)) as usize;
+                for slot in quick[first..].iter_mut().step_by(1 << len) {
+                    *slot = symbol[next] << 4 | len as u16;
+                }
+                code += 1;
+                next += 1;
+            }
+            code <<= 1;
+        }
+        Ok(Huffman { count, symbol, quick })
     }
 
+    #[inline]
     fn decode(&self, input: &mut Input) -> Result<u16, Error> {
+        if input.count < MAX_BITS as u32 {
+            input.fill();
+        }
+        let entry = self.quick[input.buf as usize & (self.quick.len() - 1)];
+        let len = (entry & 15) as u32;
+        if len != 0 && len <= input.count {
+            input.buf >>= len;
+            input.count -= len;
+            return Ok(entry >> 4);
+        }
+        self.decode_by_bits(input)
+    }
+
+    #[cold]
+    fn decode_by_bits(&self, input: &mut Input) -> Result<u16, Error> {
         let (mut code, mut first, mut index) = (0i32, 0i32, 0i32);
         for len in 1..=MAX_BITS {
             code |= input.bits(1)? as i32;
@@ -157,9 +224,13 @@ fn codes(input: &mut Input, out: &mut Vec<u8>, max: usize, lit: &Huffman, dist: 
             if len > max - out.len() {
                 return Err(Error::TooLarge);
             }
+            // A match longer than its distance repeats: each round copies all
+            // there is from its start, which doubles.
             let from = out.len() - distance;
-            for k in 0..len {
-                out.push(out[from + k]);
+            let end = out.len() + len;
+            while out.len() < end {
+                let take = (end - out.len()).min(out.len() - from);
+                out.extend_from_within(from..from + take);
             }
         }
     }
@@ -177,8 +248,7 @@ pub(crate) fn inflate_prefix(data: &[u8], max: usize) -> Result<(Vec<u8>, usize)
         match input.bits(2)? {
             0 => {
                 // The rest of the current byte is padding.
-                input.buf = 0;
-                input.count = 0;
+                input.align();
                 let head = data.get(input.pos..input.pos + 4).ok_or(Error::Truncated)?;
                 let len = u16::from_le_bytes([head[0], head[1]]);
                 let nlen = u16::from_le_bytes([head[2], head[3]]);
@@ -204,6 +274,7 @@ pub(crate) fn inflate_prefix(data: &[u8], max: usize) -> Result<(Vec<u8>, usize)
             _ => return Err(Error::Invalid),
         }
         if last {
+            input.align();
             return Ok((out, input.pos));
         }
     }

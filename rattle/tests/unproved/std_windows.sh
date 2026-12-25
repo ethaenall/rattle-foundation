@@ -18,7 +18,7 @@
 #  * the standard streams, the clocks, random bytes and exit are bound to `streams`, the calls of the part `files`
 #    (`openat`, `close`, `read`, `write`, `lseek`, `pread64`, `pwrite64`, the vector calls, the status calls and the
 #    control calls) to `files`, and `nanosleep` to `threads`, and a part with another signature is refused;
-#  * `wide.rt`, `error.rt`, `consts.rt`, `files/pure.rt`, `files/status.rt`, `paths/pure.rt`, `net/pure.rt` and
+#  * `wide.rt`, `error.rt`, `kinds.rt`, `consts.rt`, `files/pure.rt`, `files/status.rt`, `paths/pure.rt`, `net/pure.rt` and
 #    `net/descriptor.rt`, which are plain code, run here, in a program that has them as modules (the UTF-8 and UTF-16
 #    conversions, the table of errors, Linux's `open` flags as Windows' arguments, the shape of names, the time and mode
 #    conversions of the status calls, the families, flags and poll events of sockets, which descriptors are sockets),
@@ -303,7 +303,7 @@ done
 rm -rf helpers
 cp -r "$here/std_windows/helpers" helpers
 mkdir -p helpers/os/windows/files helpers/os/windows/net helpers/os/windows/paths
-for module in wide error consts handle; do cp "$library/std/src/os/windows/$module.rt" helpers/os/windows/; done
+for module in wide error consts handle kinds; do cp "$library/std/src/os/windows/$module.rt" helpers/os/windows/; done
 cp "$library/std/src/os/windows/files/pure.rt" "$library/std/src/os/windows/files/status.rt" helpers/os/windows/files/
 cp "$library/std/src/os/windows/paths/pure.rt" helpers/os/windows/paths/
 cp "$library/std/src/os/windows/net/descriptor.rt" "$library/std/src/os/windows/net/names.rt" "$library/std/src/os/windows/net/pure.rt" helpers/os/windows/net/

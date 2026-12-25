@@ -1,0 +1,296 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.ternarysearchtree_insert.specs use
+    Tst, contains, empty, is_empty, is_nil, node, prune, size, useless, valid, wf, eql, ins
+from Rattle.tst_common.specs.Lemmas.Tst use
+    cond-true, cond-false, split, tri, ltb-true, ltb-false, contains-nil, at-lt, at-gt, at-eq
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff, ltb-eq-false_iff, ltb-eq-true_iff
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+
+pub eql-refl : (x : List ℕ) → eql x x ≡ true
+eql-refl [] = refl
+eql-refl (a ∷ x) = cond-true (eqb a a) (eql x x) false ((eqb-eq-true_iff a a).1 refl) ∙ eql-refl x
+
+pub eql-eq : (x y : List ℕ) → eql x y ≡ true → x ≡ y
+eql-eq [] [] h = refl
+eql-eq [] (b ∷ y) h = absurd (cc h)
+eql-eq (a ∷ x) [] h = absurd (cc h)
+eql-eq (a ∷ x) (b ∷ y) h = elim (split (eqb a b)) [
+    inl q ↦
+      let e : a ≡ b = (eqb-eq-true_iff a b).0 q in
+      let t : eql x y ≡ true = sym (cond-true (eqb a b) (eql x y) false q) ∙ h in
+      ap (λ z. z ∷ x) e ∙ ap (λ z. b ∷ z) (eql-eq x y t)
+  | inr q ↦ absurd (cc (sym (cond-false (eqb a b) (eql x y) false q) ∙ h)) ]
+
+pub eql-head : (a b : ℕ) (x y : List ℕ) → (a ≡ b → ⊥) → eql (a ∷ x) (b ∷ y) ≡ false
+eql-head a b x y ne = cond-false (eqb a b) (eql x y) false ((eqb-eq-false_iff a b).1 ne)
+
+pub eql-same : (a b : ℕ) (x y : List ℕ) → a ≡ b → eql (a ∷ x) (b ∷ y) ≡ eql x y
+eql-same a b x y e = cond-true (eqb a b) (eql x y) false ((eqb-eq-true_iff a b).1 e)
+
+pub eql-nil : (x y : List ℕ) → is_nil x ≡ true → is_nil y ≡ false → eql x y ≡ false
+eql-nil [] [] a b = absurd (cc b)
+eql-nil [] (_ ∷ _) a b = refl
+eql-nil (_ ∷ _) y a b = absurd (cc a)
+
+pub eql-nil2 : (x y : List ℕ) → is_nil x ≡ false → is_nil y ≡ true → eql x y ≡ false
+eql-nil2 [] y a b = absurd (cc a)
+eql-nil2 (_ ∷ _) [] a b = refl
+eql-nil2 (_ ∷ _) (_ ∷ _) a b = absurd (cc b)
+
+pub eql-both : (x y : List ℕ) → is_nil x ≡ true → is_nil y ≡ true → eql x y ≡ true
+eql-both [] [] a b = refl
+eql-both [] (_ ∷ _) a b = absurd (cc b)
+eql-both (_ ∷ _) y a b = absurd (cc a)
+
+pub or-false : (a b : Bool) → b ≡ false → a ≡ cond b true a
+or-false a b e = sym (cond-false b true a e)
+
+pub or-true : (a b : Bool) → b ≡ true → true ≡ cond b true a
+or-true a b e = sym (cond-true b true a e)
+
+-- the set after the insertion: what was there, and the key
+abbrev pub Added : List ℕ → Tst → Type 0
+Added key t = (k : List ℕ) → contains (ins key t) k ≡ cond (eql k key) true (contains t k)
+
+pub ins-empty-contains : (s : List ℕ) (c : ℕ) → Added (c ∷ s) empty
+ins-empty-contains s c [] = contains-nil (ins (c ∷ s) empty)
+ins-empty-contains [] c (a ∷ x) =
+  let t = node c true empty empty empty in
+  elim (tri a c) [
+      inl lt ↦ at-lt c true empty empty empty a x lt ∙ or-false false (eql (a ∷ x) [ c ]) (eql-head a c x [] (λ q. absurd (omega (q, lt))))
+    | inr o ↦ elim o [
+          inl q ↦ at-eq c true empty empty empty a x q ∙ elim (split (is_nil x)) [
+              inl n ↦ cond-true (is_nil x) true false n
+                ∙ or-true false (eql (a ∷ x) [ c ]) (eql-same a c x [] q ∙ eql-both x [] n refl)
+            | inr n ↦ cond-false (is_nil x) true false n
+                ∙ or-false false (eql (a ∷ x) [ c ]) (eql-same a c x [] q ∙ eql-nil2 x [] n refl) ]
+        | inr gt ↦ at-gt c true empty empty empty a x gt ∙ or-false false (eql (a ∷ x) [ c ]) (eql-head a c x [] (λ q. absurd (omega (q, gt)))) ] ]
+ins-empty-contains (d ∷ s) c (a ∷ x) =
+  let s1 = d ∷ s in
+  let below = ins s1 empty in
+  elim (tri a c) [
+      inl lt ↦ at-lt c false empty below empty a x lt ∙ or-false false (eql (a ∷ x) (c ∷ s1)) (eql-head a c x s1 (λ q. absurd (omega (q, lt))))
+    | inr o ↦ elim o [
+          inl q ↦ at-eq c false empty below empty a x q ∙ elim (split (is_nil x)) [
+              inl n ↦ cond-true (is_nil x) false (contains below x) n
+                ∙ or-false false (eql (a ∷ x) (c ∷ s1)) (eql-same a c x s1 q ∙ eql-nil x s1 n refl)
+            | inr n ↦ cond-false (is_nil x) false (contains below x) n
+                ∙ ins-empty-contains s d x
+                ∙ ap (λ z. cond z true false) (sym (eql-same a c x s1 q)) ]
+        | inr gt ↦ at-gt c false empty below empty a x gt ∙ or-false false (eql (a ∷ x) (c ∷ s1)) (eql-head a c x s1 (λ q. absurd (omega (q, gt)))) ] ]
+
+pub ins-lt : (c : ℕ) (s : List ℕ) (v : ℕ) (e : Bool) (l m r : Tst) → c < v
+    → ins (c ∷ s) (node v e l m r) ≡ node v e (ins (c ∷ s) l) m r
+ins-lt c s v e l m r h = cond-true (ltb c v) _ _ (ltb-true c v h)
+
+pub ins-gt : (c : ℕ) (s : List ℕ) (v : ℕ) (e : Bool) (l m r : Tst) → v < c
+    → ins (c ∷ s) (node v e l m r) ≡ node v e l m (ins (c ∷ s) r)
+ins-gt c s v e l m r h =
+  cond-false (ltb c v) (node v e (ins (c ∷ s) l) m r)
+      (cond (ltb v c) (node v e l m (ins (c ∷ s) r)) (cond (is_nil s) (node v true l m r) (node v e l (ins s m) r)))
+      (ltb-false c v (omega (h)))
+    ∙ cond-true (ltb v c) (node v e l m (ins (c ∷ s) r)) (cond (is_nil s) (node v true l m r) (node v e l (ins s m) r)) (ltb-true v c h)
+
+pub ins-eq : (c : ℕ) (s : List ℕ) (v : ℕ) (e : Bool) (l m r : Tst) → c ≡ v
+    → ins (c ∷ s) (node v e l m r) ≡ cond (is_nil s) (node v true l m r) (node v e l (ins s m) r)
+ins-eq c s v e l m r h =
+  cond-false (ltb c v) (node v e (ins (c ∷ s) l) m r)
+      (cond (ltb v c) (node v e l m (ins (c ∷ s) r)) (cond (is_nil s) (node v true l m r) (node v e l (ins s m) r)))
+      (ltb-false c v (omega (h)))
+    ∙ cond-false (ltb v c) (node v e l m (ins (c ∷ s) r)) (cond (is_nil s) (node v true l m r) (node v e l (ins s m) r)) (ltb-false v c (omega (h)))
+
+pub ins-node : (v : ℕ) (e : Bool) (l m r : Tst) (c : ℕ) (s : List ℕ) → Added (c ∷ s) l → Added (c ∷ s) r
+    → (is_nil s ≡ false → Added s m) → (c < v) ⊎ ((c ≡ v) ⊎ (v < c))
+    → Added (c ∷ s) (node v e l m r)
+ins-node v e l m r c s hl hr hm way [] = ap (λ t. contains t []) refl ∙ contains-nil (ins (c ∷ s) (node v e l m r))
+ins-node v e l m r c s hl hr hm (inl lt) (a ∷ x) =
+  let key = c ∷ s in
+  let k = a ∷ x in
+  let l2 = ins key l in
+  let h : contains (ins key (node v e l m r)) k ≡ contains (node v e l2 m r) k = ap (λ t. contains t k) (ins-lt c s v e l m r lt) in
+  h ∙ elim (tri a v) [
+      inl al ↦ at-lt v e l2 m r a x al ∙ hl k
+        ∙ ap (cond (eql k key) true) (sym (at-lt v e l m r a x al))
+    | inr o ↦
+        let off : eql k key ≡ false = eql-head a c x s (λ q. elim o [ inl u ↦ absurd (omega (q, u, lt)) | inr u ↦ absurd (omega (q, u, lt)) ]) in
+        let same : contains (node v e l2 m r) k ≡ contains (node v e l m r) k = elim o [
+              inl q ↦ at-eq v e l2 m r a x q ∙ sym (at-eq v e l m r a x q)
+            | inr g ↦ at-gt v e l2 m r a x g ∙ sym (at-gt v e l m r a x g) ] in
+        same ∙ or-false (contains (node v e l m r) k) (eql k key) off ]
+ins-node v e l m r c s hl hr hm (inr (inr gt)) (a ∷ x) =
+  let key = c ∷ s in
+  let k = a ∷ x in
+  let r2 = ins key r in
+  let h : contains (ins key (node v e l m r)) k ≡ contains (node v e l m r2) k = ap (λ t. contains t k) (ins-gt c s v e l m r gt) in
+  h ∙ elim (tri a v) [
+      inl al ↦
+        at-lt v e l m r2 a x al ∙ sym (at-lt v e l m r a x al)
+          ∙ or-false (contains (node v e l m r) k) (eql k key) (eql-head a c x s (λ q. absurd (omega (q, al, gt))))
+    | inr o ↦ elim o [
+          inl q ↦
+            at-eq v e l m r2 a x q ∙ sym (at-eq v e l m r a x q)
+              ∙ or-false (contains (node v e l m r) k) (eql k key) (eql-head a c x s (λ w. absurd (omega (w, q, gt))))
+        | inr g ↦ at-gt v e l m r2 a x g ∙ hr k
+            ∙ ap (cond (eql k key) true) (sym (at-gt v e l m r a x g)) ] ]
+ins-node v e l m r c s hl hr hm (inr (inl q)) (a ∷ x) =
+  let key = c ∷ s in
+  let k = a ∷ x in
+  let t = node v e l m r in
+  let off : (a ≡ v → ⊥) → eql k key ≡ false = λ ne. eql-head a c x s (λ w. ne (w ∙ q)) in
+  elim (split (is_nil s)) [
+      inl n ↦
+        let t2 = node v true l m r in
+        let h : contains (ins key t) k ≡ contains t2 k =
+          ap (λ u. contains u k) (ins-eq c s v e l m r q ∙ cond-true (is_nil s) t2 (node v e l (ins s m) r) n) in
+        h ∙ elim (tri a v) [
+            inl al ↦ at-lt v true l m r a x al ∙ sym (at-lt v e l m r a x al)
+              ∙ or-false (contains t k) (eql k key) (off (λ w. absurd (omega (w, al))))
+          | inr o ↦ elim o [
+                inl av ↦ at-eq v true l m r a x av ∙ elim (split (is_nil x)) [
+                    inl nx ↦ cond-true (is_nil x) true (contains m x) nx
+                      ∙ or-true (contains t k) (eql k key) (eql-same a c x s (av ∙ sym q) ∙ eql-both x s nx n)
+                  | inr nx ↦ cond-false (is_nil x) true (contains m x) nx
+                      ∙ sym (at-eq v e l m r a x av ∙ cond-false (is_nil x) e (contains m x) nx)
+                      ∙ or-false (contains t k) (eql k key) (eql-same a c x s (av ∙ sym q) ∙ eql-nil2 x s nx n) ]
+              | inr g ↦ at-gt v true l m r a x g ∙ sym (at-gt v e l m r a x g)
+                  ∙ or-false (contains t k) (eql k key) (off (λ w. absurd (omega (w, g)))) ] ]
+    | inr n ↦
+        let m2 = ins s m in
+        let t2 = node v e l m2 r in
+        let h : contains (ins key t) k ≡ contains t2 k =
+          ap (λ u. contains u k) (ins-eq c s v e l m r q ∙ cond-false (is_nil s) (node v true l m r) t2 n) in
+        h ∙ elim (tri a v) [
+            inl al ↦ at-lt v e l m2 r a x al ∙ sym (at-lt v e l m r a x al)
+              ∙ or-false (contains t k) (eql k key) (off (λ w. absurd (omega (w, al))))
+          | inr o ↦ elim o [
+                inl av ↦ at-eq v e l m2 r a x av ∙ elim (split (is_nil x)) [
+                    inl nx ↦ cond-true (is_nil x) e (contains m2 x) nx
+                      ∙ sym (at-eq v e l m r a x av ∙ cond-true (is_nil x) e (contains m x) nx)
+                      ∙ or-false (contains t k) (eql k key) (eql-same a c x s (av ∙ sym q) ∙ eql-nil x s nx n)
+                  | inr nx ↦ cond-false (is_nil x) e (contains m2 x) nx
+                      ∙ hm n x
+                      ∙ ap (cond (eql x s) true) (sym (at-eq v e l m r a x av ∙ cond-false (is_nil x) e (contains m x) nx))
+                      ∙ ap (λ z. cond z true (contains t k)) (sym (eql-same a c x s (av ∙ sym q))) ]
+              | inr g ↦ at-gt v e l m2 r a x g ∙ sym (at-gt v e l m r a x g)
+                  ∙ or-false (contains t k) (eql k key) (off (λ w. absurd (omega (w, g)))) ] ] ]
+
+pub ins-contains : (t : Tst) (key : List ℕ) → is_nil key ≡ false → Added key t
+ins-contains t [] ne = absurd (cc ne)
+ins-contains empty (c ∷ s) ne = ins-empty-contains s c
+ins-contains (node v e l m r) (c ∷ s) ne =
+  ins-node v e l m r c s (ins-contains l (c ∷ s) refl) (ins-contains r (c ∷ s) refl) (λ n. ins-contains m s n) (tri c v)
+
+-- a key of the new tree is an old one or the inserted one
+pub ins-member : (t : Tst) (key k : List ℕ) → is_nil key ≡ false → contains (ins key t) k ≡ true
+    → (contains t k ≡ true) ⊎ (k ≡ key)
+ins-member t key k ne h = elim (split (eql k key)) [
+    inl q ↦ inr (eql-eq k key q)
+  | inr q ↦ inl (sym (cond-false (eql k key) true (contains t k) q) ∙ sym (ins-contains t key ne k) ∙ h) ]
+
+pub ins-has : (t : Tst) (key k : List ℕ) → is_nil key ≡ false → (contains t k ≡ true) ⊎ (k ≡ key)
+    → contains (ins key t) k ≡ true
+ins-has t key k ne w = ins-contains t key ne k ∙ elim w [
+    inl old ↦ elim (split (eql k key)) [
+        inl q ↦ cond-true (eql k key) true (contains t k) q
+      | inr q ↦ cond-false (eql k key) true (contains t k) q ∙ old ]
+  | inr same ↦ cond-true (eql k key) true (contains t k) (ap (eql k) (sym same) ∙ eql-refl k) ]
+
+-- a tree that holds a key is not a useless node
+pub lone : (v c : ℕ) (s : List ℕ) → contains (node v false empty empty empty) (c ∷ s) ≡ true → ⊥
+lone v c s h = elim (tri c v) [
+    inl a ↦ absurd (cc (sym (at-lt v false empty empty empty c s a) ∙ h))
+  | inr o ↦ elim o [
+        inl q ↦ elim (split (is_nil s)) [
+            inl n ↦ absurd (cc (sym (at-eq v false empty empty empty c s q ∙ cond-true (is_nil s) false (contains empty s) n) ∙ h))
+          | inr n ↦ absurd (cc (sym (at-eq v false empty empty empty c s q ∙ cond-false (is_nil s) false (contains empty s) n) ∙ h)) ]
+      | inr g ↦ absurd (cc (sym (at-gt v false empty empty empty c s g) ∙ h)) ] ]
+
+pub holds : (u : Tst) (k : List ℕ) → contains u k ≡ true → useless u ≡ false
+holds empty k h = refl
+holds (node v e l m r) [] h = absurd (cc h)
+holds (node v true l m r) (c ∷ s) h = refl
+holds (node v false (node a b x y z) m r) (c ∷ s) h = refl
+holds (node v false empty (node a b x y z) r) (c ∷ s) h = refl
+holds (node v false empty empty (node a b x y z)) (c ∷ s) h = refl
+holds (node v false empty empty empty) (c ∷ s) h = absurd (lone v c s h)
+
+
+pub ins-useful : (t : Tst) (key : List ℕ) → is_nil key ≡ false → useless (ins key t) ≡ false
+ins-useful t key ne = holds (ins key t) key (ins-has t key key ne (inr refl))
+
+pub ins-wf : (t : Tst) (key : List ℕ) → is_nil key ≡ false → ((c : ℕ) (s : List ℕ) → key ≡ c ∷ s → c < 256)
+    → ((i : ℕ) (b : ℕ) → get_elem? key i ≡ Some b → b < 256) → wf t → wf (ins key t)
+ins-wf t [] ne a bytes w = absurd (cc ne)
+ins-wf empty (c ∷ s) ne a bytes w =
+  let cb : c < 256 = bytes 0 c refl in
+  elim (split (is_nil s)) [
+      inl n ↦
+        let e : ins (c ∷ s) empty ≡ node c true empty empty empty = cond-true (is_nil s) _ _ n in
+        let got : wf (node c true empty empty empty) =
+          (cb, (tt, refl, (λ x y z. absurd (cc z))), (tt, refl, (λ x y z. absurd (cc z))), (tt, refl)) in
+        subst wf (sym e) got
+    | inr n ↦
+        let below = ins s empty in
+        let e : ins (c ∷ s) empty ≡ node c false empty below empty = cond-false (is_nil s) _ _ n in
+        let wb : wf below = ins-wf empty s n (λ x y q. bytes 1 x (ap (λ z. get_elem? (c ∷ z) 1) q)) (λ i b g. bytes (suc i) b g) tt in
+        let got : wf (node c false empty below empty) =
+          (cb, (tt, refl, (λ x y z. absurd (cc z))), (tt, refl, (λ x y z. absurd (cc z))), (wb, ins-useful empty s n)) in
+        subst wf (sym e) got ]
+ins-wf (node v e l m r) (c ∷ s) ne a bytes w =
+  let key = c ∷ s in
+  elim (tri c v) [
+      inl lt ↦
+        let l2 = ins key l in
+        let wl : wf l2 = ins-wf l key ne a bytes w.1.0 in
+        let order : (x : ℕ) (y : List ℕ) → contains l2 (x ∷ y) ≡ true → x < v = λ x y z.
+          elim (ins-member l key (x ∷ y) ne z) [
+              inl old ↦ w.1.2 x y old
+            | inr new ↦
+                let hx : x ≡ c = ap (λ q. elim q [ [] ↦ x | h ∷ _ ↦ h ]) new in
+                omega (hx, lt) ] in
+        let got : wf (node v e l2 m r) = (w.0, (wl, ins-useful l key ne, order), w.2, w.3) in
+        subst wf (sym (ins-lt c s v e l m r lt)) got
+    | inr o ↦ elim o [
+          inr gt ↦
+            let r2 = ins key r in
+            let wr : wf r2 = ins-wf r key ne a bytes w.2.0 in
+            let order : (x : ℕ) (y : List ℕ) → contains r2 (x ∷ y) ≡ true → v < x = λ x y z.
+              elim (ins-member r key (x ∷ y) ne z) [
+                  inl old ↦ w.2.2 x y old
+                | inr new ↦
+                    let hx : x ≡ c = ap (λ q. elim q [ [] ↦ x | h ∷ _ ↦ h ]) new in
+                    omega (hx, gt) ] in
+            let got : wf (node v e l m r2) = (w.0, w.1, (wr, ins-useful r key ne, order), w.3) in
+            subst wf (sym (ins-gt c s v e l m r gt)) got
+        | inl q ↦ elim (split (is_nil s)) [
+              inl n ↦
+                let got : wf (node v true l m r) = (w.0, w.1, w.2, w.3) in
+                subst wf (sym (ins-eq c s v e l m r q ∙ cond-true (is_nil s) (node v true l m r) (node v e l (ins s m) r) n)) got
+            | inr n ↦
+                let m2 = ins s m in
+                let wm : wf m2 = ins-wf m s n (λ x y p. bytes 1 x (ap (λ z. get_elem? (c ∷ z) 1) p)) (λ i b g. bytes (suc i) b g) w.3.0 in
+                let got : wf (node v e l m2 r) = (w.0, w.1, w.2, (wm, ins-useful m s n)) in
+                subst wf (sym (ins-eq c s v e l m r q ∙ cond-false (is_nil s) (node v true l m r) (node v e l m2 r) n)) got ] ] ]
+
+pub node-cong : (v : ℕ) (e : Bool) (a a2 b b2 c c2 : Tst) → a ≡ a2 → b ≡ b2 → c ≡ c2 → node v e a b c ≡ node v e a2 b2 c2
+node-cong v e a a2 b b2 c c2 p q r = ap (λ z. node v e z b c) p ∙ ap (λ z. node v e a2 z c) q ∙ ap (λ z. node v e a2 b2 z) r
+
+pub pos-not-nil : (k : List ℕ) → 0 < length k → is_nil k ≡ false
+pos-not-nil [] h = absurd (omega (h))
+pos-not-nil (_ ∷ _) h = refl

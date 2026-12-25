@@ -49,6 +49,23 @@ impl Utf8 {
         true
     }
 
+    /// Takes the next bytes; false if no valid text can have one of them where it is.
+    pub(crate) fn push_all(&mut self, bytes: &[u8]) -> bool {
+        let mut rest = bytes;
+        while let Some((&first, after)) = rest.split_first() {
+            // Between characters, plain ASCII needs no look at each byte.
+            if self.need == 0 && rest.len() >= 16 && rest[..16].is_ascii() {
+                rest = &rest[16..];
+                continue;
+            }
+            if !self.push(first) {
+                return false;
+            }
+            rest = after;
+        }
+        true
+    }
+
     /// Whether the text so far ends between characters.
     pub(crate) fn at_boundary(&self) -> bool {
         self.need == 0

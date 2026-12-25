@@ -1,0 +1,18 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌^◌
+from native.Bool use leb
+from native.List use length
+from std.Bool use Bool, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+
+-- Whether every byte is one of `0` to `9`, which are 48 to 57.
+abbrev pub all_digits : (text : List ℕ) → Bool
+all_digits [] = true
+all_digits (byte ∷ rest) = leb 48 byte && leb byte 57 && all_digits rest
+
+-- The number that digits spell: the first one times ten for each digit after it, plus what the rest spells.
+abbrev pub spelled : (text : List ℕ) → ℕ
+spelled [] = 0
+spelled (byte ∷ rest) = (byte - 48) * 10 ^ length rest + spelled rest

@@ -1,0 +1,66 @@
+-- Where a ternary search tree looks for a key.
+from Rattle.tst_common.specs use
+    Tst, contains, empty, is_empty, is_nil, node, prune, size, useless, valid, wf
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff, ltb-eq-false_iff, ltb-eq-true_iff
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+pub cond-true : {A : Type 0} (b : Bool) (x y : A) → b ≡ true → cond b x y ≡ x
+cond-true b x y e = ap (λ z. cond z x y) e
+
+pub cond-false : {A : Type 0} (b : Bool) (x y : A) → b ≡ false → cond b x y ≡ y
+cond-false b x y e = ap (λ z. cond z x y) e
+
+pub split : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+split true = inl refl
+split false = inr refl
+
+pub tri : (a b : ℕ) → (a < b) ⊎ ((a ≡ b) ⊎ (b < a))
+tri a b = omega
+
+pub ltb-true : (a b : ℕ) → a < b → ltb a b ≡ true
+ltb-true a b l = (ltb-eq-true_iff a b).1 l
+
+pub ltb-false : (a b : ℕ) → b ≤ a → ltb a b ≡ false
+ltb-false a b l = (ltb-eq-false_iff a b).1 l
+
+pub contains-nil : (t : Tst) → contains t [] ≡ false
+contains-nil empty = refl
+contains-nil (node v e l m r) = refl
+
+-- where a key with first byte c is looked for
+pub at-lt : (v : ℕ) (e : Bool) (l m r : Tst) (c : ℕ) (s : List ℕ) → c < v → contains (node v e l m r) (c ∷ s) ≡ contains l (c ∷ s)
+at-lt v e l m r c s h = cond-true (ltb c v) _ _ (ltb-true c v h)
+
+pub at-gt : (v : ℕ) (e : Bool) (l m r : Tst) (c : ℕ) (s : List ℕ) → v < c → contains (node v e l m r) (c ∷ s) ≡ contains r (c ∷ s)
+at-gt v e l m r c s h =
+  cond-false (ltb c v) (contains l (c ∷ s)) (cond (ltb v c) (contains r (c ∷ s)) (cond (is_nil s) e (contains m s))) (ltb-false c v (omega (h)))
+    ∙ cond-true (ltb v c) (contains r (c ∷ s)) (cond (is_nil s) e (contains m s)) (ltb-true v c h)
+
+pub at-eq : (v : ℕ) (e : Bool) (l m r : Tst) (c : ℕ) (s : List ℕ) → c ≡ v → contains (node v e l m r) (c ∷ s) ≡ cond (is_nil s) e (contains m s)
+at-eq v e l m r c s h =
+  cond-false (ltb c v) (contains l (c ∷ s)) (cond (ltb v c) (contains r (c ∷ s)) (cond (is_nil s) e (contains m s))) (ltb-false c v (omega (h)))
+    ∙ cond-false (ltb v c) (contains r (c ∷ s)) (cond (is_nil s) e (contains m s)) (ltb-false v c (omega (h)))
+
+pub drop-end : (xs : List ℕ) (n : ℕ) → length xs ≤ n → drop n xs ≡ []
+drop-end [] zero h = refl
+drop-end [] (suc n) h = refl
+drop-end (x ∷ xs) zero h = absurd (omega (h))
+drop-end (x ∷ xs) (suc n) h = drop-end xs n (omega (h))
+
+pub nil-drop : (xs : List ℕ) (n : ℕ) → n < length xs → is_nil (drop n xs) ≡ false
+nil-drop [] n h = absurd (omega (h))
+nil-drop (x ∷ xs) zero h = refl
+nil-drop (x ∷ xs) (suc n) h = nil-drop xs n (omega (h))

@@ -1,0 +1,30 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- AlgoVeri's graph preamble. A graph is the list of adjacency lists, as `Graph.view()` in the Verus
+-- spec. Node numbers are ℕ, "exists" is a Σ type.
+abbrev pub well_formed : List (List ℕ) → Type 0
+well_formed g = (u : ℕ) (row : List ℕ) → get_elem? g u ≡ Some row → (i v : ℕ) → get_elem? row i ≡ Some v → v < length g
+
+abbrev pub has_edge : List (List ℕ) → ℕ → ℕ → Type 0
+has_edge g u v = (row : List ℕ) × (get_elem? g u ≡ Some row) × (i : ℕ) × (get_elem? row i ≡ Some v)
+
+abbrev pub is_path : List (List ℕ) → List ℕ → Type 0
+is_path g p = (p ≢ []) × ((i a b : ℕ) → get_elem? p i ≡ Some a → get_elem? p (i + 1) ≡ Some b → has_edge g a b)
+
+abbrev pub path_from_to : List (List ℕ) → List ℕ → ℕ → ℕ → Type 0
+path_from_to g p s e = is_path g p × (get_elem? p 0 ≡ Some s) × (get_elem? p (length p - 1) ≡ Some e)
+
+abbrev pub reachable : List (List ℕ) → ℕ → ℕ → Type 0
+reachable g s e = (p : List ℕ) × path_from_to g p s e

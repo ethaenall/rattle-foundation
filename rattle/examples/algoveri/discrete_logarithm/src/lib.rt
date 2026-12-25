@@ -1,0 +1,24 @@
+#![targets("x86_64-linux")]
+
+#[total]
+pub fn discrete_log_naive(g: u64, h: u64, p: u64) -> Option<u64>
+    requires modulus { 1 < p }
+    ensures found {
+        (x : ℕ) → result ≡ Some x →
+          specs.is_discrete_log g h p x × (x < p) × ((k : ℕ) → k < x → ¬ (specs.is_discrete_log g h p k))
+    }
+    ensures none { result ≡ None → (k : ℕ) → k < p → ¬ (specs.is_discrete_log g h p k) }
+{
+    let target = h % p;
+    let base = g % p;
+    let mut current: u64 = 1;
+    let mut x = 0;
+    while x < p {
+        if current == target {
+            return Some(x);
+        }
+        current = ((base as u128 * current as u128) % p as u128) as u64;
+        x += 1;
+    }
+    None
+}

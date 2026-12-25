@@ -1,0 +1,162 @@
+-- What the three fixups after an insertion or a deletion do.
+from Rattle.llrbt_common.specs use
+    Tree, black_height, empty, fix1, fix2, fix3, fixup, flip, is_bst, is_llrbt, is_node, left, lift, meet, mem, node,    red, red_props, right, rot_left, rot_right, size, toggle, val
+from Rattle.llrbt_common.specs.Lemmas.Tree use
+    split, not-red, lift-nz, same-fixup, bh-rot_left, bh-rot_right, bh-flip-nodes, bh-nodes, bh-flip
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff, ltb-eq-false_iff, ltb-eq-true_iff
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+
+-- the three fixups
+pub cond-true : (c : Bool) (x y : Tree) → c ≡ true → cond c x y ≡ x
+cond-true c x y q = ap (λ z. cond z x y) q
+
+pub cond-false : (c : Bool) (x y : Tree) → c ≡ false → cond c x y ≡ y
+cond-false c x y q = ap (λ z. cond z x y) q
+
+pub fix1-black-right : (u : Tree) → red (right u) ≡ false → fix1 u ≡ u
+fix1-black-right u h = cond-false (red (right u)) (cond (red (left u)) u (rot_left u)) u h
+
+pub fix1-red-left : (u : Tree) → red (left u) ≡ true → fix1 u ≡ u
+fix1-red-left u h = elim (split (red (right u))) [
+    inl a ↦ cond-true (red (right u)) (cond (red (left u)) u (rot_left u)) u a ∙ cond-true (red (left u)) u (rot_left u) h
+  | inr a ↦ fix1-black-right u a ]
+
+pub fix1-rotates : (u : Tree) → red (right u) ≡ true → red (left u) ≡ false → fix1 u ≡ rot_left u
+fix1-rotates u a b =
+  cond-true (red (right u)) (cond (red (left u)) u (rot_left u)) u a ∙ cond-false (red (left u)) u (rot_left u) b
+
+pub fix2-noop : (u : Tree) → (red (left u) ≡ true → red (left (left u)) ≡ false) → fix2 u ≡ u
+fix2-noop u h = elim (split (red (left u))) [
+    inl a ↦ cond-true (red (left u)) (cond (red (left (left u))) (rot_right u) u) u a
+              ∙ cond-false (red (left (left u))) (rot_right u) u (h a)
+  | inr a ↦ cond-false (red (left u)) (cond (red (left (left u))) (rot_right u) u) u a ]
+
+pub fix2-rotates : (u : Tree) → red (left u) ≡ true → red (left (left u)) ≡ true → fix2 u ≡ rot_right u
+fix2-rotates u a b =
+  cond-true (red (left u)) (cond (red (left (left u))) (rot_right u) u) u a
+    ∙ cond-true (red (left (left u))) (rot_right u) u b
+
+pub fix3-black-right : (u : Tree) → red (right u) ≡ false → fix3 u ≡ u
+fix3-black-right u h = elim (split (red (left u))) [
+    inl a ↦ cond-true (red (left u)) (cond (red (right u)) (flip u) u) u a ∙ cond-false (red (right u)) (flip u) u h
+  | inr a ↦ cond-false (red (left u)) (cond (red (right u)) (flip u) u) u a ]
+
+pub fix3-black-left : (u : Tree) → red (left u) ≡ false → fix3 u ≡ u
+fix3-black-left u h = cond-false (red (left u)) (cond (red (right u)) (flip u) u) u h
+
+pub fix3-flips : (u : Tree) → red (left u) ≡ true → red (right u) ≡ true → fix3 u ≡ flip u
+fix3-flips u a b =
+  cond-true (red (left u)) (cond (red (right u)) (flip u) u) u a ∙ cond-true (red (right u)) (flip u) u b
+
+pub fixup-is : (u v w : Tree) → fix1 u ≡ v → fix2 v ≡ w → (x : Tree) → fix3 w ≡ x → fixup u ≡ x
+fixup-is u v w p q x r = ap (λ z. fix3 (fix2 z)) p ∙ ap fix3 q ∙ r
+
+-- nothing to do: the right child is black and the left child has no red left child
+pub fixup-noop : (u : Tree) → red (right u) ≡ false → (red (left u) ≡ true → red (left (left u)) ≡ false) → fixup u ≡ u
+fixup-noop u a b = fixup-is u u u (fix1-black-right u a) (fix2-noop u b) u (fix3-black-right u a)
+
+pub node-of-mem : (x : ℕ) (t : Tree) → mem x t → is_node t
+node-of-mem x empty m = absurd m
+node-of-mem x (node v c l r) m = tt
+
+pub fixup-node : (v : ℕ) (c : Bool) (l r : Tree) → is_node (fixup (node v c l r))
+fixup-node v c l r = node-of-mem v (fixup (node v c l r)) ((same-fixup (node v c l r) v).1 (inr refl))
+
+-- black height under the fixups. A flip keeps it unless the parent and both children are red.
+abbrev pub Flipsafe : Tree → Type 0
+Flipsafe u = red (left (fix2 (fix1 u))) ≡ true → red (right (fix2 (fix1 u))) ≡ true → red (fix2 (fix1 u)) ≡ true → ⊥
+
+pub bh-fix1 : (u : Tree) → black_height (fix1 u) ≡ black_height u
+bh-fix1 u = elim (split (red (right u))) [
+    inl a ↦ elim (split (red (left u))) [
+        inl b ↦ ap black_height (fix1-red-left u b)
+      | inr b ↦ ap black_height (fix1-rotates u a b) ∙ bh-rot_left u a ]
+  | inr a ↦ ap black_height (fix1-black-right u a) ]
+
+pub bh-fix2 : (u : Tree) → black_height (fix2 u) ≡ black_height u
+bh-fix2 u = elim (split (red (left u))) [
+    inl a ↦ elim (split (red (left (left u)))) [
+        inl b ↦ ap black_height (fix2-rotates u a b) ∙ bh-rot_right u a
+      | inr b ↦ ap black_height (fix2-noop u (λ z. b)) ]
+  | inr a ↦ ap black_height (fix2-noop u (λ z. absurd (not-red (red (left u)) a z))) ]
+
+pub red-node : (t : Tree) → red t ≡ true → is_node t
+red-node empty h = absurd (cc h)
+red-node (node v c l r) h = tt
+
+pub bh-flip-red : (w : Tree) → red (left w) ≡ true → red (right w) ≡ true → red w ≡ false
+    → black_height (flip w) ≡ black_height w
+bh-flip-red w a b c =
+  let d : not (red w) ≡ true = ap not c in
+  bh-flip w (red-node (left w) a) (red-node (right w) b) (a ∙ sym d) (b ∙ sym d)
+
+pub bh-flip-red-nz : (w : Tree) → red (left w) ≡ true → red (right w) ≡ true → red w ≡ true
+    → (black_height w ≡ 0 → ⊥) → black_height (flip w) ≡ 0 → ⊥
+bh-flip-red-nz empty a b c h q = absurd (cc c)
+bh-flip-red-nz (node v cw empty rt) a b c h q = absurd (cc a)
+bh-flip-red-nz (node v cw (node lv lc x y) empty) a b c h q = absurd (cc b)
+bh-flip-red-nz (node v cw (node lv lc x y) (node rv rc s t)) a b c h q =
+  let shape : node v cw (node lv lc x y) (node rv rc s t) ≡ node v true (node lv true x y) (node rv true s t) =
+    ap (λ z. node v z (node lv lc x y) (node rv rc s t)) c
+      ∙ ap (λ z. node v true (node lv z x y) (node rv rc s t)) a
+      ∙ ap (λ z. node v true (node lv true x y) (node rv z s t)) b in
+  let m : ℕ = meet (meet (black_height x) (black_height y)) (meet (black_height s) (black_height t)) in
+  let old : black_height (node v cw (node lv lc x y) (node rv rc s t)) ≡ m =
+    ap black_height shape ∙ bh-nodes v lv rv true true x y s t in
+  let new : black_height (flip (node v cw (node lv lc x y) (node rv rc s t))) ≡ lift false (lift false m) =
+    ap (λ z. black_height (flip z)) shape ∙ bh-flip-nodes v lv rv true true x y s t in
+  let mz : m ≡ 0 → ⊥ = λ z. h (old ∙ z) in
+  lift-nz false (lift false m) (lift-nz false m mz) (sym new ∙ q)
+
+pub bh-fix3-nz : (w : Tree) → (black_height w ≡ 0 → ⊥) → black_height (fix3 w) ≡ 0 → ⊥
+bh-fix3-nz w h q = elim (split (red (left w))) [
+    inl a ↦ elim (split (red (right w))) [
+        inl b ↦
+          let f : black_height (flip w) ≡ 0 = sym (ap black_height (fix3-flips w a b)) ∙ q in
+          elim (split (red w)) [
+              inl c ↦ bh-flip-red-nz w a b c h f
+            | inr c ↦ h (sym (bh-flip-red w a b c) ∙ f) ]
+      | inr b ↦ h (sym (ap black_height (fix3-black-right w b)) ∙ q) ]
+  | inr a ↦ h (sym (ap black_height (fix3-black-left w a)) ∙ q) ]
+
+pub bh-fixup-nz : (u : Tree) → (black_height u ≡ 0 → ⊥) → black_height (fixup u) ≡ 0 → ⊥
+bh-fixup-nz u h q =
+  bh-fix3-nz (fix2 (fix1 u)) (λ z. h (sym (bh-fix1 u) ∙ sym (bh-fix2 (fix1 u)) ∙ z)) q
+
+pub bh-fixup : (u : Tree) → Flipsafe u → black_height (fixup u) ≡ black_height u
+bh-fixup u safe =
+  let w = fix2 (fix1 u) in
+  let same : black_height w ≡ black_height u = bh-fix2 (fix1 u) ∙ bh-fix1 u in
+  elim (split (red (left w))) [
+      inl a ↦ elim (split (red (right w))) [
+          inl b ↦ elim (split (red w)) [
+              inl c ↦ absurd (safe a b c)
+            | inr c ↦ ap black_height (fix3-flips w a b) ∙ bh-flip-red w a b c ∙ same ]
+        | inr b ↦ ap black_height (fix3-black-right w b) ∙ same ]
+    | inr a ↦ ap black_height (fix3-black-left w a) ∙ same ]
+
+pub safe-black-right : (u : Tree) → fix2 (fix1 u) ≡ u → red (right u) ≡ false → Flipsafe u
+safe-black-right u e h a b c = not-red (red (right u)) h (sym (ap (λ t. red (right t)) e) ∙ b)
+
+-- replacing a child or the value keeps the search order
+pub bst-left : (v : ℕ) (c d : Bool) (l l' r : Tree) → is_bst (node v c l r) → is_bst l'
+    → ((x : ℕ) → mem x l' → x < v) → is_bst (node v d l' r)
+bst-left v c d l l' r h bl lt = ((lt, bl), h.1)
+
+pub bst-right : (v : ℕ) (c d : Bool) (l r r' : Tree) → is_bst (node v c l r) → is_bst r'
+    → ((x : ℕ) → mem x r' → v < x) → is_bst (node v d l r')
+bst-right v c d l r r' h br gt = (h.0, (gt, br))

@@ -1,0 +1,13 @@
+the attributes of a file that isn't there: NotFound, Some(2)
+the attributes of a file that isn't there: NotFound, Some(2)
+2 failed
+close what is no socket: Uncategorized, Some(88)
+nothing has failed: Uncategorized, Some(5)
+WAIT_TIMEOUT: TimedOut
+ERROR_OPERATION_ABORTED: TimedOut
+ERROR_INVALID_NAME: InvalidFilename
+ERROR_POSSIBLE_DEADLOCK: Deadlock
+ERROR_SHARING_VIOLATION: Uncategorized
+ERROR_PRIVILEGE_NOT_HELD: Uncategorized
+WSAENOPROTOOPT: Unsupported
+ERROR_ACCESS_DENIED: PermissionDenied

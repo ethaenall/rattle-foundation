@@ -43,7 +43,7 @@ pub ct-eq-returns-clause-different {𝓁} : ct-eq-returns-clause-different-goal 
 ct-eq-returns-clause-different known = λ z.
     let inv = known.loop-i.invariant in
     let fin : known.loop-i.i ≡ known.len-3.result = omega (known.loop-i.is-between, known.loop-i-test.is) in
-    let zero : known.loop-i.diff ≡ 0 = grind only z in
+    let zero : known.loop-i.diff ≡ 0 = grind only (z, known.black_box.ensures.value) in
     ext_alike known.args.a.now known.args.b.now inv.2
       (rw (← known.len-3.ensures.value, ← fin) (inv.3.0 zero))
 

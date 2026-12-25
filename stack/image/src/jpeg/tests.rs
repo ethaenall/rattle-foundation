@@ -214,6 +214,39 @@ fn components(file: &[u8]) -> u8 {
 }
 
 #[test]
+fn blocks_of_black_and_white_come_back_at_quality_100() {
+    // From one block to the next the mean jumps by the whole range: numbers of 11 bits, the largest that are written.
+    let pixels: Vec<u8> = (0..64 * 24u32)
+        .flat_map(|i| {
+            let level = if (i % 64 / 8 + i / 64 / 8).is_multiple_of(2) { 0 } else { 255 };
+            [level, level, level, 255]
+        })
+        .collect();
+    let image = Image::new(64, 24, pixels).unwrap();
+    let back = decode(&encode(&image, 100).unwrap()).unwrap();
+    let off = image.pixels().iter().zip(back.pixels()).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+    assert!(off <= 2, "off by {off}");
+}
+
+#[test]
+fn the_symbols_kept_for_the_second_look_are_bounded_and_the_file_is_the_same() {
+    // Noise has as many symbols as it has coefficients.
+    let mut x = 12345u32;
+    let pixels = (0..48 * 40)
+        .flat_map(|_| {
+            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            [(x >> 24) as u8, (x >> 16) as u8, (x >> 8) as u8, 255]
+        })
+        .collect();
+    let image = Image::new(48, 40, pixels).unwrap();
+    let all = super::encode::encode_keeping(&image, 90, usize::MAX).unwrap();
+    for keep in [0, 1, 100, 1000, 3000, 4000] {
+        assert_eq!(super::encode::encode_keeping(&image, 90, keep).unwrap(), all, "keep {keep}");
+    }
+    assert_eq!(encode(&image, 90).unwrap(), all);
+}
+
+#[test]
 fn a_grey_picture_is_written_with_one_component() {
     let pixels = (0..20 * 10).flat_map(|i| [i as u8, i as u8, i as u8, 255]).collect();
     let grey = Image::new(20, 10, pixels).unwrap();

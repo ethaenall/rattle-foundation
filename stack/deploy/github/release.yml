@@ -1,0 +1,70 @@
+# Publishes a release when you push a tag such as v1.2.0: your program, proved and built by
+# Rattle, as an archive with its sha256. In a public repository GitHub also signs where it was built.
+# Copy this file to .github/workflows/release.yml and set PROGRAM. See release.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Prove and pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # This job runs your code, so it can only read.
+    permissions:
+      contents: read
+    env:
+      PROGRAM: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: rattle-foundation/setup-rattle@27dea994a9a6767e8ffa146e16ab673ab57a81ee # v0.1.0
+      - uses: rattle-foundation/setup-rattle/prove@27dea994a9a6767e8ffa146e16ab673ab57a81ee # v0.1.0
+      - name: Pack
+        run: |
+          mkdir dist
+          tar -C target/prove/bin -czf "dist/$PROGRAM-$GITHUB_REF_NAME-x86_64-linux.tar.gz" "$PROGRAM"
+          (cd dist && sha256sum -- *.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # to make the release
+      id-token: write # to sign the attestation
+      attestations: write # to store it
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        # A private repository has attestations only on GitHub Enterprise Cloud.
+        if: ${{ !github.event.repository.private }}
+        with:
+          subject-checksums: dist/SHA256SUMS
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --generate-notes "${flags[@]}"

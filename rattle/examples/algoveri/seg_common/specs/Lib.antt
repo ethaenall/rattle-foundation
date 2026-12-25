@@ -1,0 +1,59 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub mod Lemmas
+
+pub data Seg : Type 0 where
+  leaf : ℕ → ℕ → ℕ → Seg
+  inner : ℕ → ℕ → ℕ → Seg → Seg → Seg
+
+abbrev pub val : Seg → ℕ
+val (leaf v _ _) = v
+val (inner v _ _ _ _) = v
+
+abbrev pub low : Seg → ℕ
+low (leaf _ lo _) = lo
+low (inner _ lo _ _ _) = lo
+
+abbrev pub high : Seg → ℕ
+high (leaf _ _ hi) = hi
+high (inner _ _ hi _ _) = hi
+
+abbrev pub size : Seg → ℕ
+size (leaf _ _ _) = 1
+size (inner _ _ _ l r) = size l + size r + 1
+
+abbrev pub first : Option ℕ → Option ℕ → Option ℕ
+first (Some a) _ = Some a
+first None b = b
+
+-- AlgoVeri `view`: the map from the leaves' positions to their values, as a lookup.
+abbrev pub view : Seg → ℕ → Option ℕ
+view (leaf v lo _) k = cond (eqb k lo) (Some v) None
+view (inner _ _ _ l r) k = first (view l k) (view r k)
+
+-- the two clauses of `is_segment_tree` about the whole view
+abbrev pub Covers : Seg → Type 0
+Covers t =
+    ((k : ℕ) → (view t k ≢ None → (low t ≤ k) × (k < high t)) × (low t ≤ k → k < high t → view t k ≢ None))
+    × ((k v : ℕ) → view t k ≡ Some v → v ≤ val t)
+
+abbrev pub is_segment_tree : Seg → Type 0
+is_segment_tree (leaf v lo hi) = (lo < hi) × (hi ≡ lo + 1) × Covers (leaf v lo hi)
+is_segment_tree (inner v lo hi l r) =
+    (lo < hi)
+    × (low l ≡ lo) × (high l ≡ (lo + hi) / 2) × (low r ≡ (lo + hi) / 2) × (high r ≡ hi)
+    × is_segment_tree l × is_segment_tree r
+    × (v ≡ max (val l) (val r))
+    × Covers (inner v lo hi l r)

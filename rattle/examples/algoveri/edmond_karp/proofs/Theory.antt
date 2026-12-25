@@ -1,0 +1,243 @@
+from Rattle.common.specs.Lemmas.Shared use M, Row, dec-u, dz, dz-lt, only, pp, pp-neg, pp-nonneg, pp-pos, pp-skew, rweight, rweight-cases, tail-index
+from Rattle.edmond_karp.specs use CG, well_formed, has_capacity, capacities_bounded, FlowMap, respects_capacity, sum_targets, sum_below, total_flow_out, total_flow_in, is_conserved, is_valid_flow, flow_val, is_max_flow, has_max_flow_of_value
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+from Rattle.edmond_karp.crate.proofs.Sums use sum-ext, sum-zero, sum-add, sum-sub, sum-le, sum-swap, sum-point
+
+-- generic: the positive part of an integer
+
+-- adjacency lists
+
+abbrev pub cap : CG → ℕ → ℕ → ℤ
+cap g u v = rweight (get_or g u []) v
+
+abbrev pub Uniq : Row → Type 0
+Uniq row = (i j : ℕ) (e f : ℕ × ℤ) → get_elem? row i ≡ Some e → get_elem? row j ≡ Some f → i ≢ j → e.0 ≢ f.0
+
+pub uniq-tail : (e : ℕ × ℤ) (rest : Row) → Uniq (e ∷ rest) → Uniq rest
+uniq-tail e rest uq i j a b h1 h2 ne = uq (suc i) (suc j) a b h1 h2 (grind (ne))
+
+pub rweight-found : (row : Row) → Uniq row → (i v : ℕ) (w : ℤ) → get_elem? row i ≡ Some (v, w) → rweight row v ≡ w
+rweight-found [] uq i v w h = absurd (grind (at_bound [] i h))
+rweight-found (e ∷ rest) uq zero v w h = grind (h)
+rweight-found (e ∷ rest) uq (suc i) v w h =
+  let ne : e.0 ≢ v = uq 0 (suc i) e (v, w) refl h omega in
+  grind (rweight-found rest (uniq-tail e rest uq) i v w h, ne)
+
+pub get_or-out : (g : CG) (u : ℕ) → length g ≤ u → get_or g u [] ≡ []
+get_or-out [] u h = grind
+get_or-out (r ∷ rs) zero h = absurd (grind (h))
+get_or-out (r ∷ rs) (suc u) h = grind (get_or-out rs u (grind (h)))
+
+pub targets-ext : (row : List (ℕ × ℤ)) (f h : ℕ → ℤ) → ((i : ℕ) (e : ℕ × ℤ) → get_elem? row i ≡ Some e → f e.0 ≡ h e.0)
+    → sum_targets row f ≡ sum_targets row h
+targets-ext [] f h q = refl
+targets-ext (e ∷ rest) f h q = grind (q 0 e refl, targets-ext rest f h (λ i a hi. q (suc i) a hi))
+
+pub cap-bounds : (g : CG) → capacities_bounded g → (u v : ℕ) → (pos 0 ≤ℤ cap g u v) × (cap g u v ≤ℤ pos 100000)
+cap-bounds g bd u v =
+  elim (rweight-cases (get_or g u []) v) [
+    inl z ↦ (grind (z), grind (z))
+  | inr f ↦
+      let lt : u < length g = elim (same_or_not (length (get_or g u [])) 0) [
+          inl e ↦ absurd (grind (at_bound (get_or g u []) f.0 f.1, e))
+        | inr ne ↦ elim (dec-u u (length g)) [ inl l ↦ l | inr ge ↦ absurd (ne (grind (get_or-out g u ge))) ] ] in
+      bd.1 u v (cap g u v) (get_or g u [], grind (get_elem?-eq-get_or g [] lt), f.0, f.1) ]
+
+-- cuts
+
+abbrev pub net : ℕ → FlowMap → ℕ → ℤ
+net n h u = sum_below n (λ v. h u v) -ℤ sum_below n (λ v. h v u)
+
+pub only-sum : (n : ℕ) (S : ℕ → Bool) (u : ℕ) (f : ℕ → ℤ) → sum_below n (λ v. only S u (f v)) ≡ only S u (sum_below n f)
+only-sum n S u f = go (S u) refl
+  where
+    go : (b : Bool) → S u ≡ b → sum_below n (λ v. only S u (f v)) ≡ only S u (sum_below n f)
+    go true e = grind (sum-ext n (λ v. only S u (f v)) f (λ i l. grind (e)), e)
+    go false e = grind (sum-zero n (λ v. only S u (f v)) (λ i l. grind (e)), e)
+
+abbrev pub across : (ℕ → Bool) → FlowMap → ℕ → ℕ → ℤ
+across S h u v = only S u (h u v) -ℤ only S v (h u v)
+
+pub only-split : (n : ℕ) (h : FlowMap) (S : ℕ → Bool) (u : ℕ) (b : Bool) → S u ≡ b → only S u (net n h u)
+    ≡ sum_below n (λ v. only S u (h u v)) -ℤ sum_below n (λ v. only S u (h v u))
+only-split n h S u true e =
+  let a : sum_below n (λ v. only S u (h u v)) ≡ sum_below n (λ v. h u v) = sum-ext n (λ v. only S u (h u v)) (λ v. h u v) (λ i l. grind (e)) in
+  let b : sum_below n (λ v. only S u (h v u)) ≡ sum_below n (λ v. h v u) = sum-ext n (λ v. only S u (h v u)) (λ v. h v u) (λ i l. grind (e)) in
+  grind (a, b, e)
+only-split n h S u false e =
+  let a : sum_below n (λ v. only S u (h u v)) ≡ pos 0 = sum-zero n (λ v. only S u (h u v)) (λ i l. grind (e)) in
+  let b : sum_below n (λ v. only S u (h v u)) ≡ pos 0 = sum-zero n (λ v. only S u (h v u)) (λ i l. grind (e)) in
+  grind (a, b, e)
+
+-- the net flow out of s is what crosses the cut
+pub cut-value : (n : ℕ) (h : FlowMap) (s t : ℕ) (S : ℕ → Bool) → s < n → S s ≡ true → S t ≡ false
+    → ((u : ℕ) → u < n → u ≢ s → u ≢ t → net n h u ≡ pos 0)
+    → net n h s ≡ sum_below n (λ u. sum_below n (λ v. across S h u v))
+cut-value n h s t S sl ss st cons =
+  let A : ℤ = sum_below n (λ u. only S u (net n h u)) in
+  let Z : ℕ → ℤ = λ u. pos 0 in
+  let one : A ≡ net n h s =
+    let other : (i : ℕ) → i < n → i ≢ s → Z i ≡ only S i (net n h i) = λ i l ne.
+      elim (same_or_not i t) [
+        inl q ↦ grind (q, st)
+      | inr nt ↦ grind (cons i l ne nt) ] in
+    let p = sum-point n Z (λ u. only S u (net n h u)) s sl other in
+    let z : sum_below n Z ≡ pos 0 = sum-zero n Z (λ i l. refl) in
+    grind (p, z, ss) in
+  let split : (u : ℕ) → u < n → only S u (net n h u)
+      ≡ sum_below n (λ v. only S u (h u v)) -ℤ sum_below n (λ v. only S u (h v u)) = λ u l.
+    only-split n h S u (S u) refl in
+  let two : A ≡ sum_below n (λ u. sum_below n (λ v. only S u (h u v))) -ℤ sum_below n (λ u. sum_below n (λ v. only S u (h v u))) =
+    sum-ext n (λ u. only S u (net n h u)) (λ u. sum_below n (λ v. only S u (h u v)) -ℤ sum_below n (λ v. only S u (h v u))) split
+    ∙ sum-sub n (λ u. sum_below n (λ v. only S u (h u v))) (λ u. sum_below n (λ v. only S u (h v u))) in
+  let sw : sum_below n (λ u. sum_below n (λ v. only S u (h v u))) ≡ sum_below n (λ u. sum_below n (λ v. only S v (h u v))) =
+    sum-swap n n (λ u v. only S u (h v u)) in
+  let three : sum_below n (λ u. sum_below n (λ v. across S h u v))
+      ≡ sum_below n (λ u. sum_below n (λ v. only S u (h u v))) -ℤ sum_below n (λ u. sum_below n (λ v. only S v (h u v))) =
+    sum-ext n (λ u. sum_below n (λ v. across S h u v))
+      (λ u. sum_below n (λ v. only S u (h u v)) -ℤ sum_below n (λ v. only S v (h u v)))
+      (λ u l. sum-sub n (λ v. only S u (h u v)) (λ v. only S v (h u v)))
+    ∙ sum-sub n (λ u. sum_below n (λ v. only S u (h u v))) (λ u. sum_below n (λ v. only S v (h u v))) in
+  sym one ∙ two ∙ ap (λ x. sum_below n (λ u. sum_below n (λ v. only S u (h u v))) -ℤ x) sw ∙ sym three
+
+-- the sum over an adjacency list is the sum over all nodes, when h vanishes off the list
+pub adj-sum : (row : Row) → Uniq row → (n : ℕ) → ((i : ℕ) (e : ℕ × ℤ) → get_elem? row i ≡ Some e → e.0 < n)
+    → (h : ℕ → ℤ) → ((v : ℕ) → pos 0 ≤ℤ h v) → ((v : ℕ) → v < n → pos 0 <ℤ h v → (i : ℕ) × (c : ℤ) × (get_elem? row i ≡ Some (v, c)))
+    → sum_targets row h ≡ sum_below n h
+adj-sum [] uq n rng h nn sup =
+  let z : (v : ℕ) → v < n → h v ≡ pos 0 = λ v l.
+    elim (dz-lt (h v)) [
+      inl p ↦ let f = sup v l p in absurd (grind (at_bound [] f.0 f.2))
+    | inr q ↦ grind (q, nn v) ] in
+  sym (sum-zero n h z)
+adj-sum (e ∷ rest) uq n rng h nn sup =
+  let k = e.0 in
+  let kl : k < n = rng 0 e refl in
+  let h' : ℕ → ℤ = λ v. cond (eqb v k) (pos 0) (h v) in
+  let off : (i : ℕ) (a : ℕ × ℤ) → get_elem? rest i ≡ Some a → a.0 ≢ k = λ i a hi q.
+    absurd (uq 0 (suc i) e a refl hi omega (sym q)) in
+  let same : sum_targets rest h' ≡ sum_targets rest h = targets-ext rest h' h (λ i a hi. grind (off i a hi)) in
+  let ih : sum_targets rest h' ≡ sum_below n h' =
+    adj-sum rest (uniq-tail e rest uq) n (λ i a hi. rng (suc i) a hi) h'
+      (λ v. elim (same_or_not v k) [ inl q ↦ grind (q) | inr ne ↦ grind (ne, nn v) ])
+      (λ v l p.
+        let ne : v ≢ k = λ q. absurd (grind (q, p)) in
+        let f = sup v l (grind (p, ne)) in
+        tail-index e rest v f.0 f.1 f.2 (λ q. absurd (ne (sym q)))) in
+  let pt : sum_below n h ≡ (sum_below n h' -ℤ h' k) +ℤ h k = sum-point n h' h k kl (λ i l ne. grind (ne)) in
+  grind (same, ih, pt)
+
+pub across-eq : (S : ℕ → Bool) (h : FlowMap) (u v : ℕ) (c : ℤ) (a b : Bool) → S u ≡ a → S v ≡ b
+    → (S u ≡ true → S v ≡ false → h u v ≡ c) → (S u ≡ false → S v ≡ true → h u v ≡ pos 0)
+    → across S h u v ≡ only S u (cond (S v) (pos 0) c)
+across-eq S h u v c true true ea eb p q = grind (ea, eb)
+across-eq S h u v c true false ea eb p q = grind (ea, eb, p ea eb)
+across-eq S h u v c false true ea eb p q = grind (ea, eb, q ea eb)
+across-eq S h u v c false false ea eb p q = grind (ea, eb)
+
+pub across-le : (S : ℕ → Bool) (h : FlowMap) (u v : ℕ) (c : ℤ) (a b : Bool) → S u ≡ a → S v ≡ b
+    → pos 0 ≤ℤ h u v → h u v ≤ℤ c → pos 0 ≤ℤ c → across S h u v ≤ℤ only S u (cond (S v) (pos 0) c)
+across-le S h u v c true true ea eb p q r = grind (ea, eb)
+across-le S h u v c true false ea eb p q r = grind (ea, eb, q)
+across-le S h u v c false true ea eb p q r = grind (ea, eb, p)
+across-le S h u v c false false ea eb p q r = grind (ea, eb)
+
+-- a skew residue F under the capacities, conserved and with a saturated cut, is a maximum flow
+pub witness : (g : CG) → well_formed g → capacities_bounded g → (s t n : ℕ) → n ≡ length g → s < n → t < n → s ≢ t
+    → (F : FlowMap) (val : ℤ) (S : ℕ → Bool)
+    → ((u v : ℕ) → u < n → v < n → F u v +ℤ F v u ≡ pos 0)
+    → ((u v : ℕ) → u < n → v < n → F u v ≤ℤ cap g u v)
+    → ((u : ℕ) → u < n → u ≢ s → u ≢ t → sum_below n (F u) ≡ pos 0)
+    → sum_below n (F s) ≡ val
+    → S s ≡ true → S t ≡ false
+    → ((u v : ℕ) → u < n → v < n → S u ≡ true → S v ≡ false → F u v ≡ cap g u v)
+    → has_max_flow_of_value g s t val
+witness g wf bd s t n en sl tl ne F val S skew under cons atS ss st sat =
+  let f : FlowMap = λ u v. cond (ltb u n) (cond (ltb v n) (pp (F u v)) (pos 0)) (pos 0) in
+  let fin : (u v : ℕ) → u < n → v < n → f u v ≡ pp (F u v) = λ u v a b. grind (a, b) in
+  let off : (u v : ℕ) → f u v ≢ pos 0 → (u < n) × (v < n) = λ u v nz.
+    elim (dec-u u n) [
+      inr a ↦ absurd (nz (grind (a)))
+    | inl a ↦ elim (dec-u v n) [ inr b ↦ absurd (nz (grind (a, b))) | inl b ↦ (a, b) ] ] in
+  let fnn : (u v : ℕ) → pos 0 ≤ℤ f u v = λ u v.
+    elim (dec-u u n) [
+      inr a ↦ grind (a)
+    | inl a ↦ elim (dec-u v n) [ inr b ↦ grind (a, b) | inl b ↦ grind (fin u v a b, pp-nonneg (F u v)) ] ] in
+  let fcap : (u v : ℕ) → u < n → v < n → f u v ≤ℤ cap g u v = λ u v a b.
+    elim (dz (F u v)) [
+      inl p ↦ grind (fin u v a b, pp-pos (F u v) p, under u v a b)
+    | inr m ↦ grind (fin u v a b, pp-neg (F u v) m, (cap-bounds g bd u v).0) ] in
+  let row : (u : ℕ) → u < n → get_elem? g u ≡ Some (get_or g u []) = λ u a.
+    let a' : u < length g = grind (a, en) in grind (get_elem?-eq-get_or g [] a') in
+  let resp : respects_capacity g f = λ u v p.
+    let ub = off u v (λ q. absurd (grind (p, q))) in
+    let le = fcap u v ub.0 ub.1 in
+    elim (rweight-cases (get_or g u []) v) [
+      inl z ↦ absurd (grind (z, p, le))
+    | inr e ↦ (cap g u v, (get_or g u [], row u ub.0, e.0, e.1), le) ] in
+  let outsum : (o : FlowMap) → respects_capacity g o → ((u v : ℕ) → pos 0 ≤ℤ o u v)
+      → (u : ℕ) → u < n → total_flow_out g o u ≡ sum_below n (o u) = λ o ro no u a.
+    adj-sum (get_or g u []) (wf.1 u (get_or g u []) (row u a)) n
+      (λ i e hi. grind (wf.0 u (get_or g u []) (row u a) i e hi, en))
+      (o u) (no u)
+      (λ v b p. let c = ro u v p in
+        let er : c.1.0 ≡ get_or g u [] = grind (c.1.1, row u a) in
+        (c.1.2, c.0, rw (← er) c.1.3)) in
+  let netof : (o : FlowMap) → respects_capacity g o → ((u v : ℕ) → pos 0 ≤ℤ o u v)
+      → (u : ℕ) → u < n → flow_val g o u ≡ net n o u = λ o ro no u a.
+    let i : total_flow_in g o u ≡ sum_below n (λ v. o v u) = rw (← en) refl in
+    grind (outsum o ro no u a, i) in
+  let netF : (u : ℕ) → u < n → net n f u ≡ sum_below n (F u) = λ u a.
+    sym (sum-sub n (λ v. f u v) (λ v. f v u))
+    ∙ sum-ext n (λ v. f u v -ℤ f v u) (F u) (λ v b. grind (fin u v a b, fin v u b a, pp-skew (F u v) (F v u) (skew u v a b))) in
+  let conserved : is_conserved g f s t = λ u a x y.
+    let a' : u < n = grind (a, en) in
+    let z = netof f resp fnn u a' ∙ netF u a' ∙ cons u a' x y in
+    grind (z) in
+  let cross : ℕ → ℕ → ℤ = λ u v. only S u (cond (S v) (pos 0) (cap g u v)) in
+  let M : ℤ = sum_below n (λ u. sum_below n (λ v. cross u v)) in
+  let mine : (u v : ℕ) → u < n → v < n → across S f u v ≡ cross u v = λ u v a b.
+    across-eq S f u v (cap g u v) (S u) (S v) refl refl
+      (λ x y. grind (fin u v a b, sat u v a b x y, pp-pos (F u v) (grind (sat u v a b x y, (cap-bounds g bd u v).0))))
+      (λ x y. grind (fin u v a b, pp-neg (F u v) (grind (sat v u b a y x, skew u v a b, (cap-bounds g bd v u).0)))) in
+  let vf : flow_val g f s ≡ M =
+    netof f resp fnn s sl
+    ∙ cut-value n f s t S sl ss st (λ u a x y. netF u a ∙ cons u a x y)
+    ∙ sum-ext n (λ u. sum_below n (λ v. across S f u v)) (λ u. sum_below n (λ v. cross u v))
+        (λ u a. sum-ext n (λ v. across S f u v) (λ v. cross u v) (λ v b. mine u v a b)) in
+  let vv : flow_val g f s ≡ val = netof f resp fnn s sl ∙ netF s sl ∙ atS in
+  let best : (o : FlowMap) → is_valid_flow g o s t → flow_val g o s ≤ℤ flow_val g f s = λ o ov.
+    let ro = ov.0 in
+    let no = ov.2 in
+    let ocap : (u v : ℕ) → u < n → v < n → o u v ≤ℤ cap g u v = λ u v a b.
+      elim (dz-lt (o u v)) [
+        inl p ↦
+          let c = ro u v p in
+          let er : c.1.0 ≡ get_or g u [] = grind (c.1.1, row u a) in
+          let found = rweight-found (get_or g u []) (wf.1 u (get_or g u []) (row u a)) c.1.2 v c.0 (rw (← er) c.1.3) in
+          grind (found, c.2)
+      | inr q ↦ grind (q, (cap-bounds g bd u v).0) ] in
+    let ocons : (u : ℕ) → u < n → u ≢ s → u ≢ t → net n o u ≡ pos 0 = λ u a x y.
+      let a' : u < length g = grind (a, en) in
+      let c = ov.1 u a' x y in
+      grind (netof o ro no u a, c) in
+    let vo = netof o ro no s sl ∙ cut-value n o s t S sl ss st ocons in
+    let le : sum_below n (λ u. sum_below n (λ v. across S o u v)) ≤ℤ M =
+      sum-le n (λ u. sum_below n (λ v. across S o u v)) (λ u. sum_below n (λ v. cross u v))
+        (λ u a. sum-le n (λ v. across S o u v) (λ v. cross u v)
+          (λ v b. across-le S o u v (cap g u v) (S u) (S v) refl refl (no u v) (ocap u v a b) (cap-bounds g bd u v).0)) in
+    grind (vo, le, vf) in
+  (f, ((resp, conserved, fnn), best), vv, (λ u v nz. let o' = off u v nz in (grind (o'.0, en), grind (o'.1, en))))

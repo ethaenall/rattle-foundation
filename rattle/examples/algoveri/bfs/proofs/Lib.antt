@@ -1,0 +1,180 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.common.specs.Lemmas.Lists use count-le
+pub mod Defs
+pub mod Lemmas
+from Rattle.bfs.crate.proofs.Lemmas use q-init, push-step, relok-old, popped-mark, front-mark, relok-new, front-step, q-next, popped-next, popped-all, final-found, final-none
+from Rattle.bfs.crate.needs use bfs_shortest_path-loop-head-init-goal, bfs_shortest_path-loop-i-init-goal, bfs_shortest_path-in_bounds-adj-goal, bfs_shortest_path-in_bounds-value-5-goal, bfs_shortest_path-loop-i-preserved-goal, bfs_shortest_path-loop-i-smaller-goal, bfs_shortest_path-loop-head-preserved-goal, bfs_shortest_path-loop-head-smaller-goal, bfs_shortest_path-returns-clause-found-goal, bfs_shortest_path-returns-clause-none-goal
+from native.List use length-append, length-set, length-replicate
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.bfs.specs use has_edge
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub bfs_shortest_path-loop-head-init {𝓁} : bfs_shortest_path-loop-head-init-goal {𝓁}
+bfs_shortest_path-loop-head-init known =
+  let g = known.args.adj.now in
+  let n = known.len-n.result in
+  let s = known.args.start in
+  let eqD : known.vec!from_zero-dist.result ≡ replicate n 0 = grind (known.vec!from_zero-dist.ensures.elements) in
+  let eqS : known.borrow-deref_mut.new ≡ set (replicate n false) s true =
+    grind (known.vec!from_zero-seen.ensures.elements, known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let eqQ : known.borrow-push.new ≡ [ s ] = grind (known.push.ensures.value, known.new-queue.ensures.value) in
+  ( rw (eqD, eqS, eqQ) (q-init g s n (grind (known.len-n.ensures.value)) (grind (known.requires.start_in, known.len-n.ensures.value)))
+  , grind (eqQ)
+  , (λ j u idx v row hj. absurd (grind (hj))) )
+
+pub bfs_shortest_path-in_bounds-adj {𝓁} : bfs_shortest_path-in_bounds-adj-goal {𝓁}
+bfs_shortest_path-in_bounds-adj known =
+  let q = known.loop-head.invariant.0 in
+  let hu : get_elem? known.loop-head.queue known.loop-head.head ≡ Some known.element-value-2.value =
+    grind (known.deref-u.ensures.value, known.element-value-2.is) in
+  let us = q.2 known.loop-head.head known.element-value-2.value hu in
+  grind (at_bound known.loop-head.seen known.element-value-2.value us, q.0.1, q.0.2)
+
+pub bfs_shortest_path-loop-i-init {𝓁} : bfs_shortest_path-loop-i-init-goal {𝓁}
+bfs_shortest_path-loop-i-init known =
+  let inv = known.loop-head.invariant in
+  let hu : get_elem? known.loop-head.queue known.loop-head.head ≡ Some known.element-value-2.value =
+    grind (known.deref-u.ensures.value, known.element-value-2.is) in
+  let us = inv.0.2 known.loop-head.head known.element-value-2.value hu in
+  let un : known.element-value-2.value < length known.args.adj.now =
+    grind (at_bound known.loop-head.seen known.element-value-2.value us, inv.0.0.1, inv.0.0.2) in
+  let hr = has_some known.args.adj.now known.element-value-2.value un in
+  ( inv.0, at_bound known.loop-head.queue known.loop-head.head hu, hu, (hr.0, hr.1, grind), inv.2
+  , (λ idx v row h. absurd (grind (h))) )
+
+pub bfs_shortest_path-in_bounds-value-5 {𝓁} : bfs_shortest_path-in_bounds-value-5-goal {𝓁}
+bfs_shortest_path-in_bounds-value-5 known =
+  let q = known.loop-i.invariant.0 in
+  let us = q.2 known.loop-head.head known.element-value-2.value known.loop-i.invariant.2 in
+  grind (at_bound known.loop-i.seen known.element-value-2.value us, q.0.0, q.0.1, known.deref-then-not-deref.ensures.value)
+
+pub bfs_shortest_path-loop-i-preserved {𝓁} : bfs_shortest_path-loop-i-preserved-goal {𝓁}
+bfs_shortest_path-loop-i-preserved known =
+  let inv = known.loop-i.invariant in
+  let q = inv.0 in
+  let g = known.args.adj.now in
+  let n = known.len-n.result in
+  let u = known.element-value-2.value in
+  let v = known.element-value-3.value in
+  let i = known.loop-i.i in
+  let head = known.loop-head.head in
+  let hu : get_elem? known.loop-i.queue head ≡ Some u = inv.2 in
+  let hrow : get_elem? g u ≡ Some known.element-adj.value = known.element-adj.is in
+  let hlen : i < length known.element-adj.value = grind (known.loop-i-test.is, known.len-2.ensures.value) in
+  let hedge : get_elem? known.element-adj.value i ≡ Some v = grind (known.deref-v.ensures.value, known.element-value-3.is) in
+  let ev : has_edge g u v = (known.element-adj.value, hrow, i, hedge) in
+  let hv : v < n = grind (known.requires.wf u known.element-adj.value hrow i v hedge, known.len-n.ensures.value) in
+  let hseen : get_elem? known.loop-i.seen v ≡ Some known.element-value-4.value =
+    grind (known.deref.ensures.value, known.element-value-4.is) in
+  let us = q.2 head u hu in
+  elim known.if-not-deref.branch [
+    inl way ↦
+      let hf : get_elem? known.loop-i.seen v ≡ Some false = grind (hseen, way.if-not-deref.is) in
+      let hdu : get_elem? known.loop-i.dist u ≡ Some way.element-value-5.value =
+        grind (way.deref-then-not-deref.ensures.value, way.element-value-5.is) in
+      let lts : v < length known.loop-i.seen = grind (q.0.1, hv) in
+      let ltd : v < length known.loop-i.dist = grind (q.0.0, hv) in
+      let eqd : known.if-not-deref.dist ≡ set known.loop-i.dist v way.nd.result =
+        grind (way.dist-is, way.end-value-3, way.deref_mut-then-not-deref-2.ensures.before, way.deref_mut-then-not-deref-2.ensures.after) in
+      let eqs : known.if-not-deref.seen ≡ set known.loop-i.seen v true =
+        grind (way.seen-is, way.end-value-2, way.deref_mut-then-not-deref.ensures.before, way.deref_mut-then-not-deref.ensures.after) in
+      let eqq : known.if-not-deref.queue ≡ known.loop-i.queue ++ [ v ] =
+        grind (way.queue-is, way.push-then-not-deref.ensures.value) in
+      let nq = push-step g known.args.start n known.loop-i.dist known.loop-i.seen known.loop-i.queue head u v
+                 way.element-value-5.value way.nd.result q hu hdu way.nd.is ev hv hf in
+      let hlt : head < length known.loop-i.queue = inv.1 in
+      let fm = front-mark g known.loop-i.dist known.loop-i.seen u i v way.nd.result inv.5 us hf lts in
+      let rn = relok-new known.loop-i.dist known.loop-i.seen u v way.element-value-5.value way.nd.result us hdu way.nd.is hf lts ltd in
+      rw (eqd, eqs, eqq, known.i.is)
+        ( nq
+        , grind (hlt, length-append known.loop-i.queue [ v ])
+        , grind (at_front known.loop-i.queue [ v ] head hlt, hu)
+        , (known.element-adj.value, hrow, grind (hlen))
+        , popped-mark g known.loop-i.dist known.loop-i.seen known.loop-i.queue head v way.nd.result inv.4 q.2 (grind (hlt)) hf lts
+        , front-step g (set known.loop-i.dist v way.nd.result) (set known.loop-i.seen v true) u i v known.element-adj.value fm hrow hedge rn )
+  | inr way ↦
+      let ht : get_elem? known.loop-i.seen v ≡ Some true = grind (hseen, way.if-not-deref.is) in
+      let eqd : known.if-not-deref.dist ≡ known.loop-i.dist = way.dist-is in
+      let eqs : known.if-not-deref.seen ≡ known.loop-i.seen = way.seen-is in
+      let eqq : known.if-not-deref.queue ≡ known.loop-i.queue = way.queue-is in
+      let rel = relok-old g known.args.start n known.loop-i.dist known.loop-i.seen known.loop-i.queue head u v q hu hv ht in
+      rw (eqd, eqs, eqq, known.i.is)
+        ( q, inv.1, hu, (known.element-adj.value, hrow, grind (hlen)), inv.4
+        , front-step g known.loop-i.dist known.loop-i.seen u i v known.element-adj.value inv.5 hrow hedge rel ) ]
+
+pub bfs_shortest_path-loop-i-smaller {𝓁} : bfs_shortest_path-loop-i-smaller-goal {𝓁}
+bfs_shortest_path-loop-i-smaller known =
+  let g = known.args.adj.now in
+  let u = known.element-value-2.value in
+  let lt = at_bound g u {x = known.element-adj.value} known.element-adj.is in
+  let e : get_or g u [] ≡ known.element-adj.value =
+    grind (known.element-adj.is, get_elem?-eq-get_or g [] {n = u} lt) in
+  grind (e, known.i.is, known.loop-i-test.is, known.len-2.ensures.value)
+
+pub bfs_shortest_path-loop-head-preserved {𝓁} : bfs_shortest_path-loop-head-preserved-goal {𝓁}
+bfs_shortest_path-loop-head-preserved known =
+  let inv = known.loop-i.invariant in
+  let q = inv.0 in
+  let u = known.element-value-2.value in
+  let head = known.loop-head.head in
+  let row = inv.3.0 in
+  let ei : known.loop-i.i ≡ length row =
+    grind (known.len-2.ensures.value, known.element-adj.is, inv.3.1, inv.3.2, known.loop-i-test.is) in
+  let us = q.2 head u inv.2 in
+  let un : u < known.len-n.result = grind (at_bound known.loop-i.seen u us, q.0.1) in
+  rw known.head.is
+    ( q-next known.args.adj.now known.args.start known.len-n.result known.loop-i.dist known.loop-i.seen known.loop-i.queue head u q inv.2 un
+    , grind (inv.1)
+    , popped-next known.args.adj.now known.loop-i.dist known.loop-i.seen known.loop-i.queue head u row inv.4
+        (rw (← ei) inv.5) inv.2 inv.3.1 )
+
+pub bfs_shortest_path-loop-head-smaller {𝓁} : bfs_shortest_path-loop-head-smaller-goal {𝓁}
+bfs_shortest_path-loop-head-smaller known =
+  let inv = known.loop-i.invariant in
+  let q = inv.0 in
+  let lt : known.loop-head.head < length known.args.adj.now =
+    grind (inv.1, q.1, count-le known.loop-i.seen, q.0.1, q.0.2) in
+  grind (lt, known.head.is)
+
+pub bfs_shortest_path-returns-clause-found {𝓁} : bfs_shortest_path-returns-clause-found-goal {𝓁}
+bfs_shortest_path-returns-clause-found known =
+  let inv = known.loop-head.invariant in
+  let q = inv.0 in
+  let le : length known.loop-head.queue ≤ known.loop-head.head = grind (known.loop-head-test.is, known.len.ensures.value) in
+  let cl = popped-all known.args.adj.now known.loop-head.dist known.loop-head.seen known.loop-head.queue known.loop-head.head inv.2 q.3 le in
+  elim known.if-deref.branch [
+    inl way ↦ λ d hr.
+      final-found known.args.adj.now known.args.start known.len-n.result known.args.target d
+        known.loop-head.dist known.loop-head.seen q.0 cl
+        (grind (known.deref-2.ensures.value, known.element-value-2.is, way.if-deref.is))
+        (grind (way.deref-then-deref.ensures.value, way.element-value-3.is, way.value-is, hr))
+  | inr way ↦ λ d hr. absurd (grind (way.value-is, hr)) ]
+
+pub bfs_shortest_path-returns-clause-none {𝓁} : bfs_shortest_path-returns-clause-none-goal {𝓁}
+bfs_shortest_path-returns-clause-none known =
+  let inv = known.loop-head.invariant in
+  let q = inv.0 in
+  let le : length known.loop-head.queue ≤ known.loop-head.head = grind (known.loop-head-test.is, known.len.ensures.value) in
+  let cl = popped-all known.args.adj.now known.loop-head.dist known.loop-head.seen known.loop-head.queue known.loop-head.head inv.2 q.3 le in
+  elim known.if-deref.branch [
+    inl way ↦ λ hr. absurd (grind (way.value-is, hr))
+  | inr way ↦ λ hr.
+      final-none known.args.adj.now known.args.start known.len-n.result known.args.target
+        known.loop-head.dist known.loop-head.seen q.0 cl
+        (grind (known.deref-2.ensures.value, known.element-value-2.is, way.if-deref.is)) ]

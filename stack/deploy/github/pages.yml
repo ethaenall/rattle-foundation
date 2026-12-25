@@ -1,0 +1,57 @@
+# Publishes a page to GitHub Pages: your program prints the HTML. Copy this file to
+# .github/workflows/pages.yml and set PROGRAM. In the repository: Settings, Pages,
+# Source: "GitHub Actions". See pages.md.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Write the page
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # This job runs your code, so it can only read.
+    permissions:
+      contents: read
+    env:
+      PROGRAM: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: rattle-foundation/setup-rattle@27dea994a9a6767e8ffa146e16ab673ab57a81ee # v0.1.0
+      - uses: rattle-foundation/setup-rattle/prove@27dea994a9a6767e8ffa146e16ab673ab57a81ee # v0.1.0
+      - name: Write the page
+        run: |
+          mkdir _site
+          "target/prove/bin/$PROGRAM" > _site/index.html
+          test -s _site/index.html
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
+  deploy:
+    name: Publish
+    needs: build
+    # A run started by hand from another branch publishes nothing.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write # to publish
+      id-token: write # to show GitHub which run publishes
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

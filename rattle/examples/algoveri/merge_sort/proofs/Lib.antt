@@ -1,0 +1,173 @@
+from Rattle.common.specs.Lemmas.Shared use gor-get
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.merge_sort.crate.needs use merge-loop-i-preserved-goal, merge-returns-clause-same-goal, sorted_range-returns-clause-same-goal, merge_sort-returns-clause-permuted-goal
+from Rattle.merge_sort.specs use is_sorted, is_permutation, sub
+from std.List use append-nil
+from Rattle.common.specs.Lemmas.Perm use identity-permutation
+from Rattle.merge_sort.crate.invariants use merge
+from Rattle.merge_sort.crate.proofs.Model use MI, MI-move, head-low, step-left, step-right, none-past, drop-end, perm-nil, perm-trans, perm-append, sub-split, sub-all
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append, length-set
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub mod Model
+
+pub merge-loop-i-preserved {𝓁} : merge-loop-i-preserved-goal {𝓁}
+merge-loop-i-preserved known =
+  let l = known.args.l.now in
+  let r = known.args.r.now in
+  let out = known.loop-i.out in
+  let i = known.loop-i.i in
+  let j = known.loop-i.j in
+  let inv = known.loop-i.invariant in
+  let sl : is_sorted l = known.requires.left_sorted in
+  let sr : is_sorted r = known.requires.right_sorted in
+  let m : MI l r out i j = (inv.2, inv.3, inv.4, inv.5) in
+  let o' = known.if-i-len-then-j-len.out in
+  let i' = known.if-i-len-then-j-len.i in
+  let j' = known.if-i-len-then-j-len.j in
+  let res : (i' ≤ length l) × (j' ≤ length r) × MI l r o' i' j' =
+    elim known.if-i-len-then-j-len.branch [
+      inl way ↦
+        let il : i < length l = grind (way.if-i-len-then-j-len.is, known.len-then-j-len.ensures.value) in
+        let a2 : (way.after-if-j-len.i ≤ length l) × (way.after-if-j-len.j ≤ length r)
+            × MI l r way.after-if-j-len.out way.after-if-j-len.i way.after-if-j-len.j =
+          elim way.after-if-j-len.branch [
+            inl w ↦
+              let jl : j < length r = grind (w.if-j-len-then-i-len.is, way.len-then-i-len.ensures.value) in
+              let y = w.element-value.value in
+              let x = w.element-value-2.value in
+              let z = w.element-value-3.value in
+              let hy : get_elem? r j ≡ Some y = subst (λ q. get_elem? q j ≡ Some y) w.deref.ensures.value w.element-value.is in
+              let hx : get_elem? l i ≡ Some x = subst (λ q. get_elem? q i ≡ Some x) w.deref-then-j-len.ensures.value w.element-value-2.is in
+              let hz : get_elem? r j ≡ Some z = subst (λ q. get_elem? q j ≡ Some z) w.deref-then-deref-deref.ensures.value w.element-value-3.is in
+              let zy : z ≡ y = grind (hz, hy) in
+              let lt : z <ℤ x = subst (λ q. q <ℤ x) (sym zy) w.if-deref-deref.is in
+              let low : (k : ℕ) (b : ℤ) → i ≤ k → get_elem? l k ≡ Some b → z ≤ℤ b = λ k b ik hk.
+                let h = head-low l sl i x hx k b ik hk in
+                omega only (h, lt) in
+              let m' = step-right l r out i j z sr hz low m in
+              let eo : way.after-if-j-len.out ≡ out ++ [ z ] = w.out-is ∙ grind (w.push.ensures.value) in
+              let ei : way.after-if-j-len.i ≡ i = w.i-is in
+              let ej : way.after-if-j-len.j ≡ j + 1 = w.j-is ∙ w.j.is in
+              MI-move l r (out ++ [ z ]) way.after-if-j-len.out i way.after-if-j-len.i (j + 1) way.after-if-j-len.j eo ei ej
+                  (omega only il) (omega only jl) m'
+          | inr w ↦
+              let x = w.element-value.value in
+              let hx : get_elem? l i ≡ Some x = subst (λ q. get_elem? q i ≡ Some x) w.deref-else-j-len.ensures.value w.element-value.is in
+              let low : (k : ℕ) (b : ℤ) → j ≤ k → get_elem? r k ≡ Some b → x ≤ℤ b =
+                elim w.not-then-j-len-then-i-len.branch [
+                  inl u ↦ λ k b jk hk. absurd (none-past r j k b (grind (u.if-j-len-then-i-len.is, way.len-then-i-len.ensures.value)) jk hk)
+                | inr u ↦ λ k b jk hk.
+                    let y = u.element-value.value in
+                    let x2 = u.element-value-2.value in
+                    let hy : get_elem? r j ≡ Some y = subst (λ q. get_elem? q j ≡ Some y) u.deref.ensures.value u.element-value.is in
+                    let hx2 : get_elem? l i ≡ Some x2 = subst (λ q. get_elem? q i ≡ Some x2) u.deref-then-j-len.ensures.value u.element-value-2.is in
+                    let same : x2 ≡ x = grind (hx2, hx) in
+                    let le : x ≤ℤ y = subst (λ q. q ≤ℤ y) same u.if-deref-deref.is in
+                    let h = head-low r sr j y hy k b jk hk in
+                    omega only (le, h) ] in
+              let m' = step-left l r out i j x sl hx low m in
+              let eo : way.after-if-j-len.out ≡ out ++ [ x ] = w.out-is ∙ grind (w.push-else-j-len.ensures.value) in
+              let ei : way.after-if-j-len.i ≡ i + 1 = w.i-is ∙ w.i.is in
+              let ej : way.after-if-j-len.j ≡ j = w.j-is in
+              MI-move l r (out ++ [ x ]) way.after-if-j-len.out (i + 1) way.after-if-j-len.i j way.after-if-j-len.j eo ei ej
+                  (omega only il) inv.1 m' ] in
+        MI-move l r way.after-if-j-len.out o' way.after-if-j-len.i i' way.after-if-j-len.j j' way.out-is way.i-is way.j-is a2.0 a2.1 a2.2
+    | inr way ↦
+        let il : length l ≤ i = grind (way.if-i-len-then-j-len.is, known.len-then-j-len.ensures.value) in
+        let jl : j < length r = elim known.after-if-i-len-2.branch [
+            inl u ↦
+              let lt : i < length l = grind (u.if-i-len.is, known.len.ensures.value) in
+              absurd (omega only (lt, il))
+          | inr u ↦ grind (u.if-j-len.is, u.len-else-i-len.ensures.value) ] in
+        let y = way.element-value.value in
+        let hy : get_elem? r j ≡ Some y = subst (λ q. get_elem? q j ≡ Some y) way.deref-else-i-len.ensures.value way.element-value.is in
+        let low : (k : ℕ) (b : ℤ) → i ≤ k → get_elem? l k ≡ Some b → y ≤ℤ b =
+          λ k b ik hk. absurd (none-past l i k b il ik hk) in
+        let m' = step-right l r out i j y sr hy low m in
+        let eo : o' ≡ out ++ [ y ] = way.out-is ∙ grind (way.push-else-i-len.ensures.value) in
+        MI-move l r (out ++ [ y ]) o' i i' (j + 1) j' eo way.i-is (way.j-is ∙ way.j.is) inv.0 (omega only jl) m' ] in
+  let mm : MI l r o' i' j' = res.2 in
+  (res.0, res.1, mm.0, mm.1, mm.2, mm.3)
+
+pub merge-returns-clause-same {𝓁} : merge-returns-clause-same-goal {𝓁}
+merge-returns-clause-same known =
+  let l = known.args.l.now in
+  let r = known.args.r.now in
+  let out = known.loop-i.out in
+  let inv = known.loop-i.invariant in
+  let il : length l ≤ known.loop-i.i = grind (known.if-i-len.is, known.len.ensures.value) in
+  let jl : length r ≤ known.loop-i.j = grind (known.if-j-len.is, known.len-else-i-len.ensures.value) in
+  let e : drop known.loop-i.i l ++ drop known.loop-i.j r ≡ [] =
+    ap (λ z. z ++ drop known.loop-i.j r) (drop-end l known.loop-i.i il) ∙ drop-end r known.loop-i.j jl in
+  let h : is_permutation (drop known.loop-i.i l ++ drop known.loop-i.j r) [] =
+    subst (λ z. is_permutation z []) (sym e) perm-nil in
+  let d = inv.5 [] h in
+  subst (λ z. is_permutation (l ++ r) z) (append-nil out) d
+
+pub sorted_range-returns-clause-same {𝓁} : sorted_range-returns-clause-same-goal {𝓁}
+sorted_range-returns-clause-same known =
+  let a = known.args.a.now in
+  let lo = known.args.lo in
+  let hi = known.args.hi in
+  let rq = known.requires in
+  elim known.if-hi-le1.branch [
+    inl way ↦
+      let res = way.if-lo-hi.out in
+      let h : is_permutation (sub a lo (hi - lo)) res = elim way.if-lo-hi.branch [
+          inl w ↦
+            let x = w.element-value.value in
+            let gx : get_or a lo (pos 0) ≡ x =
+              gor-get a lo x (pos 0) (subst (λ q. get_elem? q lo ≡ Some x) w.deref.ensures.value w.element-value.is) in
+            let one : hi - lo ≡ 1 = omega only (way.if-hi-le1.is, w.if-lo-hi.is) in
+            let es : sub a lo (hi - lo) ≡ [ x ] = ap (sub a lo) one ∙ ap (λ z. z ∷ []) gx in
+            let er : res ≡ [ x ] = w.out-is ∙ grind (w.push.ensures.value, way.new-out.ensures.value) in
+            subst (λ z. is_permutation (sub a lo (hi - lo)) z) (es ∙ sym er) (identity-permutation (sub a lo (hi - lo)))
+        | inr w ↦
+            let none : hi - lo ≡ 0 = omega only w.if-lo-hi.is in
+            let es : sub a lo (hi - lo) ≡ [] = ap (sub a lo) none in
+            let er : res ≡ [] = w.out-is ∙ grind (way.new-out.ensures.value) in
+            subst (λ z. is_permutation (sub a lo (hi - lo)) z) (sym er) (subst (λ z. is_permutation z []) (sym es) perm-nil) ] in
+      subst (λ z. is_permutation (sub a lo (hi - lo)) z) (sym way.value-is) h
+  | inr way ↦
+      let mid = way.mid.result in
+      let left = way.sorted_range-l.result in
+      let right = way.sorted_range-r.result in
+      let m1 : mid ≡ lo + ((hi - lo) / 2) = way.mid.is in
+      let split : hi - lo ≡ (mid - lo) + (hi - mid) = omega only (m1, rq.order) in
+      let back : lo + (mid - lo) ≡ mid = omega only m1 in
+      let es : sub a lo (hi - lo) ≡ sub a lo (mid - lo) ++ sub a mid (hi - mid) =
+        ap (sub a lo) split ∙ sub-split a lo (mid - lo) (hi - mid) ∙ ap (λ z. sub a lo (mid - lo) ++ sub a z (hi - mid)) back in
+      let both = perm-append (sub a lo (mid - lo)) left (sub a mid (hi - mid)) right
+          way.sorted_range-l.ensures.same way.sorted_range-r.ensures.same in
+      let all = perm-trans (sub a lo (mid - lo) ++ sub a mid (hi - mid)) (left ++ right) way.merge.result both way.merge.ensures.same in
+      subst (λ z. is_permutation (sub a lo (hi - lo)) z) (sym way.value-is)
+        (subst (λ z. is_permutation z way.merge.result) (sym es) all) ]
+
+pub merge_sort-returns-clause-permuted {𝓁} : merge_sort-returns-clause-permuted-goal {𝓁}
+merge_sort-returns-clause-permuted known =
+  let v = known.args.v.old in
+  let n = known.len-n.result in
+  let e : n ≡ length v = known.len-n.ensures.value in
+  let z : n - 0 ≡ length v = omega only e in
+  let es : sub v 0 (n - 0) ≡ v = ap (sub v 0) z ∙ sub-all v in
+  let h = subst (λ l. is_permutation l known.sorted_range-out.result) es known.sorted_range-out.ensures.same in
+  subst (λ l. is_permutation v l) (sym known.end-v) h

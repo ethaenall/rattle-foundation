@@ -40,3 +40,5 @@ pub use schedule::{Schedule, ScheduleError};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod workflow_tests;

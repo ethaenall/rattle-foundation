@@ -30,7 +30,7 @@ A verified program can still abort by running out of stack or heap, and the back
 
 ## Getting started
 
-The quickest way to try Rattle is the download: [0.1.0-preview.2](https://github.com/rattle-foundation/rattle/releases/tag/v0.1.0-preview.2) holds the compiler for Linux and Windows on x86-64, with no build. The [main README](../README.md#get-started) shows how to check and run it. It is early, nobody has audited it, and on Windows it proves nothing. The rest of this section builds the compiler from source.
+The quickest way to try Rattle is the download: [0.1.0-preview.3](https://github.com/rattle-foundation/rattle/releases/tag/v0.1.0-preview.3) holds the compiler for Linux and Windows on x86-64, with no build. The [main README](../README.md#get-started) shows how to check and run it. It is early, nobody has audited it, and on Windows it proves nothing. The rest of this section builds the compiler from source.
 
 You will need x86-64 Linux with AVX2, 16 GiB of memory, about 10 GB of disk, network access, gcc, and [Bazelisk](https://bazel.build/install/bazelisk) installed as `bazel`. [Build the compiler from source](#building-from-source), which takes four to six hours and also needs rustup and 32 GiB of memory, and then run the following from this folder.
 

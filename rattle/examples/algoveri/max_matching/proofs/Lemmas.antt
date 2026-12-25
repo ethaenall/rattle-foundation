@@ -1,0 +1,334 @@
+from Rattle.common.specs.Lemmas.Shared use some-inj
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.max_matching.specs use has_edge, count, Holds, Free, Grows, Closed, Fresh, well_formed, is_matching, is_max_matching
+from Rattle.common.specs.Lemmas.Lists use count-le, count-set, count-false
+from Rattle.max_matching.crate.proofs.Defs use Shut, Done, Cert
+from native.List use length-set, length-replicate
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub same-or : (a b : ℕ) → (a ≡ b) ⊎ (a ≢ b)
+same-or a b = grind
+
+pub bool-of : (l : List Bool) (i : ℕ) → i < length l → (get_elem? l i ≡ Some true) ⊎ (get_elem? l i ≡ Some false)
+bool-of l i lt =
+  let has = has_some l i lt in
+  elim has.0 as (λ x. get_elem? l i ≡ Some x → (get_elem? l i ≡ Some true) ⊎ (get_elem? l i ≡ Some false)) [
+    true ↦ λ t. inl t
+  | false ↦ λ f. inr f ] has.1
+
+pub not-both : (l : List Bool) (i : ℕ) → get_elem? l i ≡ Some true → get_elem? l i ≡ Some false → ⊥
+not-both l i t f = absurd (grind (sym t ∙ f))
+
+pub at-same : {A : Type 0} (l : List A) (i : ℕ) (x : A) → i < length l → get_elem? (set l i x) i ≡ Some x
+at-same l i x lt = at_set_same l i x lt
+
+pub at-off : {A : Type 0} (l : List A) (i j : ℕ) (x : A) → j ≢ i → get_elem? (set l i x) j ≡ get_elem? l j
+at-off l i j x ne = at_set_other l i j x ne
+
+-- clearing a flag and setting it again
+pub set-back : (l : List Bool) (i : ℕ) → get_elem? l i ≡ Some true → set (set l i false) i true ≡ l
+set-back [] i h = absurd (grind (h))
+set-back (b ∷ r) zero h = ap (λ x. x ∷ r) (sym (some-inj b true h))
+set-back (b ∷ r) (suc i) h = ap (λ x. b ∷ x) (set-back r i h)
+
+pub unset-count : (l : List Bool) (i : ℕ) → get_elem? l i ≡ Some true → count (set l i false) + 1 ≡ count l
+unset-count l i h =
+  let lt : i < length l = at_bound l i h in
+  let low : i < length (set l i false) = grind (lt, length-set l i false) in
+  let c = (count-set (set l i false) i low).0 (at-same l i false lt) in
+  sym (sym (ap count (set-back l i h)) ∙ c)
+
+pub mark-grows : (seen : List Bool) (v : ℕ) → get_elem? seen v ≡ Some false
+    → Grows seen (set seen v true) × (count (set seen v true) ≡ count seen + 1)
+mark-grows seen v free =
+  let lt : v < length seen = at_bound seen v free in
+  let c : count (set seen v true) ≡ count seen + 1 = (count-set seen v lt).0 free in
+  ( ( length-set seen v true
+    , (λ x h.
+        elim (same-or x v) [
+          inl q ↦ ap (λ k. get_elem? (set seen v true) k) q ∙ at-same seen v true lt
+        | inr ne ↦ at-off seen v x true ne ∙ h ])
+    , grind (c) )
+  , c )
+
+pub grows-trans : (a b c : List Bool) → Grows a b → Grows b c → Grows a c
+grows-trans a b c x y = (y.0 ∙ x.0, (λ v h. y.1 v (x.1 v h)), grind (x.2, y.2))
+
+-- the unmatched right node v takes the unmatched left node u
+pub claim : (g : List (List ℕ)) (has has' : List Bool) (who who' : List ℕ) (v u : ℕ) → Holds g has who
+    → get_elem? has v ≡ Some false → Free has who u → has_edge g u v → has' ≡ set has v true
+    → who' ≡ set who v u
+    → Holds g has' who' × (count has' ≡ count has + 1) × Fresh has who has' who' u
+claim g has has' who who' v u h free unused e eh ew =
+  let lt : v < length has = at_bound has v free in
+  let wt : v < length who = grind (lt, h.0) in
+  let hv : get_elem? has' v ≡ Some true = ap (λ l. get_elem? l v) eh ∙ at-same has v true lt in
+  let wv : get_elem? who' v ≡ Some u = ap (λ l. get_elem? l v) ew ∙ at-same who v u wt in
+  let ho : (x : ℕ) → x ≢ v → get_elem? has' x ≡ get_elem? has x =
+    λ x ne. ap (λ l. get_elem? l x) eh ∙ at-off has v x true ne in
+  let wo : (x : ℕ) → x ≢ v → get_elem? who' x ≡ get_elem? who x =
+    λ x ne. ap (λ l. get_elem? l x) ew ∙ at-off who v x u ne in
+  ( ( grind (h.0, ap length eh, ap length ew, length-set has v true, length-set who v u)
+    , (λ x t.
+        elim (same-or x v) [
+          inl q ↦ (u, ap (λ k. get_elem? who' k) q ∙ wv, subst (λ k. has_edge g u k) (sym q) e)
+        | inr ne ↦
+            let r = h.1 x (sym (ho x ne) ∙ t) in
+            (r.0, wo x ne ∙ r.1, r.2) ])
+    , (λ a b y ab ta tb wa wb.
+        elim (same-or a v) [
+          inl qa ↦
+            let nb : b ≢ v = λ q. absurd (omega (ab, qa, q)) in
+            let yu : y ≡ u = some-inj y u (sym wa ∙ ap (λ k. get_elem? who' k) qa ∙ wv) in
+            unused b (sym (ho b nb) ∙ tb) (sym (wo b nb) ∙ wb ∙ ap Some yu)
+        | inr na ↦
+            elim (same-or b v) [
+              inl qb ↦
+                let yu : y ≡ u = some-inj y u (sym wb ∙ ap (λ k. get_elem? who' k) qb ∙ wv) in
+                unused a (sym (ho a na) ∙ ta) (sym (wo a na) ∙ wa ∙ ap Some yu)
+            | inr nb ↦
+                h.2 a b y ab (sym (ho a na) ∙ ta) (sym (ho b nb) ∙ tb) (sym (wo a na) ∙ wa)
+                  (sym (wo b nb) ∙ wb) ] ]) )
+  , ap count eh ∙ (count-set has v lt).0 free
+  , (λ x y t wx.
+      elim (same-or x v) [
+        inl q ↦ inl (some-inj y u (sym wx ∙ ap (λ k. get_elem? who' k) q ∙ wv))
+      | inr ne ↦ inr (x, sym (ho x ne) ∙ t, sym (wo x ne) ∙ wx) ]) )
+
+-- take v away from its partner w
+pub release : (g : List (List ℕ)) (has has' : List Bool) (who : List ℕ) (v w : ℕ) → Holds g has who
+    → get_elem? has v ≡ Some true → get_elem? who v ≡ Some w → has' ≡ set has v false
+    → Holds g has' who × Free has' who w × (count has' + 1 ≡ count has)
+release g has has' who v w h t wv eh =
+  let lt : v < length has = at_bound has v t in
+  let hv : get_elem? has' v ≡ Some false = ap (λ l. get_elem? l v) eh ∙ at-same has v false lt in
+  let sub : (x : ℕ) → get_elem? has' x ≡ Some true → (x ≢ v) × (get_elem? has x ≡ Some true) =
+    λ x tx.
+      elim (same-or x v) [
+        inl q ↦ absurd (not-both has' x tx (ap (λ k. get_elem? has' k) q ∙ hv))
+      | inr ne ↦ (ne, sym (ap (λ l. get_elem? l x) eh ∙ at-off has v x false ne) ∙ tx) ] in
+  ( ( grind (h.0, ap length eh, length-set has v false)
+    , (λ x tx. h.1 x (sub x tx).1)
+    , (λ a b y ab ta tb wa wb. h.2 a b y ab (sub a ta).1 (sub b tb).1 wa wb) )
+  , (λ x tx wx.
+      let s = sub x tx in
+      let cs : (x < v) ⊎ (v < x) = grind (s.0) in
+      elim cs [
+        inl lo ↦ h.2 x v w lo s.1 t wx wv
+      | inr hi ↦ h.2 v x w hi t s.1 wv wx ])
+  , ap (λ l. count l + 1) eh ∙ unset-count has v t )
+
+pub closed-refl : (g : List (List ℕ)) (has : List Bool) (who : List ℕ) (seen : List Bool)
+    → Closed g has who seen seen
+closed-refl g has who seen v t f = absurd (not-both seen v t f)
+
+pub closed-trans : (g : List (List ℕ)) (has : List Bool) (who : List ℕ) (a b c : List Bool) → Closed g has who a b
+    → Closed g has who b c → Grows a b → Grows b c → Closed g has who a c
+closed-trans g has who a b c x y ab bc v t f =
+  let lt : v < length b = grind (at_bound c v t, bc.0) in
+  elim (bool-of b v lt) [
+    inl mid ↦
+      let r = x v mid f in
+      (r.0, λ w wv z e. bc.1 z (r.1 w wv z e))
+  | inr mid ↦ y v t mid ]
+
+-- the walk on from a matched node: what a failed search adds stays closed
+pub closed-step : (g : List (List ℕ)) (has : List Bool) (who : List ℕ) (has1 : List Bool) (seen new : List Bool)
+    (v w : ℕ) → get_elem? has v ≡ Some true → get_elem? who v ≡ Some w → has1 ≡ set has v false
+    → get_elem? seen v ≡ Some false
+    → ((x : ℕ) → has_edge g w x → get_elem? new x ≡ Some true)
+    → Closed g has1 who (set seen v true) new → Grows (set seen v true) new → Closed g has who seen new
+closed-step g has who has1 seen new v w t wv eh free near rest grows x tx fx =
+  elim (same-or x v) [
+    inl q ↦
+      ( ap (λ k. get_elem? has k) q ∙ t
+      , λ y wy z e.
+          let yw : y ≡ w = some-inj y w (sym wy ∙ ap (λ k. get_elem? who k) q ∙ wv) in
+          near z (subst (λ k. has_edge g k z) yw e) )
+  | inr ne ↦
+      let r = rest x tx (at-off seen v x true ne ∙ fx) in
+      ( sym (ap (λ l. get_elem? l x) eh ∙ at-off has v x false ne) ∙ r.0, r.1 ) ]
+
+-- ---- the certificate
+
+pub row-bound : (left right : ℕ) (g : List (List ℕ)) → well_formed left right g → (u v : ℕ) → has_edge g u v
+    → (u < left) × (v < right)
+row-bound left right g wf u v e =
+  (grind (at_bound g u e.1, wf.0), wf.1 u e.0 e.1 e.2 v e.3)
+
+abbrev pub Tag : List Bool → List ℕ → ℕ × ℕ → ℕ → Type 0
+Tag seen who e x = ((get_elem? seen e.1 ≡ Some true) × (x ≡ e.1))
+    ⊎ ((get_elem? seen e.1 ≡ Some false) × (get_elem? who x ≡ Some e.0) × (get_elem? seen x ≡ Some false))
+
+pub partner : (has : List Bool) (who : List ℕ) (u : ℕ) → length who ≡ length has
+    → ((v : ℕ) × (get_elem? has v ≡ Some true) × (get_elem? who v ≡ Some u)) ⊎ Free has who u
+partner [] who u len = inr (λ v t _. absurd (grind (t)))
+partner (b ∷ has) [] u len = absurd (grind (len))
+partner (b ∷ has) (w ∷ who) u len =
+  let rest = partner has who u (grind (len)) in
+  elim rest [
+    inl f ↦ inl (suc f.0, f.1, f.2)
+  | inr none ↦
+      let here : (b ≡ true) × (w ≡ u) ⊎ ((b ≡ true) × (w ≡ u) → ⊥) = grind in
+      elim here [
+        inl y ↦ inl (zero, ap Some y.0, ap Some y.1)
+      | inr n ↦
+          inr (λ v. elim v as (λ k. get_elem? (b ∷ has) k ≡ Some true → get_elem? (w ∷ who) k ≡ Some u → ⊥) [
+                   zero ↦ λ t wt. n (some-inj b true t, some-inj w u wt)
+                 | suc k ↦ λ t wt. none k t wt ]) ] ]
+
+pub pick-one : (left right : ℕ) (g : List (List ℕ)) (has : List Bool) (who : List ℕ) (seen : List Bool)
+    → well_formed left right g → Holds g has who → Cert g has who seen left → length has ≡ right
+    → length seen ≡ right → (e : ℕ × ℕ) → has_edge g e.0 e.1
+    → (x : ℕ) × (get_elem? has x ≡ Some true) × Tag seen who e x
+pick-one left right g has who seen wf h c lh ls e edge =
+  let b = row-bound left right g wf e.0 e.1 edge in
+  let lt : e.1 < length seen = grind (b.1, ls) in
+  elim (bool-of seen e.1 lt) [
+    inl yes-seen ↦ (e.1, (c.0 e.1 yes-seen).0, inl (yes-seen, refl))
+  | inr not-seen ↦
+      elim (partner has who e.0 h.0) [
+        inl f ↦
+          let lx : f.0 < length seen = grind (at_bound has f.0 f.1, lh, ls) in
+          let unseen : get_elem? seen f.0 ≡ Some false =
+            elim (bool-of seen f.0 lx) [
+              inl s ↦ absurd (not-both seen e.1 ((c.0 f.0 s).1 e.0 f.2 e.1 edge) not-seen)
+            | inr n ↦ n ] in
+          (f.0, f.1, inr (not-seen, f.2, unseen))
+      | inr none ↦ absurd (not-both seen e.1 (c.1 e.0 b.0 none e.1 edge) not-seen) ] ]
+
+-- distinct marked places are at most as many as the marks
+pub count-bound : (o : List (ℕ × ℕ)) (marked : List Bool) (T : ℕ × ℕ → ℕ → Type 0)
+    → ((k : ℕ) (e : ℕ × ℕ) → get_elem? o k ≡ Some e → (x : ℕ) × (get_elem? marked x ≡ Some true) × T e x)
+    → ((i j : ℕ) → i < j → (a b : ℕ × ℕ) → get_elem? o i ≡ Some a → get_elem? o j ≡ Some b
+         → (x : ℕ) → T a x → T b x → ⊥)
+    → length o ≤ count marked
+count-bound [] marked T f d = grind
+count-bound (e ∷ r) marked T f d =
+  let first = f zero e refl in
+  let x = first.0 in
+  let rest = count-bound r (set marked x false) T
+        (λ k a h.
+          let p = f (suc k) a h in
+          let ne : p.0 ≢ x =
+            λ q. d zero (suc k) (grind) e a refl h x first.2 (subst (λ y. T a y) q p.2) in
+          (p.0, at-off marked x p.0 false ne ∙ p.1, p.2))
+        (λ i j ij a b hi hj y ta tb. d (suc i) (suc j) (grind (ij)) a b hi hj y ta tb) in
+  let c = unset-count marked x first.1 in
+  grind (rest, c)
+
+pub clash : (seen : List Bool) (who : List ℕ) (a b : ℕ × ℕ) (x : ℕ) → a.0 ≢ b.0 → a.1 ≢ b.1
+    → Tag seen who a x → Tag seen who b x → ⊥
+clash seen who a b x n0 n1 ta tb =
+  elim ta [
+    inl p ↦
+      elim tb [
+        inl q ↦ n1 (sym p.1 ∙ q.1)
+      | inr q ↦ not-both seen x (subst (λ k. get_elem? seen k ≡ Some true) (sym p.1) p.0) q.2 ]
+  | inr p ↦
+      elim tb [
+        inl q ↦ not-both seen x (subst (λ k. get_elem? seen k ≡ Some true) (sym q.1) q.0) p.2
+      | inr q ↦ n0 (some-inj a.0 b.0 (sym p.1 ∙ q.1)) ] ]
+
+-- the matching as a list of pairs (left, right); `from` is the right node at the head
+abbrev pub pairs : List Bool → List ℕ → ℕ → List (ℕ × ℕ)
+pairs [] _ _ = []
+pairs (_ ∷ _) [] _ = []
+pairs (true ∷ has) (w ∷ who) from = (w, from) ∷ pairs has who (from + 1)
+pairs (false ∷ has) (_ ∷ who) from = pairs has who (from + 1)
+
+pub pairs-length : (has : List Bool) (who : List ℕ) (from : ℕ) → length who ≡ length has
+    → length (pairs has who from) ≡ count has
+pairs-length [] who from len = grind
+pairs-length (b ∷ has) [] from len = absurd (grind (len))
+pairs-length (true ∷ has) (w ∷ who) from len = grind (pairs-length has who (from + 1) (grind (len)))
+pairs-length (false ∷ has) (w ∷ who) from len = grind (pairs-length has who (from + 1) (grind (len)))
+
+-- each entry is a matched right node, at or after `from`, with its partner
+abbrev pub From : List Bool → List ℕ → ℕ → ℕ × ℕ → Type 0
+From has who from e =
+    (d : ℕ) × (e.1 ≡ from + d) × (get_elem? has d ≡ Some true) × (get_elem? who d ≡ Some e.0)
+
+pub pairs-at : (has : List Bool) (who : List ℕ) (from k : ℕ) (e : ℕ × ℕ)
+    → get_elem? (pairs has who from) k ≡ Some e → From has who from e
+pairs-at [] who from k e h = absurd (grind (h))
+pairs-at (b ∷ has) [] from k e h = absurd (grind (h))
+pairs-at (true ∷ has) (w ∷ who) from zero e h =
+  let q : (w, from) ≡ e = some-inj (w, from) e h in
+  (zero, sym (ap (λ p. p.1) q) ∙ omega, refl, ap (λ p. Some p.0) q)
+pairs-at (true ∷ has) (w ∷ who) from (suc k) e h =
+  let r = pairs-at has who (from + 1) k e h in
+  (suc r.0, grind (r.1), r.2, r.3)
+pairs-at (false ∷ has) (w ∷ who) from k e h =
+  let r = pairs-at has who (from + 1) k e h in
+  (suc r.0, grind (r.1), r.2, r.3)
+
+pub pairs-rise : (has : List Bool) (who : List ℕ) (from i j : ℕ) (a b : ℕ × ℕ) → i < j
+    → get_elem? (pairs has who from) i ≡ Some a → get_elem? (pairs has who from) j ≡ Some b → a.1 < b.1
+pairs-rise [] who from i j a b ij hi hj = absurd (grind (hi))
+pairs-rise (x ∷ has) [] from i j a b ij hi hj = absurd (grind (hi))
+pairs-rise (true ∷ has) (w ∷ who) from i zero a b ij hi hj = absurd (omega (ij))
+pairs-rise (true ∷ has) (w ∷ who) from zero (suc j) a b ij hi hj =
+  let q : (w, from) ≡ a = some-inj (w, from) a hi in
+  let r = pairs-at has who (from + 1) j b hj in
+  grind (ap (λ p. p.1) q, r.1)
+pairs-rise (true ∷ has) (w ∷ who) from (suc i) (suc j) a b ij hi hj =
+  pairs-rise has who (from + 1) i j a b (grind (ij)) hi hj
+pairs-rise (false ∷ has) (w ∷ who) from i j a b ij hi hj =
+  pairs-rise has who (from + 1) i j a b ij hi hj
+
+pub certified : (left right : ℕ) (g : List (List ℕ)) (has : List Bool) (who : List ℕ) (seen : List Bool)
+    → well_formed left right g → Holds g has who → Cert g has who seen left → length has ≡ right
+    → length seen ≡ right
+    → (m : List (ℕ × ℕ)) × is_max_matching g m × (length m ≡ count has)
+certified left right g has who seen wf h c lh ls =
+  let m = pairs has who 0 in
+  let len : length m ≡ count has = pairs-length has who 0 h.0 in
+  let entry : (k : ℕ) (e : ℕ × ℕ) → get_elem? m k ≡ Some e
+      → (get_elem? has e.1 ≡ Some true) × (get_elem? who e.1 ≡ Some e.0) =
+    λ k e at.
+      let r = pairs-at has who 0 k e at in
+      let q : e.1 ≡ r.0 = r.1 ∙ omega in
+      ( ap (λ n. get_elem? has n) q ∙ r.2, ap (λ n. get_elem? who n) q ∙ r.3 ) in
+  let valid : is_matching g m =
+    ( (λ k e at.
+         let r = entry k e at in
+         let p = h.1 e.1 r.0 in
+         let q : p.0 ≡ e.0 = some-inj p.0 e.0 (sym p.1 ∙ r.1) in
+         subst (λ x. has_edge g x e.1) q p.2)
+    , (λ i j ij a b hi hj.
+         let lt : a.1 < b.1 = pairs-rise has who 0 i j a b ij hi hj in
+         let ra = entry i a hi in
+         let rb = entry j b hj in
+         ( (λ q. h.2 a.1 b.1 a.0 lt ra.0 rb.0 ra.1 (rb.1 ∙ ap Some (sym q)))
+         , (λ q. absurd (omega (lt, q))) )) ) in
+  ( m
+  , ( valid
+    , (λ other ok.
+        let bound : length other ≤ count has =
+          count-bound other has (λ e x. Tag seen who e x)
+            (λ k e at. pick-one left right g has who seen wf h c lh ls e (ok.0 k e at))
+            (λ i j ij a b hi hj x ta tb. clash seen who a b x (ok.1 i j ij a b hi hj).0
+               (ok.1 i j ij a b hi hj).1 ta tb) in
+        grind (bound, len)) )
+  , len )
+
+pub fresh-false : (n v : ℕ) → get_elem? (replicate n false) v ≡ Some true → ⊥
+unfolding replicate
+fresh-false zero v h = absurd (grind (h))
+fresh-false (suc n) zero h = absurd (grind (h))
+fresh-false (suc n) (suc v) h = fresh-false n v h

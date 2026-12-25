@@ -30,6 +30,10 @@
 //!   taken them, so a write that timed out does not leave a hole in the stream; bytes that came in and are not yet
 //!   handled are kept as well. A `read` that has data gives it and writes nothing: what the connection has to say
 //!   goes out before the next read from the socket, or with the next write.
+//! - **On Windows a write that timed out ends the writing.** The system says that the connection is then in an
+//!   indeterminate state (`SO_SNDTIMEO`), and bytes of a send that reported a timeout can still arrive: sending
+//!   them again would double them. So nothing more is written, not even a `close_notify`, and every call that
+//!   would have to write gives `ErrorKind::TimedOut`. Data that was read already can still be taken.
 //!
 //! Nothing here branches on a secret; it handles lengths and statuses. The input is a stranger's: one buffer
 //! of 16 KiB is read at a time, and what the state machine does not take yet (its read queue is full) waits in
@@ -157,6 +161,10 @@ pub struct TlsStream<S: Read + Write + Timeouts> {
     /// Bytes for the socket that it has not taken yet, from `sent` on.
     outbox: Vec<u8>,
     sent: usize,
+    /// Whether the system makes a socket unusable when a write on it times out: Windows does.
+    pub(crate) timeout_ends_writing: bool,
+    /// Such a timeout happened: nothing more goes to the socket.
+    stalled: bool,
     failed: Option<Failed>,
     /// The last failure or truncation that a call gave.
     error: Option<Error>,
@@ -186,6 +194,8 @@ impl<S: Read + Write + Timeouts> TlsStream<S> {
             pending: Vec::new(),
             outbox: Vec::new(),
             sent: 0,
+            timeout_ends_writing: cfg!(windows),
+            stalled: false,
             failed: None,
             error: None,
             closed: false,
@@ -300,6 +310,9 @@ impl<S: Read + Write + Timeouts> TlsStream<S> {
 
     /// Gives the socket what the connection has to send.
     fn flush_output(&mut self) -> io::Result<()> {
+        if self.stalled {
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "TLS: a write timed out, and nothing more can be written"));
+        }
         let more = self.conn.output();
         if self.sent == self.outbox.len() {
             self.outbox.clear();
@@ -313,7 +326,10 @@ impl<S: Read + Write + Timeouts> TlsStream<S> {
                 Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
                 Ok(n) => self.sent += n,
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                Err(e) => return Err(e),
+                Err(e) => {
+                    self.stalled = self.timeout_ends_writing && e.kind() == io::ErrorKind::TimedOut;
+                    return Err(e);
+                }
             }
         }
         Ok(())
@@ -454,8 +470,10 @@ impl<S: Read + Write + Timeouts> Write for TlsStream<S> {
 
 impl<S: Read + Write + Timeouts> Drop for TlsStream<S> {
     fn drop(&mut self) {
-        // Best effort: a stream that was never connected, failed or closed has nothing to say.
-        if !self.closed && self.failed.is_none() && matches!(self.conn.status(), Status::Connected { .. }) {
+        // Best effort: a stream that was never connected or closed has nothing to say, nor one whose failure a call has
+        // given (`fail` wrote its alert). A failure that came in behind data that a `read` gave has its alert still
+        // queued, when no call came after that one: it goes out here.
+        if !self.closed && self.failed.is_none() && matches!(self.conn.status(), Status::Connected { .. } | Status::Failed(_)) {
             // Never wait: with no deadline the write would block as long as the peer reads nothing, and a deadline
             // that is far away would hold the drop until then. What the socket does not take in `DROP_WAIT` is lost.
             let soon = Instant::now().checked_add(DROP_WAIT).unwrap_or_else(Instant::now);

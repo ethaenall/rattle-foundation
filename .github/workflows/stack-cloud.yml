@@ -61,6 +61,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          sparse-checkout: |
+            /stack/
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Build the image (runs the notes tests inside)
         run: docker build -f stack/cloud/Containerfile -t notes:ci .

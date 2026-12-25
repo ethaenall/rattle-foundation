@@ -1,0 +1,32 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.unionfind_linkroots.crate.given use link_roots-given
+from Rattle.uf_common.specs use valid, spec_find
+from Rattle.unionfind_linkroots.crate.proofs.Defs use Built
+from Rattle.unionfind_linkroots.crate.given use root_of-given, flatten-given
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub root_of {𝓁} : root_of-given {𝓁, _}
+root_of = record {
+  loop-uf = λ now. (now.x < length now.uf.now.parent) × (spec_find now.uf.now.parent now.x ≡ spec_find now.uf.now.parent now.k);
+  loop-uf-measure = λ now. length now.uf.parent - get_or now.uf.rank now.x 0;
+}
+
+abbrev pub flatten {𝓁} : flatten-given {𝓁, _}
+flatten = record {
+  loop-k = λ now. (now.k ≤ now.n) × Built now.uf.old.parent now.root_i now.root_j now.parent now.rank now.k;
+  loop-k-measure = λ now. now.n - now.k;
+}

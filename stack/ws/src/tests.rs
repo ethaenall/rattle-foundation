@@ -12,6 +12,7 @@ mod close;
 mod connection;
 mod deflate;
 mod encode;
+mod fast;
 mod frames;
 mod handshake;
 mod hub;

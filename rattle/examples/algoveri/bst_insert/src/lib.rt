@@ -1,0 +1,34 @@
+use core::marker::Model;
+
+#[derive(Drop)]
+#[total]
+pub enum Tree {
+    Empty,
+    Node(u64, Box<Tree>, Box<Tree>),
+}
+
+impl Model for Tree {
+    ghost Value = { specs.Tree };
+    ghost Empty = { specs.empty };
+    ghost Node = { λ val left right. specs.node val left right };
+}
+
+#[total]
+pub fn insert(tree: Tree, v: u64) -> Tree
+    requires { specs.is_bst tree }
+    ensures is_bst { specs.is_bst result }
+    ensures view { (x : ℕ) → (specs.mem x result → (specs.mem x tree ⊎ (x ≡ v))) × ((specs.mem x tree ⊎ (x ≡ v)) → specs.mem x result) }
+{
+    match tree {
+        Tree::Empty => Tree::Node(v, Box::new(Tree::Empty), Box::new(Tree::Empty)),
+        Tree::Node(val, left, right) => {
+            if v < val {
+                Tree::Node(val, Box::new(insert(*left, v)), right)
+            } else if val < v {
+                Tree::Node(val, left, Box::new(insert(*right, v)))
+            } else {
+                Tree::Node(val, left, right)
+            }
+        }
+    }
+}

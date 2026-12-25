@@ -47,6 +47,16 @@ fn scaling_follows_the_instance_limits() {
 }
 
 #[test]
+fn cloud_run_is_given_no_region_that_google_does_not_have() {
+    // An `App` starts in `iad`, which only Fly.io has.
+    let untouched = cloud_run::service_yaml(&notes());
+    assert!(!untouched.contains("iad") && !untouched.contains("location"), "{untouched}");
+    assert!(untouched.contains("metadata:\n  name: \"notes\"\nspec:\n"), "{untouched}");
+    let set = cloud_run::service_yaml(&notes().region("europe-west4").unwrap());
+    assert!(set.contains("  labels:\n    cloud.googleapis.com/location: \"europe-west4\"\nspec:\n"), "{set}");
+}
+
+#[test]
 fn values_that_could_break_out_are_refused() {
     assert_eq!(App::new("Notes", "x"), Err(DeployError::BadName("Notes".into())));
     assert_eq!(App::new("notes-", "x"), Err(DeployError::BadName("notes-".into())));
@@ -367,6 +377,21 @@ fn registry_refuses_invalid_inputs_and_is_deterministic() {
 
 
 #[test]
+fn a_cloud_scheduler_job_can_call_a_private_service() {
+    let job = Schedule::new("nightly", "my-gcp-project", "0 2 * * *", "https://app-1.a.run.app/tasks/nightly?n=1").unwrap();
+    assert!(!schedule::cloud_scheduler_json(&job).contains("oidcToken"));
+    let account = "caller@my-gcp-project.iam.gserviceaccount.com";
+    let json = schedule::cloud_scheduler_json(&job.clone().oidc(account).unwrap());
+    assert!(
+        json.contains("\"httpMethod\": \"POST\",\n    \"oidcToken\": {\n      \"serviceAccountEmail\": \"caller@my-gcp-project.iam.gserviceaccount.com\",\n      \"audience\": \"https://app-1.a.run.app\"\n    }\n  },\n"),
+        "{json}"
+    );
+    for bad in ["", "caller", "a\"b@p.iam.gserviceaccount.com", "a@p.iam.gserviceaccount.com.evil.test", "@p.iam.gserviceaccount.com"] {
+        assert!(matches!(job.clone().oidc(bad), Err(ScheduleError::BadServiceAccount(_))), "{bad}");
+    }
+}
+
+#[test]
 fn cloud_scheduler_job_matches_rest_v1_schema_and_limits_retries() {
     let job = Schedule::new("nightly", "my-gcp-project", "0 2 * * *", "https://example.com/run")
         .unwrap()
@@ -393,6 +418,20 @@ fn cloud_scheduler_job_matches_rest_v1_schema_and_limits_retries() {
     assert!(matches!(job.clone().method("DELETE"), Err(ScheduleError::BadMethod(_))));
     assert!(matches!(job.clone().region("bad region"), Err(ScheduleError::BadRegion(_))));
     assert!(matches!(job.timezone("UTC\"\n"), Err(ScheduleError::BadTimeZone(_))));
+}
+
+#[test]
+fn the_google_setup_can_be_applied_and_destroyed() {
+    let gcp = iac::gcp_hcl(&notes());
+    let service = gcp.split_once("resource \"google_cloud_run_v2_service\" \"notes\"").unwrap().1;
+    // The provider's defaults would refuse 256 MiB and `destroy`.
+    assert!(service.contains("cpu_idle = true"), "{gcp}");
+    assert!(service.contains("deletion_protection = false"), "{gcp}");
+    assert!(service.contains("depends_on          = [google_project_service.needed]"), "{gcp}");
+    for api in ["artifactregistry.googleapis.com", "run.googleapis.com"] {
+        assert!(gcp.contains(api), "{gcp}");
+    }
+    assert!(gcp.contains("value = google_cloud_run_v2_service.notes.uri"), "{gcp}");
 }
 
 #[test]
@@ -835,5 +874,19 @@ fn a_data_directory_that_is_not_a_plain_absolute_path_is_refused() {
     }
     for dir in ["/data", "/var/lib/app", "/a..b", "/.cache", "/developer"] {
         assert!(notes().data(dir).is_ok(), "{dir:?}");
+    }
+}
+
+#[test]
+fn a_workflow_deploys_to_the_region_of_the_app_which_starts_as_flys_iad() {
+    let ci = |app: App| CiDeploy::new(app, "registry.example/notes", "role").unwrap();
+    let app = || App::new("notes", "ghcr.io/you/notes:1.0").unwrap();
+    let untouched = ci(app());
+    for yaml in [actions::gcp_workflow_yaml(&untouched), actions::aws_workflow_yaml(&untouched)] {
+        assert!(yaml.contains("APP_REGION: \"iad\"") && yaml.contains("--region \"$APP_REGION\""), "{yaml}");
+    }
+    let moved = ci(app().region("us-east-1").unwrap());
+    for yaml in [actions::gcp_workflow_yaml(&moved), actions::aws_workflow_yaml(&moved)] {
+        assert!(yaml.contains("APP_REGION: \"us-east-1\"") && !yaml.contains("iad"), "{yaml}");
     }
 }

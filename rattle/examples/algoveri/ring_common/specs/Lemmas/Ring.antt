@@ -1,0 +1,88 @@
+-- One more element at the back, a write outside the view, and a head taken modulo the capacity.
+from Rattle.ring_common.specs use view
+from native.List use length-set, length-append
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub below : (x c : ℕ) → x < c → x % c ≡ x
+below x c lt = grind (lt)
+
+pub above : (x c : ℕ) → c ≤ x → x < c + c → x % c ≡ x - c
+above x c le lt =
+  let t = x - c in
+  let e : x ≡ t + c * 1 = omega (le) in
+  let r : (t + c * 1) % c ≡ t % c = grind in
+  ap (λ v. v % c) e ∙ r ∙ below t c (omega (le, lt))
+
+pub view-snoc : {A : Type 0} (d : List A) (h n : ℕ)
+    → view d h (suc n) ≡ view d h n ++ [ get_elem? d ((h + n) % length d) ]
+view-snoc d h zero =
+  let e : h + zero ≡ h = omega in
+  ap (λ k. get_elem? d (k % length d) ∷ []) (sym e)
+view-snoc d h (suc n) =
+  let ih = view-snoc d (h + 1) n in
+  let e : h + 1 + n ≡ h + suc n = omega in
+  ap (λ l. get_elem? d (h % length d) ∷ l)
+     (ih ∙ ap (λ k. view d (h + 1) n ++ [ get_elem? d (k % length d) ]) e)
+
+-- heads that leave the same places give the same view
+pub view-same : {A : Type 0} (d e : List A) (h g n : ℕ)
+    → ((k : ℕ) → k < n → get_elem? d ((h + k) % length d) ≡ get_elem? e ((g + k) % length e))
+    → view d h n ≡ view e g n
+view-same d e h g zero same = refl
+view-same d e h g (suc n) same =
+  let z : (k : ℕ) → k + 0 ≡ k = λ k. omega in
+  let first : get_elem? d (h % length d) ≡ get_elem? e (g % length e) =
+    ap (λ k. get_elem? d (k % length d)) (sym (z h)) ∙ same 0 omega
+    ∙ ap (λ k. get_elem? e (k % length e)) (z g) in
+  let rest = view-same d e (h + 1) (g + 1) n (λ k lt.
+    let a : h + 1 + k ≡ h + (k + 1) = omega in
+    let b : g + 1 + k ≡ g + (k + 1) = omega in
+    ap (λ j. get_elem? d (j % length d)) a ∙ same (k + 1) (omega (lt))
+    ∙ ap (λ j. get_elem? e (j % length e)) (sym b)) in
+  ap (λ x. x ∷ view d (h + 1) n) first ∙ ap (λ l. get_elem? e (g % length e) ∷ l) rest
+
+pub mod-add : (a k c : ℕ) → (a % c + k) % c ≡ (a + k) % c
+mod-add a k c =
+  let e : a + k ≡ (a % c + k) + c * (a / c) = grind in
+  sym (ap (λ v. v % c) e ∙ drop-multiple (a % c + k) c (a / c))
+  where
+    drop-multiple : (t d q : ℕ) → (t + d * q) % d ≡ t % d
+    drop-multiple t d q = grind
+
+pub view-mod : {A : Type 0} (d : List A) (h n c : ℕ) → length d ≡ c → view d (h % c) n ≡ view d h n
+view-mod d h n c len =
+  view-same d d (h % c) h n (λ k _.
+    let e : (h % c + k) % length d ≡ (h + k) % length d =
+      ap (λ m. (h % c + k) % m) len ∙ mod-add h k c ∙ sym (ap (λ m. (h + k) % m) len) in
+    ap (λ j. get_elem? d j) e)
+
+-- two places of the same window of fewer than c places differ
+pub apart : (h a b c : ℕ) → h < c → a < b → b < c → (h + a) % c ≢ (h + b) % c
+apart h a b c hc ab bc same =
+  let ca : (h + a < c) ⊎ (c ≤ h + a) = omega in
+  let cb : (h + b < c) ⊎ (c ≤ h + b) = omega in
+  elim ca [
+    inl la ↦
+      elim cb [
+        inl lb ↦ absurd (grind (sym (below (h + a) c la) ∙ same ∙ below (h + b) c lb, ab))
+      | inr hb ↦
+          let e = sym (below (h + a) c la) ∙ same ∙ above (h + b) c hb (omega (hc, bc)) in
+          absurd (omega (e, ab, bc, hb)) ]
+  | inr ha ↦
+      elim cb [
+        inl lb ↦ absurd (omega (ha, lb, ab))
+      | inr hb ↦
+          let e = sym (above (h + a) c ha (omega (hc, ab, bc))) ∙ same ∙ above (h + b) c hb (omega (hc, bc)) in
+          absurd (omega (e, ab, ha, hb)) ] ]

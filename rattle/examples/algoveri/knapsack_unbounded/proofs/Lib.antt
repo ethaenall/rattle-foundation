@@ -1,0 +1,189 @@
+from Rattle.common.specs.Lemmas.Shared use gor-front, gor-get, gor-last
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.knapsack_unbounded.crate.needs use solve_knapsack_unbounded-loop-j-init-goal, solve_knapsack_unbounded-in_bounds-value-2-goal, solve_knapsack_unbounded-overflow_add-take-goal, solve_knapsack_unbounded-loop-j-preserved-goal, solve_knapsack_unbounded-loop-c-preserved-goal, solve_knapsack_unbounded-returns-clause-upper-goal, solve_knapsack_unbounded-returns-clause-attained-goal
+from Rattle.knapsack_unbounded.specs use is_valid_strategy
+from Rattle.knapsack_unbounded.crate.proofs.Model use Good, Wit, Closed, zero-wit, take-wit, opt-upper
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append, length-set
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub mod Model
+
+pub solve_knapsack_unbounded-loop-j-init {𝓁} : solve_knapsack_unbounded-loop-j-init-goal {𝓁}
+solve_knapsack_unbounded-loop-j-init known =
+  let inv = known.loop-c.invariant in
+  ( known.loop-c-test.is, inv.1, inv.2, inv.3, inv.4, grind
+  , zero-wit known.args.weights.now known.args.values.now known.loop-c.c
+  , (λ k w v lt. absurd omega), grind )
+
+pub solve_knapsack_unbounded-in_bounds-value-2 {𝓁} : solve_knapsack_unbounded-in_bounds-value-2-goal {𝓁}
+solve_knapsack_unbounded-in_bounds-value-2 known =
+  let inv = known.loop-j.invariant in
+  let ws = known.args.weights.now in
+  let vs = known.args.values.now in
+  let c = known.loop-c.c in
+  let j = known.loop-j.j in
+  let dp : List ℕ = known.loop-c.dp in
+  let w = known.w.result in
+  let jl : j < length ws = grind (known.loop-j-test.is, inv.1) in
+  let jv : j < length vs = grind (jl, known.requires.same_len) in
+  let hw : get_elem? ws j ≡ Some w = grind (known.deref.ensures.value, known.element-value.is, known.w.is) in
+  let wpos : 0 < w = grind (known.requires.positive j jl, gor-get ws j w 0 hw) in
+  grind (known.deref-then-w-c.ensures.value, inv.3, known.if-w-c.is, wpos)
+
+pub solve_knapsack_unbounded-overflow_add-take {𝓁} : solve_knapsack_unbounded-overflow_add-take-goal {𝓁}
+solve_knapsack_unbounded-overflow_add-take known =
+  let inv = known.loop-j.invariant in
+  let ws = known.args.weights.now in
+  let vs = known.args.values.now in
+  let c = known.loop-c.c in
+  let j = known.loop-j.j in
+  let dp : List ℕ = known.loop-c.dp in
+  let w = known.w.result in
+  let jl : j < length ws = grind (known.loop-j-test.is, inv.1) in
+  let jv : j < length vs = grind (jl, known.requires.same_len) in
+  let hw : get_elem? ws j ≡ Some w = grind (known.deref.ensures.value, known.element-value.is, known.w.is) in
+  let wpos : 0 < w = grind (known.requires.positive j jl, gor-get ws j w 0 hw) in
+  let h2 : get_elem? dp (c - w) ≡ Some known.element-value-2.value = grind (known.deref-then-w-c.ensures.value, known.element-value-2.is) in
+  let o2 : get_or dp (c - w) 0 ≡ known.element-value-2.value = gor-get dp (c - w) known.element-value-2.value 0 h2 in
+  let wc : w ≤ c = known.if-w-c.is in
+  let prev = inv.4 (c - w) (grind (wc, wpos)) in
+  let h3 : get_elem? vs j ≡ Some known.element-value-3.value = grind (known.deref-then-w-c-2.ensures.value, known.element-value-3.is) in
+  let v1 : known.element-value-3.value ≤ 1000 = grind (known.requires.cheap j jv, gor-get vs j known.element-value-3.value 0 h3) in
+  grind (o2, prev.2, v1, inv.0, inv.2, known.requires.cap, wc)
+
+pub solve_knapsack_unbounded-loop-j-preserved {𝓁} : solve_knapsack_unbounded-loop-j-preserved-goal {𝓁}
+solve_knapsack_unbounded-loop-j-preserved known =
+  let inv = known.loop-j.invariant in
+  let ws = known.args.weights.now in
+  let vs = known.args.values.now in
+  let c = known.loop-c.c in
+  let j = known.loop-j.j in
+  let dp : List ℕ = known.loop-c.dp in
+  let w = known.w.result in
+  let jl : j < length ws = grind (known.loop-j-test.is, inv.1) in
+  let jv : j < length vs = grind (jl, known.requires.same_len) in
+  let hw : get_elem? ws j ≡ Some w = grind (known.deref.ensures.value, known.element-value.is, known.w.is) in
+  let wpos : 0 < w = grind (known.requires.positive j jl, gor-get ws j w 0 hw) in
+  let nj : known.j.result ≡ j + 1 = known.j.is in
+  let new : Wit ws vs c known.if-w-c.best × (known.loop-j.best ≤ known.if-w-c.best) × (known.if-w-c.best ≤ 1000 * c)
+        × ((v : ℕ) → get_elem? vs j ≡ Some v → w ≤ c → get_or dp (c - w) 0 + v ≤ known.if-w-c.best) =
+    elim known.if-w-c.branch [
+      inl a ↦
+        let h2 : get_elem? dp (c - w) ≡ Some a.element-value-2.value = grind (a.deref-then-w-c.ensures.value, a.element-value-2.is) in
+        let o2 : get_or dp (c - w) 0 ≡ a.element-value-2.value = gor-get dp (c - w) a.element-value-2.value 0 h2 in
+        let wc : w ≤ c = a.if-w-c.is in
+        let prev = inv.4 (c - w) (grind (wc, wpos)) in
+        let h3 : get_elem? vs j ≡ Some a.element-value-3.value = grind (a.deref-then-w-c-2.ensures.value, a.element-value-3.is) in
+        let v1 : a.element-value-3.value ≤ 1000 = grind (known.requires.cheap j jv, gor-get vs j a.element-value-3.value 0 h3) in
+        let wit : Wit ws vs c (get_or dp (c - w) 0 + a.element-value-3.value) =
+          take-wit ws vs c (c - w) (get_or dp (c - w) 0) j w a.element-value-3.value prev.0 hw h3 (grind (wc)) in
+        let et : a.take.result ≡ get_or dp (c - w) 0 + a.element-value-3.value = grind (a.take.is, o2) in
+        let bt : a.take.result ≤ 1000 * c = grind (et, prev.2, v1, wc, wpos) in
+        elim a.if-take-best.branch [
+          inl t ↦
+            let e : known.if-w-c.best ≡ a.take.result = grind (a.best-is, t.best-is) in
+            ( subst (λ x. Wit ws vs c x) (grind (et, e)) wit, grind (e, t.if-take-best.is), grind (e, bt)
+            , λ v hv _. grind (e, et, hv, h3) )
+        | inr t ↦
+            let e : known.if-w-c.best ≡ known.loop-j.best = grind (a.best-is, t.best-is) in
+            ( subst (λ x. Wit ws vs c x) (sym e) inv.6, grind (e), grind (e, inv.8)
+            , λ v hv _. grind (e, et, hv, h3, t.if-take-best.is) ) ]
+    | inr b ↦
+        let e : known.if-w-c.best ≡ known.loop-j.best = b.best-is in
+        ( subst (λ x. Wit ws vs c x) (sym e) inv.6, grind (e), grind (e, inv.8)
+        , λ v hv wc. absurd (grind (wc, b.if-w-c.is)) ) ] in
+  let closed : Closed ws vs dp c known.if-w-c.best known.j.result = λ k w' v' lt h1 h2 le.
+    elim (same_or_not k j) [
+      inl q ↦
+        let ew : w' ≡ w = grind (q, h1, hw) in
+        let h2' : get_elem? vs j ≡ Some v' = grind (q, h2) in
+        grind (new.3 v' h2' (grind (ew, le)), ew)
+    | inr ne ↦
+        let old = inv.7 k w' v' (grind (lt, nj, ne)) h1 h2 le in
+        grind (old, new.1) ] in
+  (inv.0, inv.1, inv.2, inv.3, inv.4, grind (nj, known.loop-j-test.is), new.0, closed, new.2)
+
+pub solve_knapsack_unbounded-loop-c-preserved {𝓁} : solve_knapsack_unbounded-loop-c-preserved-goal {𝓁}
+solve_knapsack_unbounded-loop-c-preserved known =
+  let inv = known.loop-j.invariant in
+  let ws = known.args.weights.now in
+  let vs = known.args.values.now in
+  let c = known.loop-c.c in
+  let dp : List ℕ = known.loop-c.dp in
+  let best = known.loop-j.best in
+  let new : List ℕ = dp ++ [ best ] in
+  let e : known.borrow-push.new ≡ new = grind (known.push.ensures.value) in
+  let full : length ws ≤ known.loop-j.j = grind (known.loop-j-test.is, inv.1) in
+  let below : (i : ℕ) → i < c → get_or new i 0 ≡ get_or dp i 0 = λ i l. gor-front dp [ best ] i 0 (grind (l, inv.3)) in
+  let at : get_or new c 0 ≡ best = grind (gor-last dp best 0, inv.3) in
+  let good : Good ws vs new known.c.result = λ a al.
+    let cases : (a < c) ⊎ (a ≡ c) = grind (al, known.c.is) in
+    let step : (k w : ℕ) → get_elem? ws k ≡ Some w → w ≤ a → a ≤ c → get_or new (a - w) 0 ≡ get_or dp (a - w) 0 = λ k w h le ac.
+      let kl : k < length ws = at_bound ws k h in
+      let wpos : 0 < w = grind (known.requires.positive k kl, gor-get ws k w 0 h) in
+      below (a - w) (grind (ac, le, wpos)) in
+    elim cases [
+      inl lt ↦
+        let old = inv.4 a lt in
+        let ea : get_or new a 0 ≡ get_or dp a 0 = below a lt in
+        ( subst (λ x. Wit ws vs a x) (sym ea) old.0
+        , (λ k w v kl h1 h2 le. grind (old.1 k w v kl h1 h2 le, step k w h1 le (grind (lt)), ea))
+        , grind (old.2, ea) )
+    | inr q ↦
+        let ea : get_or new a 0 ≡ best = grind (q, at) in
+        let wt : Wit ws vs a best = subst (λ y. Wit ws vs y best) (sym q) inv.6 in
+        ( subst (λ x. Wit ws vs a x) (sym ea) wt
+        , (λ k w v kl h1 h2 le.
+            let le' : w ≤ c = grind (le, q) in
+            let old = inv.7 k w v (grind (kl, full)) h1 h2 le' in
+            let same : get_or dp (a - w) 0 ≡ get_or dp (c - w) 0 = ap (λ y. get_or dp (y - w) 0) q in
+            grind (old, step k w h1 le (grind (q)), same, ea))
+        , grind (inv.8, ea, q) ) ] in
+  ( grind (known.c.is, inv.0), inv.1, inv.2
+  , grind (e, known.c.is, inv.3, length-append dp [ best ])
+  , rw e good )
+
+pub solve_knapsack_unbounded-returns-clause-upper {𝓁} : solve_knapsack_unbounded-returns-clause-upper-goal {𝓁}
+solve_knapsack_unbounded-returns-clause-upper known =
+  let inv = known.loop-c.invariant in
+  let ws = known.args.weights.now in
+  let vs = known.args.values.now in
+  let cp = known.args.capacity in
+  let dp : List ℕ = known.loop-c.dp in
+  let h : get_elem? dp known.cap.result ≡ Some known.element-value.value = grind (known.deref-2.ensures.value, known.element-value.is) in
+  let res : get_or dp cp 0 ≡ known.element-value.value = grind (gor-get dp known.cap.result known.element-value.value 0 h, known.cap.is) in
+  let inr' : cp < known.loop-c.c = grind (known.loop-c-test.is, known.cap.is) in
+  let ls : length vs ≡ length ws = sym known.requires.same_len in
+  λ counts ok. grind (opt-upper ws vs dp known.loop-c.c inv.4 ls known.requires.positive (suc cp) cp (omega) inr' counts ok.0 ok.1, res)
+
+pub solve_knapsack_unbounded-returns-clause-attained {𝓁} : solve_knapsack_unbounded-returns-clause-attained-goal {𝓁}
+solve_knapsack_unbounded-returns-clause-attained known =
+  let inv = known.loop-c.invariant in
+  let ws = known.args.weights.now in
+  let vs = known.args.values.now in
+  let cp = known.args.capacity in
+  let dp : List ℕ = known.loop-c.dp in
+  let h : get_elem? dp known.cap.result ≡ Some known.element-value.value = grind (known.deref-2.ensures.value, known.element-value.is) in
+  let res : get_or dp cp 0 ≡ known.element-value.value = grind (gor-get dp known.cap.result known.element-value.value 0 h, known.cap.is) in
+  let inr' : cp < known.loop-c.c = grind (known.loop-c-test.is, known.cap.is) in
+  let ls : length vs ≡ length ws = sym known.requires.same_len in
+  let a = (inv.4 cp inr').0 in
+  (a.0, a.1, grind (a.2, res))

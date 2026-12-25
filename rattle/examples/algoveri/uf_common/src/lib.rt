@@ -1,0 +1,9 @@
+#![targets("x86_64-linux")]
+
+//! The union-find structure that `unionfind_find` and `unionfind_linkroots` work on. No code of its own.
+
+#[derive(Drop)]
+pub struct UnionFind {
+    pub parent: Vec<usize>,
+    pub rank: Vec<usize>,
+}

@@ -17,6 +17,7 @@
 //!   returning that same error: the stream cannot be read on.
 
 use crate::error::{Error, ServerError};
+use crate::row::Row;
 
 /// What `ReadyForQuery` says about the session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,7 +60,7 @@ pub enum Backend {
     NoData,
     ParameterDescription(Vec<u32>),
     RowDescription(Vec<Column>),
-    DataRow(Vec<Option<Vec<u8>>>),
+    DataRow(Row),
     CommandComplete(String),
     EmptyQuery,
     PortalSuspended,
@@ -215,20 +216,20 @@ fn data_row(r: &mut Reader) -> Result<Backend, Error> {
     if n as usize * 4 > r.data.len() {
         return Err(Error::Protocol("a row has more columns than bytes"));
     }
-    let mut values = Vec::with_capacity(n as usize);
+    let mut row = Row::with_capacity(n as usize, r.data.len() - n as usize * 4);
     for _ in 0..n {
         let len = r.i32()?;
         if len == -1 {
-            values.push(None);
+            row.push(None);
         } else if len < 0 {
             return Err(Error::Protocol("a negative value length"));
         } else {
             // `take` checks the length against what is left before we copy.
-            values.push(Some(r.take(len as usize)?.to_vec()));
+            row.push(Some(r.take(len as usize)?));
         }
     }
     r.finish()?;
-    Ok(Backend::DataRow(values))
+    Ok(Backend::DataRow(row))
 }
 
 /// Decodes one message body of type `ty`.

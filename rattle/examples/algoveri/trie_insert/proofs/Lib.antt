@@ -1,0 +1,149 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.trie_insert.specs use
+    Forest, Trie, all_empty, at, blank, blanks, contains, empty, fcons, flen, fnil, forest, is_empty, node, prune, size, sizes, upd, useless, valid, wf, wfs, eql, ins
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+pub mod Lemmas
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Rattle.trie_insert.crate.needs use no_children-loop-n-preserved-goal, insert_at-in_bounds-value-2-goal
+from Rattle.trie_insert.crate.needs use insert_at-insert_at-child-then-i-len-requires-clause-well-goal, insert_at-in_bounds-value-3-goal
+from Rattle.trie_insert.crate.needs use insert_at-returns-clause-is-goal, insert-returns-clause-well_formed-goal
+from Rattle.trie_insert.crate.needs use insert-returns-clause-used-goal, insert-returns-clause-view-goal
+from Rattle.trie_insert.crate.proofs.Lemmas use blanks-snoc, child-wf, ins-has, ins-member, ins-useful, ins-wf, set-back, width
+from Rattle.trie_common.specs.Lemmas.Trie use Bytes, at-forest, bytes-of, drop-end, forest-set
+from native.List use length-set
+
+pub no_children-loop-n-preserved {𝓁} : no_children-loop-n-preserved-goal {𝓁}
+no_children-loop-n-preserved known =
+  let next : suc known.loop-n.n ≡ known.n.result = omega (known.n.is) in
+  let e : known.borrow-push.new ≡ blanks known.n.result =
+    known.push.ensures.value ∙ ap (λ l. l ++ [ empty ]) known.loop-n.invariant.0 ∙ blanks-snoc known.loop-n.n
+      ∙ ap blanks next in
+  (e, omega (known.n.is, known.loop-n-test.is))
+
+pub insert_at-in_bounds-value-2 {𝓁} : insert_at-in_bounds-value-2-goal {𝓁}
+insert_at-in_bounds-value-2 known =
+  let cs = known.in-Node.field-1 in
+  let w : wf (node known.in-Node.field-0 (forest cs)) = subst wf known.in-Node.is known.requires.well in
+  let len : length known.deref_mut-then-i-len.result.old ≡ 256 =
+    ap length known.deref_mut-then-i-len.ensures.before ∙ width known.in-Node.field-0 cs w in
+  omega (len, known.c.is, known.ranges-key.value)
+
+pub insert_at-insert_at-child-then-i-len-requires-clause-well {𝓁} : insert_at-insert_at-child-then-i-len-requires-clause-well-goal {𝓁}
+insert_at-insert_at-child-then-i-len-requires-clause-well known =
+  let cs = known.in-Node.field-1 in
+  let x = known.element-value.value in
+  let c = known.c.result in
+  let w : wf (node known.in-Node.field-0 (forest cs)) = subst wf known.in-Node.is known.requires.well in
+  let found : get_elem? cs c ≡ Some x =
+    subst (λ l. get_elem? l c ≡ Some x) known.deref_mut-then-i-len.ensures.before known.element-value.is in
+  subst wf (sym known.replace-old.ensures.value) (child-wf known.in-Node.field-0 cs c x w found)
+
+pub insert_at-in_bounds-value-3 {𝓁} : insert_at-in_bounds-value-3-goal {𝓁}
+insert_at-in_bounds-value-3 known =
+  let cs = known.in-Node.field-1 in
+  let c = known.c.result in
+  let w : wf (node known.in-Node.field-0 (forest cs)) = subst wf known.in-Node.is known.requires.well in
+  let first = known.deref_mut-then-i-len.result in
+  let one : known.borrow-deref_mut-then-i-len.new ≡ set first.old c known.borrow-replace.new =
+    sym known.deref_mut-then-i-len.ensures.after ∙ known.end-value in
+  let len : length known.deref_mut-then-i-len-2.result.old ≡ 256 =
+    ap length known.deref_mut-then-i-len-2.ensures.before ∙ ap length one ∙ length-set first.old c known.borrow-replace.new
+      ∙ ap length known.deref_mut-then-i-len.ensures.before ∙ width known.in-Node.field-0 cs w in
+  omega (len, known.c.is, known.ranges-key.value)
+
+pub insert_at-returns-clause-is {𝓁} : insert_at-returns-clause-is-goal {𝓁}
+insert_at-returns-clause-is known =
+  let k = known.args.key.now in
+  let i = known.args.i in
+  let s = drop (i + 1) k in
+  let out = known.match-tree.value in
+  elim known.match-tree.branch [
+    inl way ↦
+      let blanked : way.no_children-children.result ≡ blanks 256 = way.no_children-children.ensures.is in
+      let got : out ≡ ins (drop i k) empty = elim way.if-i-len.branch [
+          inl w ↦
+            let c = w.c.result in
+            let y = w.insert_at-child.result in
+            let d : drop i k ≡ w.element-key.value ∷ s = drop_next k i w.element-key.is in
+            let child : y ≡ ins s empty = w.insert_at-child.ensures.is in
+            let vec : w.borrow-deref_mut.new ≡ set (blanks 256) c y =
+              sym w.deref_mut.ensures.after ∙ w.end-value ∙ ap (λ l. set l c y) (w.deref_mut.ensures.before ∙ blanked) in
+            let tree : forest w.borrow-deref_mut.new ≡ upd blank w.element-key.value (ins s empty) =
+              ap forest vec ∙ forest-set (blanks 256) c y ∙ ap (λ n. upd blank n y) w.c.is
+                ∙ ap (upd blank w.element-key.value) child in
+            way.value-is ∙ w.value-is ∙ ap (node false) tree ∙ ap (λ q. ins q empty) (sym d)
+        | inr w ↦
+            let end : drop i k ≡ [] = drop-end i k (omega (w.if-i-len.is, way.len.ensures.value)) in
+            way.value-is ∙ w.value-is ∙ ap (λ l. node true (forest l)) blanked ∙ ap (λ q. ins q empty) (sym end) ] in
+      got ∙ ap (ins (drop i k)) (sym way.in-Empty.is)
+  | inr way ↦
+      let e = way.in-Node.field-0 in
+      let cs = way.in-Node.field-1 in
+      let f = forest cs in
+      let got : out ≡ ins (drop i k) (node e f) = elim way.if-i-len-in-Node.branch [
+          inl w ↦
+            let c = w.c.result in
+            let b = w.element-key.value in
+            let x = w.element-value.value in
+            let y = w.insert_at-child-then-i-len.result in
+            let d : drop i k ≡ b ∷ s = drop_next k i w.element-key.is in
+            let found : get_elem? cs c ≡ Some x =
+              subst (λ l. get_elem? l c ≡ Some x) w.deref_mut-then-i-len.ensures.before w.element-value.is in
+            let there : at f b ≡ x = ap (at f) (sym w.c.is) ∙ at-forest cs c x found in
+            let child : y ≡ ins s (at f b) =
+              w.insert_at-child-then-i-len.ensures.is ∙ ap (ins s) (w.replace-old.ensures.value ∙ sym there) in
+            let one : w.borrow-deref_mut-then-i-len.new ≡ set cs c w.borrow-replace.new =
+              sym w.deref_mut-then-i-len.ensures.after ∙ w.end-value
+                ∙ ap (λ l. set l c w.borrow-replace.new) w.deref_mut-then-i-len.ensures.before in
+            let two : w.borrow-deref_mut-then-i-len-2.new ≡ set (set cs c w.borrow-replace.new) c y =
+              sym w.deref_mut-then-i-len-2.ensures.after ∙ w.end-value-2
+                ∙ ap (λ l. set l c y) (w.deref_mut-then-i-len-2.ensures.before ∙ one) in
+            let tree : forest w.borrow-deref_mut-then-i-len-2.new ≡ upd f b (ins s (at f b)) =
+              ap forest two ∙ set-back cs c w.borrow-replace.new y ∙ ap (λ n. upd f n y) w.c.is ∙ ap (upd f b) child in
+            way.value-is ∙ w.value-is ∙ ap (node e) tree ∙ ap (λ q. ins q (node e f)) (sym d)
+        | inr w ↦
+            let end : drop i k ≡ [] = drop-end i k (omega (w.if-i-len-in-Node.is, way.len-in-Node.ensures.value)) in
+            way.value-is ∙ w.value-is ∙ ap (λ q. ins q (node e f)) (sym end) ] in
+      got ∙ ap (ins (drop i k)) (sym way.in-Node.is) ]
+
+pub insert-returns-clause-well_formed {𝓁} : insert-returns-clause-well_formed-goal {𝓁}
+insert-returns-clause-well_formed known =
+  let t = known.args.tree in
+  let k = known.args.key.now in
+  let b : Bytes k = bytes-of k (λ i x g. known.ranges.key-items i x g) in
+  subst wf (sym known.insert_at.ensures.is) (ins-wf k t b known.requires.valid.0)
+
+pub insert-returns-clause-used {𝓁} : insert-returns-clause-used-goal {𝓁}
+insert-returns-clause-used known =
+  let t = known.args.tree in
+  let k = known.args.key.now in
+  let b : Bytes k = bytes-of k (λ i x g. known.ranges.key-items i x g) in
+  ap useless known.insert_at.ensures.is ∙ ins-useful k t b known.requires.valid.0
+
+pub insert-returns-clause-view {𝓁} : insert-returns-clause-view-goal {𝓁}
+insert-returns-clause-view known =
+  let t = known.args.tree in
+  let key = known.args.key.now in
+  let b : Bytes key = bytes-of key (λ i x g. known.ranges.key-items i x g) in
+  let w = known.requires.valid.0 in
+  let e : known.insert_at.result ≡ ins key t = known.insert_at.ensures.is in
+  λ k. ( (λ h. ins-member key t k b w (subst (λ u. contains k u ≡ true) e h))
+       , (λ way. subst (λ u. contains k u ≡ true) (sym e) (ins-has key t k b w way)) )

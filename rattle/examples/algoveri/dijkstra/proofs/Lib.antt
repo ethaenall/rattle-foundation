@@ -1,0 +1,171 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.dijkstra.specs use WG, has_edge
+from Rattle.dijkstra.crate.needs use dijkstra_shortest_paths-loop-k-preserved-goal, dijkstra_shortest_paths-loop-running-init-goal, dijkstra_shortest_paths-loop-i-init-goal, dijkstra_shortest_paths-overflow_add-nd-goal, dijkstra_shortest_paths-loop-i-preserved-goal, dijkstra_shortest_paths-loop-i-smaller-goal, dijkstra_shortest_paths-loop-running-preserved-goal, dijkstra_shortest_paths-loop-running-smaller-goal, dijkstra_shortest_paths-returns-clause-reached-goal, dijkstra_shortest_paths-returns-clause-unreached-goal
+from Rattle.dijkstra.crate.proofs.Model use AllIs, allis-snoc, St, Mid, Upd, High, Front, ct, ct-le, ct-set, ct-allfalse, init-st, mark-mid, step-mid, mid-st, final-ok
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from native.List use length-set, length-append
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub mod Walks
+pub mod Model
+
+pub row-ex : (g : List (List (ℕ × ℤ))) (u : ℕ) → u < length g → (row : List (ℕ × ℤ)) × (get_elem? g u ≡ Some row)
+row-ex [] u h = absurd (grind (h))
+row-ex (r ∷ rs) zero h = (r, refl)
+row-ex (r ∷ rs) (suc u) h = let ih = row-ex rs u (grind (h)) in (ih.0, grind (ih.1))
+
+pub dijkstra_shortest_paths-loop-k-preserved {𝓁} : dijkstra_shortest_paths-loop-k-preserved-goal {𝓁}
+dijkstra_shortest_paths-loop-k-preserved known =
+  let inv = known.loop-k.invariant in
+  ( grind (known.loop-k-test.is, known.k.is)
+  , inv.1
+  , grind (known.push.ensures.value, known.k.is, inv.2, length-append known.loop-k.dist [ None ])
+  , grind (known.push-2.ensures.value, known.k.is, inv.3, length-append known.loop-k.done [ false ])
+  , rw (known.push.ensures.value) (allis-snoc known.loop-k.dist None None inv.4 refl)
+  , rw (known.push-2.ensures.value) (allis-snoc known.loop-k.done false false inv.5 refl) )
+
+pub dijkstra_shortest_paths-loop-running-init {𝓁} : dijkstra_shortest_paths-loop-running-init-goal {𝓁}
+dijkstra_shortest_paths-loop-running-init known =
+  let inv = known.loop-k.invariant in
+  let eb : known.borrow-deref_mut.new ≡ set known.loop-k.dist known.args.start (Some (pos 0)) =
+    grind (known.deref_mut.ensures.after, known.deref_mut.ensures.before, known.end-value) in
+  let hn : known.loop-k.k ≡ known.len-n.result = grind (inv.0, known.loop-k-test.is) in
+  let sl : known.args.start < known.len-n.result = grind (known.requires.start_in, known.len-n.ensures.value) in
+  let st = init-st known.args.adj.now known.args.start known.len-n.result known.loop-k.dist known.loop-k.done
+             (grind (inv.2, hn)) (grind (inv.3, hn)) sl inv.4 inv.5 in
+  (inv.1, rw eb st, λ e. absurd (grind (e)))
+
+pub dijkstra_shortest_paths-loop-i-init {𝓁} : dijkstra_shortest_paths-loop-i-init-goal {𝓁}
+dijkstra_shortest_paths-loop-i-init known =
+  let inv = known.loop-j.invariant in
+  let fnd = inv.5 known.if-found.is in
+  let ed : known.borrow-deref_mut-then-found.new ≡ set known.loop-running.done known.loop-j.u true =
+    grind (known.deref_mut-then-found.ensures.after, known.deref_mut-then-found.ensures.before, known.end-value-2) in
+  let nj : known.len-n.result ≤ known.loop-j.j = grind (known.loop-j-test.is) in
+  let hi : High known.loop-running.dist known.loop-running.done known.loop-j.du = λ b y tb db.
+    fnd.3 b y (grind (at_bound known.loop-running.done b tb, inv.2.1, nj)) tb db in
+  let m = mark-mid known.args.adj.now known.args.start known.len-n.result known.loop-running.dist known.loop-running.done
+            known.loop-j.u known.loop-j.du inv.2 fnd.1 fnd.2 hi in
+  let ul : known.loop-j.u < length known.args.adj.now = grind (fnd.0, inv.1) in
+  let rx = row-ex known.args.adj.now known.loop-j.u ul in
+  ( inv.1, fnd.0, inv.3, (rx.0, rx.1, omega), rw ed m )
+
+pub dijkstra_shortest_paths-overflow_add-nd {𝓁} : dijkstra_shortest_paths-overflow_add-nd-goal {𝓁}
+dijkstra_shortest_paths-overflow_add-nd known =
+  let inv = known.loop-i.invariant in
+  let m = inv.4 in
+  let row = inv.3 in
+  let hrow2 : known.element-adj.value ≡ row.0 = grind (known.element-adj.is, row.1) in
+  let hel : get_elem? row.0 known.loop-i.i ≡ Some (known.element-value-3.value.0, known.element-value-3.value.1) =
+    grind (known.deref-v.ensures.value, known.element-value-3.is, hrow2) in
+  let he : has_edge known.args.adj.now known.loop-j.u known.element-value-3.value.0 known.element-value-3.value.1 = (row.0, row.1, known.loop-i.i, hel) in
+  let w0 = known.requires.nonneg known.loop-j.u known.element-value-3.value.0 known.element-value-3.value.1 he in
+  let w1 = known.requires.bounded.1 known.loop-j.u known.element-value-3.value.0 known.element-value-3.value.1 he in
+  let tl : ct known.borrow-deref_mut-then-found.new ≤ 100000 = grind (ct-le known.borrow-deref_mut-then-found.new, m.1, inv.0, known.requires.bounded.0) in
+  grind (m.10, m.11, w0, w1.1, tl)
+
+pub dijkstra_shortest_paths-loop-i-preserved {𝓁} : dijkstra_shortest_paths-loop-i-preserved-goal {𝓁}
+dijkstra_shortest_paths-loop-i-preserved known =
+  let inv = known.loop-i.invariant in
+  let m = inv.4 in
+  let row = inv.3 in
+  let v = known.element-value-3.value.0 in
+  let w = known.element-value-3.value.1 in
+  let hrow2 : known.element-adj.value ≡ row.0 = grind (known.element-adj.is, row.1) in
+  let hel : get_elem? row.0 known.loop-i.i ≡ Some (v, w) = grind (known.deref-v.ensures.value, known.element-value-3.is, hrow2) in
+  let hnx : get_elem? known.loop-i.dist v ≡ Some known.element-value-4.value = grind (known.deref-then-found.ensures.value, known.element-value-4.is) in
+  let vn : v < known.len-n.result = grind (known.requires.wf.0 known.loop-j.u row.0 row.1 known.loop-i.i (v, w) hel, inv.0) in
+  let up : Upd known.loop-i.dist known.if-better.dist v (known.loop-j.du +ℤ w) = elim known.if-better.branch [
+      inl brt ↦
+        let ed : known.if-better.dist ≡ set known.loop-i.dist v (Some (known.loop-j.du +ℤ w)) =
+          grind (brt.dist-is, brt.deref_mut-then-better.ensures.before, brt.deref_mut-then-better.ensures.after, brt.end-value-3, known.nd.is) in
+        elim known.match-deref-then-found.branch [
+          inl nn ↦ inr (inl (grind (hnx, nn.in-None-deref.is)), ed)
+        | inr sm ↦ inr (inr (sm.in-Some-deref.field-0, grind (hnx, sm.in-Some-deref.is), grind (sm.better.is, sm.better-is, brt.if-better.is, known.nd.is)), ed) ]
+    | inr brf ↦
+        elim known.match-deref-then-found.branch [
+          inl nn ↦ absurd (grind (nn.better-is, brf.if-better.is))
+        | inr sm ↦ inl (sm.in-Some-deref.field-0, grind (hnx, sm.in-Some-deref.is), grind (sm.better.is, sm.better-is, brf.if-better.is, known.nd.is), brf.dist-is) ] ] in
+  let st = step-mid known.args.adj.now known.requires.wf known.requires.nonneg known.requires.bounded known.args.start known.len-n.result
+             known.loop-j.u known.loop-j.du known.loop-i.i known.loop-i.dist known.if-better.dist known.borrow-deref_mut-then-found.new v w row.0 row.1 hel vn m up in
+  ( inv.0, inv.1, inv.2
+  , (row.0, row.1, grind (known.i.is, known.loop-i-test.is, hrow2, known.len.ensures.value))
+  , rw known.i.is st )
+
+pub dijkstra_shortest_paths-loop-i-smaller {𝓁} : dijkstra_shortest_paths-loop-i-smaller-goal {𝓁}
+dijkstra_shortest_paths-loop-i-smaller known =
+  let inv = known.loop-i.invariant in
+  let row = inv.3 in
+  let hrow2 : known.element-adj.value ≡ row.0 = grind (known.element-adj.is, row.1) in
+  let lt : known.loop-i.i < length row.0 = grind (known.loop-i-test.is, hrow2, known.len.ensures.value) in
+  let ul : known.loop-j.u < length known.args.adj.now = grind (inv.1, inv.0) in
+  let go : get_or known.args.adj.now known.loop-j.u [] ≡ row.0 = grind (get_elem?-eq-get_or known.args.adj.now [] ul, row.1) in
+  grind (go, lt, known.i.is)
+
+pub dijkstra_shortest_paths-loop-running-preserved {𝓁} : dijkstra_shortest_paths-loop-running-preserved-goal {𝓁}
+dijkstra_shortest_paths-loop-running-preserved known =
+  let inv = known.loop-j.invariant in
+  elim known.if-found.branch [
+    inl bt ↦
+      let ii = bt.loop-i.invariant in
+      let row = ii.3 in
+      let hrow2 : bt.element-adj.value ≡ row.0 = grind (bt.element-adj.is, row.1) in
+      let li : length row.0 ≤ bt.loop-i.i = grind (bt.loop-i-test.is, bt.len.ensures.value, hrow2) in
+      let st = mid-st known.args.adj.now known.args.start known.len-n.result known.loop-j.u known.loop-j.du bt.loop-i.i
+                 bt.loop-i.dist bt.borrow-deref_mut-then-found.new row.0 row.1 li ii.4 in
+      ( inv.1
+      , rw bt.dist-is (rw bt.done-is st)
+      , λ e. absurd (grind (e, bt.running-is, inv.3)) )
+  | inr bf ↦
+      let nj : known.len-n.result ≤ known.loop-j.j = grind (known.loop-j-test.is) in
+      ( inv.1
+      , rw bf.dist-is (rw bf.done-is inv.2)
+      , λ _. rw bf.dist-is (rw bf.done-is (λ b y tb db.
+          inv.4 bf.if-found.is b y (grind (at_bound known.loop-running.done b tb, inv.2.1, nj)) tb db)) ) ]
+
+pub dijkstra_shortest_paths-loop-running-smaller {𝓁} : dijkstra_shortest_paths-loop-running-smaller-goal {𝓁}
+dijkstra_shortest_paths-loop-running-smaller known =
+  let inv = known.loop-j.invariant in
+  elim known.if-found.branch [
+    inl bt ↦
+      let fnd = inv.5 bt.if-found.is in
+      let ed : bt.borrow-deref_mut-then-found.new ≡ set known.loop-running.done known.loop-j.u true =
+        grind (bt.deref_mut-then-found.ensures.after, bt.deref_mut-then-found.ensures.before, bt.end-value-2) in
+      let c1 : ct known.if-found.done ≡ ct known.loop-running.done + 1 = grind (bt.done-is, ed, ct-set known.loop-running.done known.loop-j.u fnd.1) in
+      let l1 : length known.if-found.done ≡ length known.loop-running.done = grind (bt.done-is, ed, length-set known.loop-running.done known.loop-j.u true) in
+      let er : known.if-found.running ≡ known.loop-running.running = bt.running-is in
+      grind (c1, l1, er, ct-le known.if-found.done)
+  | inr bf ↦
+      grind (bf.done-is, bf.running-is, inv.3) ]
+
+pub dijkstra_shortest_paths-returns-clause-reached {𝓁} : dijkstra_shortest_paths-returns-clause-reached-goal {𝓁}
+dijkstra_shortest_paths-returns-clause-reached known =
+  let inv = known.loop-running.invariant in
+  let fr = inv.2 known.loop-running-test.is in
+  let sl : known.args.start < known.len-n.result = grind (known.requires.start_in, known.len-n.ensures.value) in
+  let fo = final-ok known.args.adj.now known.requires.wf known.args.start known.len-n.result sl known.loop-running.dist known.loop-running.done inv.1 fr in
+  λ v lt d h. fo.0 v lt d h
+
+pub dijkstra_shortest_paths-returns-clause-unreached {𝓁} : dijkstra_shortest_paths-returns-clause-unreached-goal {𝓁}
+dijkstra_shortest_paths-returns-clause-unreached known =
+  let inv = known.loop-running.invariant in
+  let fr = inv.2 known.loop-running-test.is in
+  let sl : known.args.start < known.len-n.result = grind (known.requires.start_in, known.len-n.ensures.value) in
+  let fo = final-ok known.args.adj.now known.requires.wf known.args.start known.len-n.result sl known.loop-running.dist known.loop-running.done inv.1 fr in
+  λ v lt h p pf. fo.1 v lt h p pf

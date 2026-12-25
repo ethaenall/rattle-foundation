@@ -35,7 +35,9 @@ pub expand-update-allowed : needs.expand-update-allowed-goal
 expand-update-allowed known bad =
     let same-mac : known.clone-mac.result ≡ known.new-base.result =
       known.clone-mac.ensures.value.1 (λ _ _ fields. fields.1 (all_equal same)) in
-    let holds0 = subst (λ m. Holds m.inner.state m.inner.buf m.inner.len m.outer_pad known.args.prk.now []) (sym same-mac)
+    let holds0 = subst
+      (λ m. Holds m.inner.state m.inner.buf m.inner.len m.outer.state m.outer.buf m.outer.len known.args.prk.now [])
+      (sym same-mac)
       known.new-base.ensures.value in
     let piece : length known.checked_subslice.result.now ≤ 32 =
       rw known.checked_subslice.ensures.picks
@@ -47,7 +49,9 @@ pub expand-update-2-allowed : needs.expand-update-2-allowed-goal
 expand-update-2-allowed known bad =
     let same-mac : known.clone-mac.result ≡ known.new-base.result =
       known.clone-mac.ensures.value.1 (λ _ _ fields. fields.1 (all_equal same)) in
-    let holds0 = subst (λ m. Holds m.inner.state m.inner.buf m.inner.len m.outer_pad known.args.prk.now []) (sym same-mac)
+    let holds0 = subst
+      (λ m. Holds m.inner.state m.inner.buf m.inner.len m.outer.state m.outer.buf m.outer.len known.args.prk.now [])
+      (sym same-mac)
       known.new-base.ensures.value in
     let piece : length known.checked_subslice.result.now ≤ 32 =
       rw known.checked_subslice.ensures.picks
@@ -63,7 +67,9 @@ pub expand-update-3-allowed : needs.expand-update-3-allowed-goal
 expand-update-3-allowed known bad =
     let same-mac : known.clone-mac.result ≡ known.new-base.result =
       known.clone-mac.ensures.value.1 (λ _ _ fields. fields.1 (all_equal same)) in
-    let holds0 = subst (λ m. Holds m.inner.state m.inner.buf m.inner.len m.outer_pad known.args.prk.now []) (sym same-mac)
+    let holds0 = subst
+      (λ m. Holds m.inner.state m.inner.buf m.inner.len m.outer.state m.outer.buf m.outer.len known.args.prk.now [])
+      (sym same-mac)
       known.new-base.ensures.value in
     let piece : length known.checked_subslice.result.now ≤ 32 =
       rw known.checked_subslice.ensures.picks
@@ -81,7 +87,9 @@ pub expand-finish-previous-allowed : needs.expand-finish-previous-allowed-goal
 expand-finish-previous-allowed known long =
     let same-mac : known.clone-mac.result ≡ known.new-base.result =
       known.clone-mac.ensures.value.1 (λ _ _ fields. fields.1 (all_equal same)) in
-    let holds0 = subst (λ m. Holds m.inner.state m.inner.buf m.inner.len m.outer_pad known.args.prk.now []) (sym same-mac)
+    let holds0 = subst
+      (λ m. Holds m.inner.state m.inner.buf m.inner.len m.outer.state m.outer.buf m.outer.len known.args.prk.now [])
+      (sym same-mac)
       known.new-base.ensures.value in
     let piece : length known.checked_subslice.result.now ≤ 32 =
       rw known.checked_subslice.ensures.picks

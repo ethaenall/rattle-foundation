@@ -1,0 +1,89 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Defs
+pub mod Lemmas
+from Rattle.common.specs use is_permutation
+from Rattle.common.specs.Lemmas.Perm use identity-permutation, perm-swap
+from Rattle.insertion_sort.crate.proofs.Defs use Sorted, Insert
+from Rattle.insertion_sort.crate.proofs.Lemmas use start, swapped, placed, neighbor
+from native.List use length-set
+from Rattle.insertion_sort.crate.needs use insertion_sort-loop-i-init-goal, insertion_sort-loop-j-preserved-goal, insertion_sort-loop-i-preserved-goal, insertion_sort-returns-clause-sorted-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub insertion_sort-loop-i-init {𝓁} : insertion_sort-loop-i-init-goal {𝓁}
+insertion_sort-loop-i-init known =
+  ( grind
+  , refl
+  , identity-permutation known.args.v.old
+  , (λ k m km m1 a b ha hb. absurd (grind (km, m1))) )
+
+pub insertion_sort-loop-j-preserved {𝓁} : insertion_sort-loop-j-preserved-goal {𝓁}
+insertion_sort-loop-j-preserved known =
+  let inv = known.loop-j.invariant in
+  let cur = known.loop-j.v in
+  let j = known.loop-j.j in
+  let i = known.loop-i.i in
+  let jj = j - 1 in
+  let sw = known.swap.ensures.value in
+  let next : jj + 1 ≡ j = grind (known.if-j-gt0.is) in
+  let x = sw.0 in
+  let y = sw.1 in
+  let hx : get_elem? cur jj ≡ Some x = sw.2 in
+  let hy : get_elem? cur (jj + 1) ≡ Some y = ap (λ t. get_elem? cur t) next ∙ sw.3 in
+  let lt : y <ℤ x =
+    let a : known.element-v.value ≡ x = cc (known.element-v.is, hx) in
+    let b : known.element-v-2.value ≡ y = cc (known.element-v-2.is, sw.3) in
+    grind (a, b, known.if-v-v.is) in
+  let out = set (set cur jj y) (jj + 1) x in
+  let new-is : known.borrow-swap.new ≡ out = sw.4 ∙ ap (λ t. set (set cur jj y) t x) (sym next) in
+  let ins = swapped cur i j jj x y inv.4 (grind (known.if-j-gt0.is)) inv.0 next hx hy lt in
+  let perm = perm-swap known.args.v.old cur jj x y (grind (next, inv.0, inv.1)) hx hy inv.3 in
+  let jres : known.j.result ≡ jj = known.j.is in
+  ( grind (jres, inv.0)
+  , grind (inv.1, new-is, length-set)
+  , grind (inv.2, new-is, length-set)
+  , subst (λ l. is_permutation known.args.v.old l) (sym new-is) perm
+  , subst (λ l. Insert l i known.j.result) (sym new-is) (subst (λ t. Insert out i t) (sym jres) ins) )
+
+pub insertion_sort-loop-i-preserved {𝓁} : insertion_sort-loop-i-preserved-goal {𝓁}
+insertion_sort-loop-i-preserved known =
+  let inv = known.loop-j.invariant in
+  let cur = known.loop-j.v in
+  let j = known.loop-j.j in
+  let i = known.loop-i.i in
+  let left : (k : ℕ) → k < j → (a b : ℤ) → get_elem? cur k ≡ Some a → get_elem? cur j ≡ Some b → a ≤ℤ b =
+    elim known.not-then-j-gt0.branch [
+      inl way ↦ λ k kj a b ha hb. absurd (grind (kj, way.if-j-gt0.is))
+    | inr way ↦
+        neighbor cur i j (j - 1) way.element-v.value way.element-v-2.value inv.4 inv.0
+          (grind (way.if-j-gt0.is)) way.element-v.is way.element-v-2.is way.if-v-v.is ] in
+  let sorted = placed cur i j inv.4 inv.0 inv.1 left in
+  let nx : known.i.result ≡ i + 1 = known.i.is in
+  ( grind (nx)
+  , inv.2
+  , inv.3
+  , subst (λ t. Sorted cur t) (sym nx) sorted )
+
+pub insertion_sort-returns-clause-sorted {𝓁} : insertion_sort-returns-clause-sorted-goal {𝓁}
+insertion_sort-returns-clause-sorted known a b ab x y hx hy =
+  let cur = known.loop-i.v in
+  let hy' : get_elem? cur b ≡ Some y = ap (λ l. get_elem? l b) (sym known.end-v) ∙ hy in
+  let bl : b < length cur = at_bound cur b hy' in
+  known.loop-i.invariant.3 a b ab (grind (bl, known.loop-i-test.is, known.len.ensures.value)) x y
+    (ap (λ l. get_elem? l a) (sym known.end-v) ∙ hx) hy'

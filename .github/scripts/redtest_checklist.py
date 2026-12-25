@@ -15,6 +15,7 @@ The schema is skills/redtest/references/checklist-contract.yaml.
 
 import collections
 import fnmatch
+import functools
 import pathlib
 import re
 import subprocess
@@ -132,8 +133,14 @@ def patched():
 PATCHED = patched()
 
 
+@functools.lru_cache(maxsize=1)
+def any_of(patterns):
+    """One pattern for all of FORK-CHANGES.yaml's: trying a thousand of them for each vendored file takes seconds."""
+    return re.compile("|".join(fnmatch.translate(pattern) for pattern in patterns) or r"(?!)")
+
+
 def is_patched(path):
-    return any(fnmatch.fnmatchcase(path, pattern) for pattern in PATCHED)
+    return any_of(tuple(PATCHED)).match(path) is not None
 
 
 def classify(path):

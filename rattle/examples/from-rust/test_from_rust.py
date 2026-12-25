@@ -8,7 +8,7 @@ the Rattle library are short, and the page says what the example cannot say. The
 tools, on Linux, when $RATTLE_COMPILER names an unpacked compiler package that has a `prove/` folder, and
 `cargo`, `rustc` and a C compiler are in PATH:
 
-  * `cargo rattle prove` proves the library, and refuses a parser that reads past the end,
+  * `cargo rattle prove` proves the library, and refuses a parser that reads past the end or that finds no frame,
   * `cargo run` builds the Rattle library as a shared object, links the Rust program to it and prints what
     the file `output` says,
   * a Rattle panic ends the Rust process with SIGILL, and runs none of its destructors,
@@ -129,6 +129,17 @@ class Tools(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertNotIn("Proved `frames`", done.stdout + done.stderr)
         self.assertIn("goal", done.stdout + done.stderr)
+
+    def test_2_a_parser_that_finds_no_frame_is_refused(self):
+        folder = self.copy("nothing") / "frames"
+        source = folder / "src/lib.rt"
+        text = read(source)
+        self.assertEqual(text.count("    size\n}"), 1)
+        source.write_text(text.replace("    size\n}", "    0\n}"), encoding="utf-8")
+        done = self.run_in(folder, "cargo-rattle", "prove", check=False)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertNotIn("Proved `frames`", done.stdout + done.stderr)
+        self.assertIn("whole", done.stdout + done.stderr)
 
     def test_3_cargo_run_prints_what_the_page_says(self):
         folder = self.copy("run")

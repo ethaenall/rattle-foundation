@@ -42,6 +42,14 @@ mkdir -p "$RATTLE_STEP_CACHE"; echo leftover > "$RATTLE_STEP_CACHE/planted"
 rm -f "$t/saw"; bash "$here/step_cache.sh" "$t/tool" ok
 check "a leftover of a killed step is not seen by the next" [ ! -e "$t/saw" ]
 
+# an old cache that cannot be removed: the step must not run beside it
+mkdir -p "$t/no" "$RATTLE_STEP_CACHE"; echo old > "$RATTLE_STEP_CACHE/planted"
+printf '#!/bin/sh\nexit 1\n' > "$t/no/rm"; chmod +x "$t/no/rm"
+rm -f "$t/saw"; PATH=$t/no:$PATH bash "$here/step_cache.sh" "$t/tool" ok 2> /dev/null; code=$?
+check "a cache that stays fails the step" [ $code = 1 ]
+check "no step runs beside a cache that stays" [ ! -e "$t/saw" ]
+rm -rf "$RATTLE_STEP_CACHE"
+
 # the argument words arrive as they are
 printf '#!/bin/bash\nprintf "%%s|" "$@" > "$T_SAW"\n' > "$t/echo"; chmod +x "$t/echo"
 bash "$here/step_cache.sh" "$t/echo" "a b" --output 'x y.theorem'

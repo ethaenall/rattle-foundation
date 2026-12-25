@@ -662,7 +662,7 @@ fn note_processor(verdict: &prover::Verdict) -> Result<(), String> {
         return Ok(());
     }
     disk::note(
-        "this verdict is for `--processor x86-64-v4+vbmi2+vnni+vpopcntdq`, which needs VBMI too, and says nothing of others",
+        "this verdict is for `--processor x86-64-v4+vbmi2+vnni+vpopcntdq`, which needs VBMI and IFMA too, and says nothing of others",
     )
 }
 

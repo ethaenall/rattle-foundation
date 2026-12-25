@@ -1,0 +1,65 @@
+# One proved Rattle function called from an ordinary Cargo project:
+# rattle/examples/from-rust. This workflow downloads the published Rattle of the
+# preview release, checks the archive against the sha256 pinned below in this
+# file, and runs the commands that rattle/docs/RUST.md shows.
+name: rust-example
+
+on:
+  pull_request:
+    paths:
+      - "rattle/examples/from-rust/**"
+      - "rattle/docs/RUST.md"
+      - ".github/workflows/rust-example.yml"
+  push:
+    branches: [main]
+    paths:
+      - "rattle/examples/from-rust/**"
+      - "rattle/docs/RUST.md"
+      - ".github/workflows/rust-example.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: rust-example-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  run:
+    name: rust example
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No rust-key: this job builds nothing in antt/, so it needs neither
+      # that toolchain pin nor its cache; the example uses the runner's cargo.
+      - name: Download the published Rattle, check it, and unpack it
+        shell: bash
+        env:
+          TAG: v0.1.0-preview.3
+          FILE: rattle-x86_64-linux.tar.xz
+          # The archive's sha256, as in the release's SHA256SUMS when this was
+          # written. Pinned here, in the repository, so replacing both the
+          # archive and SHA256SUMS under the tag cannot pass unnoticed.
+          SHA256: 4da9a5f0d677e3e6c56fc35fc55dec74e419c25be3ac5f7b04e38fb0ba0eff5c
+        run: |
+          base="https://github.com/rattle-foundation/rattle/releases/download/$TAG"
+          curl -fsSLO "$base/$FILE"
+          echo "$SHA256  $FILE" | sha256sum -c -
+          tar -xf "$FILE" -C "$RUNNER_TEMP"
+      - name: Prove the Rattle function
+        shell: bash
+        working-directory: rattle/examples/from-rust/frames
+        run: |
+          PATH="$RUNNER_TEMP/rattle-x86_64-linux:$PATH" cargo-rattle prove
+      - name: Run the Rust program and compare what it prints
+        shell: bash
+        working-directory: rattle/examples/from-rust
+        run: |
+          # `shell: bash` runs this step with `-eo pipefail`, so a failing
+          # `cargo run` fails the job although its output goes into diff.
+          PATH="$RUNNER_TEMP/rattle-x86_64-linux:$PATH" cargo run | diff output -

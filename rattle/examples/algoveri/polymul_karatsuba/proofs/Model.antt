@@ -1,0 +1,470 @@
+from Rattle.common.specs.Lemmas.Shared use get-gor, get-past, gor-snoc, ltn, ltn-0, ltn-1, nat-mul-le, one-part, parts-bound
+from Rattle.polymul_karatsuba.specs use conv, coeff, coeffs_bounded, two, is_power_of_2, bounded, sm, shift, pr, fn, part
+from Rattle.polymul_karatsuba.specs use coeffs_bounded
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+from Rattle.core.specs.Lemmas.Numbers.Integers.Ring use +ℤ_comm, +ℤ_assoc, zero-+ℤ, +ℤ-zero, zero-*ℤ, *ℤ-zero, *ℤ-+ℤ, *ℤ_comm
+from RattleIntegers.Integer use positive_part, negative_part, negsuc
+from RattleIntegers.Proofs.Integer use positive_part-mul, negative_part-mul
+
+-- sums
+pub sm-ext : (f g : ℕ → ℤ) (n : ℕ) → ((i : ℕ) → i < n → f i ≡ g i) → sm f n ≡ sm g n
+sm-ext f g zero h = refl
+sm-ext f g (suc n) h =
+  ap (λ z. z +ℤ sm f n) (h n (omega)) ∙ ap (λ z. g n +ℤ z) (sm-ext f g n (λ i lt. h i (omega only lt)))
+
+pub swap4 : (a b c d : ℤ) → (a +ℤ b) +ℤ (c +ℤ d) ≡ (a +ℤ c) +ℤ (b +ℤ d)
+swap4 a b c d =
+  +ℤ_assoc a b (c +ℤ d)
+    ∙ ap (λ z. a +ℤ z) (sym (+ℤ_assoc b c d) ∙ ap (λ z. z +ℤ d) (+ℤ_comm b c) ∙ +ℤ_assoc c b d)
+    ∙ sym (+ℤ_assoc a c (b +ℤ d))
+
+pub sm-add : (f g : ℕ → ℤ) (n : ℕ) → sm (λ i. f i +ℤ g i) n ≡ sm f n +ℤ sm g n
+sm-add f g zero = sym (zero-+ℤ (pos 0))
+sm-add f g (suc n) =
+  ap (λ z. (f n +ℤ g n) +ℤ z) (sm-add f g n) ∙ swap4 (f n) (g n) (sm f n) (sm g n)
+
+pub sm-zero : (f : ℕ → ℤ) (n : ℕ) → ((i : ℕ) → i < n → f i ≡ pos 0) → sm f n ≡ pos 0
+sm-zero f zero h = refl
+sm-zero f (suc n) h =
+  ap (λ z. z +ℤ sm f n) (h n (omega)) ∙ zero-+ℤ (sm f n) ∙ sm-zero f n (λ i lt. h i (omega only lt))
+
+pub sm-split : (f : ℕ → ℤ) (p q : ℕ) → sm f (p + q) ≡ sm f p +ℤ sm (λ i. f (p + i)) q
+sm-split f p zero =
+  let e : p + 0 ≡ p = omega in
+  ap (sm f) e ∙ sym (+ℤ-zero (sm f p))
+sm-split f p (suc q) =
+  let e : p + suc q ≡ suc (p + q) = omega in
+  let t = sm (λ i. f (p + i)) q in
+  ap (sm f) e ∙ ap (λ z. f (p + q) +ℤ z) (sm-split f p q)
+    ∙ sym (+ℤ_assoc (f (p + q)) (sm f p) t)
+    ∙ ap (λ z. z +ℤ t) (+ℤ_comm (f (p + q)) (sm f p))
+    ∙ +ℤ_assoc (sm f p) (f (p + q)) t
+
+pub sm-extend : (f : ℕ → ℤ) (p d : ℕ) → ((i : ℕ) → p ≤ i → f i ≡ pos 0) → sm f (p + d) ≡ sm f p
+sm-extend f p d h =
+  sm-split f p d ∙ ap (λ z. sm f p +ℤ z) (sm-zero (λ i. f (p + i)) d (λ i lt. h (p + i) (omega))) ∙ +ℤ-zero (sm f p)
+
+-- shifts
+pub shift-zero-fn : (s : ℕ) (g : ℕ → ℤ) (k : ℕ) → ((j : ℕ) → g j ≡ pos 0) → shift s g k ≡ pos 0
+shift-zero-fn zero g k h = h k
+shift-zero-fn (suc s) g zero h = refl
+shift-zero-fn (suc s) g (suc k) h = shift-zero-fn s g k h
+
+pub shift-ext : (s : ℕ) (f g : ℕ → ℤ) (k : ℕ) → ((j : ℕ) → f j ≡ g j) → shift s f k ≡ shift s g k
+shift-ext zero f g k h = h k
+shift-ext (suc s) f g zero h = refl
+shift-ext (suc s) f g (suc k) h = shift-ext s f g k h
+
+pub shift-add : (s : ℕ) (f g : ℕ → ℤ) (k : ℕ) → shift s (λ j. f j +ℤ g j) k ≡ shift s f k +ℤ shift s g k
+shift-add zero f g k = refl
+shift-add (suc s) f g zero = sym (zero-+ℤ (pos 0))
+shift-add (suc s) f g (suc k) = shift-add s f g k
+
+pub shift-shift : (s t : ℕ) (g : ℕ → ℤ) (k : ℕ) → shift s (shift t g) k ≡ shift (s + t) g k
+shift-shift zero t g k =
+  let e : 0 + t ≡ t = omega in
+  ap (λ z. shift z g k) (sym e)
+shift-shift (suc s) t g zero =
+  let e : suc s + t ≡ suc (s + t) = omega in
+  ap (λ z. shift z g 0) (sym e)
+shift-shift (suc s) t g (suc k) =
+  let e : suc s + t ≡ suc (s + t) = omega in
+  shift-shift s t g k ∙ ap (λ z. shift z g (suc k)) (sym e)
+
+pub mul-shift : (s : ℕ) (x : ℤ) (g : ℕ → ℤ) (k : ℕ) → x *ℤ shift s g k ≡ shift s (λ j. x *ℤ g j) k
+mul-shift zero x g k = refl
+mul-shift (suc s) x g zero = *ℤ-zero x
+mul-shift (suc s) x g (suc k) = mul-shift s x g k
+
+pub sm-shift : (s : ℕ) (F : ℕ → ℕ → ℤ) (n k : ℕ) → sm (λ i. shift s (F i) k) n ≡ shift s (λ j. sm (λ i. F i j) n) k
+sm-shift s F zero k = sym (shift-zero-fn s (λ j. pos 0) k (λ j. refl))
+sm-shift s F (suc n) k =
+  ap (λ z. shift s (F n) k +ℤ z) (sm-shift s F n k) ∙ sym (shift-add s (F n) (λ j. sm (λ i. F i j) n) k)
+
+pub shift-lt : (s : ℕ) (g : ℕ → ℤ) (k : ℕ) → k < s → shift s g k ≡ pos 0
+shift-lt zero g k h = absurd (omega only h)
+shift-lt (suc s) g zero h = refl
+shift-lt (suc s) g (suc k) h = shift-lt s g k (omega only h)
+
+pub shift-ge : (s : ℕ) (g : ℕ → ℤ) (m : ℕ) → shift s g (s + m) ≡ g m
+shift-ge zero g m =
+  let e : 0 + m ≡ m = omega in
+  ap g e
+shift-ge (suc s) g m =
+  let e : suc s + m ≡ suc (s + m) = omega in
+  ap (shift (suc s) g) e ∙ shift-ge s g m
+
+pub shift-past : (s : ℕ) (g : ℕ → ℤ) (k : ℕ) → s ≤ k → shift s g k ≡ g (k - s)
+shift-past s g k h =
+  let e : s + (k - s) ≡ k = omega only h in
+  ap (shift s g) (sym e) ∙ shift-ge s g (k - s)
+
+-- products
+pub pr-add-l : (x y g : ℕ → ℤ) (n k : ℕ) → pr (λ i. x i +ℤ y i) g n k ≡ pr x g n k +ℤ pr y g n k
+pr-add-l x y g n k =
+  sm-ext (λ i. (x i +ℤ y i) *ℤ shift i g k) (λ i. (x i *ℤ shift i g k) +ℤ (y i *ℤ shift i g k)) n
+      (λ i lt. *ℤ_comm (x i +ℤ y i) (shift i g k) ∙ *ℤ-+ℤ (shift i g k) (x i) (y i)
+        ∙ ap (λ z. z +ℤ (shift i g k *ℤ y i)) (*ℤ_comm (shift i g k) (x i))
+        ∙ ap (λ z. (x i *ℤ shift i g k) +ℤ z) (*ℤ_comm (shift i g k) (y i)))
+    ∙ sm-add (λ i. x i *ℤ shift i g k) (λ i. y i *ℤ shift i g k) n
+
+pub pr-add-r : (x f g : ℕ → ℤ) (n k : ℕ) → pr x (λ j. f j +ℤ g j) n k ≡ pr x f n k +ℤ pr x g n k
+pr-add-r x f g n k =
+  sm-ext (λ i. x i *ℤ shift i (λ j. f j +ℤ g j) k) (λ i. (x i *ℤ shift i f k) +ℤ (x i *ℤ shift i g k)) n
+      (λ i lt. ap (λ z. x i *ℤ z) (shift-add i f g k) ∙ *ℤ-+ℤ (x i) (shift i f k) (shift i g k))
+    ∙ sm-add (λ i. x i *ℤ shift i f k) (λ i. x i *ℤ shift i g k) n
+
+-- the terms from h + i on are the product moved up by h
+pub pr-moved : (x g : ℕ → ℤ) (h n k : ℕ) → sm (λ i. x i *ℤ shift (h + i) g k) n ≡ shift h (λ j. pr x g n j) k
+pr-moved x g h n k =
+  sm-ext (λ i. x i *ℤ shift (h + i) g k) (λ i. shift h (λ j. x i *ℤ shift i g j) k) n
+      (λ i lt. ap (λ z. x i *ℤ z) (sym (shift-shift h i g k)) ∙ mul-shift h (x i) (shift i g) k)
+    ∙ sm-shift h (λ i j. x i *ℤ shift i g j) n k
+
+abbrev pub Halves : (ℕ → ℤ) → (ℕ → ℤ) → (ℕ → ℤ) → ℕ → Type 0
+Halves a lo hi h = ((i : ℕ) → i < h → lo i ≡ a i) × ((i : ℕ) → h ≤ i → lo i ≡ pos 0)
+  × ((i : ℕ) → i < h → hi i ≡ a (h + i)) × ((i : ℕ) → h ≤ i → hi i ≡ pos 0)
+  × ((i : ℕ) → h + h ≤ i → a i ≡ pos 0)
+
+pub halves-sum : (b lo hi : ℕ → ℤ) (h : ℕ) → Halves b lo hi h → (j : ℕ) → b j ≡ lo j +ℤ shift h hi j
+halves-sum b lo hi h w j =
+  elim (same_or_not (ltn j h) 1) [
+    inl l ↦
+      let jl : j < h = ltn-1 j h l in
+      sym (w.0 j jl) ∙ sym (+ℤ-zero (lo j)) ∙ ap (λ z. lo j +ℤ z) (sym (shift-lt h hi j jl))
+  | inr nl ↦
+      let hj : h ≤ j = ltn-0 j h nl in
+      let s : shift h hi j ≡ hi (j - h) = shift-past h hi j hj in
+      let v : hi (j - h) ≡ b j = elim (same_or_not (ltn j (h + h)) 1) [
+          inl l2 ↦
+            let j2 : j < h + h = ltn-1 j (h + h) l2 in
+            let e : h + (j - h) ≡ j = omega only hj in
+            w.2 (j - h) (omega only (j2, hj)) ∙ ap b e
+        | inr n2 ↦
+            let j2 : h + h ≤ j = ltn-0 j (h + h) n2 in
+            w.3 (j - h) (omega only (j2)) ∙ sym (w.4 j j2) ] in
+      sym v ∙ sym s ∙ sym (zero-+ℤ (shift h hi j)) ∙ ap (λ z. z +ℤ shift h hi j) (sym (w.1 j hj)) ]
+
+pub shifted-halves : (b lo hi : ℕ → ℤ) (h : ℕ) → Halves b lo hi h → (i k : ℕ)
+    → shift i b k ≡ shift i lo k +ℤ shift (i + h) hi k
+shifted-halves b lo hi h w i k =
+  shift-ext i b (λ j. lo j +ℤ shift h hi j) k (halves-sum b lo hi h w)
+    ∙ shift-add i lo (shift h hi) k ∙ ap (λ z. shift i lo k +ℤ z) (shift-shift i h hi k)
+
+pub kara : (a b al ah bl bh : ℕ → ℤ) (h k : ℕ) → Halves a al ah h → Halves b bl bh h
+    → pr a b (h + h) k ≡ (pr al bl h k +ℤ shift h (λ j. pr al bh h j) k)
+        +ℤ (shift h (λ j. pr ah bl h j) k +ℤ shift (h + h) (λ j. pr ah bh h j) k)
+kara a b al ah bl bh h k wa wb =
+  let low : sm (λ i. a i *ℤ shift i b k) h ≡ pr al bl h k +ℤ shift h (λ j. pr al bh h j) k =
+    sm-ext (λ i. a i *ℤ shift i b k) (λ i. (al i *ℤ shift i bl k) +ℤ (al i *ℤ shift (h + i) bh k)) h
+        (λ i lt.
+          let c : i + h ≡ h + i = omega in
+          ap (λ z. z *ℤ shift i b k) (sym (wa.0 i lt))
+            ∙ ap (λ z. al i *ℤ z) (shifted-halves b bl bh h wb i k ∙ ap (λ z. shift i bl k +ℤ shift z bh k) c)
+            ∙ *ℤ-+ℤ (al i) (shift i bl k) (shift (h + i) bh k))
+      ∙ sm-add (λ i. al i *ℤ shift i bl k) (λ i. al i *ℤ shift (h + i) bh k) h
+      ∙ ap (λ z. pr al bl h k +ℤ z) (pr-moved al bh h h k) in
+  let high : sm (λ i. a (h + i) *ℤ shift (h + i) b k) h
+      ≡ shift h (λ j. pr ah bl h j) k +ℤ shift (h + h) (λ j. pr ah bh h j) k =
+    sm-ext (λ i. a (h + i) *ℤ shift (h + i) b k) (λ i. (ah i *ℤ shift (h + i) bl k) +ℤ (ah i *ℤ shift ((h + h) + i) bh k)) h
+        (λ i lt.
+          let c : (h + i) + h ≡ (h + h) + i = omega in
+          ap (λ z. z *ℤ shift (h + i) b k) (sym (wa.2 i lt))
+            ∙ ap (λ z. ah i *ℤ z) (shifted-halves b bl bh h wb (h + i) k ∙ ap (λ z. shift (h + i) bl k +ℤ shift z bh k) c)
+            ∙ *ℤ-+ℤ (ah i) (shift (h + i) bl k) (shift ((h + h) + i) bh k))
+      ∙ sm-add (λ i. ah i *ℤ shift (h + i) bl k) (λ i. ah i *ℤ shift ((h + h) + i) bh k) h
+      ∙ ap (λ z. z +ℤ sm (λ i. ah i *ℤ shift ((h + h) + i) bh k) h) (pr-moved ah bl h h k)
+      ∙ ap (λ z. shift h (λ j. pr ah bl h j) k +ℤ z) (pr-moved ah bh (h + h) h k) in
+  sm-split (λ i. a i *ℤ shift i b k) h h
+    ∙ ap (λ z. z +ℤ sm (λ i. a (h + i) *ℤ shift (h + i) b k) h) low
+    ∙ ap (λ z. (pr al bl h k +ℤ shift h (λ j. pr al bh h j) k) +ℤ z) high
+
+-- the middle product holds all four
+pub middle : (al ah bl bh sa sb : ℕ → ℤ) (h j : ℕ) → ((i : ℕ) → sa i ≡ al i +ℤ ah i) → ((i : ℕ) → sb i ≡ bl i +ℤ bh i)
+    → pr sa sb h j ≡ (pr al bl h j +ℤ pr al bh h j) +ℤ (pr ah bl h j +ℤ pr ah bh h j)
+middle al ah bl bh sa sb h j ea eb =
+  sm-ext (λ i. sa i *ℤ shift i sb j) (λ i. (al i +ℤ ah i) *ℤ shift i (λ t. bl t +ℤ bh t) j) h
+      (λ i lt. ap (λ z. z *ℤ shift i sb j) (ea i) ∙ ap (λ z. (al i +ℤ ah i) *ℤ z) (shift-ext i sb (λ t. bl t +ℤ bh t) j eb))
+    ∙ pr-add-l al ah (λ t. bl t +ℤ bh t) h j
+    ∙ ap (λ z. z +ℤ pr ah (λ t. bl t +ℤ bh t) h j) (pr-add-r al bl bh h j)
+    ∙ ap (λ z. (pr al bl h j +ℤ pr al bh h j) +ℤ z) (pr-add-r ah bl bh h j)
+
+pub cancel-mid : (p q r s : ℤ) → (((p +ℤ q) +ℤ (r +ℤ s)) -ℤ p) -ℤ s ≡ q +ℤ r
+cancel-mid p q r s = grind
+
+pub regroup : (p q r s : ℤ) → (p +ℤ q) +ℤ (r +ℤ s) ≡ (p +ℤ (q +ℤ r)) +ℤ s
+regroup p q r s =
+  +ℤ_assoc p q (r +ℤ s) ∙ ap (λ z. p +ℤ z) (sym (+ℤ_assoc q r s)) ∙ sym (+ℤ_assoc p (q +ℤ r) s)
+
+-- the value that one turn of the last loop adds up
+pub combine : (a b al ah bl bh sa sb : ℕ → ℤ) (h k : ℕ) → Halves a al ah h → Halves b bl bh h
+    → ((i : ℕ) → sa i ≡ al i +ℤ ah i) → ((i : ℕ) → sb i ≡ bl i +ℤ bh i)
+    → (pr al bl h k +ℤ shift h (λ j. (pr sa sb h j -ℤ pr al bl h j) -ℤ pr ah bh h j) k) +ℤ shift (h + h) (λ j. pr ah bh h j) k
+      ≡ pr a b (h + h) k
+combine a b al ah bl bh sa sb h k wa wb ea eb =
+  let mid : shift h (λ j. (pr sa sb h j -ℤ pr al bl h j) -ℤ pr ah bh h j) k
+      ≡ shift h (λ j. pr al bh h j) k +ℤ shift h (λ j. pr ah bl h j) k =
+    shift-ext h (λ j. (pr sa sb h j -ℤ pr al bl h j) -ℤ pr ah bh h j) (λ j. pr al bh h j +ℤ pr ah bl h j) k
+        (λ j. ap (λ z. (z -ℤ pr al bl h j) -ℤ pr ah bh h j) (middle al ah bl bh sa sb h j ea eb)
+          ∙ cancel-mid (pr al bl h j) (pr al bh h j) (pr ah bl h j) (pr ah bh h j))
+      ∙ shift-add h (λ j. pr al bh h j) (λ j. pr ah bl h j) k in
+  ap (λ z. (pr al bl h k +ℤ z) +ℤ shift (h + h) (λ j. pr ah bh h j) k) mid
+    ∙ sym (regroup (pr al bl h k) (shift h (λ j. pr al bh h j) k) (shift h (λ j. pr ah bl h j) k)
+        (shift (h + h) (λ j. pr ah bh h j) k))
+    ∙ sym (kara a b al ah bl bh h k wa wb)
+
+-- magnitudes
+pub sm-bound : (f : ℕ → ℤ) (M n : ℕ) → ((i : ℕ) → (positive_part (f i) ≤ M) × (negative_part (f i) ≤ M))
+    → (pos 0 -ℤ pos (n * M) ≤ℤ sm f n) × (sm f n ≤ℤ pos (n * M))
+sm-bound f M zero h =
+  let e : 0 * M ≡ 0 = grind in
+  (grind (e), grind (e))
+sm-bound f M (suc n) h =
+  let ih = sm-bound f M n h in
+  let hn = h n in
+  let z = one-part (f n) in
+  let t1 : pos 0 -ℤ pos M ≤ℤ f n = grind (hn.1, z) in
+  let t2 : f n ≤ℤ pos M = grind (hn.0, z) in
+  let e : suc n * M ≡ n * M + M = grind in
+  let lo : pos 0 -ℤ pos (suc n * M) ≤ℤ f n +ℤ sm f n = grind (ih.0, t1, e) in
+  let hi : f n +ℤ sm f n ≤ℤ pos (suc n * M) = grind (ih.1, t2, e) in
+  (lo, hi)
+
+pub shift-parts : (s : ℕ) (g : ℕ → ℤ) (B k : ℕ) → ((j : ℕ) → (positive_part (g j) ≤ B) × (negative_part (g j) ≤ B))
+    → (positive_part (shift s g k) ≤ B) × (negative_part (shift s g k) ≤ B)
+shift-parts zero g B k h = h k
+shift-parts (suc s) g B zero h = (omega, omega)
+shift-parts (suc s) g B (suc k) h = shift-parts s g B k h
+
+pub parts-of : (x : ℤ) (B : ℕ) → pos 0 -ℤ pos B ≤ℤ x → x ≤ℤ pos B → (positive_part x ≤ B) × (negative_part x ≤ B)
+parts-of x B lo hi =
+  let z = one-part x in
+  (grind (hi, z), grind (lo, z))
+
+pub pr-bound : (f g : ℕ → ℤ) (B n k : ℕ) → ((i : ℕ) → (positive_part (f i) ≤ B) × (negative_part (f i) ≤ B))
+    → ((i : ℕ) → (positive_part (g i) ≤ B) × (negative_part (g i) ≤ B))
+    → (pos 0 -ℤ pos (n * (B * B)) ≤ℤ pr f g n k) × (pr f g n k ≤ℤ pos (n * (B * B)))
+pr-bound f g B n k hf hg =
+  sm-bound (λ i. f i *ℤ shift i g k) (B * B) n
+    (λ i. let s = shift-parts i g B k hg in parts-bound (f i) (shift i g k) B (hf i).0 (hf i).1 s.0 s.1)
+
+-- powers of two
+pub two-pos : (e : ℕ) → 1 ≤ two e
+two-pos zero = omega
+two-pos (suc e) =
+  let ih = two-pos e in
+  let d : two (suc e) ≡ 2 * two e = refl in
+  omega only (ih, d)
+
+pub halve-at : (e n : ℕ) → n ≡ two e → 1 < n → (n ≡ (n / 2) + (n / 2)) × is_power_of_2 (n / 2)
+halve-at zero n q big =
+  let d : two zero ≡ 1 = refl in
+  absurd (omega only (q, d, big))
+halve-at (suc e) n q big =
+  let d : two (suc e) ≡ 2 * two e = refl in
+  let h : n / 2 ≡ two e = omega only (q, d) in
+  (omega only (q, d, h), (e, h))
+
+pub halve : (n : ℕ) → is_power_of_2 n → 1 < n → (n ≡ (n / 2) + (n / 2)) × is_power_of_2 (n / 2)
+halve n w big = halve-at w.0 n w.1 big
+
+-- the spec's coefficient
+pub conv-is-sm : (a b : List ℤ) (k c : ℕ) → c ≤ k + 1 → conv a b k c ≡ sm (λ i. fn a i *ℤ shift i (fn b) k) c
+conv-is-sm a b k zero h = refl
+conv-is-sm a b k (suc c) h =
+  let t : shift c (fn b) k ≡ fn b (k - c) = shift-past c (fn b) k (omega only h) in
+  ap (λ z. (fn a c *ℤ fn b (k - c)) +ℤ z) (conv-is-sm a b k c (omega only h))
+    ∙ ap (λ z. (fn a c *ℤ z) +ℤ sm (λ i. fn a i *ℤ shift i (fn b) k) c) (sym t)
+
+pub coeff-is-pr : (a b : List ℤ) (k : ℕ) → coeff a b k ≡ pr (fn a) (fn b) (length a) k
+coeff-is-pr a b k =
+  let t : ℕ → ℤ = λ i. fn a i *ℤ shift i (fn b) k in
+  let n = length a in
+  let past-k : (i : ℕ) → k + 1 ≤ i → t i ≡ pos 0 = λ i h.
+    ap (λ z. fn a i *ℤ z) (shift-lt i (fn b) k (omega only h)) ∙ *ℤ-zero (fn a i) in
+  let past-n : (i : ℕ) → n ≤ i → t i ≡ pos 0 = λ i h.
+    ap (λ z. z *ℤ shift i (fn b) k) (get-past a i h) ∙ zero-*ℤ (shift i (fn b) k) in
+  let c : n + (k + 1) ≡ (k + 1) + n = omega in
+  conv-is-sm a b k (k + 1) (omega) ∙ sym (sm-extend t (k + 1) n past-k) ∙ ap (sm t) (sym c) ∙ sm-extend t n (k + 1) past-n
+
+pub pow-pos : (n : ℕ) → is_power_of_2 n → 1 ≤ n
+pow-pos n w = omega only (two-pos w.0, w.1)
+
+pub shift-range : (s : ℕ) (g : ℕ → ℤ) (B k : ℕ) → ((j : ℕ) → (pos 0 -ℤ pos B ≤ℤ g j) × (g j ≤ℤ pos B))
+    → (pos 0 -ℤ pos B ≤ℤ shift s g k) × (shift s g k ≤ℤ pos B)
+shift-range zero g B k h = h k
+shift-range (suc s) g B zero h =
+  let lo : pos 0 -ℤ pos B ≤ℤ pos 0 = grind in
+  let up : pos 0 ≤ℤ pos B = omega in
+  (lo, up)
+shift-range (suc s) g B (suc k) h = shift-range s g B k h
+
+pub push-step : (old new : List ℤ) (v : ℤ) (f : ℕ → ℤ) (i : ℕ) → new ≡ old ++ [ v ] → length old ≡ i
+    → ((t : ℕ) → t < i → get_or old t (pos 0) ≡ f t) → v ≡ f i
+    → (t : ℕ) → t < i + 1 → get_or new t (pos 0) ≡ f t
+push-step old new v f i e len ih ev t tl =
+  ap (λ l. get_or l t (pos 0)) e ∙ elim (gor-snoc old v (pos 0) t (omega only (tl, len))) [
+      inl o ↦ o.1 ∙ ih t (omega only (o.0, len))
+    | inr n ↦ n.1 ∙ ev ∙ ap f (sym (n.0 ∙ len)) ]
+
+pub push-len : (old new : List ℤ) (v : ℤ) (i : ℕ) → new ≡ old ++ [ v ] → length old ≡ i → length new ≡ i + 1
+push-len old new v i e len = ap length e ∙ grind (length-append old [ v ], len)
+
+pub vec-bound : (v : List ℤ) (f : ℕ → ℤ) (h B : ℕ) → length v ≡ h → ((t : ℕ) → t < h → get_or v t (pos 0) ≡ f t)
+    → ((t : ℕ) → t < h → (pos 0 -ℤ pos B ≤ℤ f t) × (f t ≤ℤ pos B)) → bounded v B
+vec-bound v f h B len val b i =
+  elim (same_or_not (ltn i h) 1) [
+    inl l ↦
+      let il : i < h = ltn-1 i h l in
+      let e : f i ≡ get_or v i (pos 0) = sym (val i il) in
+      (subst (λ z. pos 0 -ℤ pos B ≤ℤ z) e (b i il).0, subst (λ z. z ≤ℤ pos B) e (b i il).1)
+  | inr nl ↦
+      let hi : length v ≤ i = omega only (ltn-0 i h nl, len) in
+      let e : pos 0 ≡ get_or v i (pos 0) = sym (get-past v i hi) in
+      let lo : pos 0 -ℤ pos B ≤ℤ pos 0 = grind in
+      let up : pos 0 ≤ℤ pos B = omega in
+      (subst (λ z. pos 0 -ℤ pos B ≤ℤ z) e lo, subst (λ z. z ≤ℤ pos B) e up) ]
+
+pub two-terms : (x y : ℤ) (B : ℕ) → pos 0 -ℤ pos B ≤ℤ x → x ≤ℤ pos B → pos 0 -ℤ pos B ≤ℤ y → y ≤ℤ pos B
+    → (pos 0 -ℤ pos (2 * B) ≤ℤ x +ℤ y) × (x +ℤ y ≤ℤ pos (2 * B))
+two-terms x y B a b c d =
+  let e : 2 * B ≡ B + B = omega in
+  (grind (a, c, e), grind (b, d, e))
+
+pub mk-halves : (a al ah : List ℤ) (h : ℕ) → length a ≡ h + h → length al ≡ h → length ah ≡ h
+    → ((t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t)
+    → ((t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t))
+    → Halves (fn a) (fn al) (fn ah) h
+mk-halves a al ah h na nl nh vl vh =
+  ( vl
+  , λ i hi. get-past al i (omega only (hi, nl))
+  , vh
+  , λ i hi. get-past ah i (omega only (hi, nh))
+  , λ i hi. get-past a i (omega only (hi, na)) )
+
+pub halves-add : (a al ah s : List ℤ) (h : ℕ) → length s ≡ h → Halves (fn a) (fn al) (fn ah) h
+    → ((t : ℕ) → t < h → get_or s t (pos 0) ≡ fn a t +ℤ fn a (h + t))
+    → (i : ℕ) → fn s i ≡ fn al i +ℤ fn ah i
+halves-add a al ah s h ns w vs i =
+  elim (same_or_not (ltn i h) 1) [
+    inl l ↦
+      let il : i < h = ltn-1 i h l in
+      vs i il ∙ ap (λ z. z +ℤ fn a (h + i)) (sym (w.0 i il)) ∙ ap (λ z. fn al i +ℤ z) (sym (w.2 i il))
+  | inr nl ↦
+      let hi : h ≤ i = ltn-0 i h nl in
+      get-past s i (omega only (hi, ns)) ∙ sym (zero-+ℤ (pos 0))
+        ∙ ap (λ z. z +ℤ pos 0) (sym (w.1 i hi)) ∙ ap (λ z. fn al i +ℤ z) (sym (w.3 i hi)) ]
+
+pub size-bound : (h B : ℕ) → 1 ≤ h → B * (h + h) ≤ 512000000 → h * (B * B) ≤ 65536000000000000
+size-bound h B hp fits =
+  let e1 : B * (h + h) ≡ (h * B) + (h * B) = grind in
+  let c : h * B ≤ 256000000 = omega only (fits, e1) in
+  let m = nat-mul-le 1 B h B hp (omega) in
+  let e2 : 1 * B ≡ B = omega in
+  let d : B ≤ 256000000 = omega only (m, e2, c) in
+  let q = nat-mul-le (h * B) B 256000000 256000000 c d in
+  let e3 : h * (B * B) ≡ (h * B) * B = grind in
+  let e4 : 256000000 * 256000000 ≡ 65536000000000000 = refl in
+  omega only (q, e3, e4)
+
+pub z-bound : (z al bl : List ℤ) (h B Q : ℕ) → length al ≡ h → bounded al B → bounded bl B
+    → ((k : ℕ) → get_or z k (pos 0) ≡ pr (fn al) (fn bl) (length al) k)
+    → h * (B * B) ≤ Q
+    → (j : ℕ) → (pos 0 -ℤ pos Q ≤ℤ fn z j) × (fn z j ≤ℤ pos Q)
+z-bound z al bl h B Q len ba bb val q j =
+  let p = pr-bound (fn al) (fn bl) B h j (λ i. parts-of (fn al i) B (ba i).0 (ba i).1) (λ i. parts-of (fn bl i) B (bb i).0 (bb i).1) in
+  let e : pr (fn al) (fn bl) h j ≡ fn z j = sym (val j ∙ ap (λ n. pr (fn al) (fn bl) n j) len) in
+  let lo : pos 0 -ℤ pos (h * (B * B)) ≤ℤ fn z j = subst (λ v. pos 0 -ℤ pos (h * (B * B)) ≤ℤ v) e p.0 in
+  let up : fn z j ≤ℤ pos (h * (B * B)) = subst (λ v. v ≤ℤ pos (h * (B * B))) e p.1 in
+  (grind (lo, q), grind (up, q))
+
+-- the bounds of the three recursive results
+pub three-bounds : (z0 z1 z2 al ah bl bh sa sb : List ℤ) (h B : ℕ) → 1 ≤ h → B * (h + h) ≤ 512000000
+    → length al ≡ h → length ah ≡ h → length sa ≡ h
+    → bounded al B → bounded ah B → bounded bl B → bounded bh B → bounded sa (2 * B) → bounded sb (2 * B)
+    → ((k : ℕ) → get_or z0 k (pos 0) ≡ pr (fn al) (fn bl) (length al) k)
+    → ((k : ℕ) → get_or z2 k (pos 0) ≡ pr (fn ah) (fn bh) (length ah) k)
+    → ((k : ℕ) → get_or z1 k (pos 0) ≡ pr (fn sa) (fn sb) (length sa) k)
+    → ((j : ℕ) → (pos 0 -ℤ pos 65536000000000000 ≤ℤ fn z0 j) × (fn z0 j ≤ℤ pos 65536000000000000))
+      × ((j : ℕ) → (pos 0 -ℤ pos 262144000000000000 ≤ℤ fn z1 j) × (fn z1 j ≤ℤ pos 262144000000000000))
+      × ((j : ℕ) → (pos 0 -ℤ pos 65536000000000000 ≤ℤ fn z2 j) × (fn z2 j ≤ℤ pos 65536000000000000))
+three-bounds z0 z1 z2 al ah bl bh sa sb h B hp fits la lh ls b1 b2 b3 b4 b5 b6 v0 v2 v1 =
+  let s = size-bound h B hp fits in
+  let e : h * ((2 * B) * (2 * B)) ≡ 4 * (h * (B * B)) = grind in
+  let s4 : h * ((2 * B) * (2 * B)) ≤ 262144000000000000 = omega only (s, e) in
+  ( z-bound z0 al bl h B 65536000000000000 la b1 b3 v0 s
+  , z-bound z1 sa sb h (2 * B) 262144000000000000 ls b5 b6 v1 s4
+  , z-bound z2 ah bh h B 65536000000000000 lh b2 b4 v2 s )
+
+pub part-zero-low : (s : ℕ) (g : ℕ → ℤ) (k : ℕ) → k < s → shift s g k ≡ pos 0
+part-zero-low s g k h = shift-lt s g k h
+
+pub past-three : (z0 z1 z2 : List ℤ) (m : ℕ) → length z0 ≤ m → length z1 ≤ m → length z2 ≤ m
+    → (fn z1 m -ℤ fn z0 m) -ℤ fn z2 m ≡ pos 0
+past-three z0 z1 z2 m a b c =
+  ap (λ z. (z -ℤ fn z0 m) -ℤ fn z2 m) (get-past z1 m b)
+    ∙ ap (λ z. (pos 0 -ℤ z) -ℤ fn z2 m) (get-past z0 m a)
+    ∙ ap (λ z. (pos 0 -ℤ pos 0) -ℤ z) (get-past z2 m c)
+    ∙ grind
+
+pub part-is-pr : (a b al ah bl bh sa sb z0 z1 z2 : List ℤ) (h k : ℕ)
+    → Halves (fn a) (fn al) (fn ah) h → Halves (fn b) (fn bl) (fn bh) h
+    → ((i : ℕ) → fn sa i ≡ fn al i +ℤ fn ah i) → ((i : ℕ) → fn sb i ≡ fn bl i +ℤ fn bh i)
+    → ((j : ℕ) → fn z0 j ≡ pr (fn al) (fn bl) h j) → ((j : ℕ) → fn z1 j ≡ pr (fn sa) (fn sb) h j)
+    → ((j : ℕ) → fn z2 j ≡ pr (fn ah) (fn bh) h j)
+    → part z0 z1 z2 h k ≡ pr (fn a) (fn b) (h + h) k
+part-is-pr a b al ah bl bh sa sb z0 z1 z2 h k wa wb ea eb v0 v1 v2 =
+  let m : shift h (λ j. (fn z1 j -ℤ fn z0 j) -ℤ fn z2 j) k
+      ≡ shift h (λ j. (pr (fn sa) (fn sb) h j -ℤ pr (fn al) (fn bl) h j) -ℤ pr (fn ah) (fn bh) h j) k =
+    shift-ext h (λ j. (fn z1 j -ℤ fn z0 j) -ℤ fn z2 j)
+      (λ j. (pr (fn sa) (fn sb) h j -ℤ pr (fn al) (fn bl) h j) -ℤ pr (fn ah) (fn bh) h j) k
+      (λ j. ap (λ z. (z -ℤ fn z0 j) -ℤ fn z2 j) (v1 j) ∙ ap (λ z. (pr (fn sa) (fn sb) h j -ℤ z) -ℤ fn z2 j) (v0 j)
+        ∙ ap (λ z. (pr (fn sa) (fn sb) h j -ℤ pr (fn al) (fn bl) h j) -ℤ z) (v2 j)) in
+  let t : shift (h + h) (fn z2) k ≡ shift (h + h) (λ j. pr (fn ah) (fn bh) h j) k =
+    shift-ext (h + h) (fn z2) (λ j. pr (fn ah) (fn bh) h j) k v2 in
+  ap (λ z. (z +ℤ shift h (λ j. (fn z1 j -ℤ fn z0 j) -ℤ fn z2 j) k) +ℤ shift (h + h) (fn z2) k) (v0 k)
+    ∙ ap (λ z. (pr (fn al) (fn bl) h k +ℤ z) +ℤ shift (h + h) (fn z2) k) m
+    ∙ ap (λ z. (pr (fn al) (fn bl) h k +ℤ shift h (λ j. (pr (fn sa) (fn sb) h j -ℤ pr (fn al) (fn bl) h j) -ℤ pr (fn ah) (fn bh) h j) k) +ℤ z) t
+    ∙ combine (fn a) (fn b) (fn al) (fn ah) (fn bl) (fn bh) (fn sa) (fn sb) h k wa wb ea eb
+
+-- beyond the last coefficient the product is zero
+pub pr-past : (a b : List ℤ) (n k : ℕ) → length b ≡ n → n + n ≤ k + 1 → pr (fn a) (fn b) n k ≡ pos 0
+pr-past a b n k len big =
+  sm-zero (λ i. fn a i *ℤ shift i (fn b) k) n
+    (λ i il. ap (λ z. fn a i *ℤ z) (shift-past i (fn b) k (omega only (il, big)) ∙ get-past b (k - i) (omega only (il, big, len)))
+      ∙ *ℤ-zero (fn a i))
+
+pub one-product : (a b out : List ℤ) (x y : ℤ) → length b ≡ 1 → fn a 0 ≡ x → fn b 0 ≡ y → out ≡ [ x *ℤ y ]
+    → (k : ℕ) → get_or out k (pos 0) ≡ pr (fn a) (fn b) 1 k
+one-product a b out x y len ex ey eo zero =
+  ap (λ l. get_or l 0 (pos 0)) eo ∙ ap (λ z. z *ℤ y) (sym ex) ∙ ap (λ z. fn a 0 *ℤ z) (sym ey)
+    ∙ sym (+ℤ-zero (fn a 0 *ℤ fn b 0))
+one-product a b out x y len ex ey eo (suc k) =
+  let d : 1 + 1 ≤ suc k + 1 = omega in
+  ap (λ l. get_or l (suc k) (pos 0)) eo ∙ sym (pr-past a b 1 (suc k) len d)
+
+pub cb-bounded : (a : List ℤ) → coeffs_bounded a → bounded a 1000000
+cb-bounded a c i =
+  elim (same_or_not (ltn i (length a)) 1) [
+    inl l ↦
+      let il : i < length a = ltn-1 i (length a) l in
+      c i (get_or a i (pos 0)) (get-gor a i (pos 0) il)
+  | inr nl ↦
+      let e : pos 0 ≡ get_or a i (pos 0) = sym (get-past a i (ltn-0 i (length a) nl)) in
+      let lo : pos 0 -ℤ pos 1000000 ≤ℤ pos 0 = grind in
+      let up : pos 0 ≤ℤ pos 1000000 = omega in
+      (subst (λ z. pos 0 -ℤ pos 1000000 ≤ℤ z) e lo, subst (λ z. z ≤ℤ pos 1000000) e up) ]

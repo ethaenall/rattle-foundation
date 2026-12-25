@@ -14,7 +14,7 @@ cache=${RATTLE_STEP_CACHE:?RATTLE_STEP_CACHE is not set}
 case $cache in
   ''|/|.|..|*/) echo "step_cache.sh: not a cache folder: $cache" >&2; exit 1;;
 esac
-rm -rf -- "$cache"
+rm -rf -- "$cache" || { echo "step_cache.sh: the old cache could not be removed: $cache" >&2; exit 1; }
 mkdir -p -- "$cache" || exit 1
 trap 'rm -rf -- "$cache"' EXIT
 # The step runs as a child that this waits for, so a signal is handled at once, and passed on.

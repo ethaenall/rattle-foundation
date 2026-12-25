@@ -1,0 +1,18 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.binary_search.crate.needs use binary_search_lower_bound-loop-low-init-goal
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], ℕ, ℤ, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ◌≤ℤ◌, ◌<ℤ◌, ◌≥◌
+from native.List use get_elem?, length, get_elem?-eq-none
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub binary_search_lower_bound-loop-low-init {𝓁} : binary_search_lower_bound-loop-low-init-goal {𝓁}
+binary_search_lower_bound-loop-low-init known =
+  ( omega
+  , grind (known.len-high.ensures.value)
+  , (λ i lt x h. absurd omega)
+  , (λ i ge x h. absurd (cc (h, get_elem?-eq-none known.args.seq.now {n = i} (grind (known.len-high.ensures.value, ge))))) )

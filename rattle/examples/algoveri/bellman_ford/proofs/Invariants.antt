@@ -1,0 +1,51 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.bellman_ford.crate.given use bellman_ford-given
+from Rattle.bellman_ford.specs use WG
+from Rattle.bellman_ford.crate.proofs.Model use WalkOK, Cover, Dom, Sat, Rnd, AllNone
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub bellman_ford {𝓁} : bellman_ford-given {𝓁, _}
+bellman_ford = record {
+  loop-k = λ now. (now.k ≤ now.n) × (now.n ≡ length now.adj.now) × (length now.dist ≡ now.k) × AllNone now.dist;
+  loop-round = λ now. (now.round ≤ now.n) × (now.n ≡ length now.adj.now) × Rnd now.adj.now now.args.start now.n now.round now.dist;
+  loop-c = λ now. (now.c ≤ now.n) × (now.round < now.n) × (now.n ≡ length now.adj.now)
+    × Rnd now.adj.now now.args.start now.n now.round now.dist × (now.next ≡ take now.c now.dist);
+  loop-u = λ now. (now.u ≤ now.n) × (now.round < now.n) × (now.n ≡ length now.adj.now)
+    × Rnd now.adj.now now.args.start now.n now.round now.dist × (length now.next ≡ now.n)
+    × WalkOK now.adj.now now.args.start (now.round + 1) now.next × Dom now.dist now.next
+    × Sat now.adj.now now.dist now.next now.u 0;
+  loop-i = λ now. (now.u < now.n) × (now.round < now.n) × (now.n ≡ length now.adj.now)
+    × Rnd now.adj.now now.args.start now.n now.round now.dist × (length now.next ≡ now.n)
+    × WalkOK now.adj.now now.args.start (now.round + 1) now.next × Dom now.dist now.next
+    × (get_elem? now.dist now.u ≡ Some (Some now.du))
+    × ((row : List (ℕ × ℤ)) × (get_elem? now.adj.now now.u ≡ Some row) × (now.i ≤ length row)
+       × Sat now.adj.now now.dist now.next now.u now.i);
+  loop-u-2 = λ now. (now.u ≤ now.n) × (now.n ≡ length now.adj.now)
+    × Rnd now.adj.now now.args.start now.n now.n now.dist × Sat now.adj.now now.dist now.dist now.u 0;
+  loop-i-in-Some = λ now. (now.u < now.n) × (now.n ≡ length now.adj.now)
+    × Rnd now.adj.now now.args.start now.n now.n now.dist
+    × (get_elem? now.dist now.u ≡ Some (Some now.du))
+    × ((row : List (ℕ × ℤ)) × (get_elem? now.adj.now now.u ≡ Some row) × (now.i ≤ length row)
+       × Sat now.adj.now now.dist now.dist now.u now.i);
+  loop-k-measure = λ now. now.n - now.k;
+  loop-round-measure = λ now. now.n - now.round;
+  loop-c-measure = λ now. now.n - now.c;
+  loop-u-measure = λ now. now.n - now.u;
+  loop-i-measure = λ now. length (get_or now.adj now.u []) - now.i;
+  loop-u-2-measure = λ now. now.n - now.u;
+  loop-i-in-Some-measure = λ now. length (get_or now.adj now.u []) - now.i;
+}

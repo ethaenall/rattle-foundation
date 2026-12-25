@@ -1,0 +1,17 @@
+#![targets("x86_64-linux")]
+
+#[total]
+pub fn insertion_sort(v: &mut [i32])
+    ensures sorted { specs.is_sorted v.new }
+    ensures permuted { specs.is_permutation v.old v.new }
+{
+    let mut i = 1;
+    while i < v.len() {
+        let mut j = i;
+        while j > 0 && v[j - 1] > v[j] {
+            v.swap(j - 1, j);
+            j -= 1;
+        }
+        i += 1;
+    }
+}

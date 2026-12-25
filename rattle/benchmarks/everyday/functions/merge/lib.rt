@@ -1,0 +1,39 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+ghost { from std.List use Perm };
+
+/// Makes one sorted list out of two, as when two mailboxes are shown as one.
+///
+/// The contract in words: the caller gives two lists that are sorted, smallest first. The answer is sorted too, and
+/// it holds the numbers of both lists, each as often as the two lists together do (`Perm` is "the same in some
+/// order").
+#[total]
+pub fn merge(left: &[u32], right: &[u32]) -> Vec<u32>
+    requires left_sorted { specs.Sorted left.now }
+    requires right_sorted { specs.Sorted right.now }
+    ensures sorted { specs.Sorted result }
+    ensures same_numbers { Perm result (left.now ++ right.now) }
+{
+    let mut merged = Vec::new();
+    let mut i = 0;
+    let mut j = 0;
+    while i < left.len() && j < right.len() {
+        if left[i] <= right[j] {
+            merged.push(left[i]);
+            i += 1;
+        } else {
+            merged.push(right[j]);
+            j += 1;
+        }
+    }
+    while i < left.len() {
+        merged.push(left[i]);
+        i += 1;
+    }
+    while j < right.len() {
+        merged.push(right[j]);
+        j += 1;
+    }
+    merged
+}

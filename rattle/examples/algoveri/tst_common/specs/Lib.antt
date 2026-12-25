@@ -1,0 +1,60 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub mod Lemmas
+
+-- AlgoVeri's ternary search tree. `Tst` is `Option<Node>`: `empty` is None, and
+-- `node val is_end left mid right` is a Node. The view (a set of keys) is `contains tree key`.
+pub data Tst : Type 0 where
+  empty : Tst
+  node : ℕ → Bool → Tst → Tst → Tst → Tst
+
+abbrev pub is_nil : List ℕ → Bool
+is_nil [] = true
+is_nil (_ ∷ _) = false
+
+abbrev pub contains : Tst → List ℕ → Bool
+contains empty _ = false
+contains (node _ _ _ _ _) [] = false
+contains (node v e l m r) (c ∷ s) =
+  cond (ltb c v) (contains l (c ∷ s)) (cond (ltb v c) (contains r (c ∷ s)) (cond (is_nil s) e (contains m s)))
+
+abbrev pub is_empty : Tst → Bool
+is_empty empty = true
+is_empty (node _ _ _ _ _) = false
+
+-- a node that marks no key and has no child (the text's `is_empty` of a Node)
+abbrev pub useless : Tst → Bool
+useless empty = false
+useless (node _ e l m r) = cond e false (cond (is_empty l) (cond (is_empty m) (is_empty r) false) false)
+
+-- well_formed, clause by clause
+abbrev pub wf : Tst → Type 0
+wf empty = ⊤
+wf (node v _ l m r) = (v < 256)
+  × (wf l × (useless l ≡ false) × ((c : ℕ) (s : List ℕ) → contains l (c ∷ s) ≡ true → c < v))
+  × (wf r × (useless r ≡ false) × ((c : ℕ) (s : List ℕ) → contains r (c ∷ s) ≡ true → v < c))
+  × (wf m × (useless m ≡ false))
+
+-- opt_well_formed
+abbrev pub valid : Tst → Type 0
+valid t = wf t × (useless t ≡ false)
+
+-- remove a node that became useless
+abbrev pub prune : Tst → Tst
+prune t = cond (useless t) empty t
+
+abbrev pub size : Tst → ℕ
+size empty = 0
+size (node _ _ l m r) = size l + size m + size r + 1

@@ -143,6 +143,20 @@ fn the_height_of_a_very_narrow_picture_is_cut_and_does_not_wrap() {
 }
 
 #[test]
+fn the_srgb_table_gives_the_byte_that_the_curve_gives() {
+    let table = crate::resize::Srgb::new();
+    for i in 0..=100_000 {
+        let light = i as f32 / 100_000.0;
+        assert_eq!(table.byte(light), crate::resize::exact_srgb(light), "{light}");
+    }
+    // The tiny lights, down to the smallest float, and the last ones before 1.
+    for bits in (0..1f32.to_bits()).step_by(9973).chain(1f32.to_bits() - 1000..=1f32.to_bits()) {
+        let light = f32::from_bits(bits);
+        assert_eq!(table.byte(light), crate::resize::exact_srgb(light), "{light}");
+    }
+}
+
+#[test]
 fn the_icc_profile_is_kept_and_the_shape_is_kept_by_height_for() {
     let image = picture(40, 30, |_, _| [1, 2, 3, 255]).with_icc(Some(vec![7; 10]));
     assert_eq!(resize(&image, 20, 15).unwrap().icc(), Some(&[7u8; 10][..]));

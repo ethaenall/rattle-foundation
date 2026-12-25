@@ -1,0 +1,44 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.cycle_detection.crate.given use any_next-given, any_true-given, has_cycle-given
+from Rattle.cycle_detection.crate.proofs.Paths use Inv
+from Rattle.cycle_detection.specs use Walk
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub any_next {𝓁} : any_next-given {𝓁, _}
+any_next = record {
+  loop-i = λ now. (j v : ℕ) → j < now.i → get_elem? now.row.now j ≡ Some v → get_elem? now.w.now v ≡ Some true → ⊥;
+  loop-i-measure = λ now. length now.row - now.i;
+}
+
+abbrev pub any_true {𝓁} : any_true-given {𝓁, _}
+any_true = record {
+  loop-u = λ now. (j : ℕ) → j < now.u → get_elem? now.w.now j ≡ Some true → ⊥;
+  loop-u-measure = λ now. length now.w - now.u;
+}
+
+abbrev pub has_cycle {𝓁} : has_cycle-given {𝓁, _}
+has_cycle = record {
+  loop-u = λ now. (now.u ≤ now.n) × (length now.w ≡ now.u) × (now.n ≡ length now.adj.now)
+    × ((x : ℕ) → x < now.u → get_elem? now.w x ≡ Some true);
+  loop-k = λ now. (now.k ≤ now.n) × (now.n ≡ length now.adj.now) × Inv now.adj.now now.w now.k;
+  loop-v = λ now. (now.k ≤ now.n) × (now.n ≡ length now.adj.now) × Inv now.adj.now now.w now.k
+    × (now.v ≤ now.n) × (length now.next ≡ now.v)
+    × ((x : ℕ) → x < now.v → (get_elem? now.next x ≡ Some true) ↔ Walk now.adj.now (now.k + 1) x);
+  loop-u-measure = λ now. now.n - now.u;
+  loop-k-measure = λ now. now.n - now.k;
+  loop-v-measure = λ now. now.n - now.v;
+}

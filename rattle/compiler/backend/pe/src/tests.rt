@@ -390,6 +390,7 @@ fn a_program_without_data_or_imports_has_a_build_id_too() {
 // The image whose file is its memory (`mapped`), as the linker writes it for Windows.
 
 const PAGE: u64 = 4096;
+const STACK: u64 = 3 * 1024 * 1024;
 
 /// Four sections as the linker lays them out, then the import tables after the last. Returns the headers and the
 /// tables.
@@ -403,7 +404,7 @@ fn mapped_sample() -> (Vec<u8>, Vec<u8>, u64, u64) {
         Section { name: *b".data\0\0\0", rva: 0x3000, memory: tables_at - 0x3000, offset: 0x3000, raw: 0x1000, flags: FLAGS_VARIABLES },
         Section { name: *b".idata\0\0", rva: tables_at, memory: tables.len() as u64, offset: 0x4000, raw: tables.len() as u64, flags: FLAGS_CONSTANTS },
     ];
-    let headers = mapped::write_headers(&sections, 0x2010, tables_at + tables.len() as u64, &imports, tables_at, relocations);
+    let headers = mapped::write_headers(&sections, 0x2010, tables_at + tables.len() as u64, &imports, tables_at, relocations, STACK);
     (headers, tables, tables_at, relocations)
 }
 
@@ -424,7 +425,7 @@ fn mapped_stack_is_committed_except_for_the_guard_pages() {
     let (file, _, _, _) = mapped_sample();
     let at = optional(&file);
     let (reserve, commit) = (u64_at(&file, at + 72), u64_at(&file, at + 80));
-    assert!(reserve == 8 * 1024 * 1024);
+    assert!(reserve == STACK);
     assert!(commit == reserve - 2 * PAGE);
 }
 

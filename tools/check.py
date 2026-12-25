@@ -28,6 +28,7 @@ import os
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,22 +71,25 @@ def tail(out, lines=60, width=400):
 
 
 def report(steps, runner=None, say=None, strict=False):
-    """Run each step. Returns (failed, not_run, results); a missing tool is a failure when strict (CI)."""
+    """Run each step. Returns (failed, not_run, results); a missing tool is a failure when strict (CI).
+    The steps that build nothing run side by side, one for each processor; the report keeps the order of the list."""
     runner, say = runner or run, say or print
     failed, skipped, results = [], [], []
-    for step in steps:
-        if step.missing:
-            say(f"NOT RUN  {step.id}: {step.missing}")
-            (failed if strict else skipped).append(step)
-            results.append((step, "not-run", step.missing, 0))
-            continue
-        code, out, took = runner(step)
-        say(f"{'ok     ' if code == 0 else 'FAILED '}  {step.id} ({took:.0f} s)")
-        results.append((step, "ok" if code == 0 else "failed", out, took))
-        if code:
-            failed.append(step)
-            say("    " + "\n    ".join(tail(out)))
-            say(f"    run it alone: python3 tools/check.py --only {step.id}")
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        early = pool.map(runner, [step for step in steps if S.quick(step) and not step.missing])
+        for step in steps:
+            if step.missing:
+                say(f"NOT RUN  {step.id}: {step.missing}")
+                (failed if strict else skipped).append(step)
+                results.append((step, "not-run", step.missing, 0))
+                continue
+            code, out, took = next(early) if S.quick(step) else runner(step)
+            say(f"{'ok     ' if code == 0 else 'FAILED '}  {step.id} ({took:.0f} s)")
+            results.append((step, "ok" if code == 0 else "failed", out, took))
+            if code:
+                failed.append(step)
+                say("    " + "\n    ".join(tail(out)))
+                say(f"    run it alone: python3 tools/check.py --only {step.id}")
     return failed, skipped, results
 
 

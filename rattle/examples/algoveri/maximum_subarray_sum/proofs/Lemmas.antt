@@ -1,0 +1,60 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.maximum_subarray_sum.specs use spec_sum
+from Rattle.maximum_subarray_sum.crate.proofs.Defs use Cur, Best
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub empty : (s : List ℤ) (i : ℕ) → spec_sum s i i ≡ pos 0
+empty s zero = refl
+empty s (suc i) =
+  let t : leb (suc i) (suc i) ≡ true = grind in
+  ap (λ b. cond b (pos 0) (get_or s i (pos 0) +ℤ spec_sum s (suc i) i)) t
+
+pub one-more : (s : List ℤ) (a i : ℕ) → a ≤ i → spec_sum s a (suc i) ≡ get_or s i (pos 0) +ℤ spec_sum s a i
+one-more s a i le =
+  let f : leb (suc i) a ≡ false = grind (le) in
+  ap (λ b. cond b (pos 0) (get_or s i (pos 0) +ℤ spec_sum s a i)) f
+
+pub cur-step : (s : List ℤ) (i : ℕ) (cur x next : ℤ) → Cur s i cur → x ≡ get_or s i (pos 0) → pos 0 ≤ℤ next
+    → x +ℤ cur ≤ℤ next → (next ≡ pos 0) ⊎ (next ≡ x +ℤ cur) → Cur s (suc i) next
+cur-step s i cur x next c hx nonneg le which =
+  ( (λ a ai.
+      let cs : (a ≤ i) ⊎ (a ≡ suc i) = omega in
+      elim cs [
+        inl lo ↦ grind (one-more s a i lo, c.0 a lo, hx, le)
+      | inr eq ↦
+          let z : spec_sum s a (suc i) ≡ pos 0 = ap (λ k. spec_sum s k (suc i)) eq ∙ empty s (suc i) in
+          grind (z, nonneg) ])
+  , elim which [
+      inl z ↦ (suc i, grind, empty s (suc i) ∙ sym z)
+    | inr more ↦
+        let a = c.1.0 in
+        (a, grind (c.1.1), grind (one-more s a i c.1.1, c.1.2, hx, more)) ] )
+
+pub best-step : (s : List ℤ) (i : ℕ) (best cur next : ℤ) → Best s i best → Cur s (suc i) cur → best ≤ℤ next
+    → cur ≤ℤ next → (next ≡ best) ⊎ (next ≡ cur) → Best s (suc i) next
+best-step s i best cur next b c le1 le2 which =
+  ( (λ x y xy yi.
+      let cs : (y ≤ i) ⊎ (y ≡ suc i) = omega in
+      elim cs [
+        inl lo ↦ grind (b.0 x y xy lo, le1)
+      | inr eq ↦
+          let h = c.0 x (grind (xy, eq)) in
+          let e : spec_sum s x y ≡ spec_sum s x (suc i) = ap (λ k. spec_sum s x k) eq in
+          grind (e, h, le2) ])
+  , elim which [
+      inl old ↦ (b.1.0, b.1.1, b.1.2, grind (b.1.3), b.1.4 ∙ sym old)
+    | inr new ↦ (c.1.0, suc i, c.1.1, grind, c.1.2 ∙ sym new) ] )

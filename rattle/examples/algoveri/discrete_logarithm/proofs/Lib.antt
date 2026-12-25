@@ -1,0 +1,48 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lemmas
+from Rattle.discrete_logarithm.crate.proofs.Lemmas use mod-left
+from Rattle.discrete_logarithm.specs use spec_pow_mod
+from Rattle.discrete_logarithm.crate.needs use discrete_log_naive-loop-x-preserved-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub discrete_log_naive-loop-x-preserved {𝓁} : discrete_log_naive-loop-x-preserved-goal {𝓁}
+discrete_log_naive-loop-x-preserved known =
+  let inv = known.loop-x.invariant in
+  let g = known.args.g in
+  let p = known.args.p in
+  let c = known.loop-x.current in
+  let x = known.loop-x.x in
+  let nx : known.x.result ≡ suc x = grind (known.x.is) in
+  let step : (known.base.result * c) % p ≡ spec_pow_mod g known.x.result p =
+    let m = mod-left g c p in
+    let a : (known.base.result * c) % p ≡ (g * c) % p = grind (known.base.is, m) in
+    let b : spec_pow_mod g (suc x) p ≡ (g * spec_pow_mod g x p) % p = grind in
+    a ∙ ap (λ v. (g * v) % p) inv.3 ∙ sym b ∙ ap (λ k. spec_pow_mod g k p) (sym nx) in
+  ( grind (known.x.is, known.loop-x-test.is)
+  , inv.1, inv.2
+  , step
+  , grind (known.requires.modulus)
+  , (λ k hk log.
+      let cs : (k < x) ⊎ (k ≡ x) = grind (hk, known.x.is) in
+      elim cs [
+        inl lo ↦ inv.5 k lo log
+      | inr eq ↦
+          let here : spec_pow_mod g x p ≡ known.args.h % p = ap (λ j. spec_pow_mod g j p) (sym eq) ∙ log in
+          absurd (known.if-current-target.is (inv.3 ∙ here ∙ sym known.target.is)) ]) )

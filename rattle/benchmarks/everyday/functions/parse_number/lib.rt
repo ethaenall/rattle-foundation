@@ -1,0 +1,29 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Reads the number that somebody typed into a field.
+///
+/// The contract in words: a text of ASCII digits gives the number that they spell, zeros in front allowed, if it is
+/// below 2^32. An empty text, a text with any other character (a sign or a space too) and a larger number give `None`.
+/// `specs.antt` says what digits spell: each one counts ten times as much as the one after it.
+#[total]
+pub fn parse_number(text: &str) -> Option<u32>
+    ensures number {
+        text.now ≢ [] → specs.all_digits text.now ≡ true → specs.spelled text.now < 2 ^ 32
+            → result ≡ Some (specs.spelled text.now)
+    }
+    ensures too_large { specs.all_digits text.now ≡ true → 2 ^ 32 ≤ specs.spelled text.now → result ≡ None }
+    ensures no_number { (text.now ≡ []) ⊎ (specs.all_digits text.now ≡ false) → result ≡ None }
+{
+    if text.is_empty() {
+        return None;
+    }
+    let mut number: u32 = 0;
+    for byte in text.bytes() {
+        if byte < b'0' || byte > b'9' {
+            return None;
+        }
+        number = number.checked_mul(10)?.checked_add((byte - b'0') as u32)?;
+    }
+    Some(number)
+}

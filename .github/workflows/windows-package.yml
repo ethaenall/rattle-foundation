@@ -67,6 +67,8 @@ jobs:
         with:
           name: windows-package-handover
           path: ${{ runner.temp }}/handover
+          # rattle/bootstrap/image/windows/.cargo/config.toml is among the sources, and hidden files are left out by default.
+          include-hidden-files: true
           retention-days: 2
           if-no-files-found: error
           compression-level: 1
@@ -92,8 +94,9 @@ jobs:
         shell: powershell
         run: |
           $host_ = "$PWD\handover\host"
-          $imports = @()
-          if (Test-Path "$host_\rattle.imports") { $imports = @('-Imports', "$host_\rattle.imports") }
+          # A table, not an array: PowerShell passes the words of an array by position, "-Imports" too.
+          $imports = @{}
+          if (Test-Path "$host_\rattle.imports") { $imports = @{ Imports = "$host_\rattle.imports" } }
           & "$host_\rattle\bootstrap\image\windows\build.ps1" -Shims "$host_\antt.shims" @imports -Antt "$host_\antt" -Work "$PWD\dll"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-FileHash "$PWD\dll\rattle_host.dll" -Algorithm SHA256 | Format-List
@@ -213,8 +216,13 @@ jobs:
       - name: Planted faults, each of which the test must refuse
         shell: powershell
         run: |
+          # each fault must fail the step that looks for it, not only the run
+          $step = @{ sums = 'SHA256SUMS:'; greeting = 'run prints the greeting'; broken = 'a syntax error is refused' }
           foreach ($plant in 'sums', 'greeting', 'broken') {
-              & powershell -NoProfile -ExecutionPolicy Bypass -File "$PWD\inputs\windows_package_test.ps1" -Zip "$PWD\zip\rattle-x86_64-windows.zip" -Inputs "$PWD\inputs" -Work "$env:RUNNER_TEMP\planted-$plant" -Plant $plant -SkipBuildCheck | Out-Null
+              $said = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$PWD\inputs\windows_package_test.ps1" -Zip "$PWD\zip\rattle-x86_64-windows.zip" -Inputs "$PWD\inputs" -Work "$env:RUNNER_TEMP\planted-$plant" -Plant $plant -SkipBuildCheck)
               if ($LASTEXITCODE -eq 0) { Write-Host "the test did not notice the planted fault '$plant'"; exit 1 }
-              Write-Host "planted fault '$plant': the test failed, as it must (exit code $LASTEXITCODE)"
+              $seen = @($said | Where-Object { "$_" -like "FAILED*$($step[$plant])*" })
+              if ($seen.Count -eq 0) { $said | Write-Host; Write-Host "the test failed, but not at the step that looks for '$plant'"; exit 1 }
+              Write-Host "planted fault '$plant': $($seen[0])"
           }
+          exit 0  # else the step ends with the last test's exit code, which is not 0

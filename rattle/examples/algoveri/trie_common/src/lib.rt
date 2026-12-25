@@ -1,0 +1,20 @@
+#![targets("x86_64-linux")]
+
+//! The byte trie that the three AlgoVeri trie tasks share.
+
+use core::marker::Model;
+
+/// `Option<Box<Node>>` of the benchmark: `Empty` is `None`, `Node(is_end, children)` a node with its
+/// vector of 256 children.
+#[derive(Drop)]
+#[total]
+pub enum Trie {
+    Empty,
+    Node(bool, Vec<Trie>),
+}
+
+impl Model for Trie {
+    ghost Value = { specs.Trie };
+    ghost Empty = { specs.empty };
+    ghost Node = { λ is_end children. specs.node is_end (specs.forest children) };
+}

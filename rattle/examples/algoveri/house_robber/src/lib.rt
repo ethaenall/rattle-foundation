@@ -1,0 +1,28 @@
+#![targets("x86_64-linux")]
+
+#[total]
+pub fn rob(nums: &[u64]) -> u64
+    requires short { length nums.now ≤ 100 }
+    requires small { specs.all_small nums.now }
+    ensures upper {
+        (houses : List ℕ) → specs.is_valid_robbery houses (length nums.now) →
+          specs.total_loot houses nums.now ≤ result
+    }
+    ensures attained {
+        (houses : List ℕ) × specs.is_valid_robbery houses (length nums.now)
+          × (specs.total_loot houses nums.now ≡ result)
+    }
+{
+    let mut after = 0u64;
+    let mut best = 0u64;
+    let mut i = nums.len();
+    while i > 0 {
+        i -= 1;
+        let take = nums[i] + after;
+        after = best;
+        if take > best {
+            best = take;
+        }
+    }
+    best
+}

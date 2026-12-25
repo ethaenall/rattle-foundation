@@ -18,9 +18,11 @@ from gen_refs import MAX_LEN, Refs  # noqa: E402
 from gen_abi import Abi  # noqa: E402
 from gen_closures import Closures  # noqa: E402
 from gen_counted import Counted  # noqa: E402
+from gen_edges import Edges  # noqa: E402
 from gen_effects import Effects  # noqa: E402
 from gen_patterns import Patterns  # noqa: E402
 from gen_kernels import Kernels  # noqa: E402
+from gen_more import More  # noqa: E402
 from gen_text import Text  # noqa: E402
 from gen_traits import Traits  # noqa: E402
 from gen_unsafe import Unsafe  # noqa: E402
@@ -33,6 +35,11 @@ MAX_VEC = MAX_LEN
 # spoils only the seeds that have it. `generate(seed, allowed)` leaves out the groups that are not in `allowed`.
 FEATURES = ["ints", "intops", "floats", "refs", "slices", "strings", "fmt", "closures", "traits", "dyn", "drop", "order", "consts",
             "atomics", "collections", "unsafe", "layout", "patterns", "abi", "kernels", "counted", "captures"]
+# Groups that came later. A seed takes them by a draw of its own (`edge_rng`), so that a seed that takes none of them makes the
+# program that it made before they existed.
+EDGE_FEATURES = ["shifts", "casts", "tryops", "flow", "exits"]
+MORE_FEATURES = ["recenums", "wheres", "implargs", "updates", "threads"]  # the next five, drawn from `more_rng` in the same way
+FEATURES = FEATURES + EDGE_FEATURES + MORE_FEATURES
 FLOAT_KINDS = ["flet", "fassign", "fcompound", "fprint", "fif", "fto"]
 REFS_KINDS = ["rscalar", "rarray", "rstruct", "rswap"]
 SLICE_KINDS = ["sread", "swrite", "spattern", "sdestructure"]
@@ -44,7 +51,10 @@ DYN_KINDS = ["dbox", "drc"]
 EFFECT_KINDS = {"dropk": "drop_statement", "order": "order_statement", "shadow": "shadow_statement", "consts": "consts_statement",
                 "atomic": "atomic_statement", "collect": "collection_statement", "unsafek": "unsafe_statement",
                 "layoutk": "layout_statement", "patternk": "patterns_statement", "abik": "abi_statement", "kernelk": "kernel_statement",
-                "countedk": "counted_statement", "capturek": "capture_statement"}
+                "countedk": "counted_statement", "capturek": "capture_statement",
+                "shiftk": "shifts_statement", "castk": "casts_statement", "tryk": "tryops_statement", "flowk": "flow_statement",
+                "exitk": "exits_statement", "recenumk": "recenums_statement", "wherek": "wheres_statement",
+                "implargk": "implargs_statement", "updatek": "updates_statement", "threadk": "threads_statement"}
 FEATURE_P = 0.5
 
 
@@ -207,7 +217,7 @@ class Scope:
         return other
 
 
-class Generator(Floats, Refs, Text, Closures, Counted, Traits, Effects, Unsafe, Patterns, Abi, Kernels):
+class Generator(Floats, Refs, Text, Closures, Counted, Traits, Effects, Unsafe, Patterns, Abi, Kernels, Edges, More):
     def __init__(self, seed, allowed=None):
         self.rng = random.Random(seed)
         self.risky = self.rng.random() < 0.2
@@ -218,7 +228,12 @@ class Generator(Floats, Refs, Text, Closures, Counted, Traits, Effects, Unsafe, 
         self.pat_enums = []
         self.abi_structs, self.abi_fns, self.abi_rec = [], [], None
         # One draw for every group, allowed or not, so that `allowed` changes no other choice of the seed.
-        taken = {name for name in FEATURES if self.rng.random() < FEATURE_P}
+        taken = {name for name in FEATURES[:-len(EDGE_FEATURES) - len(MORE_FEATURES)] if self.rng.random() < FEATURE_P}
+        self.edge_rng = random.Random(f"edges-{seed}")
+        taken |= {name for name in EDGE_FEATURES if self.edge_rng.random() < FEATURE_P}
+        self.more_rng = random.Random(f"more-{seed}")
+        taken |= {name for name in MORE_FEATURES if self.more_rng.random() < FEATURE_P}
+        self.exit_made = False
         self.features = taken if allowed is None else taken & set(allowed)
         self.names = 0
         self.structs = []  # [(field, type)], the last field "arr" is [type; 3]
@@ -267,6 +282,10 @@ class Generator(Floats, Refs, Text, Closures, Counted, Traits, Effects, Unsafe, 
             kinds += ["countedk", "countedk"]
         if "captures" in self.features:
             kinds += ["capturek", "capturek"]
+        for name, kind in (("shifts", "shiftk"), ("casts", "castk"), ("tryops", "tryk"), ("flow", "flowk"), ("exits", "exitk"), ("recenums", "recenumk"), ("wheres", "wherek"),
+                           ("implargs", "implargk"), ("updates", "updatek"), ("threads", "threadk")):
+            if name in self.features:
+                kinds += [kind, kind]
         return kinds
 
     def extra_statement(self, kind, scope, depth, loops, ret):

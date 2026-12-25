@@ -1,0 +1,126 @@
+from Rattle.common.specs.Lemmas.Shared use some-inj
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Defs
+pub mod Lemmas
+from Rattle.topological_sort.specs use has_edge, well_formed, is_path, is_cycle, graph_has_cycle, is_topological_ordering
+from Rattle.topological_sort.crate.proofs.Lemmas use start, step, finished, stuck-cycle, row-edge, lt-or
+from Rattle.topological_sort.crate.proofs.Defs use State, NoPred, Pred
+from Rattle.common.specs.Lemmas.Lists use count, count-le
+from Rattle.topological_sort.crate.needs use ready-loop-w-preserved-goal, ready-returns-clause-yes-goal, pick-returns-clause-stuck-goal, topological_sort-loop-order-init-goal, topological_sort-in_bounds-value-goal, topological_sort-loop-order-preserved-goal, topological_sort-returns-clause-found-goal, topological_sort-returns-in-None-clause-none-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub ready-loop-w-preserved {𝓁} : ready-loop-w-preserved-goal {𝓁}
+ready-loop-w-preserved known =
+  let g = known.args.adj.now in
+  let u = known.args.u in
+  let w = known.loop-w.w in
+  let inv = known.loop-w.invariant in
+  let next : known.w.result ≡ w + 1 = known.w.is in
+  λ w' lt pf.
+    let cs : (w' < w) ⊎ (w' ≡ w) = grind (lt, next) in
+    elim cs [
+      inl old ↦ inv w' old pf
+    | inr here ↦
+        let pf' : get_elem? known.args.placed.now w ≡ Some false =
+          sym (ap (λ x. get_elem? known.args.placed.now x) here) ∙ pf in
+        elim known.if-not-placed.branch [
+          inl way ↦
+            let row = way.element-adj.value in
+            let none : (i : ℕ) → i < length row → get_elem? row i ≢ Some u =
+              λ i il. way.loop-i.invariant i (grind (il, way.loop-i-test.is, way.len-then-not-placed.ensures.value)) in
+            λ e. row-edge g w u row way.element-adj.is none (subst (λ x. has_edge g x u) here e)
+        | inr way ↦
+            let t : get_elem? known.args.placed.now w ≡ Some true =
+              known.element-placed.is ∙ ap Some way.if-not-placed.is in
+            λ _. absurd (grind (sym pf' ∙ t)) ] ]
+
+pub ready-returns-clause-yes {𝓁} : ready-returns-clause-yes-goal {𝓁}
+ready-returns-clause-yes known _ w pf =
+  let lt : w < length known.args.adj.now = grind (at_bound known.args.placed.now w pf, known.requires) in
+  known.loop-w.invariant w (grind (lt, known.loop-w-test.is, known.len.ensures.value)) pf
+
+pub pick-returns-clause-stuck {𝓁} : pick-returns-clause-stuck-goal {𝓁}
+pick-returns-clause-stuck known none u pf =
+  let lt : u < length known.args.placed.now = at_bound known.args.placed.now u pf in
+  known.loop-u.invariant u (grind (lt, known.loop-u-test.is, known.len.ensures.value)) pf
+
+pub topological_sort-loop-order-init {𝓁} : topological_sort-loop-order-init-goal {𝓁}
+topological_sort-loop-order-init known =
+  let g = known.args.adj.now in
+  let n : known.len-n.result ≡ length g = known.len-n.ensures.value in
+  let p : known.«vec!from_zero-placed».result ≡ replicate (length g) false =
+    grind (known.«vec!from_zero-placed».ensures.elements, known.«vec!from_zero-placed».ensures.len, n) in
+  ( n
+  , subst (λ o. State g known.«vec!from_zero-placed».result o) (sym known.new-order.ensures.value)
+      (subst (λ x. State g x []) (sym p) (start g)) )
+
+pub topological_sort-in_bounds-value {𝓁} : topological_sort-in_bounds-value-goal {𝓁}
+topological_sort-in_bounds-value known =
+  let u = known.in-Some.field-0 in
+  let placed = known.loop-order.placed in
+  let same : known.deref.result.now ≡ placed = grind (known.deref.ensures.value) in
+  let found = known.pick.ensures.found u known.in-Some.is in
+  let lt : u < length placed =
+    at_bound placed u (sym (ap (λ l. get_elem? l u) same) ∙ found.0) in
+  grind (lt, known.deref_mut.ensures.before)
+
+pub topological_sort-loop-order-preserved {𝓁} : topological_sort-loop-order-preserved-goal {𝓁}
+topological_sort-loop-order-preserved known =
+  let g = known.args.adj.now in
+  let inv = known.loop-order.invariant in
+  let placed = known.loop-order.placed in
+  let order = known.loop-order.order in
+  let u = known.in-Some.field-0 in
+  let same : known.deref.result.now ≡ placed = grind (known.deref.ensures.value) in
+  let found = known.pick.ensures.found u known.in-Some.is in
+  let free : get_elem? placed u ≡ Some false = sym (ap (λ l. get_elem? l u) same) ∙ found.0 in
+  let np : NoPred g placed u =
+    λ w pf e. found.1 w (ap (λ l. get_elem? l w) same ∙ pf) e in
+  let new : known.borrow-deref_mut.new ≡ set placed u true =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  ( inv.0
+  , step g placed known.borrow-deref_mut.new order known.borrow-push.new u known.requires.wf inv.1 free np new
+      known.push.ensures.value )
+
+pub topological_sort-returns-clause-found {𝓁} : topological_sort-returns-clause-found-goal {𝓁}
+topological_sort-returns-clause-found known res is =
+  let g = known.args.adj.now in
+  let inv = known.loop-order.invariant in
+  let order = known.loop-order.order in
+  let q : order ≡ res = some-inj order res is in
+  let done : length g ≤ length order =
+    grind (inv.0, known.loop-order-test.is, known.len.ensures.value) in
+  let r = finished g known.loop-order.placed order inv.1 done in
+  subst (λ o. (graph_has_cycle g → ⊥) × is_topological_ordering g o) q r
+
+pub topological_sort-returns-in-None-clause-none {𝓁} : topological_sort-returns-in-None-clause-none-goal {𝓁}
+topological_sort-returns-in-None-clause-none known _ =
+  let g = known.args.adj.now in
+  let inv = known.loop-order.invariant in
+  let placed = known.loop-order.placed in
+  let order = known.loop-order.order in
+  let same : known.deref.result.now ≡ placed = grind (known.deref.ensures.value) in
+  let small : length order < length g =
+    grind (inv.0, known.loop-order-test.is, known.len.ensures.value) in
+  let stuck : (u : ℕ) → get_elem? placed u ≡ Some false → Pred g placed u =
+    λ u pf.
+      let r = known.pick.ensures.stuck known.in-None.is u (ap (λ l. get_elem? l u) same ∙ pf) in
+      (r.0, sym (ap (λ l. get_elem? l r.0) same) ∙ r.1, r.2) in
+  stuck-cycle g placed order inv.1 small stuck

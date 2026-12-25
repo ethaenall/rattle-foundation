@@ -1,0 +1,205 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Defs
+pub mod Lemmas
+from Rattle.bipartite_check.specs use has_edge
+from Rattle.bipartite_check.crate.proofs.Defs use sumL
+from Rattle.bipartite_check.crate.proofs.Lemmas use rw-init, rw-set, closed-keep, closed-next, closed-all, edgeok-intro, final-valid, final-none, sum-set-lt
+from Rattle.bipartite_check.crate.needs use check_bipartite-loop-k-preserved-goal, check_bipartite-loop-changed-init-goal, check_bipartite-loop-i-init-goal, check_bipartite-returns-then-deref-deref-clause-none-goal, check_bipartite-loop-i-preserved-goal, check_bipartite-loop-u-preserved-goal, check_bipartite-loop-changed-preserved-goal, check_bipartite-returns-clause-found-goal, check_bipartite-loop-i-smaller-goal
+from Rattle.core.specs.Lemmas.Lists use at_pushed
+from native.List use length-append, length-set, length-replicate
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub check_bipartite-loop-k-preserved {𝓁} : check_bipartite-loop-k-preserved-goal {𝓁}
+check_bipartite-loop-k-preserved known =
+  let inv = known.loop-k.invariant in
+  let nl = known.push.ensures.value in
+  ( grind (inv.0, known.loop-k-test.is, known.k.is)
+  , grind (nl, inv.1, length-append known.loop-k.label [ known.loop-k.k ], known.k.is)
+  , (λ v hv.
+      let cs : (v < known.loop-k.k) ⊎ (v ≡ known.loop-k.k) = grind (hv, known.k.is) in
+      elim cs [
+        inl lt ↦ grind (at_front known.loop-k.label [ known.loop-k.k ] v (grind (inv.1, lt)), inv.2 v lt, nl)
+      | inr eq ↦ grind (at_pushed known.loop-k.label known.loop-k.k v (grind (eq, inv.1)), nl, eq) ]) )
+
+pub check_bipartite-loop-changed-init {𝓁} : check_bipartite-loop-changed-init-goal {𝓁}
+check_bipartite-loop-changed-init known =
+  let inv = known.loop-k.invariant in
+  let g = known.args.adj.now in
+  let n = known.len-n.result in
+  let eqM : known.vec!from_zero-mark.result ≡ replicate n true = grind (known.vec!from_zero-mark.ensures.elements) in
+  let hk : known.loop-k.k ≡ n = grind (inv.0, known.loop-k-test.is) in
+  ( rw eqM
+      ( grind (inv.1, hk)
+      , grind (length-replicate n true)
+      , grind (known.len-n.ensures.value)
+      , rw-init g n known.loop-k.label (grind (known.len-n.ensures.value)) (grind (inv.1, hk))
+          (λ v hv. inv.2 v (grind (hv, hk))) )
+  , (λ h. absurd (grind (h))) )
+
+pub check_bipartite-loop-i-init {𝓁} : check_bipartite-loop-i-init-goal {𝓁}
+check_bipartite-loop-i-init known =
+  let inv = known.loop-u.invariant in
+  let hr = has_some known.args.adj.now known.loop-u.u (grind (known.loop-u-test.is, known.len-n.ensures.value)) in
+  (inv.0, known.loop-u-test.is, (hr.0, hr.1, grind), inv.2, inv.3, inv.4)
+
+pub check_bipartite-returns-then-deref-deref-clause-none {𝓁} : check_bipartite-returns-then-deref-deref-clause-none-goal {𝓁}
+check_bipartite-returns-then-deref-deref-clause-none known =
+  let inv = known.loop-i.invariant in
+  let g = known.args.adj.now in
+  let hrow : get_elem? g known.loop-u.u ≡ Some known.element-adj.value = known.element-adj.is in
+  let hedge : get_elem? known.element-adj.value known.loop-i.i ≡ Some known.element-value.value =
+    grind (known.deref-v.ensures.value, known.element-value.is) in
+  let hlu : get_elem? known.loop-i.label known.loop-u.u ≡ Some known.element-value-2.value =
+    grind (known.deref.ensures.value, known.element-value-2.is) in
+  let hlv : get_elem? known.loop-i.label known.element-value.value ≡ Some known.element-value-2.value =
+    grind (known.deref-2.ensures.value, known.element-value-3.is, known.if-deref-deref.is) in
+  let hmu : get_elem? known.loop-i.mark known.loop-u.u ≡ Some known.element-value-4.value =
+    grind (known.deref-then-deref-deref.ensures.value, known.element-value-4.is) in
+  let hmv : get_elem? known.loop-i.mark known.element-value.value ≡ Some known.element-value-4.value =
+    grind (known.deref-then-deref-deref-2.ensures.value, known.element-value-5.is, known.if-deref-deref-then-deref-deref.is) in
+  λ _. final-none g known.len-n.result known.loop-i.label known.loop-i.mark known.requires.wf inv.0
+    known.loop-u.u known.element-value.value known.element-value-2.value known.element-value-4.value
+    (known.element-adj.value, hrow, known.loop-i.i, hedge) hlu hlv hmu hmv
+
+pub check_bipartite-loop-i-preserved {𝓁} : check_bipartite-loop-i-preserved-goal {𝓁}
+check_bipartite-loop-i-preserved known =
+  let inv = known.loop-i.invariant in
+  let g = known.args.adj.now in
+  let hrow : get_elem? g known.loop-u.u ≡ Some known.element-adj.value = known.element-adj.is in
+  let hlen : known.loop-i.i < length known.element-adj.value = grind (known.loop-i-test.is, known.len.ensures.value) in
+  let hedge : get_elem? known.element-adj.value known.loop-i.i ≡ Some known.element-value.value =
+    grind (known.deref-v.ensures.value, known.element-value.is) in
+  let ev : has_edge g known.loop-u.u known.element-value.value = (known.element-adj.value, hrow, known.loop-i.i, hedge) in
+  let hlu : get_elem? known.loop-i.label known.loop-u.u ≡ Some known.element-value-2.value =
+    grind (known.deref.ensures.value, known.element-value-2.is) in
+  let hlv : get_elem? known.loop-i.label known.element-value.value ≡ Some known.element-value-3.value =
+    grind (known.deref-2.ensures.value, known.element-value-3.is) in
+  elim known.if-deref-deref.branch [
+    inl way ↦
+      let hmu : get_elem? known.loop-i.mark known.loop-u.u ≡ Some way.element-value-4.value =
+        grind (way.deref-then-deref-deref.ensures.value, way.element-value-4.is) in
+      let hmv : get_elem? known.loop-i.mark known.element-value.value ≡ Some way.element-value-5.value =
+        grind (way.deref-then-deref-deref-2.ensures.value, way.element-value-5.is) in
+      let hne : way.element-value-4.value ≢ way.element-value-5.value = grind (way.if-deref-deref-then-deref-deref.is) in
+      let eqL : known.if-deref-deref.label ≡ known.loop-i.label = way.label-is in
+      let eqM : known.if-deref-deref.mark ≡ known.loop-i.mark = way.mark-is in
+      let eqC : known.if-deref-deref.changed ≡ known.loop-i.changed = way.changed-is in
+      rw (eqL, eqM, eqC, known.i.is)
+        ( inv.0, inv.1, (known.element-adj.value, hrow, grind (hlen))
+        , (λ hc. closed-keep g known.loop-i.label known.loop-i.mark known.loop-u.u known.loop-i.i
+                   known.element-value.value known.element-adj.value (inv.3 hc) hrow hedge
+                   (edgeok-intro known.loop-i.label known.loop-i.mark known.loop-u.u known.element-value.value
+                      known.element-value-2.value known.element-value-3.value way.element-value-4.value way.element-value-5.value
+                      hlu hlv hmu hmv (grind (way.if-deref-deref.is)) hne))
+        , inv.4, inv.5 )
+  | inr way ↦
+      elim way.if-deref-deref-else-deref-deref.branch [
+        inl w2 ↦
+          let hlu2 : get_elem? known.loop-i.label known.loop-u.u ≡ Some w2.element-value-6.value =
+            grind (w2.deref-deref_mut.ensures.value, w2.element-value-6.is) in
+          let hmu2 : get_elem? known.loop-i.mark known.loop-u.u ≡ Some w2.element-value-8.value =
+            grind (w2.deref-then-deref-deref-3.ensures.value, w2.element-value-8.is) in
+          let nr = rw-set g known.loop-i.label known.loop-i.mark known.loop-u.u known.element-value.value
+                     w2.element-value-6.value w2.element-value-8.value inv.0.3 (inl ev) hlu2 hmu2 in
+          let eqL : known.if-deref-deref.label ≡ set known.loop-i.label known.element-value.value w2.element-value-6.value =
+            grind (way.label-is, w2.label-is, w2.end-value, w2.deref_mut.ensures.before, w2.deref_mut.ensures.after) in
+          let lab5 : get_elem? known.loop-i.label known.element-value.value ≡ Some way.element-value-5.value =
+            grind (way.deref-else-deref-deref-2.ensures.value, way.element-value-5.is) in
+          let lab4 : get_elem? known.loop-i.label known.loop-u.u ≡ Some way.element-value-4.value =
+            grind (way.deref-else-deref-deref.ensures.value, way.element-value-4.is) in
+          let lt : w2.element-value-6.value < way.element-value-5.value =
+            grind (lab4, hlu2, w2.if-deref-deref-else-deref-deref.is) in
+          let sv = sum-set-lt known.loop-i.label known.element-value.value w2.element-value-6.value way.element-value-5.value lab5 lt in
+          let sv : sumL known.if-deref-deref.label < sumL known.loop-i.label = rw eqL sv in
+          let eqM : known.if-deref-deref.mark ≡ set known.loop-i.mark known.element-value.value (not w2.element-value-8.value) =
+            grind (way.mark-is, w2.mark-is, w2.end-value-2, w2.deref_mut-then-deref-deref.ensures.before, w2.deref_mut-then-deref-deref.ensures.after) in
+          rw (eqL, eqM, known.i.is)
+            ( ( grind (inv.0.0, length-set)
+              , grind (inv.0.1, length-set)
+              , inv.0.2
+              , nr )
+            , inv.1, (known.element-adj.value, hrow, grind (hlen))
+            , (λ hc. absurd (grind (hc, way.changed-is)))
+            , grind (sv, inv.4)
+            , (λ _. grind (sv, inv.4)) )
+      | inr w2 ↦
+          let hlv2 : get_elem? known.loop-i.label known.element-value.value ≡ Some w2.element-value-6.value =
+            grind (w2.deref-deref_mut-else-deref-deref.ensures.value, w2.element-value-6.is) in
+          let hmv2 : get_elem? known.loop-i.mark known.element-value.value ≡ Some w2.element-value-8.value =
+            grind (w2.deref-else-deref-deref-3.ensures.value, w2.element-value-8.is) in
+          let nr = rw-set g known.loop-i.label known.loop-i.mark known.element-value.value known.loop-u.u
+                     w2.element-value-6.value w2.element-value-8.value inv.0.3 (inr ev) hlv2 hmv2 in
+          let eqL : known.if-deref-deref.label ≡ set known.loop-i.label known.loop-u.u w2.element-value-6.value =
+            grind (way.label-is, w2.label-is, w2.end-value, w2.deref_mut-else-deref-deref.ensures.before, w2.deref_mut-else-deref-deref.ensures.after) in
+          let lab4 : get_elem? known.loop-i.label known.loop-u.u ≡ Some way.element-value-4.value =
+            grind (way.deref-else-deref-deref.ensures.value, way.element-value-4.is) in
+          let lab5 : get_elem? known.loop-i.label known.element-value.value ≡ Some way.element-value-5.value =
+            grind (way.deref-else-deref-deref-2.ensures.value, way.element-value-5.is) in
+          let ne : way.element-value-4.value ≢ way.element-value-5.value =
+            λ e. way.if-deref-deref.is (grind (e, lab4, lab5, hlu, hlv)) in
+          let lt : w2.element-value-6.value < way.element-value-4.value =
+            grind (lab5, hlv2, ne, w2.if-deref-deref-else-deref-deref.is) in
+          let su = sum-set-lt known.loop-i.label known.loop-u.u w2.element-value-6.value way.element-value-4.value lab4 lt in
+          let su : sumL known.if-deref-deref.label < sumL known.loop-i.label = rw eqL su in
+          let eqM : known.if-deref-deref.mark ≡ set known.loop-i.mark known.loop-u.u (not w2.element-value-8.value) =
+            grind (way.mark-is, w2.mark-is, w2.end-value-2, w2.deref_mut-else-deref-deref-2.ensures.before, w2.deref_mut-else-deref-deref-2.ensures.after) in
+          rw (eqL, eqM, known.i.is)
+            ( ( grind (inv.0.0, length-set)
+              , grind (inv.0.1, length-set)
+              , inv.0.2
+              , nr )
+            , inv.1, (known.element-adj.value, hrow, grind (hlen))
+            , (λ hc. absurd (grind (hc, way.changed-is)))
+            , grind (su, inv.4)
+            , (λ _. grind (su, inv.4)) ) ] ]
+
+pub check_bipartite-loop-u-preserved {𝓁} : check_bipartite-loop-u-preserved-goal {𝓁}
+check_bipartite-loop-u-preserved known =
+  let inv = known.loop-i.invariant in
+  let row = inv.2.0 in
+  let ei : known.loop-i.i ≡ length row =
+    grind (known.len.ensures.value, known.element-adj.is, inv.2.1, inv.2.2, known.loop-i-test.is) in
+  rw known.u.is
+    ( inv.0, grind (inv.1, known.len-n.ensures.value)
+    , (λ hc. closed-next known.args.adj.now known.loop-i.label known.loop-i.mark known.loop-u.u row
+               (rw (← ei) (inv.3 hc)) inv.2.1)
+    , inv.4, inv.5 )
+
+pub check_bipartite-loop-changed-preserved {𝓁} : check_bipartite-loop-changed-preserved-goal {𝓁}
+check_bipartite-loop-changed-preserved known =
+  let inv = known.loop-u.invariant in
+  let eu : known.loop-u.u ≡ known.len-n.result = grind (inv.1, known.loop-u-test.is) in
+  ( inv.0
+  , (λ hc. closed-all known.args.adj.now known.loop-u.label known.loop-u.mark known.len-n.result
+             (grind (known.len-n.ensures.value)) (rw (← eu) (inv.2 hc))) )
+
+pub check_bipartite-returns-clause-found {𝓁} : check_bipartite-returns-clause-found-goal {𝓁}
+check_bipartite-returns-clause-found known =
+  let inv = known.loop-changed.invariant in
+  let cl = inv.1 known.loop-changed-test.is in
+  λ colors hr.
+    let e : colors ≡ known.loop-changed.mark = grind (hr) in
+    rw e (final-valid known.args.adj.now known.len-n.result known.loop-changed.label known.loop-changed.mark known.requires.wf inv.0 cl)
+
+-- Termination of the inner loop: the measure reads the row's length with `get_or`.
+pub check_bipartite-loop-i-smaller {𝓁} : check_bipartite-loop-i-smaller-goal {𝓁}
+check_bipartite-loop-i-smaller known =
+  let e : get_or known.args.adj.now known.loop-u.u [] ≡ known.element-adj.value =
+    grind (known.element-adj.is, get_elem?-eq-get_or) in
+  grind (e, known.i.is, known.loop-i-test.is, known.len.ensures.value)

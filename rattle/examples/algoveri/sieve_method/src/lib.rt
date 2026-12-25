@@ -1,0 +1,30 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as item_at };
+
+#[total]
+pub fn sieve_of_eratosthenes(n: usize) -> Vec<bool>
+    requires small { n ≤ 100000 }
+    ensures size { length result ≡ n }
+    ensures sound { (i : ℕ) → i < n → item_at result i ≡ Some true → specs.is_prime i }
+    ensures complete { (i : ℕ) → i < n → specs.is_prime i → item_at result i ≡ Some true }
+{
+    let mut primes: Vec<bool> = Vec::new();
+    let mut k = 0;
+    while k < n {
+        primes.push(k >= 2);
+        k += 1;
+    }
+    let mut i = 2;
+    while i < n {
+        if primes[i] {
+            let mut j = i + i;
+            while j < n {
+                primes[j] = false;
+                j += i;
+            }
+        }
+        i += 1;
+    }
+    primes
+}

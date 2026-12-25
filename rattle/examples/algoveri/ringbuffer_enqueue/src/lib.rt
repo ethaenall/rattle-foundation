@@ -1,0 +1,45 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use drop };
+ghost { from Rattle.ring_common.specs use view };
+
+#[derive(Drop)]
+pub struct RingBuffer<T: Copy + Drop> {
+    pub data: Vec<T>,
+    pub head: usize,
+    pub len: usize,
+    pub capacity: usize,
+}
+
+impl<T: Copy + Drop> RingBuffer<T> {
+    #[total]
+    pub fn enqueue(&mut self, value: T)
+        requires positive { 0 < self.old.capacity }
+        requires sized { length self.old.data ≡ self.old.capacity }
+        requires fits { self.old.len ≤ self.old.capacity }
+        requires head { self.old.head < self.old.capacity }
+        ensures positive_after { 0 < self.new.capacity }
+        ensures sized_after { length self.new.data ≡ self.new.capacity }
+        ensures fits_after { self.new.len ≤ self.new.capacity }
+        ensures head_after { self.new.head < self.new.capacity }
+        ensures capacity { self.new.capacity ≡ self.old.capacity }
+        ensures room {
+            self.old.len < self.old.capacity →
+              view self.new.data self.new.head self.new.len
+                ≡ view self.old.data self.old.head self.old.len ++ [ Some value ]
+        }
+        ensures full {
+            self.old.len ≡ self.old.capacity →
+              view self.new.data self.new.head self.new.len
+                ≡ drop 1 (view self.old.data self.old.head self.old.len) ++ [ Some value ]
+        }
+    {
+        let tail = (self.head + self.len) % self.capacity;
+        self.data[tail] = value;
+        if self.len < self.capacity {
+            self.len += 1;
+        } else {
+            self.head = (self.head + 1) % self.capacity;
+        }
+    }
+}

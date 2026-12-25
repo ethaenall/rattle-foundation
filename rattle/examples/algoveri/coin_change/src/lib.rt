@@ -1,0 +1,38 @@
+ghost { from native.List use get_elem? as item_at };
+
+/// Returns -1 if impossible, otherwise the minimum number of coins.
+#[total]
+pub fn coin_change(coins: &[u64], amount: u64) -> i64
+    requires some_coin { 0 < length coins.now }
+    requires few_coins { length coins.now ≤ 100 }
+    requires amount_small { amount ≤ 10000 }
+    requires positive { (i : ℕ) (c : ℕ) → item_at coins.now i ≡ Some c → 0 < c }
+    requires coin_small { (i : ℕ) (c : ℕ) → item_at coins.now i ≡ Some c → c ≤ 10000 }
+    ensures exists_case {
+        result ≢ specs.minus_one →
+          ((counts : List ℤ) × specs.is_valid_change counts (specs.as_ints coins.now) (pos amount) × (specs.total_coins counts ≡ result))
+          × ((counts : List ℤ) → specs.is_valid_change counts (specs.as_ints coins.now) (pos amount) → result ≤ℤ specs.total_coins counts)
+    }
+    ensures impossible_case {
+        result ≡ specs.minus_one →
+          (counts : List ℤ) → specs.is_valid_change counts (specs.as_ints coins.now) (pos amount) → ⊥
+    }
+{
+    let target = amount as usize;
+    let inf = target + 1;
+    let mut best: Vec<usize> = vec![inf; target + 1];
+    best[0] = 0;
+    let mut a = 1;
+    while a <= target {
+        let mut j = 0;
+        while j < coins.len() {
+            let c = coins[j] as usize;
+            if c <= a && best[a - c] != inf && best[a - c] + 1 < best[a] {
+                best[a] = best[a - c] + 1;
+            }
+            j += 1;
+        }
+        a += 1;
+    }
+    if best[target] == inf { -1 } else { best[target] as i64 }
+}

@@ -1,0 +1,37 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as item_at };
+
+#[total]
+pub fn dfs_check_reachability(adj: &[Vec<usize>], start: usize, target: usize) -> bool
+    requires wf { specs.well_formed adj.now }
+    requires start_in { start < length adj.now }
+    requires target_in { target < length adj.now }
+    ensures decides { (result ≡ true) ↔ specs.reachable adj.now start target }
+{
+    let n = adj.len();
+    let mut seen: Vec<bool> = vec![false; n];
+    seen[start] = true;
+    // The stack is `stack[..size]`; a node is pushed once, so `n` places are enough.
+    let mut stack: Vec<usize> = vec![0; n];
+    stack[0] = start;
+    let mut size: usize = 1;
+    // How many nodes have left the stack: with `size`, the number of seen nodes.
+    let mut done: usize = 0;
+    while size > 0 {
+        size -= 1;
+        done += 1;
+        let u = stack[size];
+        let mut i = 0;
+        while i < adj[u].len() {
+            let v = adj[u][i];
+            if !seen[v] {
+                seen[v] = true;
+                stack[size] = v;
+                size += 1;
+            }
+            i += 1;
+        }
+    }
+    seen[target]
+}

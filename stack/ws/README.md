@@ -88,7 +88,7 @@ match accept(call.request, &[]) {
 }
 ```
 
-`recv` gives data messages in order and answers what is owed on the way: a pong for each ping, the close that ends the handshake. It gives `None` once the peer's close is answered. A fault of the peer sends its close frame once and is an `InvalidData` error; a stream that ends before a close is `UnexpectedEof`. `close` sends ours and reads until the peer's, dropping messages that come in between (section 7.1.2). Timeouts are the stream's own: set them on `get_ref()`. The stream that `switching` hands over is a `Box<dyn http::response::Wire>`, so the same code serves `ws://` and, with the `https` crate, `wss://`.
+`recv` gives data messages in order and answers what is owed on the way: a pong for each ping, the close that ends the handshake. It gives `None` once the peer's close is answered. A fault of the peer sends its close frame once and is an `InvalidData` error; a stream that ends before a close is `UnexpectedEof`. `close` sends ours and reads until the peer's, dropping messages that come in between (section 7.1.2). Timeouts are the stream's own: set them on `get_ref()`. After a write that failed, every later send is an error. The stream that `switching` hands over is a `Box<dyn http::response::Wire>`, so the same code serves `ws://` and, with the `https` crate, `wss://`.
 
 ## `permessage-deflate`
 

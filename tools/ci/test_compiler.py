@@ -174,6 +174,9 @@ class Fetch(unittest.TestCase):
         self.assertEqual(C.main(["status", "--pin", str(f)]), 2)
 
 
+OPENS = re.compile(r"[/r\"']")
+
+
 def rust_code(text):
     """The text of a Rust source with every comment (line, doc and block, which nest) blanked out and nothing else changed:
     a `//` inside a string, a raw string or a character literal is not a comment, and what follows it stays."""
@@ -226,8 +229,11 @@ def rust_code(text):
                 out.append(c)
                 i += 1
         else:
-            out.append(c)
-            i += 1
+            # nothing opens before the next of these four, so all of it is taken at once
+            following = OPENS.search(text, i + 1)
+            end = following.start() if following else n
+            out.append(text[i:end])
+            i = end
     return "".join(out)
 
 

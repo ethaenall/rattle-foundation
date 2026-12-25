@@ -2,7 +2,7 @@
 //!
 //! Owns: `serve_async` and what it runs: a few event-loop threads, each with a
 //! `runtime` executor that waits on every one of its connections with one
-//! `poll(2)` and so holds an idle connection as a small task and a socket,
+//! wait and so holds an idle connection as a small task and a socket,
 //! not a thread; and a fixed pool of worker threads that run what may block,
 //! the handler and the pieces of a streamed answer. Never absorbs: what HTTP
 //! decides (the `http` crate), the limits and the answers that `lib.rs`
@@ -631,6 +631,8 @@ impl Io {
 }
 
 async fn connection(ctx: Arc<Ctx>, stream: TcpStream, gate: Arc<Gate>, peer: Option<SocketAddr>, mut booking: Booking, live: LiveGuard) {
+    // As in `lib.rs`: small writes must not wait for the client's delayed ACK.
+    let _ = stream.set_nodelay(true);
     let io = Io { stream, gate, ctx, peer };
     // A client that hangs up early is its own problem, not ours.
     match run(&io, &mut booking).await {
@@ -871,8 +873,9 @@ async fn send_streamed(io: &Io, response: &Response, head: bool) -> io::Result<b
         io.put(&closing(Response::text(500, "internal server error")).to_bytes()).await?;
         return Ok(false);
     }
-    io.put(&response.to_head_bytes()).await?;
+    let mut out = response.to_head_bytes();
     if !has_body {
+        io.put(&out).await?;
         return Ok(true);
     }
     let promised = response.promised_length();
@@ -885,22 +888,27 @@ async fn send_streamed(io: &Io, response: &Response, head: bool) -> io::Result<b
         match piece {
             Some(Ok(piece)) => {
                 sent += piece.len() as u64;
-                if promised.is_some_and(|promised| sent > promised) {
-                    return Ok(false);
+                let too_long = promised.is_some_and(|promised| sent > promised);
+                if !too_long {
+                    out.extend(if response.is_chunked() { http::response::chunk(&piece) } else { piece });
                 }
-                let bytes = if response.is_chunked() { http::response::chunk(&piece) } else { piece };
-                if !bytes.is_empty() {
-                    io.put(&bytes).await?;
+                if !out.is_empty() {
+                    io.put(&out).await?;
+                    out.clear();
+                }
+                if too_long {
+                    return Ok(false);
                 }
             }
             None => {
-                if promised.is_some_and(|promised| sent < promised) {
-                    return Ok(false);
+                let whole = !promised.is_some_and(|promised| sent < promised);
+                if whole && response.is_chunked() {
+                    out.extend_from_slice(LAST_CHUNK);
                 }
-                if response.is_chunked() {
-                    io.put(LAST_CHUNK).await?;
+                if !out.is_empty() {
+                    io.put(&out).await?;
                 }
-                return Ok(true);
+                return Ok(whole);
             }
             Some(Err(_)) => return Ok(false),
         }

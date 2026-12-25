@@ -1,0 +1,70 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.lca.crate.needs use find-returns-clause-answer-goal
+from Rattle.lca.specs use Tree, empty, node, contains, tree_distinct, answer
+from Rattle.lca.crate.proofs.Model use hit, merge, empty-answer
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append, length-set
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub mod Model
+
+pub find-returns-clause-answer {𝓁} : find-returns-clause-answer-goal {𝓁}
+find-returns-clause-answer known =
+  let t = known.args.tree.now in
+  let p = known.args.p in
+  let q = known.args.q in
+  elim known.match-tree.branch [
+    inl way ↦
+      let e : t ≡ empty = way.in-Empty.is in
+      subst (λ x. answer x p q known.match-tree.value) (sym e) (subst (answer empty p q) (sym way.value-is) (empty-answer p q))
+  | inr way ↦
+      let n = way.in-Node in
+      let v = n.field-0 in
+      let l = n.field-1 in
+      let r = n.field-2 in
+      let e : t ≡ node v l r = n.is in
+      let d : tree_distinct (node v l r) = subst tree_distinct e known.requires in
+      let res : answer (node v l r) p q way.after-if-val-p.value = elim way.after-if-val-p.branch [
+          inl a ↦
+            let h : (v ≡ p) ⊎ (v ≡ q) = elim a.after-if-val-p-in-Node.branch [
+                inl x ↦ inl x.if-val-p.is
+              | inr y ↦ inr y.if-val-q.is ] in
+            subst (answer (node v l r) p q) (sym a.value-is) (hit v l r p q d h)
+        | inr b ↦
+            let np : v ≢ p = b.if-val-p.is in
+            let nq : v ≢ q = b.if-val-q.is in
+            let al : answer l p q b.find-a.result = subst (λ x. answer x p q b.find-a.result) b.deref-left.ensures.value b.find-a.ensures.answer in
+            let ar : answer r p q b.find-b.result = subst (λ x. answer x p q b.find-b.result) b.deref-right.ensures.value b.find-b.ensures.answer in
+            let m : answer (node v l r) p q b.match-a.value = merge v l r p q d np nq b.find-a.result b.find-b.result b.match-a.value al ar
+                (λ x y ha hb. elim b.match-a.branch [
+                    inl s ↦ elim s.match-b.branch [
+                        inl s2 ↦ s.value-is ∙ s2.value-is
+                      | inr n2 ↦ absurd (grind (hb, n2.in-None.is)) ]
+                  | inr o ↦ absurd (grind (ha, o.in-None-a.is)) ])
+                (λ ha. elim b.match-a.branch [
+                    inl s ↦ absurd (grind (ha, s.in-Some.is))
+                  | inr o ↦ o.value-is ])
+                (λ hb. elim b.match-a.branch [
+                    inl s ↦ elim s.match-b.branch [
+                        inl s2 ↦ absurd (grind (hb, s2.in-Some-b.is))
+                      | inr n2 ↦ s.value-is ∙ n2.value-is ∙ sym s.in-Some.is ]
+                  | inr o ↦ o.value-is ∙ hb ∙ sym o.in-None-a.is ]) in
+            subst (answer (node v l r) p q) (sym b.value-is) m ] in
+      subst (λ x. answer x p q known.match-tree.value) (sym e) (subst (answer (node v l r) p q) (sym way.value-is) res) ]

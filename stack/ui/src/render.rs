@@ -24,7 +24,10 @@ use std::fmt::Write as _;
 
 /// Escapes text between tags.
 pub fn escape_text(text: &str, out: &mut String) {
-    for c in text.chars() {
+    // Most text has nothing to escape and is copied at once.
+    let plain = text.bytes().position(|b| matches!(b, b'&' | b'<' | b'>' | b'\r' | b'\0')).unwrap_or(text.len());
+    out.push_str(&text[..plain]);
+    for c in text[plain..].chars() {
         match c {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
@@ -38,7 +41,10 @@ pub fn escape_text(text: &str, out: &mut String) {
 
 /// Escapes a double-quoted attribute value.
 pub fn escape_attr(value: &str, out: &mut String) {
-    for c in value.chars() {
+    let special = |b| matches!(b, b'&' | b'<' | b'>' | b'"' | b'\'' | b'\r' | b'\0');
+    let plain = value.bytes().position(special).unwrap_or(value.len());
+    out.push_str(&value[..plain]);
+    for c in value[plain..].chars() {
         match c {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),

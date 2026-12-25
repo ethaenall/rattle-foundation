@@ -1,0 +1,67 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- AlgoVeri splaytree_splay, preamble. `view` is a set, written as its membership predicate `mem x tree`.
+pub data Tree : Type 0 where
+  empty : Tree
+  node : ℕ → Tree → Tree → Tree
+
+abbrev pub mem : ℕ → Tree → Type 0
+mem x empty = ⊥
+mem x (node v l r) = (mem x l ⊎ mem x r) ⊎ (x ≡ v)
+
+abbrev pub is_bst : Tree → Type 0
+is_bst empty = ⊤
+is_bst (node v l r) = (((x : ℕ) → mem x l → x < v) × is_bst l) × (((x : ℕ) → mem x r → v < x) × is_bst r)
+
+abbrev pub is_node : Tree → Type 0
+is_node empty = ⊥
+is_node (node _ _ _) = ⊤
+
+abbrev pub val : Tree → ℕ
+val empty = 0
+val (node v _ _) = v
+
+abbrev pub size : Tree → ℕ
+size empty = 0
+size (node _ l r) = size l + size r + 1
+
+-- the two rotations (nothing to do when the child is missing)
+abbrev pub rr : Tree → Tree
+rr empty = empty
+rr (node x empty r) = node x empty r
+rr (node x (node y a b) r) = node y a (node x b r)
+
+abbrev pub rl : Tree → Tree
+rl empty = empty
+rl (node x l empty) = node x l empty
+rl (node x l (node y a b)) = node y (node x l a) b
+
+-- splaying: zig-zig rotates at the grandparent first, zig-zag at the parent first, zig once
+abbrev mutual
+  pub sp : ℕ → Tree → Tree
+  sp v empty = empty
+  sp v (node x l r) = cond (ltb v x) (spl v x l r) (cond (ltb x v) (spr v x l r) (node x l r))
+
+  pub spl : ℕ → ℕ → Tree → Tree → Tree
+  spl v x empty r = node x empty r
+  spl v x (node y a b) r =
+    cond (ltb v y) (rr (rr (node x (node y (sp v a) b) r)))
+      (cond (ltb y v) (rr (node x (rl (node y a (sp v b))) r)) (rr (node x (node y a b) r)))
+
+  pub spr : ℕ → ℕ → Tree → Tree → Tree
+  spr v x l empty = node x l empty
+  spr v x l (node y a b) =
+    cond (ltb y v) (rl (rl (node x l (node y a (sp v b)))))
+      (cond (ltb v y) (rl (node x l (rr (node y (sp v a) b)))) (rl (node x l (node y a b))))

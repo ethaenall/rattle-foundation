@@ -6,6 +6,7 @@
 //! when it has none left it goes to `failed` with every error it gave.
 //! Jobs that are ready run in the order they became ready.
 
+use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -59,13 +60,12 @@ struct Waiting {
     job: Job,
     runs: u32,
     errors: Vec<String>,
-    ready: Instant,
-    order: u64,
 }
 
 #[derive(Default)]
 struct State {
-    waiting: Vec<Waiting>,
+    /// By when each is ready and, at the same instant, by the order pushed.
+    waiting: BTreeMap<(Instant, u64), Waiting>,
     running: usize,
     pushed: u64,
     done: u64,
@@ -111,7 +111,7 @@ impl Queue {
         }
         let order = state.pushed;
         state.pushed += 1;
-        state.waiting.push(Waiting { job, runs: 0, errors: Vec::new(), ready: Instant::now(), order });
+        state.waiting.insert((Instant::now(), order), Waiting { job, runs: 0, errors: Vec::new() });
         drop(state);
         self.shared.changed.notify_all();
         Ok(())
@@ -146,9 +146,7 @@ impl Queue {
             let _ = worker.join();
         }
         let mut state = self.shared.lock();
-        let mut left = std::mem::take(&mut state.waiting);
-        left.sort_by_key(|w| (w.ready, w.order));
-        left.into_iter().map(|w| w.job.name).collect()
+        std::mem::take(&mut state.waiting).into_values().map(|w| w.job.name).collect()
     }
 }
 
@@ -161,15 +159,17 @@ impl Drop for Queue {
 fn work(shared: &Shared) {
     loop {
         let mut state = shared.lock();
-        let mut waiting = loop {
+        let ((_, order), mut waiting) = loop {
             if state.stopping {
                 return;
             }
             let now = Instant::now();
-            let next = state.waiting.iter().enumerate().min_by_key(|(_, w)| (w.ready, w.order)).map(|(i, w)| (i, w.ready));
-            match next {
-                Some((i, ready)) if ready <= now => break state.waiting.swap_remove(i),
-                Some((_, ready)) => state = shared.changed.wait_timeout(state, ready - now).unwrap_or_else(PoisonError::into_inner).0,
+            match state.waiting.first_entry() {
+                Some(next) if next.key().0 <= now => break next.remove_entry(),
+                Some(next) => {
+                    let ready = next.key().0;
+                    state = shared.changed.wait_timeout(state, ready - now).unwrap_or_else(PoisonError::into_inner).0;
+                }
                 None => state = shared.changed.wait(state).unwrap_or_else(PoisonError::into_inner),
             }
         };
@@ -189,8 +189,8 @@ fn work(shared: &Shared) {
                 waiting.errors.push(error);
                 if runs < waiting.job.tries {
                     let doublings = (runs - 1).min(30);
-                    waiting.ready = Instant::now() + waiting.job.backoff.saturating_mul(1 << doublings).min(LONGEST_WAIT);
-                    state.waiting.push(waiting);
+                    let ready = Instant::now() + waiting.job.backoff.saturating_mul(1 << doublings).min(LONGEST_WAIT);
+                    state.waiting.insert((ready, order), waiting);
                 } else {
                     state.failed.push(Failed { name: waiting.job.name, errors: waiting.errors });
                 }

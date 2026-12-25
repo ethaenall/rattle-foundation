@@ -1,0 +1,68 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Defs
+pub mod Lemmas
+from Rattle.maximum_subarray_sum.crate.proofs.Lemmas use empty, cur-step, best-step
+from Rattle.maximum_subarray_sum.crate.proofs.Defs use Cur, Best
+from Rattle.maximum_subarray_sum.specs use spec_sum
+from Rattle.maximum_subarray_sum.crate.needs use max_subarray_sum-loop-i-preserved-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub max_subarray_sum-loop-i-preserved {𝓁} : max_subarray_sum-loop-i-preserved-goal {𝓁}
+max_subarray_sum-loop-i-preserved known =
+  let inv = known.loop-i.invariant in
+  let s = known.args.seq.now in
+  let i = known.loop-i.i in
+  let cur = known.loop-i.cur in
+  let best = known.loop-i.best in
+  let x = known.element-seq.value in
+  let next = known.if-cur-lt0.cur in
+  let top = known.if-cur-best.best in
+  let lt : i < length s = grind (known.loop-i-test.is, known.len.ensures.value) in
+  let hx : x ≡ get_or s i (pos 0) =
+    sym (cc (get_elem?-eq-get_or s (pos 0) {n = i} lt, known.element-seq.is)) in
+  let c : (pos 0 ≤ℤ next) × (x +ℤ cur ≤ℤ next) × ((next ≡ pos 0) ⊎ (next ≡ x +ℤ cur))
+        × ((next ≡ pos 0) ⊎ (next ≡ cur +ℤ x)) =
+    elim known.if-cur-lt0.branch [
+      inl way ↦
+        ( grind (way.cur-is), grind (way.cur-is, way.if-cur-lt0.is, known.cur.is)
+        , inl (way.cur-is), inl (way.cur-is) )
+    | inr way ↦
+        ( grind (way.cur-is, way.if-cur-lt0.is), grind (way.cur-is, known.cur.is)
+        , inr (grind (way.cur-is, known.cur.is)), inr (way.cur-is ∙ known.cur.is) ) ] in
+  let b : (best ≤ℤ top) × (next ≤ℤ top) × ((top ≡ best) ⊎ (top ≡ next)) =
+    elim known.if-cur-best.branch [
+      inl way ↦
+        (grind (way.best-is, way.if-cur-best.is), grind (way.best-is), inr (way.best-is))
+    | inr way ↦
+        (grind (way.best-is), grind (way.best-is, way.if-cur-best.is), inl (way.best-is)) ] in
+  let cn = cur-step s i cur x next inv.1 hx c.0 c.1 c.2 in
+  let bn = best-step s i best next top inv.2 cn b.0 b.1 b.2 in
+  let ni : known.i.result ≡ suc i = grind (known.i.is) in
+  let small : x ≤ℤ pos 2147483647 = grind (known.ranges-seq.value) in
+  let bound : next ≤ℤ pos (suc i * 2147483648) =
+    elim c.2 [ inl z ↦ grind (z) | inr a ↦ grind (a, small, inv.4, inv.5) ] in
+  ( grind (ni, lt)
+  , subst (λ k. Cur s k next) (sym ni) cn
+  , subst (λ k. Best s k top) (sym ni) bn
+  , c.0
+  , b.1
+  , elim b.2 [
+      inl old ↦ grind (old, inv.5, ni)
+    | inr new ↦ grind (new, bound, ni) ] )

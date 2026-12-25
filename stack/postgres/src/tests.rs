@@ -13,6 +13,7 @@ use crate::login::{Login, Step};
 use crate::message::{decode_body, Backend, Column, Decoder, TxStatus};
 use crate::scram::{pbkdf2_sha256, Scram, MECHANISM};
 use crate::reuse::{self, Next, PoolOptions, Why};
+use crate::row::Row;
 use crate::{resolve, Config, Connection, Options, Pool, PoolError};
 use crypto::{ct, hmac_sha256, sha256};
 use std::io::{Read, Write};
@@ -328,7 +329,7 @@ fn each_message_is_decoded_to_what_the_docs_say() {
             row_description(&[("id", 23), ("name", 25)]),
             Backend::RowDescription(vec![Column { name: "id".into(), type_oid: 23 }, Column { name: "name".into(), type_oid: 25 }]),
         ),
-        (data_row(&[Some(b"1"), None, Some(b"")]), Backend::DataRow(vec![Some(b"1".to_vec()), None, Some(Vec::new())])),
+        (data_row(&[Some(b"1"), None, Some(b"")]), Backend::DataRow(Row::new(vec![Some(b"1".to_vec()), None, Some(Vec::new())]))),
         (frame(b'C', &cstr("INSERT 0 5")), Backend::CommandComplete("INSERT 0 5".into())),
         (frame(b'I', &[]), Backend::EmptyQuery),
         (frame(b's', &[]), Backend::PortalSuspended),
@@ -659,7 +660,7 @@ fn a_sasl_request_needs_a_password_and_a_nonce() {
 
 #[test]
 fn sign_in_messages_out_of_order_are_protocol_errors() {
-    let early = [Backend::ReadyForQuery(TxStatus::Idle), Backend::AuthSaslContinue(vec![]), Backend::AuthSaslFinal(vec![]), Backend::DataRow(vec![]), Backend::ParseComplete];
+    let early = [Backend::ReadyForQuery(TxStatus::Idle), Backend::AuthSaslContinue(vec![]), Backend::AuthSaslFinal(vec![]), Backend::DataRow(Row::new(vec![])), Backend::ParseComplete];
     for message in early {
         assert!(matches!(login(Some("pw")).on_message(message.clone()), Err(Error::Protocol(_))), "{message:?}");
     }
@@ -730,7 +731,7 @@ fn columns(names: &[&str]) -> Backend {
 }
 
 fn row(values: &[&str]) -> Backend {
-    Backend::DataRow(values.iter().map(|v| Some(v.as_bytes().to_vec())).collect())
+    Backend::DataRow(Row::new(values.iter().map(|v| Some(v.as_bytes().to_vec())).collect()))
 }
 
 #[test]
@@ -745,7 +746,7 @@ fn an_answer_is_columns_rows_tag_and_ready() {
             Backend::Notice(ServerError::default()),
             row(&["1", "x"]),
             Backend::ParameterStatus { name: "n".into(), value: "v".into() },
-            Backend::DataRow(vec![None, Some(Vec::new())]),
+            Backend::DataRow(Row::new(vec![None, Some(Vec::new())])),
             Backend::CommandComplete("SELECT 2".into()),
             Backend::ReadyForQuery(TxStatus::InTransaction),
         ],
@@ -846,20 +847,20 @@ fn rows_and_bytes_over_the_limits_are_refused() {
 
 #[test]
 fn values_that_hold_nothing_still_count() {
-    // A row of NULLs and empty values is a few bytes on the wire and 24 bytes a value in memory.
+    // A row of NULLs and empty values is a few bytes on the wire and more in memory.
     let start = vec![Backend::ParseComplete, Backend::BindComplete, columns(&["a"; 100])];
     let mut e = Exchange::new(Limits { max_rows: 1000, max_bytes: 10 * crate::exchange::CELL_BYTES * 100 });
     feed(&mut e, start).unwrap();
     for _ in 0..10 {
-        e.on_message(Backend::DataRow(vec![None; 100])).unwrap();
+        e.on_message(Backend::DataRow(Row::new(vec![None; 100]))).unwrap();
     }
-    assert!(matches!(e.on_message(Backend::DataRow(vec![None; 100])), Err(Error::TooLarge(_))));
+    assert!(matches!(e.on_message(Backend::DataRow(Row::new(vec![None; 100]))), Err(Error::TooLarge(_))));
     let mut e = Exchange::new(Limits { max_rows: 1000, max_bytes: 10 * crate::exchange::CELL_BYTES * 100 });
     feed(&mut e, vec![Backend::ParseComplete, Backend::BindComplete, columns(&["a"; 100])]).unwrap();
     for _ in 0..10 {
-        e.on_message(Backend::DataRow(vec![Some(vec![]); 100])).unwrap();
+        e.on_message(Backend::DataRow(Row::new(vec![Some(vec![]); 100]))).unwrap();
     }
-    assert!(matches!(e.on_message(Backend::DataRow(vec![Some(vec![]); 100])), Err(Error::TooLarge(_))));
+    assert!(matches!(e.on_message(Backend::DataRow(Row::new(vec![Some(vec![]); 100]))), Err(Error::TooLarge(_))));
 }
 
 #[test]
@@ -871,7 +872,7 @@ fn typed_getters_read_text_and_say_what_is_wrong() {
             Backend::ParseComplete,
             Backend::BindComplete,
             columns(&["a", "b", "c", "d", "e"]),
-            Backend::DataRow(vec![Some(b"-42".to_vec()), Some(b"t".to_vec()), Some(b"caf\xc3\xa9".to_vec()), None, Some(b"\xff".to_vec())]),
+            Backend::DataRow(Row::new(vec![Some(b"-42".to_vec()), Some(b"t".to_vec()), Some(b"caf\xc3\xa9".to_vec()), None, Some(b"\xff".to_vec())])),
             Backend::CommandComplete("SELECT 1".into()),
             Backend::ReadyForQuery(TxStatus::Idle),
         ],
@@ -892,7 +893,7 @@ fn typed_getters_read_text_and_say_what_is_wrong() {
     assert_eq!(r.get_i32(5), Err(Error::NoColumn(5)));
     assert_eq!(r.get(4).unwrap(), Some(&b"\xff"[..]));
     // A number too big for the type is refused, not cut.
-    let big = crate::row::Row::new(vec![Some(b"2147483648".to_vec()), Some(b"9223372036854775808".to_vec())]);
+    let big = Row::new(vec![Some(b"2147483648".to_vec()), Some(b"9223372036854775808".to_vec())]);
     assert!(matches!(big.get_i32(0), Err(Error::BadValue(_))));
     assert_eq!(big.get_i64(0).unwrap(), Some(2147483648));
     assert!(matches!(big.get_i64(1), Err(Error::BadValue(_))));

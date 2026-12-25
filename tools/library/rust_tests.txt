@@ -1,0 +1,52 @@
+coretests/tests/option test_and | left out | cannot call conditionally-const method `std::option::Option::<isize>::and::<isize>` in constants
+coretests/tests/option test_option_as_deref_mut | doesn't build | `&mut String` doesn't implement `ToTarget<Target = _>`
+coretests/tests/option const_get_or_insert_default | left out | cannot call conditionally-const method `std::option::Option::<Vec<bool>>::get_or_insert_default` in constants
+coretests/tests/option const_get_or_insert_with | left out | cannot call conditionally-const method `std::option::Option::<Vec<bool>>::get_or_insert_with::<fn() -> Vec<bool> {Vec::<bool>::new}>` in constants
+coretests/tests/result test_into_ok | left out | the `!` type is experimental
+coretests/tests/result test_into_err | left out | the `!` type is experimental
+coretests/tests/result test_result_as_deref_mut | doesn't build | this has no size, so it has to be behind a reference, or in a type such as `Box`
+coretests/tests/result result_try_trait_v2_branch | left out | use of unstable library feature `try_trait_v2`
+coretests/tests/result test_const_result | left out | cannot call conditionally-const method `Result::<u8, u8>::is_ok_and::<fn(u8) -> bool {eq10}>` in constants
+coretests/tests/time from_days_overflow | left out | use of unstable library feature `duration_constructors`
+coretests/tests/time from_weeks_overflow | left out | use of unstable library feature `duration_constructors`
+coretests/tests/time constructor_weeks | left out | use of unstable library feature `duration_constructors`
+coretests/tests/time constructor_days | left out | use of unstable library feature `duration_constructors`
+coretests/tests/time checked_sub | left out | use of unstable library feature `duration_constants`
+coretests/tests/time saturating_sub | left out | use of unstable library feature `duration_constants`
+coretests/tests/time div_duration_f32 | left out | use of unstable library feature `duration_constants`
+coretests/tests/time div_duration_f64 | left out | use of unstable library feature `duration_constants`
+coretests/tests/time duration_const | left out | use of unstable library feature `duration_constants`
+coretests/tests/time duration_fp_mul_nan | left out | use of unstable library feature `duration_constants`
+coretests/tests/time duration_fp_mul_posinfinity | left out | use of unstable library feature `duration_constants`
+coretests/tests/time duration_fp_mul_neginfinity | left out | use of unstable library feature `duration_constants`
+coretests/tests/time duration_fp_div_nan | left out | use of unstable library feature `duration_constants`
+coretests/tests/time duration_fp_div_poszero | left out | use of unstable library feature `duration_constants`
+coretests/tests/time duration_fp_div_negzero | left out | use of unstable library feature `duration_constants`
+coretests/tests/time duration_fp_div_negative | left out | use of unstable library feature `duration_constants`
+coretests/tests/time duration_fp_boundaries | left out | use of unstable library feature `duration_constants`
+coretests/tests/time duration_fp_mul_negative | left out | use of unstable library feature `duration_constants`
+coretests/tests/time duration_fp_mul_overflow | left out | use of unstable library feature `duration_constants`
+coretests/tests/time duration_fp_div_overflow | left out | use of unstable library feature `duration_constants`
+coretests/tests/bool test_bool_to_option | left out | cannot call conditionally-const method `core::bool::<impl bool>::then_some::<i32>` in constants
+coretests/tests/bool test_bool_to_result | left out | cannot call conditionally-const method `core::bool::<impl bool>::ok_or::<i32>` in constants
+coretests/tests/ascii test_make_ascii_upper_case | doesn't build | `&str` has no method `make_ascii_uppercase` in scope
+coretests/tests/ascii test_is_ascii_octdigit | left out | use of unstable library feature `is_ascii_octdigit`
+coretests/tests/ascii ascii_ctype_const | left out | use of unstable library feature `is_ascii_octdigit`
+coretests/tests/ascii test_escape_ascii_iter | left out | use of unstable library feature `iter_advance_by`
+coretests/tests/ascii test_invalid_u8 | left out | use of unstable library feature `ascii_char`
+coretests/tests/cmp minmax_by_compare_argument_order | left out | use of unstable library feature `cmp_minmax`
+alloctests/tests/string test_from_utf8_lossy | doesn't build | not supported yet: `str`, a slice or a `dyn` as an argument of this trait
+alloctests/tests/string test_fromutf8error_into_lossy | left out | use of unstable library feature `string_from_utf8_lossy_owned`
+alloctests/tests/string test_remove_matches | left out | use of unstable library feature `string_remove_matches`
+alloctests/tests/string test_retain | fails | it panics: explicit panic
+alloctests/tests/string test_replace_range_start_char_boundary | fails | it panics with `called `Option::unwrap()` on a `None` value`, and not with `start of range should be a character boundary`
+alloctests/tests/string test_replace_range_end_char_boundary | fails | it panics with `called `Option::unwrap()` on a `None` value`, and not with `end of range should be a character boundary`
+alloctests/tests/string test_replace_range_out_of_bounds | fails | it panics with `range out of bounds`, and not with `range end index 6 out of range for slice of length 5`
+alloctests/tests/string test_replace_range_inclusive_out_of_bounds | fails | it panics with `range out of bounds`, and not with `range end index 5 out of range for slice of length 5`
+alloctests/tests/string test_replace_range_start_overflow | fails | it panics with `range out of bounds`, and not with `out of range for slice of length 3`
+alloctests/tests/string test_replace_range_end_overflow | fails | it panics with `range out of bounds`, and not with `out of range for slice of length 3`
+alloctests/tests/string test_replace_first | left out | use of unstable library feature `string_replace_in_place`
+alloctests/tests/string test_replace_last | left out | use of unstable library feature `string_replace_in_place`
+alloctests/tests/string test_try_with_capacity | left out | use of unstable library feature `try_with_capacity`
+alloctests/tests/string test_try_reserve | left out | use of unstable library feature `try_reserve_kind`: Uncertain how much info should be exposed
+alloctests/tests/string test_try_reserve_exact | left out | use of unstable library feature `try_reserve_kind`: Uncertain how much info should be exposed

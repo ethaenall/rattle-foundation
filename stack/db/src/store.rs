@@ -138,7 +138,7 @@ impl Database {
                     return engine::run(working, &statement, params);
                 }
                 if !engine::writes(&statement) {
-                    return engine::run(&mut self.tables.clone(), &statement, params);
+                    return engine::read(&self.tables, &statement, params);
                 }
                 let mut next = self.tables.clone();
                 let output = engine::run(&mut next, &statement, params)?;

@@ -1,0 +1,72 @@
+#![targets("x86_64-linux")]
+
+//! AlgoVeri ternarysearchtree_delete. The tree and its predicates are in `tst_common`.
+
+use tst_common::Tst;
+
+ghost { from native.List use get_elem? as item_at };
+
+#[total]
+fn prune_tree(tree: Tst) -> Tst
+    ensures is { result ≡ specs.prune tree }
+{
+    match tree {
+        Tst::Node(v, e, l, m, r) => {
+            let idle = if e {
+                false
+            } else if is_leaf(&l) {
+                if is_leaf(&m) { is_leaf(&r) } else { false }
+            } else {
+                false
+            };
+            if idle { Tst::Empty } else { Tst::Node(v, e, l, m, r) }
+        }
+        Tst::Empty => Tst::Empty,
+    }
+}
+
+#[total]
+fn is_leaf(tree: &Tst) -> bool
+    ensures is { result ≡ specs.is_empty tree.now }
+{
+    match tree {
+        Tst::Node(_, _, _, _, _) => false,
+        Tst::Empty => true,
+    }
+}
+
+/// Delete the bytes of `key` from position `i` on, pruning on the way back.
+#[total]
+fn delete_at(tree: Tst, key: &[u8], i: usize) -> Tst
+    requires bound { i < length key.now }
+    ensures is { result ≡ specs.del (drop i key.now) tree }
+{
+    match tree {
+        Tst::Empty => Tst::Empty,
+        Tst::Node(v, e, l, m, r) => {
+            let c = key[i];
+            if c < v {
+                let l2 = delete_at(*l, key, i);
+                prune_tree(Tst::Node(v, e, Box::new(l2), m, r))
+            } else if v < c {
+                let r2 = delete_at(*r, key, i);
+                prune_tree(Tst::Node(v, e, l, m, Box::new(r2)))
+            } else if i + 1 < key.len() {
+                let m2 = delete_at(*m, key, i + 1);
+                prune_tree(Tst::Node(v, e, l, Box::new(m2), r))
+            } else {
+                prune_tree(Tst::Node(v, false, l, m, r))
+            }
+        }
+    }
+}
+
+/// AlgoVeri ternarysearchtree_delete: `delete`.
+#[total]
+pub fn delete(tree: Tst, key: &[u8]) -> Tst
+    requires valid { specs.valid tree }
+    ensures well_formed { specs.valid result }
+    ensures view { (k : List ℕ) → (specs.contains result k ≡ true → (specs.contains tree k ≡ true) × (k ≢ key.now)) × ((specs.contains tree k ≡ true) × (k ≢ key.now) → specs.contains result k ≡ true) }
+{
+    if key.len() == 0 { tree } else { delete_at(tree, key, 0) }
+}

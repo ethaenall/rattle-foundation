@@ -1,0 +1,37 @@
+#![targets("x86_64-linux")]
+
+//! AlgoVeri trie_search. The trie and its predicates are in `trie_common`.
+
+use trie_common::Trie;
+
+/// The key from position `i` on.
+#[total]
+fn search_at(tree: &Trie, key: &[u8], i: usize) -> bool
+    requires bound { i ≤ length key.now }
+    ensures is { result ≡ specs.contains (drop i key.now) tree.now }
+{
+    match tree {
+        Trie::Empty => false,
+        Trie::Node(is_end, children) => {
+            if i < key.len() {
+                let c = key[i] as usize;
+                if c < children.len() {
+                    search_at(&children[c], key, i + 1)
+                } else {
+                    false
+                }
+            } else {
+                *is_end
+            }
+        }
+    }
+}
+
+/// AlgoVeri trie_search: `search`.
+#[total]
+pub fn search(tree: &Trie, key: &[u8]) -> bool
+    requires valid { specs.valid tree.now }
+    ensures view { result ≡ specs.contains key.now tree.now }
+{
+    search_at(tree, key, 0)
+}

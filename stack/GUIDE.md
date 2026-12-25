@@ -4,7 +4,7 @@ This guide takes you from an empty folder to a small web app that runs: a page, 
 
 You need:
 
-- A Unix system (Linux or macOS). The stack reads random bytes from `/dev/urandom`, and has no source of them on Windows yet, so on Windows use WSL.
+- A Unix system (Linux or macOS): the commands of this guide are for its shell. On Windows, use WSL, or build and test the stack with `stack\test.ps1` (see the [stack README](README.md)).
 - A `rustc` that knows edition 2024 (1.85 or newer), `git`, `curl` and Python 3. Check with `rustc --version`.
 - For part 4 only, Docker, or an account with a hosted PostgreSQL 14 or newer (part 4 shows both).
 - For part 6 only, a folder with the Rattle compiler (see the [stack README](README.md)).
@@ -1236,7 +1236,7 @@ To add a crate to the stack itself, put it in `stack/NAME`, list it in `test.sh`
 - **A key that survives a restart.** Each start makes a new key, so a restart signs everyone out.
 - **A pool of connections.** One connection, used by one request at a time.
 - **Migrations.** `CREATE TABLE IF NOT EXISTS` makes the tables once. A change to a table is yours to write.
-- **Windows.** The tests build and pass there, but the program cannot make a key yet.
+- **Windows.** The stack builds and passes its tests there, but the commands of this guide are for a Unix shell.
 
 ## 10. Where to go next
 

@@ -1,0 +1,446 @@
+from Rattle.common.specs.Lemmas.Shared use gor-get, gor-snoc, ltn, ltn-0, ltn-1
+from Rattle.linearsys_gf2.specs use add_gf2, mul_gf2, is_binary_vector, is_binary_matrix, dotn, first_row, is_solution
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+from native.List use length-append, length-set
+
+abbrev pub Mat : Type 0
+Mat = List (List ℕ)
+
+abbrev pub E : Mat → ℕ → ℕ → ℕ
+E a i j = get_or (get_or a i []) j 0
+
+abbrev pub Bit : ℕ → Type 0
+Bit v = (v ≡ 0) ⊎ (v ≡ 1)
+
+abbrev pub sel : ℕ → ℕ → ℕ → ℕ → ℕ
+sel zero j x y = y
+sel (suc n) zero x y = x
+sel (suc n) (suc j) x y = sel n j x y
+
+abbrev pub delta : ℕ → ℕ → ℕ
+delta zero zero = 1
+delta zero (suc k) = 0
+delta (suc i) zero = 0
+delta (suc i) (suc k) = delta i k
+
+-- the augmented matrix of the input
+abbrev pub Aug : Mat → List ℕ → ℕ → ℕ → ℕ → ℕ
+Aug g b n i j = sel n j (E g i j) (get_or b i 0)
+
+abbrev pub par : (ℕ → ℕ) → ℕ → ℕ
+par f zero = 0
+par f (suc k) = (f k + par f k) % 2
+
+abbrev pub dot : (ℕ → ℕ → ℕ) → (ℕ → ℕ) → ℕ → ℕ → ℕ
+dot F x n i = par (λ k. (F i k * x k) % 2) n
+
+abbrev pub Sol : ℕ → ℕ → (ℕ → ℕ → ℕ) → (ℕ → ℕ) → Type 0
+Sol m n F x = (i : ℕ) → i < m → dot F x n i ≡ F i n
+
+abbrev pub Dim : Mat → ℕ → ℕ → Type 0
+Dim a m n = (length a ≡ m) × ((i : ℕ) → i < m → length (get_or a i []) ≡ n + 1)
+  × ((i j : ℕ) → i < m → j < n + 1 → Bit (E a i j))
+
+abbrev pub Eqv : ℕ → ℕ → Mat → (ℕ → ℕ → ℕ) → Type 0
+Eqv m n a F = (x : ℕ → ℕ) → ((k : ℕ) → Bit (x k)) → (Sol m n F x → Sol m n (E a) x) × (Sol m n (E a) x → Sol m n F x)
+
+abbrev pub Piv : ℕ → Mat → List ℕ → ℕ → ℕ → Type 0
+Piv m a piv rank col = (length piv ≡ rank) × (rank ≤ m)
+  × ((k : ℕ) → k < rank → (get_or piv k 0 < col) × ((i : ℕ) → i < m → E a i (get_or piv k 0) ≡ delta i k))
+
+abbrev pub Zero : ℕ → Mat → ℕ → ℕ → Type 0
+Zero m a rank col = (i j : ℕ) → rank ≤ i → i < m → j < col → E a i j ≡ 0
+
+abbrev pub State : ℕ → ℕ → (ℕ → ℕ → ℕ) → Mat → List ℕ → ℕ → ℕ → Type 0
+State m n F a piv rank col = Dim a m n × Eqv m n a F × Piv m a piv rank col × Zero m a rank col
+
+pub sel-lt : (n j x y : ℕ) → j < n → sel n j x y ≡ x
+sel-lt zero j x y h = absurd (omega only h)
+sel-lt (suc n) zero x y h = refl
+sel-lt (suc n) (suc j) x y h = sel-lt n j x y (omega only h)
+
+pub sel-ge : (n x y : ℕ) → sel n n x y ≡ y
+sel-ge zero x y = refl
+sel-ge (suc n) x y = sel-ge n x y
+
+pub delta-same : (k : ℕ) → delta k k ≡ 1
+delta-same zero = refl
+delta-same (suc k) = delta-same k
+
+pub delta-ne : (i k : ℕ) → i ≢ k → delta i k ≡ 0
+delta-ne zero zero h = absurd (h refl)
+delta-ne zero (suc k) h = refl
+delta-ne (suc i) zero h = refl
+delta-ne (suc i) (suc k) h = delta-ne i k (λ e. h (grind (e)))
+
+pub bit-ind : (P : ℕ → Type 0) → P 0 → P 1 → (v : ℕ) → Bit v → P v
+bit-ind P p0 p1 v h = elim h [ inl e ↦ subst P (sym e) p0 | inr e ↦ subst P (sym e) p1 ]
+
+pub xor-bit : (a b : ℕ) → Bit a → Bit b → bit_xor a b ≡ (a + b) % 2
+xor-bit a b ha hb =
+  bit-ind (λ a. bit_xor a b ≡ (a + b) % 2)
+    (bit-ind (λ b. bit_xor 0 b ≡ (0 + b) % 2) refl refl b hb)
+    (bit-ind (λ b. bit_xor 1 b ≡ (1 + b) % 2) refl refl b hb) a ha
+
+pub xor-term : (a b x : ℕ) → Bit a → Bit b → Bit x → (((a + b) % 2) * x) % 2 ≡ ((a * x) % 2 + (b * x) % 2) % 2
+xor-term a b x ha hb hx =
+  bit-ind (λ a. (((a + b) % 2) * x) % 2 ≡ ((a * x) % 2 + (b * x) % 2) % 2)
+    (bit-ind (λ b. (((0 + b) % 2) * x) % 2 ≡ ((0 * x) % 2 + (b * x) % 2) % 2)
+      (bit-ind (λ x. (((0 + 0) % 2) * x) % 2 ≡ ((0 * x) % 2 + (0 * x) % 2) % 2) refl refl x hx)
+      (bit-ind (λ x. (((0 + 1) % 2) * x) % 2 ≡ ((0 * x) % 2 + (1 * x) % 2) % 2) refl refl x hx) b hb)
+    (bit-ind (λ b. (((1 + b) % 2) * x) % 2 ≡ ((1 * x) % 2 + (b * x) % 2) % 2)
+      (bit-ind (λ x. (((1 + 0) % 2) * x) % 2 ≡ ((1 * x) % 2 + (0 * x) % 2) % 2) refl refl x hx)
+      (bit-ind (λ x. (((1 + 1) % 2) * x) % 2 ≡ ((1 * x) % 2 + (1 * x) % 2) % 2) refl refl x hx) b hb) a ha
+
+pub zmul : (a x : ℕ) → a ≡ 0 → (a * x) % 2 ≡ 0
+zmul a x e = subst (λ a. (a * x) % 2 ≡ 0) (sym e) (grind)
+
+pub mulz : (a x : ℕ) → x ≡ 0 → (a * x) % 2 ≡ 0
+mulz a x e = subst (λ x. (a * x) % 2 ≡ 0) (sym e) (grind)
+
+pub par-small : (f : ℕ → ℕ) (n : ℕ) → par f n < 2
+par-small f zero = omega
+par-small f (suc n) = grind
+
+pub par-ext : (f g : ℕ → ℕ) (n : ℕ) → ((k : ℕ) → k < n → f k ≡ g k) → par f n ≡ par g n
+par-ext f g zero h = refl
+par-ext f g (suc n) h =
+  let ih = par-ext f g n (λ k lt. h k (omega only lt)) in
+  let e = h n (omega) in
+  grind (ih, e)
+
+pub par-zero : (f : ℕ → ℕ) (n : ℕ) → ((k : ℕ) → k < n → f k ≡ 0) → par f n ≡ 0
+par-zero f zero h = refl
+par-zero f (suc n) h =
+  let ih = par-zero f n (λ k lt. h k (omega only lt)) in
+  let e = h n (omega) in
+  grind (ih, e)
+
+pub par-one : (f : ℕ → ℕ) (n j : ℕ) → j < n → ((k : ℕ) → k < n → k ≢ j → f k ≡ 0) → par f n ≡ f j % 2
+par-one f zero j h z = absurd (omega only h)
+par-one f (suc n) j h z =
+  elim (same_or_not j n) [
+    inl e ↦
+      let p : par f n ≡ 0 = par-zero f n (λ k lt. z k (omega only lt) (λ q. absurd (omega only (q, e, lt)))) in
+      let fj : f j ≡ f n = ap f e in
+      grind (p, fj)
+  | inr ne ↦
+      let lt : j < n = omega only (h, ne) in
+      let ih = par-one f n j lt (λ k kl kn. z k (omega only kl) kn) in
+      let e : f n ≡ 0 = z n (omega) (λ q. ne (sym q)) in
+      grind (ih, e) ]
+
+pub par-add : (h f g : ℕ → ℕ) (n : ℕ) → ((k : ℕ) → k < n → h k ≡ (f k + g k) % 2) → par h n ≡ (par f n + par g n) % 2
+par-add h f g zero e = refl
+par-add h f g (suc n) e =
+  let ih = par-add h f g n (λ k lt. e k (omega only lt)) in
+  let en = e n (omega) in
+  grind (ih, en)
+
+pub gor-set-other : (l : List (List ℕ)) (i k : ℕ) (v d : List ℕ) → k ≢ i → get_or (set l i v) k d ≡ get_or l k d
+gor-set-other [] i k v d h = grind
+gor-set-other (a ∷ r) zero zero v d h = absurd (h refl)
+gor-set-other (a ∷ r) zero (suc k) v d h = grind
+gor-set-other (a ∷ r) (suc i) zero v d h = grind
+gor-set-other (a ∷ r) (suc i) (suc k) v d h = grind (gor-set-other r i k v d (λ e. h (grind (e))))
+
+pub gor-set-other-n : (l : List ℕ) (i k v d : ℕ) → k ≢ i → get_or (set l i v) k d ≡ get_or l k d
+gor-set-other-n [] i k v d h = grind
+gor-set-other-n (a ∷ r) zero zero v d h = absurd (h refl)
+gor-set-other-n (a ∷ r) zero (suc k) v d h = grind
+gor-set-other-n (a ∷ r) (suc i) zero v d h = grind
+gor-set-other-n (a ∷ r) (suc i) (suc k) v d h = grind (gor-set-other-n r i k v d (λ e. h (grind (e))))
+
+pub gor-set-same : {A : Type 0} (l : List A) (i : ℕ) (v d : A) → i < length l → get_or (set l i v) i d ≡ v
+gor-set-same l i v d h = gor-get (set l i v) i v d (at_set_same l i v h)
+
+pub app0 : (x : List ℕ) → ((v : ℕ) → get_or x v 0 ≡ 0) → (v : ℕ) → get_or (x ++ [ 0 ]) v 0 ≡ 0
+app0 [] h zero = grind
+app0 [] h (suc v) = grind
+app0 (a ∷ r) h zero =
+  let e : a ≡ 0 = grind (h 0) in
+  grind (e)
+app0 (a ∷ r) h (suc v) =
+  let ih = app0 r (λ u. let q : get_or (a ∷ r) (suc u) 0 ≡ 0 = h (suc u) in grind (q)) v in
+  grind (ih)
+
+pub gor-default : (l : List ℕ) (i : ℕ) → length l ≤ i → get_or l i 0 ≡ 0
+gor-default [] i h = grind
+gor-default (a ∷ r) zero h = absurd (grind (h))
+gor-default (a ∷ r) (suc i) h = grind (gor-default r i (grind (h)))
+
+-- an entry read through the two views of a nested index
+pub entry : (a : Mat) (i j : ℕ) (r1 : Mat) (row r2 : List ℕ) (v : ℕ)
+    → r1 ≡ a → get_elem? r1 i ≡ Some row → r2 ≡ row → get_elem? r2 j ≡ Some v
+    → (get_or a i [] ≡ row) × (E a i j ≡ v)
+entry a i j r1 row r2 v e1 h1 e2 h2 =
+  let g1 : get_or a i [] ≡ row = gor-get a i row [] (subst (λ l. get_elem? l i ≡ Some row) e1 h1) in
+  let g2 : get_or row j 0 ≡ v = gor-get row j v 0 (subst (λ l. get_elem? l j ≡ Some v) e2 h2) in
+  (g1, ap (λ l. get_or l j 0) g1 ∙ g2)
+
+pub row-is : (a : Mat) (i : ℕ) (r1 : Mat) (row : List ℕ) → r1 ≡ a → get_elem? r1 i ≡ Some row → get_or a i [] ≡ row
+row-is a i r1 row e h = gor-get a i row [] (subst (λ l. get_elem? l i ≡ Some row) e h)
+
+abbrev pub Fwd : ℕ → ℕ → Mat → Mat → Type 0
+Fwd m rank a a' = (i : ℕ) → i < m → (j : ℕ) × (j < m) × (get_or a' i [] ≡ get_or a j [])
+  × (((i < rank) × (j ≡ i)) ⊎ ((rank ≤ i) × (rank ≤ j)))
+
+pub length-set-n : (a : Mat) (i : ℕ) (v : List ℕ) → length (set a i v) ≡ length a
+length-set-n a i v = length-set a i v
+
+pub swapped : (a : Mat) (m rank p : ℕ) → length a ≡ m → rank < m → p < m → rank ≤ p → (x y : List ℕ)
+    → get_elem? a rank ≡ Some x → get_elem? a p ≡ Some y → (a' : Mat) → a' ≡ set (set a rank y) p x
+    → (length a' ≡ m) × Fwd m rank a a' × Fwd m rank a' a
+swapped a m rank p lm rm pm rp x y hx hy a' e =
+  let gx : get_or a rank [] ≡ x = gor-get a rank x [] hx in
+  let gy : get_or a p [] ≡ y = gor-get a p y [] hy in
+  let l1 : length (set a rank y) ≡ m = length-set-n a rank y ∙ lm in
+  let atp : get_or a' p [] ≡ get_or a rank [] =
+    ap (λ l. get_or l p []) e ∙ gor-set-same (set a rank y) p x [] (grind (pm, l1)) ∙ sym gx in
+  let atr : get_or a' rank [] ≡ get_or a p [] =
+    elim (same_or_not rank p) [
+      inl q ↦ ap (λ z. get_or a' z []) q ∙ atp ∙ ap (λ z. get_or a z []) q
+    | inr ne ↦ ap (λ l. get_or l rank []) e ∙ gor-set-other (set a rank y) p rank x [] ne
+        ∙ gor-set-same a rank y [] (grind (rm, lm)) ∙ sym gy ] in
+  let other : (i : ℕ) → i ≢ rank → i ≢ p → get_or a' i [] ≡ get_or a i [] = λ i n1 n2.
+    ap (λ l. get_or l i []) e ∙ gor-set-other (set a rank y) p i x [] n2 ∙ gor-set-other a rank i y [] n1 in
+  let both : Fwd m rank a a' × Fwd m rank a' a =
+    ( (λ i im. elim (same_or_not i rank) [
+          inl q ↦ (p, pm, ap (λ z. get_or a' z []) q ∙ atr, inr (omega only q, rp))
+        | inr n1 ↦ elim (same_or_not i p) [
+              inl q ↦ (rank, rm, ap (λ z. get_or a' z []) q ∙ atp, inr (omega only (q, rp), omega))
+            | inr n2 ↦ (i, im, other i n1 n2,
+                elim (same_or_not (ltn i rank) 1) [
+                  inl l ↦ inl (ltn-1 i rank l, refl)
+                | inr nl ↦ inr (ltn-0 i rank nl, ltn-0 i rank nl) ]) ] ])
+    , (λ i im. elim (same_or_not i rank) [
+          inl q ↦ (p, pm, ap (λ z. get_or a z []) q ∙ sym atp, inr (omega only q, rp))
+        | inr n1 ↦ elim (same_or_not i p) [
+              inl q ↦ (rank, rm, ap (λ z. get_or a z []) q ∙ sym atr, inr (omega only (q, rp), omega))
+            | inr n2 ↦ (i, im, sym (other i n1 n2),
+                elim (same_or_not (ltn i rank) 1) [
+                  inl l ↦ inl (ltn-1 i rank l, refl)
+                | inr nl ↦ inr (ltn-0 i rank nl, ltn-0 i rank nl) ]) ] ]) ) in
+  (ap length e ∙ length-set-n (set a rank y) p x ∙ l1, both.0, both.1)
+
+pub st-swap : (m n : ℕ) (F : ℕ → ℕ → ℕ) (a a' : Mat) (piv : List ℕ) (rank col : ℕ) → State m n F a piv rank col
+    → length a' ≡ m → Fwd m rank a a' → Fwd m rank a' a → State m n F a' piv rank col
+st-swap m n F a a' piv rank col st l f g =
+  let dim : Dim a m n = st.0 in
+  let eqv : Eqv m n a F = st.1 in
+  let pv : Piv m a piv rank col = st.2 in
+  let zr : Zero m a rank col = st.3 in
+  let dim' : Dim a' m n =
+    ( l
+    , (λ i im. let w = f i im in ap length w.2 ∙ dim.1 w.0 w.1)
+    , (λ i j im jn. let w = f i im in subst Bit (sym (ap (λ z. get_or z j 0) w.2)) (dim.2 w.0 j w.1 jn)) ) in
+  let move : (b c : Mat) → Fwd m rank b c → (x : ℕ → ℕ) → Sol m n (E b) x → Sol m n (E c) x = λ b c h x s i im.
+    let w = h i im in
+    ap (λ row. par (λ k. (get_or row k 0 * x k) % 2) n) w.2 ∙ s w.0 w.1 ∙ sym (ap (λ z. get_or z n 0) w.2) in
+  let eqv' : Eqv m n a' F = λ x bx.
+    ( (λ s. move a a' f x ((eqv x bx).0 s)), (λ s. (eqv x bx).1 (move a' a g x s)) ) in
+  let pv' : Piv m a' piv rank col =
+    ( pv.0, pv.1, λ k kr. (  (pv.2 k kr).0, λ i im.
+        let w = f i im in
+        let c = get_or piv k 0 in
+        let base : E a' i c ≡ delta w.0 k = ap (λ z. get_or z c 0) w.2 ∙ (pv.2 k kr).1 w.0 w.1 in
+        base ∙ elim w.3 [
+            inl q ↦ ap (λ j. delta j k) q.1
+          | inr q ↦ delta-ne w.0 k (λ e. absurd (omega only (e, q.1, kr)))
+              ∙ sym (delta-ne i k (λ e. absurd (omega only (e, q.0, kr)))) ] ) ) in
+  let zr' : Zero m a' rank col = λ i j ri im jc.
+    let w = f i im in
+    ap (λ z. get_or z j 0) w.2 ∙ zr w.0 j (elim w.3 [ inl q ↦ absurd (omega only (q.0, ri)) | inr q ↦ q.1 ]) w.1 jc in
+  (dim', eqv', pv', zr')
+
+pub cancel2 : (d e r : ℕ) → d < 2 → e < 2 → r < 2 → (d + r) % 2 ≡ (e + r) % 2 → d ≡ e
+cancel2 d e r a b c h = omega only (a, b, c, h)
+
+pub st-xor : (m n : ℕ) (F : ℕ → ℕ → ℕ) (a : Mat) (piv : List ℕ) (rank col t : ℕ) (next : List ℕ) (a' : Mat)
+    → State m n F a piv rank col → rank < m → t < m → t ≢ rank → col < n → E a rank col ≡ 1 → E a t col ≡ 1
+    → length next ≡ n + 1 → ((v : ℕ) → v < n + 1 → get_or next v 0 ≡ (E a t v + E a rank v) % 2)
+    → a' ≡ set a t next
+    → State m n F a' piv rank col × (E a' rank col ≡ 1) × (E a' t col ≡ 0)
+      × ((u : ℕ) → u ≢ t → E a' u col ≡ E a u col)
+st-xor m n F a piv rank col t next a' st rm tm tr cn er et ln val e =
+  let dim : Dim a m n = st.0 in
+  let eqv : Eqv m n a F = st.1 in
+  let pv : Piv m a piv rank col = st.2 in
+  let zr : Zero m a rank col = st.3 in
+  let at : get_or a' t [] ≡ next = ap (λ l. get_or l t []) e ∙ gor-set-same a t next [] (grind (tm, dim.0)) in
+  let oth : (u : ℕ) → u ≢ t → get_or a' u [] ≡ get_or a u [] = λ u ne.
+    ap (λ l. get_or l u []) e ∙ gor-set-other a t u next [] ne in
+  let rt : rank ≢ t = λ q. tr (sym q) in
+  let ent : (v : ℕ) → v < n + 1 → E a' t v ≡ (E a t v + E a rank v) % 2 = λ v vn. ap (λ z. get_or z v 0) at ∙ val v vn in
+  let oe : (u v : ℕ) → u ≢ t → E a' u v ≡ E a u v = λ u v ne. ap (λ z. get_or z v 0) (oth u ne) in
+  let dim' : Dim a' m n =
+    ( ap length e ∙ length-set-n a t next ∙ dim.0
+    , (λ i im. elim (same_or_not i t) [
+          inl q ↦ ap (λ i. length (get_or a' i [])) q ∙ ap length at ∙ ln
+        | inr ne ↦ ap length (oth i ne) ∙ dim.1 i im ])
+    , (λ i j im jn. elim (same_or_not i t) [
+          inl q ↦
+            let b : Bit ((E a t j + E a rank j) % 2) =
+              let c : ((E a t j + E a rank j) % 2 ≡ 0) ⊎ ((E a t j + E a rank j) % 2 ≡ 1) = omega in c in
+            subst (λ i. Bit (E a' i j)) (sym q) (subst Bit (sym (ent j jn)) b)
+        | inr ne ↦ subst Bit (sym (oe i j ne)) (dim.2 i j im jn) ]) ) in
+  let row : (x : ℕ → ℕ) → ((k : ℕ) → Bit (x k))
+      → dot (E a') x n t ≡ (dot (E a) x n t + dot (E a) x n rank) % 2 = λ x bx.
+    par-add (λ k. (E a' t k * x k) % 2) (λ k. (E a t k * x k) % 2) (λ k. (E a rank k * x k) % 2) n
+      (λ k kn. ap (λ q. (q * x k) % 2) (ent k (omega only kn))
+        ∙ xor-term (E a t k) (E a rank k) (x k) (dim.2 t k tm (omega only kn)) (dim.2 rank k rm (omega only kn)) (bx k)) in
+  let same : (x : ℕ → ℕ) (i : ℕ) → i ≢ t → dot (E a') x n i ≡ dot (E a) x n i = λ x i ne.
+    ap (λ r. par (λ k. (get_or r k 0 * x k) % 2) n) (oth i ne) in
+  let eqv' : Eqv m n a' F = λ x bx.
+    ( (λ s. let old : Sol m n (E a) x = (eqv x bx).0 s in
+        λ i im. elim (same_or_not i t) [
+            inl q ↦
+              let h1 = old t tm in
+              let h2 = old rank rm in
+              let d : dot (E a') x n t ≡ E a' t n =
+                row x bx ∙ grind (h1, h2) ∙ sym (ent n (omega)) in
+              subst (λ i. dot (E a') x n i ≡ E a' i n) (sym q) d
+          | inr ne ↦ same x i ne ∙ old i im ∙ sym (oe i n ne) ])
+    , (λ s. (eqv x bx).1 (λ i im. elim (same_or_not i t) [
+            inl q ↦
+              let h2 : dot (E a) x n rank ≡ E a rank n = sym (same x rank rt) ∙ s rank rm ∙ oe rank n rt in
+              let h1 : (dot (E a) x n t + E a rank n) % 2 ≡ (E a t n + E a rank n) % 2 =
+                ap (λ q. (dot (E a) x n t + q) % 2) (sym h2) ∙ sym (row x bx) ∙ s t tm ∙ ent n (omega) in
+              let s1 : dot (E a) x n t < 2 = par-small (λ k. (E a t k * x k) % 2) n in
+              let s2 : E a t n < 2 = bit-ind (λ v. v < 2) omega omega (E a t n) (dim.2 t n tm (omega)) in
+              let s3 : E a rank n < 2 = bit-ind (λ v. v < 2) omega omega (E a rank n) (dim.2 rank n rm (omega)) in
+              let d : dot (E a) x n t ≡ E a t n = cancel2 (dot (E a) x n t) (E a t n) (E a rank n) s1 s2 s3 h1 in
+              subst (λ i. dot (E a) x n i ≡ E a i n) (sym q) d
+          | inr ne ↦ sym (same x i ne) ∙ s i im ∙ oe i n ne ])) ) in
+  let pv' : Piv m a' piv rank col =
+    ( pv.0, pv.1, λ k kr. ( (pv.2 k kr).0, λ i im.
+        let c = get_or piv k 0 in
+        elim (same_or_not i t) [
+            inl q ↦
+              let cl : c < n + 1 = omega only ((pv.2 k kr).0, cn) in
+              let z : E a rank c ≡ 0 = (pv.2 k kr).1 rank rm ∙ delta-ne rank k (λ e. absurd (omega only (e, kr))) in
+              let tt : E a t c ≡ delta t k = (pv.2 k kr).1 t tm in
+              let bt : E a t c < 2 = bit-ind (λ v. v < 2) omega omega (E a t c) (dim.2 t c tm cl) in
+              let d : E a' t c ≡ delta t k = ent c cl ∙ grind (z, bt) ∙ tt in
+              subst (λ i. E a' i c ≡ delta i k) (sym q) d
+          | inr ne ↦ oe i c ne ∙ (pv.2 k kr).1 i im ] ) ) in
+  let zr' : Zero m a' rank col = λ i j ri im jc.
+    elim (same_or_not i t) [
+        inl q ↦
+          let jl : j < n + 1 = omega only (jc, cn) in
+          let z : E a rank j ≡ 0 = zr rank j (omega) rm jc in
+          let tz : E a t j ≡ 0 = zr t j (omega only (ri, q)) tm jc in
+          subst (λ i. E a' i j ≡ 0) (sym q) (ent j jl ∙ grind (z, tz))
+      | inr ne ↦ oe i j ne ∙ zr i j ri im jc ] in
+  ( (dim', eqv', pv', zr'), oe rank col rt ∙ er, ent col (omega only cn) ∙ grind (er, et), λ u ne. oe u col ne )
+
+pub st-found : (m n : ℕ) (F : ℕ → ℕ → ℕ) (a : Mat) (piv piv' : List ℕ) (rank col : ℕ) → State m n F a piv rank col
+    → rank < m → E a rank col ≡ 1 → ((u : ℕ) → u < m → u ≢ rank → E a u col ≡ 0) → piv' ≡ piv ++ [ col ]
+    → State m n F a piv' (rank + 1) (col + 1)
+st-found m n F a piv piv' rank col st rm er cl e =
+  let pv : Piv m a piv rank col = st.2 in
+  let zr : Zero m a rank col = st.3 in
+  let pv' : Piv m a piv' (rank + 1) (col + 1) =
+    ( ap length e ∙ grind (length-append piv [ col ], pv.0), omega only rm, λ k kr.
+        elim (gor-snoc piv col 0 k (grind (kr, pv.0))) [
+          inl old ↦
+            let kk : k < rank = omega only (old.0, pv.0) in
+            let c : get_or piv' k 0 ≡ get_or piv k 0 = ap (λ z. get_or z k 0) e ∙ old.1 in
+            ( subst (λ c. c < col + 1) (sym c) (omega only ((pv.2 k kk).0))
+            , λ i im. ap (E a i) c ∙ (pv.2 k kk).1 i im )
+        | inr new ↦
+            let kk : k ≡ rank = new.0 ∙ pv.0 in
+            let c : get_or piv' k 0 ≡ col = ap (λ z. get_or z k 0) e ∙ new.1 in
+            ( subst (λ c. c < col + 1) (sym c) (omega)
+            , λ i im. ap (E a i) c ∙ elim (same_or_not i rank) [
+                  inl q ↦ ap (λ i. E a i col) q ∙ er ∙ sym (ap (λ z. delta z k) q ∙ ap (delta rank) kk ∙ delta-same rank)
+                | inr ne ↦ cl i im ne ∙ sym (delta-ne i k (λ q. ne (q ∙ kk))) ] ) ] ) in
+  let zr' : Zero m a (rank + 1) (col + 1) = λ i j ri im jc.
+    elim (same_or_not j col) [
+      inl q ↦ ap (E a i) q ∙ cl i im (λ u. absurd (omega only (u, ri)))
+    | inr ne ↦ zr i j (omega only ri) im (omega only (jc, ne)) ] in
+  (st.0, st.1, pv', zr')
+
+pub st-none : (m n : ℕ) (F : ℕ → ℕ → ℕ) (a : Mat) (piv : List ℕ) (rank col : ℕ) → State m n F a piv rank col
+    → ((u : ℕ) → rank ≤ u → u < m → E a u col ≡ 0) → State m n F a piv rank (col + 1)
+st-none m n F a piv rank col st z =
+  let pv : Piv m a piv rank col = st.2 in
+  let zr : Zero m a rank col = st.3 in
+  let pv' : Piv m a piv rank (col + 1) =
+    ( pv.0, pv.1, λ k kr. (omega only ((pv.2 k kr).0), (pv.2 k kr).1) ) in
+  let zr' : Zero m a rank (col + 1) = λ i j ri im jc.
+    elim (same_or_not j col) [
+      inl q ↦ ap (E a i) q ∙ z i ri im
+    | inr ne ↦ zr i j ri im (omega only (jc, ne)) ] in
+  (st.0, st.1, pv', zr')
+
+pub st-unsat : (m n : ℕ) (F : ℕ → ℕ → ℕ) (a : Mat) (piv : List ℕ) (rank col c : ℕ) → State m n F a piv rank col
+    → n ≤ col → rank ≤ c → c < m → E a c n ≡ 1 → (x : ℕ → ℕ) → ((k : ℕ) → Bit (x k)) → Sol m n F x → ⊥
+st-unsat m n F a piv rank col c st nc rc cm h x bx s =
+  let eqv : Eqv m n a F = st.1 in
+  let zr : Zero m a rank col = st.3 in
+  let d : dot (E a) x n c ≡ E a c n = (eqv x bx).0 s c cm in
+  let z : dot (E a) x n c ≡ 0 = par-zero (λ k. (E a c k * x k) % 2) n
+      (λ k kn. zmul (E a c k) (x k) (zr c k rc cm (omega only (kn, nc)))) in
+  absurd (grind (d, z, h))
+
+pub st-sat : (m n : ℕ) (F : ℕ → ℕ → ℕ) (a : Mat) (piv : List ℕ) (rank col : ℕ) → State m n F a piv rank col
+    → ((u : ℕ) → rank ≤ u → u < m → E a u n ≡ 0) → (x : ℕ → ℕ) → ((k : ℕ) → Bit (x k))
+    → ((h : ℕ) → h < rank → x (get_or piv h 0) ≡ E a h n)
+    → ((v : ℕ) → v < n → x v ≢ 0 → (h : ℕ) × (h < rank) × (get_or piv h 0 ≡ v))
+    → ((h : ℕ) → h < rank → get_or piv h 0 < n)
+    → Sol m n F x
+st-sat m n F a piv rank col st tail x bx at only inn =
+  let dim : Dim a m n = st.0 in
+  let eqv : Eqv m n a F = st.1 in
+  let pv : Piv m a piv rank col = st.2 in
+  (eqv x bx).1 (λ i im.
+    let f : ℕ → ℕ = λ k. (E a i k * x k) % 2 in
+    let zero-at : (k : ℕ) → k < n → ((h : ℕ) → h < rank → get_or piv h 0 ≡ k → i ≢ h) → f k ≡ 0 = λ k kn no-row.
+      elim (same_or_not (x k) 0) [
+        inl q ↦ mulz (E a i k) (x k) q
+      | inr nz ↦
+          let w = only k kn nz in
+          let e : E a i k ≡ 0 =
+            ap (E a i) (sym w.2) ∙ (pv.2 w.0 w.1).1 i im ∙ delta-ne i w.0 (no-row w.0 w.1 w.2) in
+          zmul (E a i k) (x k) e ] in
+    elim (same_or_not (ltn i rank) 1) [
+      inl l ↦
+        let ir : i < rank = ltn-1 i rank l in
+        let c = get_or piv i 0 in
+        let others : (k : ℕ) → k < n → k ≢ c → f k ≡ 0 = λ k kn ne.
+          zero-at k kn (λ h hr hk ih. ne (sym hk ∙ ap (λ z. get_or piv z 0) (sym ih))) in
+        let one : par f n ≡ f c % 2 = par-one f n c (inn i ir) others in
+        let e1 : E a i c ≡ 1 = (pv.2 i ir).1 i im ∙ delta-same i in
+        let xc : x c ≡ E a i n = at i ir in
+        let v : (((1 * E a i n) % 2) % 2) ≡ E a i n =
+          bit-ind (λ v. (((1 * v) % 2) % 2) ≡ v) refl refl (E a i n) (dim.2 i n im (omega)) in
+        let w : (((E a i c * x c) % 2) % 2) ≡ E a i n =
+          subst (λ z. (((z * x c) % 2) % 2) ≡ E a i n) (sym e1) (subst (λ y. (((1 * y) % 2) % 2) ≡ E a i n) (sym xc) v) in
+        one ∙ w
+    | inr nl ↦
+        let ri : rank ≤ i = ltn-0 i rank nl in
+        par-zero f n (λ k kn. zero-at k kn (λ h hr hk ih. absurd (omega only (ih, hr, ri))))
+          ∙ sym (tail i ri im) ])
+
+pub dotn-par : (row x : List ℕ) (k : ℕ) → k ≤ length row → k ≤ length x
+    → dotn row x k ≡ par (λ t. (get_or row t 0 * get_or x t 0) % 2) k
+dotn-par row x zero a b = refl
+dotn-par row x (suc k) a b =
+  let ih = dotn-par row x k (omega only a) (omega only b) in
+  let t1 : ltb k (length row) ≡ true = grind (a) in
+  let t2 : ltb k (length x) ≡ true = grind (b) in
+  grind (ih, t1, t2)

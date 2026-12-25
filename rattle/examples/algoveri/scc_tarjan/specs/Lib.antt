@@ -1,0 +1,71 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub from Rattle.common.specs.Lemmas.Lists use count
+pub from Rattle.common.specs.Graph use well_formed, has_edge, is_path, path_from_to, reachable
+
+abbrev pub contains : List ℕ → ℕ → Type 0
+contains s v = (i : ℕ) × (get_elem? s i ≡ Some v)
+
+abbrev pub is_strongly_connected : List (List ℕ) → List ℕ → Type 0
+is_strongly_connected g comp = (0 < length comp)
+    × ((i v : ℕ) → get_elem? comp i ≡ Some v → v < length g)
+    × ((u v : ℕ) → contains comp u → contains comp v → reachable g u v × reachable g v u)
+
+abbrev pub are_disjoint : List (List ℕ) → Type 0
+are_disjoint sccs = (i j u : ℕ) → i ≢ j → (a b : List ℕ) → get_elem? sccs i ≡ Some a → get_elem? sccs j ≡ Some b
+    → contains a u → contains b u → ⊥
+
+abbrev pub is_partition : List (List ℕ) → List (List ℕ) → Type 0
+is_partition g sccs = are_disjoint sccs
+    × ((u : ℕ) → u < length g → (i : ℕ) × (c : List ℕ) × (get_elem? sccs i ≡ Some c) × contains c u)
+
+abbrev pub scc_has_path : List (List ℕ) → List (List ℕ) → ℕ → ℕ → Type 0
+scc_has_path g sccs i j = (a : List ℕ) × (b : List ℕ) × (get_elem? sccs i ≡ Some a) × (get_elem? sccs j ≡ Some b)
+    × (u : ℕ) × (v : ℕ) × contains a u × contains b v × reachable g u v
+
+abbrev pub is_maximal_scc_structure : List (List ℕ) → List (List ℕ) → Type 0
+is_maximal_scc_structure g sccs = (i j : ℕ) → i ≢ j → scc_has_path g sccs i j → scc_has_path g sccs j i → ⊥
+
+abbrev pub is_valid_scc_result : List (List ℕ) → List (List ℕ) → Type 0
+is_valid_scc_result g sccs = is_partition g sccs
+    × ((i : ℕ) (c : List ℕ) → get_elem? sccs i ≡ Some c → is_strongly_connected g c)
+    × is_maximal_scc_structure g sccs
+
+-- what the search keeps
+abbrev pub Reaches : List (List ℕ) → ℕ → List Bool → Type 0
+Reaches g s seen = (length seen ≡ length g)
+    × ((v : ℕ) → get_elem? seen v ≡ Some true → reachable g s v)
+    × ((v : ℕ) → v < length g → reachable g s v → get_elem? seen v ≡ Some true)
+
+abbrev pub Table : List (List ℕ) → List (List Bool) → ℕ → Type 0
+Table g table n = (length table ≡ n)
+    × ((s : ℕ) → s < n → (row : List Bool) × (get_elem? table s ≡ Some row) × Reaches g s row)
+
+abbrev pub Mutual : List (List ℕ) → ℕ → ℕ → Type 0
+Mutual g a b = reachable g a b × reachable g b a
+
+-- `comp` is the class of `r`
+abbrev pub Class : List (List ℕ) → ℕ → List ℕ → Type 0
+Class g r comp = (r < length g) × contains comp r
+    × ((v : ℕ) → contains comp v → (v < length g) × Mutual g r v)
+    × ((v : ℕ) → v < length g → Mutual g r v → contains comp v)
+
+abbrev pub Grouped : List (List ℕ) → List (List ℕ) → List Bool → ℕ → Type 0
+Grouped g sccs taken u = (length taken ≡ length g)
+    × ((i : ℕ) (c : List ℕ) → get_elem? sccs i ≡ Some c → (r : ℕ) × Class g r c)
+    × ((v : ℕ) → get_elem? taken v ≡ Some true → (i : ℕ) × (c : List ℕ) × (get_elem? sccs i ≡ Some c) × contains c v)
+    × ((i : ℕ) (c : List ℕ) → get_elem? sccs i ≡ Some c → (v : ℕ) → contains c v → get_elem? taken v ≡ Some true)
+    × are_disjoint sccs
+    × ((v : ℕ) → v < u → get_elem? taken v ≡ Some true)

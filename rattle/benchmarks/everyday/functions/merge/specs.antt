@@ -1,0 +1,10 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use List, Some, ◌<◌, ◌≡◌, ◌≤◌
+from native.List use get_elem?
+
+-- No number is larger than one that comes after it.
+abbrev pub Sorted : (numbers : List ℕ) → Type 0
+Sorted numbers = (i j a b : ℕ) → i < j → get_elem? numbers i ≡ Some a → get_elem? numbers j ≡ Some b → a ≤ b

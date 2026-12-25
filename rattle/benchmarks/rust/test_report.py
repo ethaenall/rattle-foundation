@@ -331,6 +331,15 @@ class PlantedBugs(unittest.TestCase):
     def test_the_size_ratio_is_rust_over_rattle(self):
         self.assertIn("geometric mean over the programs: 2.50", page(make()))      # 200000 over 80000
 
+    def test_the_label_of_the_page_is_the_release_that_was_measured(self):
+        r = make()
+        for version, label in (("0.1.0-preview.3", "Rattle preview 3"), ("0.2.0", "Rattle 0.2.0")):
+            r["environment"]["rattle_package_VERSION"] = f"version {version}\ncommit abc"
+            self.assertEqual(report.release_label(r), label)
+        del r["environment"]["rattle_package_VERSION"]
+        with self.assertRaisesRegex(SystemExit, "--label"):
+            report.release_label(r)
+
 
 if __name__ == "__main__":
     unittest.main()

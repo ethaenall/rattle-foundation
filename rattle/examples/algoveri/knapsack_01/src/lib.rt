@@ -1,0 +1,49 @@
+#![targets("x86_64-linux")]
+
+// AlgoVeri knapsack_01. The one-row table, filled for the items from last to first.
+ghost { from native.List use get_or };
+
+#[total]
+pub fn solve_knapsack_01(weights: &Vec<u64>, values: &Vec<u64>, capacity: u64) -> u64
+    requires same_len { length weights.now ≡ length values.now }
+    requires few { length weights.now ≤ 100 }
+    requires cap { capacity ≤ 1000 }
+    requires light { (i : ℕ) → i < length weights.now → get_or weights.now i 0 ≤ 1000 }
+    requires cheap { (i : ℕ) → i < length values.now → get_or values.now i 0 ≤ 1000 }
+    ensures upper {
+        (selected : List Bool) → specs.is_valid_strategy selected weights.now capacity → specs.total_value selected values.now ≤ result
+    }
+    ensures attained {
+        (selected : List Bool) × specs.is_valid_strategy selected weights.now capacity × (specs.total_value selected values.now ≡ result)
+    }
+{
+    let n = weights.len();
+    let cap = capacity as usize;
+    let mut dp: Vec<u64> = Vec::new();
+    let mut k = 0;
+    while k <= cap {
+        dp.push(0);
+        k += 1;
+    }
+    let mut i = n;
+    while i > 0 {
+        i -= 1;
+        let w = weights[i] as usize;
+        let v = values[i];
+        let mut next: Vec<u64> = Vec::new();
+        let mut c = 0;
+        while c <= cap {
+            let mut best = dp[c];
+            if w <= c {
+                let take = dp[c - w] + v;
+                if take > best {
+                    best = take;
+                }
+            }
+            next.push(best);
+            c += 1;
+        }
+        dp = next;
+    }
+    dp[cap]
+}

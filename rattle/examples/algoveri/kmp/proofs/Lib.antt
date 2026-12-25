@@ -1,0 +1,214 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    length-set,
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+pub mod Lemmas
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Rattle.kmp.crate.needs use lps_table-loop-i-init-goal, lps_table-loop-i-preserved-goal, lps_table-returns-clause-table-goal, kmp_search-loop-d-preserved-goal, kmp_search-loop-i-preserved-goal
+from Rattle.kmp.specs use ends, longest, matches_at
+from Rattle.kmp.crate.proofs.Lemmas use
+    Found, Sound, Table, ends-chain, ends-ext, ends-nest, ends-of-matches, ends-zero, fall, found-last, found-push,
+    get-bound, grow, matches-of-ends, sound-push, stuck, table-set
+
+pub lps_table-loop-i-init {𝓁} : lps_table-loop-i-init-goal {𝓁}
+unfolding replicate
+lps_table-loop-i-init known =
+  let p = known.args.needle.now in
+  let m : ℕ = known.len-m.result in
+  let ml : m ≡ length p = grind (known.len-m.ensures.value) in
+  let pos : 0 < m = omega (ml, known.requires.nonempty) in
+  let tab : Table p known.vec!from_zero-lps.result 1 = λ t v lt g.
+    let tz : t ≡ 0 = omega lt in
+    let z : v ≡ 0 = grind (g, tz, pos, known.vec!from_zero-lps.ensures.elements) in
+    subst (λ a. longest p (a + 1) v) (sym tz)
+      (subst (λ w. longest p 1 w) (sym z) (omega, ends-zero p p 1, λ k kl h. omega kl)) in
+  ( omega, omega pos, ml, omega, grind (known.vec!from_zero-lps.ensures.len), tab, ends-zero p p 1
+  , (λ k kl h c. omega kl) )
+
+pub lps_table-returns-clause-table {𝓁} : lps_table-returns-clause-table-goal {𝓁}
+lps_table-returns-clause-table known = λ t v g.
+  let inv = known.loop-i.invariant in
+  let tl : t < known.loop-i.i = omega (get-bound known.loop-i.lps t v g, inv.4, inv.1, known.loop-i-test.is) in
+  inv.5 t v tl g
+
+pub lps_table-loop-i-preserved {𝓁} : lps_table-loop-i-preserved-goal {𝓁}
+lps_table-loop-i-preserved known =
+  let p = known.args.needle.now in
+  let inv = known.loop-i.invariant in
+  let i = known.loop-i.i in
+  let len = known.loop-i.len in
+  let lps = known.loop-i.lps in
+  let im : i < known.len-m.result = known.loop-i-test.is in
+  let il : i < length lps = omega (im, inv.4) in
+  let ci = known.element-needle.is in
+  let cl = known.element-needle-2.is in
+  elim known.if-needle-needle.branch [
+    inl way ↦
+      let c : get_elem? p len ≡ get_elem? p i = grind (ci, cl, way.if-needle-needle.is) in
+      let e : ends p p (i + 1) (len + 1) = ends-ext p p i len inv.6 c in
+      let max : (k : ℕ) → k < i + 1 → ends p p (i + 1) k → k ≤ len + 1 = grow p p i len i inv.7 in
+      let lg : longest p (i + 1) (len + 1) = (omega (inv.3), e, max) in
+      let nb : way.borrow-deref_mut.new ≡ set lps i (len + 1) =
+        grind (way.deref_mut.ensures.before, way.deref_mut.ensures.after, way.end-value, way.len.is) in
+      rw (way.lps-is, way.len-is, way.i-is) (rw (nb, way.len.is, way.i.is)
+        ( omega (inv.0), omega (im), inv.2, omega (inv.3), grind (inv.4, length-set lps i (len + 1))
+        , table-set p lps i (len + 1) il inv.5 lg, e, (λ k kl h c2. max k kl h) ))
+  | inr way ↦
+      let ne : (get_elem? p len ≡ get_elem? p i) → ⊥ = λ c. way.if-needle-needle.is (grind (ci, cl, c)) in
+      rw (way.lps-is, way.len-is, way.i-is) (elim way.if-len-ne0.branch [
+        inl w ↦
+          let lz : 0 < len = omega (w.if-len-ne0.is) in
+          let vg : get_elem? lps (len - 1) ≡ Some w.element-value.value =
+            grind (w.element-value.is, w.deref-len.ensures.value) in
+          let v = w.element-value.value in
+          let l0 : longest p (len - 1 + 1) v = inv.5 (len - 1) v (omega (lz, inv.3)) vg in
+          let q : len - 1 + 1 ≡ len = omega lz in
+          let lo : longest p len v = subst (λ a. longest p a v) q l0 in
+          rw (w.lps-is, w.len-is, w.i-is)
+            ( inv.0, inv.1, inv.2, omega (lo.0, inv.3), inv.4, inv.5
+            , ends-chain p p i len v inv.6 lo.1
+            , fall p p i len v i inv.7 ne inv.6 lo )
+      | inr w ↦
+          let z : len ≡ 0 = w.if-len-ne0.is in
+          let max0 : (k : ℕ) → k < i → ends p p i k → get_elem? p k ≡ get_elem? p i → k ≤ 0 =
+            λ k kl h c. omega (inv.7 k kl h c, z) in
+          let ne0 : (get_elem? p 0 ≡ get_elem? p i) → ⊥ = λ c. ne (ap (λ a. get_elem? p a) z ∙ c) in
+          let only0 : (k : ℕ) → k < i + 1 → ends p p (i + 1) k → k ≡ 0 = stuck p p i i max0 ne0 in
+          let lg : longest p (i + 1) 0 = (omega, ends-zero p p (i + 1), λ k kl h. omega (only0 k kl h)) in
+          let nb : w.borrow-deref_mut-else-len-ne0.new ≡ set lps i 0 =
+            grind (w.deref_mut-else-len-ne0.ensures.before, w.deref_mut-else-len-ne0.ensures.after, w.end-value) in
+          rw (w.lps-is, w.len-is, w.i-is) (rw (nb, w.i.is)
+            ( omega (inv.0), omega (im), inv.2, omega (z), grind (inv.4, length-set lps i 0)
+            , table-set p lps i 0 il inv.5 lg
+            , subst (λ a. ends p p (i + 1) a) (sym z) (ends-zero p p (i + 1))
+            , (λ k kl h c. omega (only0 k kl h, z)) )) ]) ]
+
+pub kmp_search-loop-d-preserved {𝓁} : kmp_search-loop-d-preserved-goal {𝓁}
+kmp_search-loop-d-preserved known =
+  let p = known.args.needle.now in
+  let s = known.args.haystack.now in
+  let inv = known.loop-d.invariant in
+  let d = known.loop-d.d in
+  let r = known.loop-d.indices in
+  let dn : d ≤ known.len-n.result = known.loop-d-test.is in
+  let pz : length p ≡ 0 = inv.2 in
+  let md : matches_at s p d = (omega (dn, inv.1, pz), λ t lt. absurd (omega (lt, pz))) in
+  let nb : known.borrow-push.new ≡ r ++ [ d ] = grind (known.push.ensures.value) in
+  rw (nb, known.d.is)
+    ( omega (dn), inv.1, pz, sound-push p s r d inv.3 md
+    , (λ x xl.
+        let cases : (x < d) ⊎ (x ≡ d) = omega xl in
+        elim cases [
+          inl l ↦ found-push r d x (inv.4 x l)
+        | inr q ↦ found-last r d x q ]) )
+
+pub kmp_search-loop-i-preserved {𝓁} : kmp_search-loop-i-preserved-goal {𝓁}
+kmp_search-loop-i-preserved known =
+  let p = known.args.needle.now in
+  let s = known.args.haystack.now in
+  let inv = known.loop-i.invariant in
+  let i = known.loop-i.i in
+  let j = known.loop-i.j in
+  let r = known.loop-i.indices in
+  let m : ℕ = known.len-m.result in
+  let ml : m ≡ length p = inv.2 in
+  let lps = known.lps_table-lps.result in
+  let inn : i < known.len-n.result = known.loop-i-test.is in
+  let is : i + 1 ≤ length s = omega (inn, inv.1) in
+  let ci = known.element-haystack.is in
+  let cj = known.element-needle.is in
+  elim known.if-haystack-needle.branch [
+    inl way ↦
+      let c : get_elem? p j ≡ get_elem? s i = grind (ci, cj, way.if-haystack-needle.is) in
+      let e : ends p s (i + 1) (j + 1) = ends-ext p s i j inv.6 c in
+      let max : (k : ℕ) → k < m + 1 → ends p s (i + 1) k → k ≤ j + 1 = grow p s i j m inv.7 in
+      rw (way.indices-is, way.i-is, way.j-is) (rw way.i.is (elim way.if-j-m.branch [
+        inl w ↦
+          let jm : j + 1 ≡ m = omega (w.if-j-m.is, way.j.is) in
+          let vg : get_elem? lps (j + 1 - 1) ≡ Some w.element-value.value =
+            grind (w.element-value.is, w.deref-j.ensures.value, way.j.is) in
+          let v = w.element-value.value in
+          let l0 : longest p (j + 1 - 1 + 1) v = inv.5 (j + 1 - 1) v vg in
+          let q : j + 1 - 1 + 1 ≡ m = omega jm in
+          let lo : longest p m v = subst (λ a. longest p a v) q l0 in
+          let em : ends p s (i + 1) m = subst (λ a. ends p s (i + 1) a) jm e in
+          let ep : ends p s (i + 1) (length p) = subst (λ a. ends p s (i + 1) a) ml em in
+          let x0 : ℕ = i + 1 - m in
+          let x0m : x0 + length p ≡ i + 1 = omega (ml, em.0) in
+          let nb : w.borrow-push-then-j-m.new ≡ r ++ [ x0 ] = grind (w.push-then-j-m.ensures.value, way.i.is) in
+          rw (w.indices-is, w.j-is) (rw nb
+            ( omega (inn), inv.1, inv.2, lo.0, inv.4, inv.5
+            , ends-chain p s (i + 1) m v em lo.1
+            , (λ k kl h c2. lo.2 k kl (ends-nest p s (i + 1) m k em h (omega kl)))
+            , sound-push p s r x0 inv.8 (matches-of-ends p s (i + 1) x0 is ep x0m)
+            , (λ x h xl.
+                let cases : (x + m ≤ i) ⊎ (x + m ≡ i + 1) = omega xl in
+                elim cases [
+                  inl old ↦ found-push r x0 x (inv.9 x h old)
+                | inr new ↦ found-last r x0 x (omega new) ]) ))
+      | inr w ↦
+          let jm : j + 1 < m = omega (w.if-j-m.is, way.j.is, inv.3) in
+          rw (w.indices-is, w.j-is) (rw way.j.is
+            ( omega (inn), inv.1, inv.2, jm, inv.4, inv.5, e
+            , (λ k kl h c2. max k (omega kl) h)
+            , inv.8
+            , (λ x h xl.
+                let cases : (x + m ≤ i) ⊎ (x + m ≡ i + 1) = omega xl in
+                elim cases [
+                  inl old ↦ inv.9 x h old
+                | inr new ↦
+                    let em : ends p s (i + 1) (length p) = ends-of-matches p s (i + 1) x h (omega (new, ml)) in
+                    let le : length p ≤ j + 1 = max (length p) (omega ml) em in
+                    absurd (omega (le, ml, jm)) ]) )) ]))
+  | inr way ↦
+      let ne : (get_elem? p j ≡ get_elem? s i) → ⊥ = λ c. way.if-haystack-needle.is (grind (ci, cj, c)) in
+      rw (way.indices-is, way.i-is, way.j-is) (elim way.if-j-ne0.branch [
+        inl w ↦
+          let jz : 0 < j = omega (w.if-j-ne0.is) in
+          let vg : get_elem? lps (j - 1) ≡ Some w.element-value.value =
+            grind (w.element-value.is, w.deref-j-then-j-ne0.ensures.value) in
+          let v = w.element-value.value in
+          let l0 : longest p (j - 1 + 1) v = inv.5 (j - 1) v vg in
+          let q : j - 1 + 1 ≡ j = omega jz in
+          let lo : longest p j v = subst (λ a. longest p a v) q l0 in
+          rw (w.i-is, w.j-is)
+            ( inv.0, inv.1, inv.2, omega (lo.0, inv.3), inv.4, inv.5
+            , ends-chain p s i j v inv.6 lo.1
+            , fall p s i j v m inv.7 ne inv.6 lo
+            , inv.8, inv.9 )
+      | inr w ↦
+          let z : j ≡ 0 = w.if-j-ne0.is in
+          let max0 : (k : ℕ) → k < m → ends p s i k → get_elem? p k ≡ get_elem? s i → k ≤ 0 =
+            λ k kl h c. omega (inv.7 k kl h c, z) in
+          let ne0 : (get_elem? p 0 ≡ get_elem? s i) → ⊥ = λ c. ne (ap (λ a. get_elem? p a) z ∙ c) in
+          let only0 : (k : ℕ) → k < m + 1 → ends p s (i + 1) k → k ≡ 0 = stuck p s i m max0 ne0 in
+          rw (w.i-is, w.j-is) (rw w.i.is
+            ( omega (inn), inv.1, inv.2, inv.3, inv.4, inv.5
+            , subst (λ a. ends p s (i + 1) a) (sym z) (ends-zero p s (i + 1))
+            , (λ k kl h c. omega (only0 k (omega kl) h, z))
+            , inv.8
+            , (λ x h xl.
+                let cases : (x + m ≤ i) ⊎ (x + m ≡ i + 1) = omega xl in
+                elim cases [
+                  inl old ↦ inv.9 x h old
+                | inr new ↦
+                    let em : ends p s (i + 1) (length p) = ends-of-matches p s (i + 1) x h (omega (new, ml)) in
+                    let le : length p ≡ 0 = only0 (length p) (omega ml) em in
+                    absurd (omega (le, ml, inv.3)) ]) )) ]) ]

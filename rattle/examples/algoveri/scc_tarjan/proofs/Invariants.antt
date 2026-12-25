@@ -1,0 +1,56 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.scc_tarjan.crate.given use find_sccs-given
+from Rattle.scc_tarjan.crate.given use frontier-given, reach-given
+from Rattle.scc_tarjan.specs use has_edge, reachable, Reaches, Table, Grouped, contains, Mutual, Class, are_disjoint, count
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub frontier {𝓁} : frontier-given {𝓁, _}
+frontier = record {
+  loop-w = λ now. (w x : ℕ) → w < now.w → get_elem? now.seen.now w ≡ Some true → has_edge now.adj.now w x
+    → get_elem? now.seen.now x ≡ Some true;
+  loop-w-measure = λ now. length now.adj - now.w;
+  loop-i = λ now. (i x : ℕ) → i < now.i → get_elem? now.row.now i ≡ Some x → get_elem? now.seen.now x ≡ Some true;
+  loop-i-measure = λ now. length now.row - now.i;
+}
+
+abbrev pub reach {𝓁} : reach-given {𝓁, _}
+reach = record {
+  loop-more = λ now. (length now.seen ≡ length now.adj.now) × (get_elem? now.seen now.s ≡ Some true)
+    × ((v : ℕ) → get_elem? now.seen v ≡ Some true → reachable now.adj.now now.s v)
+    × (now.more ≡ false → (w x : ℕ) → get_elem? now.seen w ≡ Some true → has_edge now.adj.now w x
+         → get_elem? now.seen x ≡ Some true);
+  loop-more-measure = λ now. (length now.seen - count now.seen) * 2 + cond now.more 1 0;
+}
+
+abbrev pub find_sccs {𝓁} : find_sccs-given {𝓁, _}
+find_sccs = record {
+  loop-s = λ now. (now.n ≡ length now.adj.now) × (now.s ≤ now.n) × Table now.adj.now now.table now.s;
+  loop-s-measure = λ now. now.n - now.s;
+  loop-u = λ now. (now.u ≤ now.n) × Grouped now.adj.now now.sccs now.taken now.u;
+  loop-u-measure = λ now. now.n - now.u;
+  loop-v = λ now. (now.v ≤ now.n) × (length now.taken ≡ now.n)
+    × ((x : ℕ) → contains now.comp x → (x < now.v) × Mutual now.adj.now now.u x)
+    × ((x : ℕ) → x < now.v → Mutual now.adj.now now.u x → contains now.comp x)
+    × ((x : ℕ) → get_elem? now.taken x ≡ Some true → ((i : ℕ) × (c : List ℕ) × (get_elem? now.sccs i ≡ Some c) × contains c x) ⊎ contains now.comp x)
+    × ((i : ℕ) (c : List ℕ) → get_elem? now.sccs i ≡ Some c → (x : ℕ) → contains c x → get_elem? now.taken x ≡ Some true)
+    × ((x : ℕ) → contains now.comp x → get_elem? now.taken x ≡ Some true)
+    × ((i : ℕ) (c : List ℕ) → get_elem? now.sccs i ≡ Some c → contains c now.u → ⊥)
+    × ((i : ℕ) (c : List ℕ) → get_elem? now.sccs i ≡ Some c → (r : ℕ) × Class now.adj.now r c)
+    × are_disjoint now.sccs
+    × ((x : ℕ) → x < now.u → get_elem? now.taken x ≡ Some true);
+  loop-v-measure = λ now. now.n - now.v;
+}

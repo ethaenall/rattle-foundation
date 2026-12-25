@@ -1,0 +1,7 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Cross-checks of the benchmark's specs. Kept outside `functions/` so `run.py`
+-- never puts a lemma into a package that measures what proves alone.
+
+pub mod CountWords

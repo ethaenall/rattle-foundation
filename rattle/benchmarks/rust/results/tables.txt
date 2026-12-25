@@ -1,44 +1,44 @@
 RUN (wall s, median)  rust default | rust same work | rust same work LTO | rattle -O3 | ratio vs same work | vs fastest of 5 Rust builds
-sha256        0.2199 0.1990 0.1993 0.1754  0.88  0.88 (default + v3)  (spread rattle ±4.5% rust ±3.4%)
-sieve         0.6884 0.7538 0.7336 0.7376  0.98  1.08 (v3 + LTO)  (spread rattle ±2.5% rust ±3.0%)
-matmul        0.0665 0.0470 0.0467 0.1117  2.38  2.41 (default + v3)  (spread rattle ±3.7% rust ±4.0%)
-nbody         0.3797 0.3791 0.3718 0.3959  1.04  1.06 (same work + LTO)  (spread rattle ±4.4% rust ±3.6%)
-sort          0.2295 0.2161 0.2254 0.2278  1.05  1.05 (same work)  (spread rattle ±3.8% rust ±3.8%)
-wordcount     0.1337 0.1326 0.1297 0.1001  0.75  0.77 (same work + LTO)  (spread rattle ±3.4% rust ±4.6%)
-binary_trees  0.4483 0.4652 0.4306 0.2645  0.57  0.64 (v3 + LTO)  (spread rattle ±3.9% rust ±3.5%)
-numbers       0.1045 0.1062 0.0895 0.1023  0.96  1.14 (same work + LTO)  (spread rattle ±4.4% rust ±3.4%)
-win ['sha256', 'wordcount', 'binary_trees'] level ['sieve', 'nbody', 'sort', 'numbers'] lose ['matmul']  gmean 0.99  (no difference within 10% or the spread)
+sha256        0.2380 0.2152 0.2168 0.1912  0.89  0.89 (v3 + LTO)  (spread rattle ±1.6% rust ±2.0%)
+sieve         0.7119 0.7892 0.7676 0.8328  1.06  1.17 (default)  (spread rattle ±1.6% rust ±1.6%)
+matmul        0.0725 0.0509 0.0510 0.0408  0.80  0.81 (default + v3)  (spread rattle ±2.6% rust ±4.1%)
+nbody         0.4127 0.4150 0.4040 0.4309  1.04  1.07 (same work + LTO)  (spread rattle ±1.2% rust ±2.4%)
+sort          0.2491 0.2338 0.2433 0.2453  1.05  1.05 (default + v3)  (spread rattle ±2.0% rust ±2.4%)
+wordcount     0.1499 0.1546 0.1448 0.1103  0.71  0.76 (same work + LTO)  (spread rattle ±8.5% rust ±6.5%)
+binary_trees  0.4889 0.5072 0.4720 0.2827  0.56  0.63 (v3 + LTO)  (spread rattle ±1.7% rust ±1.9%)
+numbers       0.1104 0.1134 0.0991 0.1109  0.98  1.12 (same work + LTO)  (spread rattle ±1.2% rust ±2.4%)
+win ['sha256', 'matmul', 'wordcount', 'binary_trees'] level ['sieve', 'nbody', 'sort', 'numbers'] lose []  gmean 0.87  (no difference within 10% or the spread)
 BUILD (median over programs, wall s / cpu s)
-rust-debug     wall 0.111 (0.103..0.143) cpu 0.120
-rustc-debug    wall 0.063 (0.059..0.078) cpu 0.071
-rust-debug-o1  wall 0.193 (0.164..0.285) cpu 0.202
-rattle-dev     wall 0.010 (0.009..0.013) cpu 0.014
-rust-release   wall 0.164 (0.154..0.273) cpu 0.170
-rustc-release  wall 0.132 (0.122..0.242) cpu 0.140
-rattle-O3      wall 0.126 (0.119..0.145) cpu 0.349
-build ratio cargo-debug/rattle-dev 11.1 10.9 10.9 11.7 12.3 11.4 11.4 11.8
-build ratio cargo-o1/rattle-dev 16.9 18.6 18.1 20.6 27.2 22.3 19.5 21.6
-build ratio rattle-O3/cargo-release 0.78 0.81 0.78 0.68 0.48 0.56 0.75 0.75
+rust-debug     wall 0.112 (0.105..0.145) cpu 0.121
+rustc-debug    wall 0.064 (0.060..0.080) cpu 0.072
+rust-debug-o1  wall 0.195 (0.166..0.290) cpu 0.204
+rattle-dev     wall 0.017 (0.016..0.020) cpu 0.023
+rust-release   wall 0.166 (0.154..0.275) cpu 0.172
+rustc-release  wall 0.134 (0.123..0.244) cpu 0.142
+rattle-O3      wall 0.154 (0.146..0.173) cpu 0.387
+build ratio cargo-debug/rattle-dev 6.5 6.5 6.5 6.8 7.4 7.3 6.7 6.9
+build ratio cargo-o1/rattle-dev 9.9 11.2 10.6 12.1 16.4 14.5 11.5 12.6
+build ratio rattle-O3/cargo-release 0.93 0.98 0.98 0.82 0.58 0.66 0.92 0.90
 SIZE gmean stripped rust/rattle 1.80, unstripped 2.13
-PROOF sha256@1cpu          12.7s (12.7..12.8) n=3 ok=True
-PROOF sha256@4cpu          5.5s (5.3..5.5) n=3 ok=True
-PROOF nbody@1cpu           12.8s (12.4..12.9) n=3 ok=True
-PROOF nbody@4cpu           5.5s (5.5..5.7) n=3 ok=True
-PROOF wordcount@1cpu       13.7s (13.5..13.7) n=3 ok=True
-PROOF wordcount@4cpu       5.9s (5.8..6.1) n=3 ok=True
-PROOF hello@1cpu           8.9s (8.8..8.9) n=3 ok=True
-PROOF hello@4cpu           4.1s (4.1..4.1) n=3 ok=True
-PROOF spikes@1cpu          9.8s (9.8..10.2) n=3 ok=True
-PROOF spikes@4cpu          4.6s (4.5..4.6) n=3 ok=True
-DIAG rust-release-v3-checked/binary_trees               0.4704
-DIAG rust-release-v3-checked/wordcount                  0.1354
-DIAG rust-release-v3-checked/wordcount_fx               0.1108
-DIAG rust-release-v3-checked/wordcount_sip              0.1224
-DIAG rust-release-v3-checked-mimalloc/binary_trees      0.2979
-DIAG rust-release-v3-checked-mimalloc/wordcount         0.1100
-DIAG rust-release-v3-checked-mimalloc/wordcount_fx      0.0854
-DIAG rust-release-v3-checked-mimalloc/wordcount_sip     0.0976
-DIAG rattle-O3/binary_trees                             0.2661
-DIAG rattle-O3/wordcount                                0.1010
-DIAG rattle-O3/wordcount_fx                             0.1084
-DIAG rattle-O3/wordcount_sip                            0.1275
+PROOF sha256@1cpu          3.6s (3.4..3.6) n=5 ok=True
+PROOF sha256@4cpu          2.3s (2.1..2.3) n=5 ok=True
+PROOF nbody@1cpu           3.6s (3.4..10.3) n=5 ok=True
+PROOF nbody@4cpu           2.3s (2.2..3.7) n=5 ok=True
+PROOF wordcount@1cpu       3.7s (3.5..6.7) n=5 ok=True
+PROOF wordcount@4cpu       2.4s (2.2..5.2) n=5 ok=True
+PROOF hello@1cpu           3.0s (2.8..5.1) n=5 ok=True
+PROOF hello@4cpu           2.0s (1.9..3.5) n=5 ok=True
+PROOF spikes@1cpu          3.2s (3.1..7.7) n=5 ok=True
+PROOF spikes@4cpu          2.1s (2.0..3.3) n=5 ok=True
+DIAG rust-release-v3-checked/binary_trees               0.5094
+DIAG rust-release-v3-checked/wordcount                  0.1492
+DIAG rust-release-v3-checked/wordcount_fx               0.1227
+DIAG rust-release-v3-checked/wordcount_sip              0.1316
+DIAG rust-release-v3-checked-mimalloc/binary_trees      0.3252
+DIAG rust-release-v3-checked-mimalloc/wordcount         0.1202
+DIAG rust-release-v3-checked-mimalloc/wordcount_fx      0.0905
+DIAG rust-release-v3-checked-mimalloc/wordcount_sip     0.1063
+DIAG rattle-O3/binary_trees                             0.2867
+DIAG rattle-O3/wordcount                                0.1094
+DIAG rattle-O3/wordcount_fx                             0.1190
+DIAG rattle-O3/wordcount_sip                            0.1394

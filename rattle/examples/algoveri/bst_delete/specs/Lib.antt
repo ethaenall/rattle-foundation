@@ -1,0 +1,46 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- AlgoVeri bst_delete, preamble. `Tree` is the Dafny datatype `Empty | Node(val, left, right)`;
+-- `view(tree)` is a set, written as its membership predicate `mem x tree`.
+pub data Tree : Type 0 where
+  empty : Tree
+  node : ℕ → Tree → Tree → Tree
+
+abbrev pub mem : ℕ → Tree → Type 0
+mem x empty = ⊥
+mem x (node val left right) = (mem x left ⊎ mem x right) ⊎ (x ≡ val)
+
+abbrev pub is_bst : Tree → Type 0
+is_bst empty = ⊤
+is_bst (node val left right) =
+  (((x : ℕ) → mem x left → x < val) × is_bst left) × (((x : ℕ) → mem x right → val < x) × is_bst right)
+
+-- `tree.Node?`, `tree.val`, `tree.left`, `tree.right` of the Dafny datatype. The accessors are
+-- total here (0 and `empty` on `empty`); every use sits behind a `Node?` test.
+abbrev pub is_node : Tree → Type 0
+is_node empty = ⊥
+is_node (node _ _ _) = ⊤
+
+abbrev pub val : Tree → ℕ
+val empty = 0
+val (node v _ _) = v
+
+abbrev pub left : Tree → Tree
+left empty = empty
+left (node _ l _) = l
+
+abbrev pub right : Tree → Tree
+right empty = empty
+right (node _ _ r) = r

@@ -351,7 +351,12 @@ fn connect_to(host: &str, port: u16, deadline: Instant) -> Result<TcpStream, Err
             return Err(Error::Timeout);
         }
         match TcpStream::connect_timeout(&address, left) {
-            Ok(stream) => return Ok(stream),
+            Ok(stream) => {
+                // The end of a handshake, a request after it and a WebSocket frame are small writes: none may wait for
+                // the server's delayed ACK (Nagle).
+                let _ = stream.set_nodelay(true);
+                return Ok(stream);
+            }
             Err(e) if e.kind() == io::ErrorKind::TimedOut => return Err(Error::Timeout),
             Err(e) => failed = e.kind(),
         }

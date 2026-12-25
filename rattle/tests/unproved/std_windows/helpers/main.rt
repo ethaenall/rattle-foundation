@@ -16,7 +16,8 @@ mod vec {
     pub use std::vec::Vec;
 }
 
-use os::windows::{consts, error, files::{pure, status}, handle, paths, wide};
+use os::windows::{consts, error, files::{pure, status}, handle, kinds, paths, wide};
+use std::io::{Error, ErrorKind};
 use std::hint::black_box;
 
 fn main() -> u8 {
@@ -116,7 +117,7 @@ fn wide_round_trips() -> bool {
 }
 
 /// The number of the last check of `files_checks`, which main adds to its own 11.
-const LAST_FILES_CHECK: u8 = 76;
+const LAST_FILES_CHECK: u8 = 77;
 
 /// The number of the last check of `status_checks`.
 const LAST_STATUS_CHECK: u8 = 41;
@@ -458,6 +459,23 @@ fn paths_checks() -> u8 {
     // that the compiler can't compare fewer bits than the program has.
     if handle::descriptor_of(black_box(0x1_0000_0004)) as u64 != black_box(4) {
         return 76;
+    }
+    // `last_os_error` gives the kind that Rust gives, also where the table of `std`'s own calls has another (`kinds.rt`).
+    // Each row: the code, and the kind of Rust's `decode_error_kind`.
+    let kinds_of_rust: [(u32, ErrorKind); 16] = [
+        (258, ErrorKind::TimedOut), (995, ErrorKind::TimedOut), (121, ErrorKind::TimedOut), (1460, ErrorKind::TimedOut),
+        (10060, ErrorKind::TimedOut), (123, ErrorKind::InvalidFilename), (206, ErrorKind::InvalidFilename),
+        (1131, ErrorKind::Deadlock), (1142, ErrorKind::TooManyLinks), (1295, ErrorKind::QuotaExceeded),
+        (10042, ErrorKind::Unsupported), (5, ErrorKind::PermissionDenied), (2, ErrorKind::NotFound),
+        (32, ErrorKind::Uncategorized), (1314, ErrorKind::Uncategorized), (4, ErrorKind::Uncategorized),
+    ];
+    let mut row = 0;
+    while row < kinds_of_rust.len() {
+        let errno = kinds::errno_of_kind(kinds_of_rust[row].0);
+        if Error::from_raw_os_error(errno as i32).kind() != kinds_of_rust[row].1 {
+            return 77;
+        }
+        row += 1;
     }
     // The plain code of `os/windows/net/`, in `net.rt`: 100 and the number of its check.
     let failed = net::run();

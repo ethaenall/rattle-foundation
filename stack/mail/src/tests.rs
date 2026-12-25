@@ -159,6 +159,35 @@ fn non_ascii_subject_becomes_an_encoded_word() {
 }
 
 #[test]
+fn a_header_with_encoded_words_is_folded_at_76_characters() {
+    // RFC 2047 section 2: a line with an encoded-word has at most 76 characters.
+    let mut msg = basic_message();
+    msg.subject = "Gr\u{fc}\u{df}e aus K\u{f6}ln ".repeat(10);
+    msg.to = (0..5).map(|n| format!("J\u{f6}rg {n} <joerg.{n}@example.com>")).collect();
+    let text = String::from_utf8(msg.build().unwrap()).unwrap();
+    let (head, _) = text.split_once("\r\n\r\n").unwrap();
+    for line in head.split("\r\n") {
+        assert!(line.len() <= 76, "{} characters: {line}", line.len());
+    }
+    // Unfolded, the fields are what they would be on one line.
+    let unfolded = head.replace("\r\n ", " ");
+    let to: Vec<String> =
+        (0..5).map(|n| format!("{} <joerg.{n}@example.com>", encoded_word(&format!("J\u{f6}rg {n}")))).collect();
+    assert!(unfolded.contains(&format!("\r\nTo: {}\r\n", to.join(", "))), "got: {head}");
+    assert!(unfolded.contains(&format!("\r\nSubject: {}\r\n", encoded_word(&msg.subject))), "got: {head}");
+    // A line of 76 is as long as it may be: one character more is folded.
+    for (letters, line) in [(49, "\r\nSubject: =?UTF-8?Q?"), (50, "\r\nSubject:\r\n =?UTF-8?Q?")] {
+        msg.subject = format!("{}\u{e9}", "x".repeat(letters));
+        let text = String::from_utf8(msg.build().unwrap()).unwrap();
+        assert!(text.contains(line), "with {letters} letters, got: {text}");
+    }
+    // A header in ASCII has the longer limit, and stays on one line up to it.
+    msg.subject = "plain words ".repeat(20);
+    let text = String::from_utf8(msg.build().unwrap()).unwrap();
+    assert!(text.contains(&format!("Subject: {}\r\n", msg.subject)), "got: {text}");
+}
+
+#[test]
 fn text_and_html_become_multipart_alternative() {
     let mut msg = basic_message();
     msg.html = Some("<p>Hello, Bob!</p>".to_string());
@@ -259,6 +288,39 @@ fn a_display_name_is_encoded_but_the_address_stays_as_is() {
     let from_line = text.lines().find(|l| l.starts_with("From: ")).unwrap();
     assert!(from_line.contains("<jose@example.com>"), "got: {from_line}");
     assert_eq!(from_line.matches("=?UTF-8?").count(), 1, "got: {from_line}");
+}
+
+#[test]
+fn a_quoted_display_name_is_encoded_without_its_quotes() {
+    // The quotes and escapes are how the name is written, not part of it: inside
+    // an encoded-word a reader would show them.
+    for (from, name) in [
+        ("\"Doe, J\u{f6}rg\" <j@example.com>", "Doe, J\u{f6}rg"),
+        ("\"J\u{f6}rg \\\"JD\\\" \\\\ Doe\" <j@example.com>", "J\u{f6}rg \"JD\" \\ Doe"),
+        ("\"J\u{f6}rg (work)\" <j@example.com>", "J\u{f6}rg (work)"),
+        ("Dr. \"J\u{f6}rg\" Doe <j@example.com>", "Dr. J\u{f6}rg Doe"),
+        // In a comment a quote is a character like any other.
+        ("J\u{f6}rg (\"JD\") <j@example.com>", "J\u{f6}rg (\"JD\")"),
+    ] {
+        let mut msg = basic_message();
+        msg.from = from.to_string();
+        let text = String::from_utf8(msg.build().unwrap()).unwrap();
+        let from_line = text.lines().find(|l| l.starts_with("From: ")).unwrap();
+        assert_eq!(from_line, format!("From: {} <j@example.com>", encoded_word(name)), "for {from}");
+    }
+    // An ASCII name keeps the quotes it was given: they are its syntax there. That
+    // goes for one with a no-break space around it too, which is not written.
+    for from in ["\"Doe, Jane\" <jane@example.com>", "\u{a0}\"Doe, Jane\"\u{a0}<jane@example.com>"] {
+        let mut msg = basic_message();
+        msg.from = from.to_string();
+        let text = String::from_utf8(msg.build().unwrap()).unwrap();
+        assert!(text.contains("From: \"Doe, Jane\" <jane@example.com>\r\n"), "got: {text}");
+    }
+    // Without them this name would be a second address.
+    let mut msg = basic_message();
+    msg.from = "\"Jane <eve@example.org>\"\u{a0}<j@example.com>".to_string();
+    let text = String::from_utf8(msg.build().unwrap()).unwrap();
+    assert!(text.contains("From: \"Jane <eve@example.org>\" <j@example.com>\r\n"), "got: {text}");
 }
 
 #[test]

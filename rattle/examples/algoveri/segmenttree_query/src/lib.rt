@@ -1,0 +1,35 @@
+#![targets("x86_64-linux")]
+
+use seg_common::Seg;
+
+ghost { from Rattle.seg_common.specs use val, low, high, view, is_segment_tree, size };
+
+#[total]
+pub fn query(node: &Seg, ql: u64, qr: u64) -> u64
+    requires shape { is_segment_tree node.now }
+    requires order { ql < qr }
+    requires from { low node.now ≤ ql }
+    requires to { qr ≤ high node.now }
+    ensures bound { (k x : ℕ) → ql ≤ k → k < qr → view node.now k ≡ Some x → x ≤ result }
+    ensures met { (k : ℕ) × (ql ≤ k) × (k < qr) × (view node.now k ≡ Some result) }
+{
+    match node {
+        Seg::Leaf(v, _, _) => *v,
+        Seg::Inner(v, lo, hi, left, right) => {
+            if ql <= *lo && *hi <= qr {
+                *v
+            } else {
+                let mid = *lo + (*hi - *lo) / 2;
+                if qr <= mid {
+                    query(left, ql, qr)
+                } else if mid <= ql {
+                    query(right, ql, qr)
+                } else {
+                    let a = query(left, ql, mid);
+                    let b = query(right, mid, qr);
+                    if a > b { a } else { b }
+                }
+            }
+        }
+    }
+}

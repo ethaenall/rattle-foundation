@@ -1,0 +1,35 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.knapsack_01.crate.given use solve_knapsack_01-given
+from Rattle.knapsack_01.crate.proofs.Model use opt
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub solve_knapsack_01 {𝓁} : solve_knapsack_01-given {𝓁, _}
+solve_knapsack_01 = record {
+  loop-k = λ now. (now.k ≤ now.cap + 1) × (now.cap ≡ now.capacity) × (length now.dp ≡ now.k)
+    × ((j : ℕ) → j < now.k → get_or now.dp j 0 ≡ 0);
+  loop-k-measure = λ now. (now.cap + 1) - now.k;
+  loop-i = λ now. (now.i ≤ now.n) × (now.n ≡ length now.weights.now) × (now.cap ≡ now.capacity) × (length now.dp ≡ now.cap + 1)
+    × ((c : ℕ) → c ≤ now.cap → get_or now.dp c 0 ≡ opt (drop now.i now.weights.now) (drop now.i now.values.now) c);
+  loop-i-measure = λ now. now.i;
+  loop-c = λ now. (now.c ≤ now.cap + 1) × (now.i < now.n) × (now.n ≡ length now.weights.now) × (now.cap ≡ now.capacity)
+    × (length now.dp ≡ now.cap + 1)
+    × ((c : ℕ) → c ≤ now.cap → get_or now.dp c 0 ≡ opt (drop (now.i + 1) now.weights.now) (drop (now.i + 1) now.values.now) c)
+    × (now.w ≡ get_or now.weights.now now.i 0) × (now.v ≡ get_or now.values.now now.i 0)
+    × (length now.next ≡ now.c)
+    × ((j : ℕ) → j < now.c → get_or now.next j 0 ≡ opt (drop now.i now.weights.now) (drop now.i now.values.now) j);
+  loop-c-measure = λ now. (now.cap + 1) - now.c;
+}

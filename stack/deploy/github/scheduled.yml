@@ -1,0 +1,33 @@
+# Proves your program and runs it on a schedule. Copy this file to
+# .github/workflows/scheduled.yml, set PROGRAM and the times. See scheduled.md.
+name: Scheduled job
+
+on:
+  schedule:
+    # Every day at 04:17 UTC. Not on the full hour: GitHub is busiest then and starts late.
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time. A run that is still going is not cancelled.
+concurrency:
+  group: scheduled-${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: Prove and run
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PROGRAM: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: rattle-foundation/setup-rattle@27dea994a9a6767e8ffa146e16ab673ab57a81ee # v0.1.0
+      - uses: rattle-foundation/setup-rattle/prove@27dea994a9a6767e8ffa146e16ab673ab57a81ee # v0.1.0
+      - name: Run
+        run: '"target/prove/bin/$PROGRAM"'

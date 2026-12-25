@@ -24,6 +24,8 @@ pub enum Error {
     Json(&'static str),
     /// The base64 payload could not be decoded.
     Base64(&'static str),
+    /// The secret does not have the checksum that came with it.
+    Checksum,
 }
 
 impl fmt::Display for Error {
@@ -36,6 +38,7 @@ impl fmt::Display for Error {
             Error::Client(w) => write!(f, "client error: {w}"),
             Error::Json(w) => write!(f, "json error: {w}"),
             Error::Base64(w) => write!(f, "base64 error: {w}"),
+            Error::Checksum => f.write_str("the secret does not match its checksum"),
         }
     }
 }

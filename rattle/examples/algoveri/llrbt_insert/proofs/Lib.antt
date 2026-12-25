@@ -1,0 +1,82 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.llrbt_insert.specs use
+    Tree, black_height, empty, fix1, fix2, fix3, fixup, flip, is_bst, is_llrbt, is_node, left, lift, meet, mem, node, red, red_props, right, rot_left, rot_right, size, toggle, val, insert_post
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+pub mod Lemmas
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Rattle.llrbt_insert.crate.needs use insert-returns-clause-is_node-goal, insert-returns-clause-view-goal, insert-returns-clause-llrbt-goal
+from Rattle.llrbt_insert.crate.needs use insert_node-returns-clause-post-goal
+from Rattle.llrbt_insert.crate.proofs.Lemmas use step-empty, step-here, step-left, step-right
+
+pub insert_node-returns-clause-post {𝓁} : insert_node-returns-clause-post-goal {𝓁}
+insert_node-returns-clause-post known =
+  let t = known.args.tree in
+  let v = known.args.v in
+  let out = known.match-tree.value in
+  elim known.match-tree.branch [
+    inl way ↦
+      let e : out ≡ node v true empty empty =
+        way.value-is ∙ ap (λ a. node v true a way.new-in-Empty.result) way.new.ensures.value
+          ∙ ap (λ b. node v true empty b) way.new-in-Empty.ensures.value in
+      let p : insert_post empty v out = subst (insert_post empty v) (sym e) (step-empty v) in
+      subst (λ z. insert_post z v out) (sym way.in-Empty.is) p
+  | inr way ↦
+      let x = way.in-Node.field-0 in
+      let c = way.in-Node.field-1 in
+      let l = way.in-Node.field-2 in
+      let r = way.in-Node.field-3 in
+      let h : is_llrbt (node x c l r) = subst is_llrbt way.in-Node.is known.requires.llrbt in
+      let p : insert_post (node x c l r) v out =
+        elim way.if-v-x.branch [
+          inl w2 ↦
+            let l2 = w2.insert_node-l2.result in
+            let ih : insert_post l v l2 = subst (λ z. insert_post z v l2) w2.deref_move-l.ensures.value w2.insert_node-l2.ensures.post in
+            let e : out ≡ fixup (node x c l2 r) =
+              way.value-is ∙ w2.value-is ∙ w2.fixup_tree.ensures.is
+                ∙ ap (λ z. fixup (node x c z r)) w2.new-then-v-x.ensures.value in
+            subst (insert_post (node x c l r) v) (sym e) (step-left x v c l r l2 h w2.if-v-x.is ih)
+        | inr w2 ↦
+            elim w2.if-x-v.branch [
+              inl w3 ↦
+                let r2 = w3.insert_node-r2.result in
+                let ih : insert_post r v r2 = subst (λ z. insert_post z v r2) w3.deref_move-r.ensures.value w3.insert_node-r2.ensures.post in
+                let e : out ≡ fixup (node x c l r2) =
+                  way.value-is ∙ w2.value-is ∙ w3.value-is ∙ w3.fixup_tree-then-x-v.ensures.is
+                    ∙ ap (λ z. fixup (node x c l z)) w3.new-then-x-v.ensures.value in
+                subst (insert_post (node x c l r) v) (sym e) (step-right x v c l r r2 h w3.if-x-v.is ih)
+            | inr w3 ↦
+                let e : out ≡ fixup (node x c l r) =
+                  way.value-is ∙ w2.value-is ∙ w3.value-is ∙ w3.fixup_tree-else-x-v.ensures.is in
+                let q : v ≡ x = omega (w2.if-v-x.is, w3.if-x-v.is) in
+                subst (insert_post (node x c l r) v) (sym e) (step-here x v c l r h q) ] ] in
+      subst (λ z. insert_post z v out) (sym way.in-Node.is) p ]
+
+
+pub insert-returns-clause-is_node {𝓁} : insert-returns-clause-is_node-goal {𝓁}
+insert-returns-clause-is_node known = known.insert_node.ensures.post.0
+
+pub insert-returns-clause-view {𝓁} : insert-returns-clause-view-goal {𝓁}
+insert-returns-clause-view known = known.insert_node.ensures.post.2
+
+pub insert-returns-clause-llrbt {𝓁} : insert-returns-clause-llrbt-goal {𝓁}
+insert-returns-clause-llrbt known =
+  let p = known.insert_node.ensures.post in
+  (p.1, p.3, p.5)

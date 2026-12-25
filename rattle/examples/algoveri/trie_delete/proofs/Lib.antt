@@ -1,0 +1,143 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.trie_delete.specs use
+    Forest, Trie, all_empty, at, blank, blanks, contains, empty, fcons, flen, fnil, forest, is_empty, node, prune, size, sizes, upd, useless, valid, wf, wfs, eql, del
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+pub mod Lemmas
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Rattle.trie_delete.crate.needs use delete_at-in_bounds-value-goal, no_child-returns-clause-is-goal
+from Rattle.trie_delete.crate.needs use delete_at-delete_at-child-requires-clause-well-goal, delete_at-in_bounds-value-2-goal
+from Rattle.trie_delete.crate.needs use delete_at-returns-clause-is-goal, delete-returns-clause-well_formed-goal, delete-returns-clause-view-goal
+from Rattle.trie_delete.crate.proofs.Lemmas use child-wf, del-empty, del-has, del-member, del-useful, del-wf, set-back, width
+from Rattle.trie_delete.crate.proofs.Lemmas use drop-end-trie
+from Rattle.trie_common.specs.Lemmas.Trie use Bytes, at-forest, bytes-of, drop-end, forest-set
+from native.List use length-set
+
+pub delete_at-in_bounds-value {𝓁} : delete_at-in_bounds-value-goal {𝓁}
+delete_at-in_bounds-value known =
+  let cs = known.in-Node.field-1 in
+  let w : wf (node known.in-Node.field-0 (forest cs)) = subst wf known.in-Node.is known.requires.well in
+  let len : length known.deref_mut.result.old ≡ 256 =
+    ap length known.deref_mut.ensures.before ∙ width known.in-Node.field-0 cs w in
+  omega (len, known.c.is, known.ranges-key.value)
+
+pub delete_at-delete_at-child-requires-clause-well {𝓁} : delete_at-delete_at-child-requires-clause-well-goal {𝓁}
+delete_at-delete_at-child-requires-clause-well known =
+  let cs = known.in-Node.field-1 in
+  let x = known.element-value.value in
+  let c = known.c.result in
+  let w : wf (node known.in-Node.field-0 (forest cs)) = subst wf known.in-Node.is known.requires.well in
+  let found : get_elem? cs c ≡ Some x =
+    subst (λ l. get_elem? l c ≡ Some x) known.deref_mut.ensures.before known.element-value.is in
+  subst wf (sym known.replace-old.ensures.value) (child-wf known.in-Node.field-0 cs c x w found)
+
+pub delete_at-in_bounds-value-2 {𝓁} : delete_at-in_bounds-value-2-goal {𝓁}
+delete_at-in_bounds-value-2 known =
+  let cs = known.in-Node.field-1 in
+  let c = known.c.result in
+  let w : wf (node known.in-Node.field-0 (forest cs)) = subst wf known.in-Node.is known.requires.well in
+  let first = known.deref_mut.result in
+  let one : known.borrow-deref_mut.new ≡ set first.old c known.borrow-replace.new =
+    sym known.deref_mut.ensures.after ∙ known.end-value in
+  let len : length known.deref_mut-then-i-len.result.old ≡ 256 =
+    ap length known.deref_mut-then-i-len.ensures.before ∙ ap length one ∙ length-set first.old c known.borrow-replace.new
+      ∙ ap length known.deref_mut.ensures.before ∙ width known.in-Node.field-0 cs w in
+  omega (len, known.c.is, known.ranges-key.value)
+
+
+pub no_child-returns-clause-is {𝓁} : no_child-returns-clause-is-goal {𝓁}
+no_child-returns-clause-is known =
+  let cs = known.args.children.now in
+  let n = known.args.n in
+  let out = known.if-n-len.value in
+  elim known.if-n-len.branch [
+    inl w ↦
+      let x = w.element-value.value in
+      let found : get_elem? cs n ≡ Some x = subst (λ l. get_elem? l n ≡ Some x) w.deref.ensures.value w.element-value.is in
+      let d : drop n cs ≡ x ∷ drop (n + 1) cs = drop_next cs n found in
+      let got : out ≡ all_empty (forest (x ∷ drop (n + 1) cs)) = elim w.match-deref.branch [
+          inl m ↦
+            w.value-is ∙ m.value-is ∙ m.no_child.ensures.is
+              ∙ ap (λ y. all_empty (forest (y ∷ drop (n + 1) cs))) (sym m.in-Empty.is)
+        | inr m ↦
+            w.value-is ∙ m.value-is
+              ∙ ap (λ y. all_empty (forest (y ∷ drop (n + 1) cs))) (sym m.in-Node.is) ] in
+      got ∙ ap (λ l. all_empty (forest l)) (sym d)
+  | inr w ↦
+      let end : drop n cs ≡ [] = drop-end-trie n cs (omega (w.if-n-len.is, known.len.ensures.value)) in
+      w.value-is ∙ ap (λ l. all_empty (forest l)) (sym end) ]
+
+pub delete_at-returns-clause-is {𝓁} : delete_at-returns-clause-is-goal {𝓁}
+delete_at-returns-clause-is known =
+  let k = known.args.key.now in
+  let i = known.args.i in
+  let s = drop (i + 1) k in
+  let out = known.match-tree.value in
+  elim known.match-tree.branch [
+    inl way ↦
+      way.value-is ∙ sym (del-empty (drop i k)) ∙ ap (del (drop i k)) (sym way.in-Empty.is)
+  | inr way ↦
+      let e = way.in-Node.field-0 in
+      let cs = way.in-Node.field-1 in
+      let f = forest cs in
+      let got : out ≡ del (drop i k) (node e f) = elim way.if-i-len.branch [
+          inl w ↦
+            let c = w.c.result in
+            let b = w.element-key.value in
+            let x = w.element-value.value in
+            let y = w.delete_at-child.result in
+            let d : drop i k ≡ b ∷ s = drop_next k i w.element-key.is in
+            let found : get_elem? cs c ≡ Some x =
+              subst (λ l. get_elem? l c ≡ Some x) w.deref_mut.ensures.before w.element-value.is in
+            let there : at f b ≡ x = ap (at f) (sym w.c.is) ∙ at-forest cs c x found in
+            let child : y ≡ del s (at f b) =
+              w.delete_at-child.ensures.is ∙ ap (del s) (w.replace-old.ensures.value ∙ sym there) in
+            let one : w.borrow-deref_mut.new ≡ set cs c w.borrow-replace.new =
+              sym w.deref_mut.ensures.after ∙ w.end-value
+                ∙ ap (λ l. set l c w.borrow-replace.new) w.deref_mut.ensures.before in
+            let two : w.borrow-deref_mut-then-i-len.new ≡ set (set cs c w.borrow-replace.new) c y =
+              sym w.deref_mut-then-i-len.ensures.after ∙ w.end-value-2
+                ∙ ap (λ l. set l c y) (w.deref_mut-then-i-len.ensures.before ∙ one) in
+            let tree : forest w.borrow-deref_mut-then-i-len.new ≡ upd f b (del s (at f b)) =
+              ap forest two ∙ set-back cs c w.borrow-replace.new y ∙ ap (λ n. upd f n y) w.c.is ∙ ap (upd f b) child in
+            way.value-is ∙ w.value-is ∙ w.prune_node.ensures.is ∙ ap (λ g. prune (node e g)) tree
+              ∙ ap (λ q. del q (node e f)) (sym d)
+        | inr w ↦
+            let end : drop i k ≡ [] = drop-end i k (omega (w.if-i-len.is, way.len.ensures.value)) in
+            way.value-is ∙ w.value-is ∙ w.prune_node-else-i-len.ensures.is ∙ ap (λ q. del q (node e f)) (sym end) ] in
+      got ∙ ap (del (drop i k)) (sym way.in-Node.is) ]
+
+pub delete-returns-clause-well_formed {𝓁} : delete-returns-clause-well_formed-goal {𝓁}
+delete-returns-clause-well_formed known =
+  let t = known.args.tree in
+  let key = known.args.key.now in
+  let b : Bytes key = bytes-of key (λ i x g. known.ranges.key-items i x g) in
+  let got : valid (del key t) = (del-wf key t b known.requires.valid.0, del-useful key t) in
+  subst valid (sym known.delete_at.ensures.is) got
+
+pub delete-returns-clause-view {𝓁} : delete-returns-clause-view-goal {𝓁}
+delete-returns-clause-view known =
+  let t = known.args.tree in
+  let key = known.args.key.now in
+  let b : Bytes key = bytes-of key (λ i x g. known.ranges.key-items i x g) in
+  let w = known.requires.valid.0 in
+  let e : known.delete_at.result ≡ del key t = known.delete_at.ensures.is in
+  λ k. ( (λ h. del-member key t k b w (subst (λ u. contains k u ≡ true) e h))
+       , (λ old. subst (λ u. contains k u ≡ true) (sym e) (del-has key t k b w old.0 old.1)) )

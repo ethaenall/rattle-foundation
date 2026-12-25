@@ -1,0 +1,72 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.bst_zigzig.specs use Tree, empty, node, mem, is_bst, is_node, left, right
+from Rattle.bst_zigzig.crate.needs use zig_zig-returns-clause-is_bst-goal
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+-- g = (p = (x = (xl, xr), pr), gr)  becomes  x = (xl, p = (xr, g = (pr, gr))).
+pub zigzig-bst : (gv pv xv : ℕ) (xl xr pr gr : Tree)
+    → is_bst (node gv (node pv (node xv xl xr) pr) gr) → is_bst (node xv xl (node pv xr (node gv pr gr)))
+zigzig-bst gv pv xv xl xr pr gr b =
+  let A = b.0.0 in
+  let bl = b.0.1 in
+  let B = b.1.0 in
+  let br = b.1.1 in
+  let bx = bl.0.1 in
+  let xp : xv < pv = bl.0.0 xv (inr refl) in
+  let pg : pv < gv = A pv (inr refl) in
+  ( bx.0
+  , ( (λ y m. elim m [ inl m1 ↦ elim m1 [ inl a ↦ bx.1.0 y a
+                                         | inr c ↦ elim c [ inl d ↦ elim d [ inl e ↦ omega only (bl.1.0 y e, xp) | inr f ↦ omega only (B y f, xp, pg) ]
+                                                          | inr g ↦ omega only (g, xp, pg) ] ]
+                     | inr e ↦ omega only (e, xp) ])
+    , ( ((λ y a. bl.0.0 y (inl (inr a))), bx.1.1)
+      , ( (λ y m. elim m [ inl m1 ↦ elim m1 [ inl a ↦ omega only (bl.1.0 y a) | inr c ↦ omega only (B y c, pg) ]
+                         | inr e ↦ omega only (e, pg) ])
+        , (((λ y a. A y (inl (inr a))), bl.1.1), (B, br)) ) ) ) )
+
+pub zigzig-bst-t : (t res : Tree) (gv pv xv : ℕ) (xl xr pr gr : Tree)
+    → t ≡ node gv (node pv (node xv xl xr) pr) gr → res ≡ node xv xl (node pv xr (node gv pr gr))
+    → is_bst t → is_bst res
+zigzig-bst-t t res gv pv xv xl xr pr gr e e2 bt =
+  subst is_bst (sym e2) (zigzig-bst gv pv xv xl xr pr gr (subst is_bst e bt))
+
+pub zig_zig-returns-clause-is_bst {𝓁} : zig_zig-returns-clause-is_bst-goal {𝓁}
+zig_zig-returns-clause-is_bst known =
+  elim known.match-g.branch [
+    inl way ↦
+      let ed1 = way.deref_move-left.ensures.value in
+      elim way.match-left.branch [
+        inl w2 ↦
+          let ed2 = w2.deref_move-p_left.ensures.value in
+          let ef1 = sym ed1 ∙ w2.in-Node-left.is in
+          elim w2.match-p_left.branch [
+            inl w3 ↦
+              let ef2 = sym ed2 ∙ w3.in-Node-p_left.is in
+              let et = way.in-Node.is ∙ ap (λ y. node way.in-Node.field-0 y way.in-Node.field-2)
+                         (ef1 ∙ ap (λ y. node w2.in-Node-left.field-0 y w2.in-Node-left.field-2) ef2) in
+              let eres = way.value-is ∙ w2.value-2-is ∙ w3.value-2-is
+                         ∙ ap (λ y. node w3.in-Node-p_left.field-0 w3.in-Node-p_left.field-1 y) w3.new-in-Node.ensures.value
+                         ∙ ap (λ y. node w3.in-Node-p_left.field-0 w3.in-Node-p_left.field-1
+                                       (node w2.in-Node-left.field-0 w3.in-Node-p_left.field-2 y)) w3.new.ensures.value in
+              zigzig-bst-t known.args.g _ _ _ _ _ _ _ _ et eres known.requires.is_bst
+          | inr w3 ↦ absurd (subst is_node (sym ed2 ∙ w3.in-Empty.is)
+              (subst (λ y. is_node (left y)) ef1 (subst (λ y. is_node (left (left y))) way.in-Node.is known.requires.left_left_is_node))) ]
+      | inr w2 ↦ absurd (subst is_node (sym ed1 ∙ w2.in-Empty-left.is) (subst (λ y. is_node (left y)) way.in-Node.is known.requires.left_is_node)) ]
+  | inr way ↦ absurd (subst is_node way.in-Empty-g.is known.requires.is_node) ]

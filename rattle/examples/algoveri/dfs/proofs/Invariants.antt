@@ -1,0 +1,30 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.dfs.crate.given use dfs_check_reachability-given
+from Rattle.dfs.crate.proofs.Defs use D, Closure, Inner
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub dfs_check_reachability {𝓁} : dfs_check_reachability-given {𝓁, _}
+dfs_check_reachability = record {
+  loop-size = λ now. D now.adj.now now.start now.n now.seen now.stack now.size now.done
+    × Closure now.adj.now now.seen now.stack now.size;
+  loop-size-measure = λ now. length now.adj - now.done;
+  loop-i = λ now. D now.adj.now now.start now.n now.seen now.stack now.size now.done
+    × (get_elem? now.seen now.u ≡ Some true)
+    × ((row : List ℕ) × (get_elem? now.adj.now now.u ≡ Some row) × (now.i ≤ length row))
+    × Inner now.adj.now now.seen now.stack now.size now.u now.i;
+  loop-i-measure = λ now. length (get_or now.adj now.u []) - now.i;
+}

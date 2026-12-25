@@ -100,10 +100,13 @@ fn serve(listener: TcpListener, config: Arc<ServerConfig>) -> Seen {
     Seen { status, echoed, clean_end, retried }
 }
 
-fn client(port: u16, groups: &str) -> Child {
+const CHACHA: &str = "TLS_CHACHA20_POLY1305_SHA256";
+const AES: &str = "TLS_AES_128_GCM_SHA256";
+
+fn client(port: u16, groups: &str, suite: &str) -> Child {
     Command::new("openssl")
         .args(["s_client", "-connect", &format!("127.0.0.1:{port}"), "-tls1_3"])
-        .args(["-ciphersuites", "TLS_CHACHA20_POLY1305_SHA256", "-groups", groups])
+        .args(["-ciphersuites", suite, "-groups", groups])
         .args(["-alpn", "h2,http/1.1", "-servername", "localhost", "-msg"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -114,17 +117,27 @@ fn client(port: u16, groups: &str) -> Child {
 
 #[test]
 fn openssl_s_client_completes_the_handshake_and_gets_its_line_back() {
-    live("X25519", false);
+    live("X25519", false, CHACHA);
+}
+
+#[test]
+fn openssl_s_client_that_offers_aes_128_gcm_alone_completes_the_handshake_and_gets_its_line_back() {
+    live("X25519", false, AES);
+}
+
+#[test]
+fn openssl_s_client_with_aes_128_gcm_alone_answers_the_hello_retry_request() {
+    live("P-256:X25519", true, AES);
 }
 
 /// With `-groups P-256:X25519` OpenSSL sends a share for P-256 only, so the server has to ask for X25519: a real
 /// client that is made to answer a HelloRetryRequest (section 4.2.4), with the transcript of section 4.4.1.
 #[test]
 fn openssl_s_client_that_sends_a_p256_share_first_answers_the_hello_retry_request() {
-    live("P-256:X25519", true);
+    live("P-256:X25519", true, CHACHA);
 }
 
-fn live(groups: &str, retry: bool) {
+fn live(groups: &str, retry: bool, suite: &str) {
     // Only OpenSSL 3: other programs called `openssl` (LibreSSL on macOS) take other options.
     let found = openssl(&["version"]).map(|v| String::from_utf8_lossy(&v).trim().to_string());
     match found.as_deref() {
@@ -140,7 +153,7 @@ fn live(groups: &str, retry: bool) {
         }
         Some(_) => {}
     }
-    let folder = Folder(std::env::temp_dir().join(format!("rattle-tls-live-{}-{}", std::process::id(), retry)));
+    let folder = Folder(std::env::temp_dir().join(format!("rattle-tls-live-{}-{}-{}", std::process::id(), retry, suite)));
     std::fs::create_dir_all(&folder.0).unwrap();
     let key_path = folder.0.join("key.der");
     let cert_path = folder.0.join("cert.der");
@@ -182,7 +195,7 @@ fn live(groups: &str, retry: bool) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let server = thread::spawn(move || serve(listener, config));
-    let mut child = client(port, groups);
+    let mut child = client(port, groups, suite);
     let mut stdin = child.stdin.take().unwrap();
     let (lines, heard) = mpsc::channel();
     let stdout = child.stdout.take().unwrap();
@@ -196,13 +209,28 @@ fn live(groups: &str, retry: bool) {
     let started = Instant::now();
     let mut transcript = Vec::new();
     // A line goes in, the echo of it comes out. `k` asks OpenSSL for a KeyUpdate that wants no answer, `K` for one
-    // that wants one; each is a line of its own, and the next line goes in after a moment, under the new keys.
+    // that wants one; each is a line of its own, and the next line goes in once OpenSSL says that it has sent the
+    // update, under the new keys. Not after a fixed time: `s_client` takes all that waits in its input as one, so a
+    // command and the line after it that wait there together are one command, and the line is lost (on Windows,
+    // where it looks at its input once a second, 300 ms were not enough).
     let mut all_echoed = true;
     for (command, line) in [(None, "hello rattle"), (Some("k"), "second line"), (Some("K"), "third line")] {
         if let Some(command) = command {
             stdin.write_all(format!("{command}\n").as_bytes()).unwrap();
             stdin.flush().unwrap();
-            thread::sleep(Duration::from_millis(300));
+            while started.elapsed() < LIMIT {
+                match heard.recv_timeout(Duration::from_millis(200)) {
+                    Ok(heard_line) => {
+                        let sent = heard_line.starts_with(">>>") && heard_line.contains("KeyUpdate");
+                        transcript.push(heard_line);
+                        if sent {
+                            break;
+                        }
+                    }
+                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                }
+            }
         }
         stdin.write_all(format!("{line}\n").as_bytes()).unwrap();
         stdin.flush().unwrap();
@@ -228,7 +256,7 @@ fn live(groups: &str, retry: bool) {
     let _ = child.wait();
     let shown = transcript.join("\n");
     assert!(all_echoed, "a line did not come back; openssl said:\n{shown}");
-    assert!(shown.contains("TLS_CHACHA20_POLY1305_SHA256"), "{shown}");
+    assert!(shown.contains(suite), "{shown}");
     assert_eq!(seen.echoed, b"hello rattle\nsecond line\nthird line\n");
     // OpenSSL sent two KeyUpdate messages and got one back, for the one that asked (`-msg` shows them).
     let updates =

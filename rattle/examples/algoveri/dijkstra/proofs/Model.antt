@@ -1,0 +1,282 @@
+from Rattle.common.specs.Lemmas.Shared use bool-cases
+from Rattle.dijkstra.specs use WG, well_formed, has_edge, connected, is_path, row_weight, edge_weight, path_weight, path_from_to, weights_and_size_bounded, weights_non_negative, is_shortest_dist
+from Rattle.dijkstra.crate.proofs.Walks use WkFT, pw, wk-snoc, pw-snoc, edge-weight-has, wk-pf, pf-wk, pw-eq
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append, length-set
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+abbrev pub Dist : Type 0
+Dist = List (Option ℤ)
+
+-- number of finished nodes
+abbrev pub ct : List Bool → ℕ
+ct [] = 0
+ct (b ∷ r) = cond b 1 0 + ct r
+
+abbrev pub one : Bool → ℕ
+one b = cond b 1 0
+
+pub ct-le : (T : List Bool) → ct T ≤ length T
+ct-le [] = omega
+ct-le (false ∷ r) = grind (ct-le r)
+ct-le (true ∷ r) = grind (ct-le r)
+
+pub ct-set : (T : List Bool) (u : ℕ) → get_elem? T u ≡ Some false → ct (set T u true) ≡ ct T + 1
+ct-set [] u h = absurd (grind (at_bound [] u h))
+ct-set (b ∷ r) zero h = grind (h)
+ct-set (b ∷ r) (suc u) h = grind (ct-set r u (grind (h)))
+
+-- every entry equals x
+abbrev pub AllIs : {A : Type 0} → A → List A → Type 0
+AllIs x L = (i : ℕ) (v : _) → get_elem? L i ≡ Some v → v ≡ x
+
+pub allis-nil : {A : Type 0} (x : A) → AllIs x []
+allis-nil x i v h = absurd (grind (at_bound [] i h))
+
+pub allis-snoc : {A : Type 0} (L : List A) (x y : A) → AllIs x L → y ≡ x → AllIs x (L ++ [ y ])
+allis-snoc [] x y an ey zero v h = grind (h, ey)
+allis-snoc [] x y an ey (suc i) v h = absurd (grind (at_bound [ y ] (suc i) h))
+allis-snoc (a ∷ r) x y an ey zero v h = an zero v h
+allis-snoc (a ∷ r) x y an ey (suc i) v h = allis-snoc r x y (λ j w e. an (suc j) w e) ey i v h
+
+pub ct-allfalse : (T : List Bool) → AllIs false T → ct T ≡ 0
+ct-allfalse [] h = refl
+ct-allfalse (b ∷ r) h = grind (h zero b refl, ct-allfalse r (λ j w e. h (suc j) w e))
+
+abbrev pub WalkOK : WG → ℕ → Dist → Type 0
+WalkOK g s D = (v : ℕ) (d : ℤ) → get_elem? D v ≡ Some (Some d) → (P : List ℕ) × WkFT g P s v × (pw g P ≡ d)
+
+abbrev pub Bnd : Dist → ℕ → Type 0
+Bnd D k = (v : ℕ) (d : ℤ) → get_elem? D v ≡ Some (Some d) → (pos 0 ≤ℤ d) × (d ≤ℤ pos (100000 * k))
+
+-- finished nodes have a distance
+abbrev pub Has : Dist → List Bool → Type 0
+Has D T = (a : ℕ) → get_elem? T a ≡ Some true → (x : ℤ) × (get_elem? D a ≡ Some (Some x))
+
+-- every edge out of a finished node is relaxed, except those of u from place i on
+abbrev pub Cl : WG → Dist → List Bool → ℕ → ℕ → Type 0
+Cl g D T u i = (a j v : ℕ) (w : ℤ) (row : List (ℕ × ℤ)) → get_elem? T a ≡ Some true → get_elem? g a ≡ Some row
+    → get_elem? row j ≡ Some (v, w) → ((a ≡ u → ⊥) ⊎ (j < i))
+    → (x : ℤ) → get_elem? D a ≡ Some (Some x) → (y : ℤ) × (get_elem? D v ≡ Some (Some y)) × (y ≤ℤ x +ℤ w)
+
+abbrev pub Low : Dist → List Bool → ℤ → Type 0
+Low D T du = (a : ℕ) (x : ℤ) → get_elem? T a ≡ Some true → get_elem? D a ≡ Some (Some x) → x ≤ℤ du
+
+abbrev pub High : Dist → List Bool → ℤ → Type 0
+High D T du = (b : ℕ) (y : ℤ) → get_elem? T b ≡ Some false → get_elem? D b ≡ Some (Some y) → du ≤ℤ y
+
+abbrev pub Mono : Dist → List Bool → Type 0
+Mono D T = (a b : ℕ) (x y : ℤ) → get_elem? T a ≡ Some true → get_elem? D a ≡ Some (Some x)
+    → get_elem? T b ≡ Some false → get_elem? D b ≡ Some (Some y) → x ≤ℤ y
+
+-- no unfinished node has a distance
+abbrev pub Front : Dist → List Bool → Type 0
+Front D T = (b : ℕ) (y : ℤ) → get_elem? T b ≡ Some false → get_elem? D b ≡ Some (Some y) → ⊥
+
+abbrev pub St : WG → ℕ → ℕ → Dist → List Bool → Type 0
+St g s n D T = (length D ≡ n) × (length T ≡ n) × WalkOK g s D × (get_elem? D s ≡ Some (Some (pos 0)))
+    × Has D T × Mono D T × Bnd D (ct T) × Cl g D T (length g) 0
+
+pub init-st : (g : WG) (s n : ℕ) (D : Dist) (T : List Bool) → length D ≡ n → length T ≡ n → s < n
+    → AllIs None D → AllIs false T → St g s n (set D s (Some (pos 0))) T
+init-st g s n D T ld lt sl an af =
+  let sd : s < length D = grind in
+  let back : (v : ℕ) (d : ℤ) → get_elem? (set D s (Some (pos 0))) v ≡ Some (Some d) → (v ≡ s) × (d ≡ pos 0) =
+    λ v d h. elim (at_set D s v (Some (pos 0)) h) [
+        inl top ↦ (grind (top.0), grind (top.1))
+      | inr rest ↦ absurd (grind (an v (Some d) rest.1)) ] in
+  let nodone : (a : ℕ) → get_elem? T a ≡ Some true → ⊥ = λ a h. absurd (grind (af a true h)) in
+  ( grind (length-set D s (Some (pos 0))), lt
+  , (λ v d h. let b = back v d h in ([ s ], (refl, grind (b.0)), grind (b.1)))
+  , at_set_same D s (Some (pos 0)) sd
+  , (λ a h. absurd (nodone a h))
+  , (λ a b x y h. absurd (nodone a h))
+  , (λ v d h. let b = back v d h in (grind (b.1), grind (b.1)))
+  , (λ a j v w row h. absurd (nodone a h)) )
+
+-- what holds after u is marked, while the edges of u before place i are relaxed
+abbrev pub Mid : WG → ℕ → ℕ → ℕ → ℤ → ℕ → Dist → List Bool → Type 0
+Mid g s n u du i D T = (length D ≡ n) × (length T ≡ n) × WalkOK g s D × (get_elem? D s ≡ Some (Some (pos 0)))
+    × Has D T × (get_elem? T u ≡ Some true) × (get_elem? D u ≡ Some (Some du)) × Low D T du × High D T du
+    × Bnd D (ct T) × (pos 0 ≤ℤ du) × (du +ℤ pos 100000 ≤ℤ pos (100000 * ct T)) × Cl g D T u i
+
+pub mark-mid : (g : WG) (s n : ℕ) (D : Dist) (T : List Bool) (u : ℕ) (du : ℤ) → St g s n D T
+    → get_elem? T u ≡ Some false → get_elem? D u ≡ Some (Some du) → High D T du
+    → Mid g s n u du 0 D (set T u true)
+mark-mid g s n D T u du st tu dud hi =
+  let ul : u < length T = grind (at_bound T u tu) in
+  let back : (a : ℕ) → get_elem? (set T u true) a ≡ Some true → (a ≡ u) ⊎ ((a ≡ u → ⊥) × (get_elem? T a ≡ Some true)) =
+    λ a h. elim (at_set T u a true h) [ inl top ↦ inl (grind (top.0)) | inr r ↦ inr (grind (r.0), r.1) ] in
+  let fwd : (b : ℕ) → get_elem? (set T u true) b ≡ Some false → get_elem? T b ≡ Some false =
+    λ b h. elim (at_set T u b true h) [ inl top ↦ absurd (grind (top.1)) | inr r ↦ r.1 ] in
+  let cs : ct (set T u true) ≡ ct T + 1 = ct-set T u tu in
+  let bd = st.6 u du dud in
+  ( st.0, grind (st.1, length-set T u true), st.2, st.3
+  , (λ a h. elim (back a h) [ inl e ↦ (du, grind (e, dud)) | inr r ↦ st.4 a r.1 ])
+  , at_set_same T u true ul
+  , dud
+  , (λ a x h hx. elim (back a h) [ inl e ↦ grind (e, hx, dud) | inr r ↦ st.5 a u x du r.1 hx tu dud ])
+  , (λ b y h hy. hi b y (fwd b h) hy)
+  , (λ v d h. let b = st.6 v d h in (b.0, grind (b.1, cs)))
+  , bd.0
+  , grind (bd.1, cs)
+  , (λ a j v w row h hr he c x hx. elim (back a h) [
+        inl e ↦ elim c [ inl ne ↦ absurd (ne e) | inr lt ↦ absurd omega ]
+      | inr r ↦ st.7 a j v w row r.1 hr he (inl (λ e. absurd (grind (at_bound g a hr, e)))) x hx ]) )
+
+-- one edge (u, v, w): either dist[v] is already small enough, or it becomes du + w
+abbrev pub Upd : Dist → Dist → ℕ → ℤ → Type 0
+Upd D D' v nd =
+    ((y : ℤ) × (get_elem? D v ≡ Some (Some y)) × (y ≤ℤ nd) × (D' ≡ D))
+  ⊎ (((get_elem? D v ≡ Some None) ⊎ ((y : ℤ) × (get_elem? D v ≡ Some (Some y)) × (nd <ℤ y))) × (D' ≡ set D v (Some nd)))
+
+pub step-mid : (g : WG) → well_formed g → weights_non_negative g → weights_and_size_bounded g
+    → (s n u : ℕ) (du : ℤ) (i : ℕ) (D D' : Dist) (T : List Bool) (v : ℕ) (w : ℤ) (row : List (ℕ × ℤ))
+    → get_elem? g u ≡ Some row → get_elem? row i ≡ Some (v, w) → v < n
+    → Mid g s n u du i D T → Upd D D' v (du +ℤ w) → Mid g s n u du (i + 1) D' T
+step-mid g wf nn bd s n u du i D D' T v w row hr he vn m up =
+  let he' : has_edge g u v w = (row, hr, i, he) in
+  let w0 : pos 0 ≤ℤ w = nn u v w he' in
+  let w1 : w ≤ℤ pos 100000 = (bd.1 u v w he').1 in
+  let cl = m.12 in
+  elim up [
+    inl keep ↦
+      let y = keep.0 in
+      let e : D' ≡ D = keep.3 in
+      let cl' : Cl g D T u (i + 1) = λ a j v' w' row' h hr' he2 c x hx.
+        elim (same_or_not a u) [
+          inr ne ↦ cl a j v' w' row' h hr' he2 (inl ne) x hx
+        | inl eq ↦
+            elim (same_or_not j i) [
+              inl ji ↦
+                let er : row' ≡ row = grind (eq, hr, hr') in
+                let ee : ◌≡◌ {A = ℕ × ℤ} (v', w') (v, w) = grind (er, ji, he, he2) in
+                let ev : v' ≡ v = ap (λ p. p.0) ee in
+                let ew : w' ≡ w = ap (λ p. p.1) ee in
+                (y, grind (ev, keep.1), grind (keep.2, ew, eq, hx, m.6))
+            | inr nj ↦
+                cl a j v' w' row' h hr' he2 (inr (elim c [ inl ne ↦ absurd (ne eq) | inr lt ↦ grind (lt, nj) ])) x hx ] ] in
+      let m1 : Mid g s n u du (i + 1) D T = (m.0, m.1, m.2, m.3, m.4, m.5, m.6, m.7, m.8, m.9, m.10, m.11, cl') in
+      rw e m1
+  | inr upd ↦
+      let nd : ℤ = du +ℤ w in
+      let vl : v < length D = grind (m.0, vn) in
+      let e : D' ≡ set D v (Some nd) = upd.1 in
+      let nd0 : pos 0 ≤ℤ nd = grind (m.10, w0) in
+      let old-big : (y : ℤ) → get_elem? D v ≡ Some (Some y) → nd <ℤ y = λ y h. elim upd.0 [
+          inl none ↦ absurd (grind (none, h))
+        | inr some ↦ grind (some.1, some.2, h) ] in
+      let notdone : get_elem? T v ≡ Some true → ⊥ = λ h.
+        let x = m.4 v h in
+        absurd (grind (old-big x.0 x.1, m.7 v x.0 h x.1, w0)) in
+      let ne-u : v ≢ u = λ q. absurd (notdone (grind (q, m.5))) in
+      let ne-s : v ≢ s = λ q. absurd (grind (old-big (pos 0) (grind (q, m.3)), nd0)) in
+      let same : (a : ℕ) → a ≢ v → get_elem? (set D v (Some nd)) a ≡ get_elem? D a =
+        λ a ne. at_set_other D v a (Some nd) ne in
+      let atv : get_elem? (set D v (Some nd)) v ≡ Some (Some nd) = at_set_same D v (Some nd) vl in
+      let split : (a : ℕ) (x : ℤ) → get_elem? (set D v (Some nd)) a ≡ Some (Some x)
+          → ((a ≡ v) × (x ≡ nd)) ⊎ ((a ≢ v) × (get_elem? D a ≡ Some (Some x))) =
+        λ a x h. elim (same_or_not a v) [
+            inl q ↦ inl (q, grind (q, h, atv))
+          | inr ne ↦ inr (ne, grind (same a ne, h)) ] in
+      let done-ne : (a : ℕ) → get_elem? T a ≡ Some true → a ≢ v = λ a h q. absurd (notdone (grind (q, h))) in
+      let lower : (a : ℕ) (x : ℤ) → get_elem? D a ≡ Some (Some x)
+          → (y : ℤ) × (get_elem? (set D v (Some nd)) a ≡ Some (Some y)) × (y ≤ℤ x) =
+        λ a x h. elim (same_or_not a v) [
+            inl q ↦ (nd, grind (q, atv), grind (old-big x (grind (q, h))))
+          | inr ne ↦ (x, grind (same a ne, h), grind) ] in
+      let m2 : Mid g s n u du (i + 1) (set D v (Some nd)) T =
+        ( grind (m.0, length-set D v (Some nd)), m.1
+        , (λ a x h. elim (split a x h) [
+              inl q ↦
+                let r = m.2 u du m.6 in
+                (r.0 ++ [ v ], rw q.0 (wk-snoc g r.0 s u v r.1 (w, he')),
+                  grind (pw-snoc g r.0 s u v r.1, edge-weight-has g wf u v w he', r.2, q.1))
+            | inr r ↦ m.2 a x r.1 ])
+        , grind (same s (λ q. absurd (ne-s (sym q))), m.3)
+        , (λ a h. let x = m.4 a h in (x.0, grind (same a (done-ne a h), x.1)))
+        , m.5
+        , grind (same u (λ q. absurd (ne-u (sym q))), m.6)
+        , (λ a x h hx. m.7 a x h (grind (same a (done-ne a h), hx)))
+        , (λ b y h hy. elim (split b y hy) [ inl q ↦ grind (q.1, w0) | inr r ↦ m.8 b y h r.1 ])
+        , (λ a x h. elim (split a x h) [ inl q ↦ (grind (q.1, nd0), grind (q.1, w1, m.11)) | inr r ↦ m.9 a x r.1 ])
+        , m.10, m.11
+        , (λ a j v' w' row' h hr' he2 c x hx.
+            let hx0 : get_elem? D a ≡ Some (Some x) = grind (same a (done-ne a h), hx) in
+            let fin : ((y : ℤ) × (get_elem? D v' ≡ Some (Some y)) × (y ≤ℤ x +ℤ w'))
+                → (y : ℤ) × (get_elem? (set D v (Some nd)) v' ≡ Some (Some y)) × (y ≤ℤ x +ℤ w') =
+              λ o. let l = lower v' o.0 o.1 in (l.0, l.1, grind (l.2, o.2)) in
+            elim (same_or_not a u) [
+              inr ne ↦ fin (cl a j v' w' row' h hr' he2 (inl ne) x hx0)
+            | inl eq ↦
+                elim (same_or_not j i) [
+                  inl ji ↦
+                    let er : row' ≡ row = grind (eq, hr, hr') in
+                    let ee : ◌≡◌ {A = ℕ × ℤ} (v', w') (v, w) = grind (er, ji, he, he2) in
+                    let ev : v' ≡ v = ap (λ p. p.0) ee in
+                    let ew : w' ≡ w = ap (λ p. p.1) ee in
+                    (nd, grind (ev, atv), grind (ew, eq, hx0, m.6))
+                | inr nj ↦
+                    fin (cl a j v' w' row' h hr' he2 (inr (elim c [ inl ne ↦ absurd (ne eq) | inr lt ↦ grind (lt, nj) ])) x hx0) ] ]) ) in
+      rw e m2 ]
+
+-- the row of u is done: back to the state between rounds
+pub mid-st : (g : WG) (s n u : ℕ) (du : ℤ) (i : ℕ) (D : Dist) (T : List Bool) (row : List (ℕ × ℤ))
+    → get_elem? g u ≡ Some row → length row ≤ i → Mid g s n u du i D T → St g s n D T
+mid-st g s n u du i D T row hr li m =
+  ( m.0, m.1, m.2, m.3, m.4
+  , (λ a b x y ha hx hb hy. grind (m.7 a x ha hx, m.8 b y hb hy))
+  , m.9
+  , (λ a j v w row' h hr' he c x hx.
+      m.12 a j v w row' h hr' he
+        (elim (same_or_not a u) [
+            inr ne ↦ inl ne
+          | inl eq ↦ inr (let er : row' ≡ row = grind (eq, hr, hr') in grind (at_bound row' j he, er, li)) ]) x hx) )
+
+pub bool-idx : (T : List Bool) (b : ℕ) → b < length T → (c : Bool) × (get_elem? T b ≡ Some c)
+bool-idx [] b h = absurd (grind (h))
+bool-idx (c ∷ r) zero h = (c, refl)
+bool-idx (c ∷ r) (suc b) h = let ih = bool-idx r b (grind (h)) in (ih.0, grind (ih.1))
+
+pub fix-lower : (g : WG) → well_formed g → (D : Dist) (T : List Bool) → Has D T → Cl g D T (length g) 0 → Front D T → length T ≡ length D
+    → (P : List ℕ) (a t : ℕ) → WkFT g P a t → (da : ℤ) → get_elem? D a ≡ Some (Some da)
+    → (x : ℤ) × (get_elem? D t ≡ Some (Some x)) × (x ≤ℤ da +ℤ pw g P)
+fix-lower g wf D T hs cl fr lt [] a t w da hda = absurd w
+fix-lower g wf D T hs cl fr lt (a' ∷ []) a t w da hda = (da, grind (w.0, w.1, hda), grind)
+fix-lower g wf D T hs cl fr lt (a' ∷ (b ∷ r)) a t w da hda =
+  let cn = w.1 in
+  let he = cn.1 in
+  let ha : get_elem? D a' ≡ Some (Some da) = grind (w.0, hda) in
+  let al : a' < length D = grind (at_bound D a' ha) in
+  let tc = bool-idx T a' (grind (al, lt)) in
+  let done : get_elem? T a' ≡ Some true = elim (bool-cases tc.0) [
+      inl q ↦ grind (q, tc.1)
+    | inr q ↦ absurd (fr a' da (grind (q, tc.1)) ha) ] in
+  let ulen : a' < length g = grind (at_bound g a' he.1) in
+  let sx = cl a' he.2 b cn.0 he.0 done he.1 he.3 (inl (λ q. absurd (grind (q, ulen)))) da ha in
+  let ih = fix-lower g wf D T hs cl fr lt (b ∷ r) b t w.2 sx.0 sx.1 in
+  (ih.0, ih.1, grind (ih.2, sx.2, edge-weight-has g wf a' b cn.0 he))
+
+pub final-ok : (g : WG) → well_formed g → (s n : ℕ) → s < n → (D : Dist) (T : List Bool) → St g s n D T → Front D T
+    → ((v : ℕ) → v < length g → (d : ℤ) → get_elem? D v ≡ Some (Some d) → is_shortest_dist g s v d)
+    × ((v : ℕ) → v < length g → get_elem? D v ≡ Some None → (p : List ℕ) → path_from_to g p s v → ⊥)
+final-ok g wf s n sl D T st fr =
+  let low : (v : ℕ) (p : List ℕ) → path_from_to g p s v → (x : ℤ) × (get_elem? D v ≡ Some (Some x)) × (x ≤ℤ pos 0 +ℤ pw g p) =
+    λ v p pf. fix-lower g wf D T st.4 st.7 fr (grind (st.0, st.1)) p s v (pf-wk g p s v pf) (pos 0) st.3 in
+  ( λ v lt d h.
+      let r = st.2 v d h in
+      ( (r.0, wk-pf g r.0 s v r.1, grind (pw-eq g r.0, r.2))
+      , λ p pf. let fl = low v p pf in grind (fl.1, fl.2, pw-eq g p, h) )
+  , λ v lt hn p pf. let fl = low v p pf in absurd (grind (fl.1, hn)) )

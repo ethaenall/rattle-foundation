@@ -13,6 +13,7 @@
 use crate::engine::{Table, Tables};
 use crate::parse::ColumnDef;
 use crate::value::{Type, Value};
+use std::sync::Arc;
 
 /// The first bytes of every database file, with the format's version.
 pub const MAGIC: &[u8] = b"rattle-db 1\n";
@@ -169,7 +170,7 @@ pub fn decode(bytes: &[u8]) -> Result<Tables, String> {
         }
         let table = Table { columns, rows };
         table.check().map_err(|e| format!("table {name}: {e}"))?;
-        if tables.insert(name.clone(), table).is_some() {
+        if tables.insert(name.clone(), Arc::new(table)).is_some() {
             return Err(format!("table {name} is there twice"));
         }
     }

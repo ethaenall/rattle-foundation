@@ -1,0 +1,286 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.ternarysearchtree_delete.specs use
+    Tst, contains, empty, is_empty, is_nil, node, prune, size, useless, valid, wf, del, eql
+from Rattle.tst_common.specs.Lemmas.Tst use
+    cond-true, cond-false, split, tri, ltb-true, ltb-false, contains-nil, at-lt, at-gt, at-eq
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff, ltb-eq-false_iff, ltb-eq-true_iff
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+
+pub eql-refl : (x : List ℕ) → eql x x ≡ true
+eql-refl [] = refl
+eql-refl (a ∷ x) = cond-true (eqb a a) (eql x x) false ((eqb-eq-true_iff a a).1 refl) ∙ eql-refl x
+
+pub eql-eq : (x y : List ℕ) → eql x y ≡ true → x ≡ y
+eql-eq [] [] h = refl
+eql-eq [] (b ∷ y) h = absurd (cc h)
+eql-eq (a ∷ x) [] h = absurd (cc h)
+eql-eq (a ∷ x) (b ∷ y) h = elim (split (eqb a b)) [
+    inl q ↦
+      let e : a ≡ b = (eqb-eq-true_iff a b).0 q in
+      let t : eql x y ≡ true = sym (cond-true (eqb a b) (eql x y) false q) ∙ h in
+      ap (λ z. z ∷ x) e ∙ ap (λ z. b ∷ z) (eql-eq x y t)
+  | inr q ↦ absurd (cc (sym (cond-false (eqb a b) (eql x y) false q) ∙ h)) ]
+
+pub eql-head : (a b : ℕ) (x y : List ℕ) → (a ≡ b → ⊥) → eql (a ∷ x) (b ∷ y) ≡ false
+eql-head a b x y ne = cond-false (eqb a b) (eql x y) false ((eqb-eq-false_iff a b).1 ne)
+
+pub eql-same : (a b : ℕ) (x y : List ℕ) → a ≡ b → eql (a ∷ x) (b ∷ y) ≡ eql x y
+eql-same a b x y e = cond-true (eqb a b) (eql x y) false ((eqb-eq-true_iff a b).1 e)
+
+pub eql-nil : (x y : List ℕ) → is_nil x ≡ true → is_nil y ≡ false → eql x y ≡ false
+eql-nil [] [] a b = absurd (cc b)
+eql-nil [] (_ ∷ _) a b = refl
+eql-nil (_ ∷ _) y a b = absurd (cc a)
+
+pub eql-nil2 : (x y : List ℕ) → is_nil x ≡ false → is_nil y ≡ true → eql x y ≡ false
+eql-nil2 [] y a b = absurd (cc a)
+eql-nil2 (_ ∷ _) [] a b = refl
+eql-nil2 (_ ∷ _) (_ ∷ _) a b = absurd (cc b)
+
+pub eql-both : (x y : List ℕ) → is_nil x ≡ true → is_nil y ≡ true → eql x y ≡ true
+eql-both [] [] a b = refl
+eql-both [] (_ ∷ _) a b = absurd (cc b)
+eql-both (_ ∷ _) y a b = absurd (cc a)
+
+pub or-false : (a b : Bool) → b ≡ false → a ≡ cond b true a
+or-false a b e = sym (cond-false b true a e)
+
+pub or-true : (a b : Bool) → b ≡ true → true ≡ cond b true a
+or-true a b e = sym (cond-true b true a e)
+
+-- the set after the deletion: what was there, without the key
+abbrev pub Removed : List ℕ → Tst → Type 0
+Removed key t = (k : List ℕ) → contains (del key t) k ≡ cond (eql k key) false (contains t k)
+
+pub pos-not-nil : (k : List ℕ) → 0 < length k → is_nil k ≡ false
+pos-not-nil [] h = absurd (omega (h))
+pos-not-nil (_ ∷ _) h = refl
+
+pub keep-false : (a b : Bool) → b ≡ false → a ≡ cond b false a
+keep-false a b e = sym (cond-false b false a e)
+
+pub drop-true : (a b : Bool) → b ≡ true → false ≡ cond b false a
+drop-true a b e = sym (cond-true b false a e)
+
+pub lone : (v c : ℕ) (s : List ℕ) → contains (node v false empty empty empty) (c ∷ s) ≡ false
+lone v c s = elim (tri c v) [
+    inl a ↦ at-lt v false empty empty empty c s a
+  | inr o ↦ elim o [
+        inl q ↦ at-eq v false empty empty empty c s q ∙ elim (split (is_nil s)) [
+            inl n ↦ cond-true (is_nil s) false (contains empty s) n
+          | inr n ↦ cond-false (is_nil s) false (contains empty s) n ]
+      | inr g ↦ at-gt v false empty empty empty c s g ] ]
+
+pub useless-holds-nothing : (u : Tst) → useless u ≡ true → (k : List ℕ) → contains u k ≡ false
+useless-holds-nothing empty h k = refl
+useless-holds-nothing (node v true l m r) h k = absurd (cc h)
+useless-holds-nothing (node v false (node a b x y z) m r) h k = absurd (cc h)
+useless-holds-nothing (node v false empty (node a b x y z) r) h k = absurd (cc h)
+useless-holds-nothing (node v false empty empty (node a b x y z)) h k = absurd (cc h)
+useless-holds-nothing (node v false empty empty empty) h [] = refl
+useless-holds-nothing (node v false empty empty empty) h (c ∷ s) = lone v c s
+
+pub prune-contains : (u : Tst) (k : List ℕ) → contains (prune u) k ≡ contains u k
+prune-contains u k = elim (split (useless u)) [
+    inl q ↦ ap (λ t. contains t k) (cond-true (useless u) empty u q) ∙ sym (useless-holds-nothing u q k)
+  | inr q ↦ ap (λ t. contains t k) (cond-false (useless u) empty u q) ]
+
+pub prune-useful : (u : Tst) → useless (prune u) ≡ false
+prune-useful u = elim (split (useless u)) [
+    inl q ↦ ap useless (cond-true (useless u) empty u q)
+  | inr q ↦ ap useless (cond-false (useless u) empty u q) ∙ q ]
+
+pub prune-wf : (u : Tst) → wf u → wf (prune u)
+prune-wf u w = elim (split (useless u)) [
+    inl q ↦ subst wf (sym (cond-true (useless u) empty u q)) tt
+  | inr q ↦ subst wf (sym (cond-false (useless u) empty u q)) w ]
+
+pub del-lt : (c : ℕ) (s : List ℕ) (v : ℕ) (e : Bool) (l m r : Tst) → c < v
+    → del (c ∷ s) (node v e l m r) ≡ prune (node v e (del (c ∷ s) l) m r)
+del-lt c s v e l m r h = cond-true (ltb c v) _ _ (ltb-true c v h)
+
+pub del-gt : (c : ℕ) (s : List ℕ) (v : ℕ) (e : Bool) (l m r : Tst) → v < c
+    → del (c ∷ s) (node v e l m r) ≡ prune (node v e l m (del (c ∷ s) r))
+del-gt c s v e l m r h =
+  cond-false (ltb c v) (prune (node v e (del (c ∷ s) l) m r))
+      (cond (ltb v c) (prune (node v e l m (del (c ∷ s) r))) (cond (is_nil s) (prune (node v false l m r)) (prune (node v e l (del s m) r))))
+      (ltb-false c v (omega (h)))
+    ∙ cond-true (ltb v c) (prune (node v e l m (del (c ∷ s) r))) (cond (is_nil s) (prune (node v false l m r)) (prune (node v e l (del s m) r))) (ltb-true v c h)
+
+pub del-eq : (c : ℕ) (s : List ℕ) (v : ℕ) (e : Bool) (l m r : Tst) → c ≡ v
+    → del (c ∷ s) (node v e l m r) ≡ cond (is_nil s) (prune (node v false l m r)) (prune (node v e l (del s m) r))
+del-eq c s v e l m r h =
+  cond-false (ltb c v) (prune (node v e (del (c ∷ s) l) m r))
+      (cond (ltb v c) (prune (node v e l m (del (c ∷ s) r))) (cond (is_nil s) (prune (node v false l m r)) (prune (node v e l (del s m) r))))
+      (ltb-false c v (omega (h)))
+    ∙ cond-false (ltb v c) (prune (node v e l m (del (c ∷ s) r))) (cond (is_nil s) (prune (node v false l m r)) (prune (node v e l (del s m) r))) (ltb-false v c (omega (h)))
+
+pub del-node : (v : ℕ) (e : Bool) (l m r : Tst) (c : ℕ) (s : List ℕ) → Removed (c ∷ s) l → Removed (c ∷ s) r
+    → (is_nil s ≡ false → Removed s m) → (c < v) ⊎ ((c ≡ v) ⊎ (v < c)) → Removed (c ∷ s) (node v e l m r)
+del-node v e l m r c s hl hr hm way [] = contains-nil (del (c ∷ s) (node v e l m r))
+del-node v e l m r c s hl hr hm (inl lt) (a ∷ x) =
+  let key = c ∷ s in
+  let k = a ∷ x in
+  let l2 = del key l in
+  let t2 = node v e l2 m r in
+  let h : contains (del key (node v e l m r)) k ≡ contains t2 k =
+    ap (λ t. contains t k) (del-lt c s v e l m r lt) ∙ prune-contains t2 k in
+  h ∙ elim (tri a v) [
+      inl al ↦ at-lt v e l2 m r a x al ∙ hl k
+        ∙ ap (cond (eql k key) false) (sym (at-lt v e l m r a x al))
+    | inr o ↦
+        let off : eql k key ≡ false = eql-head a c x s (λ q. elim o [ inl u ↦ absurd (omega (q, u, lt)) | inr u ↦ absurd (omega (q, u, lt)) ]) in
+        let same : contains t2 k ≡ contains (node v e l m r) k = elim o [
+              inl q ↦ at-eq v e l2 m r a x q ∙ sym (at-eq v e l m r a x q)
+            | inr g ↦ at-gt v e l2 m r a x g ∙ sym (at-gt v e l m r a x g) ] in
+        same ∙ keep-false (contains (node v e l m r) k) (eql k key) off ]
+del-node v e l m r c s hl hr hm (inr (inr gt)) (a ∷ x) =
+  let key = c ∷ s in
+  let k = a ∷ x in
+  let r2 = del key r in
+  let t2 = node v e l m r2 in
+  let h : contains (del key (node v e l m r)) k ≡ contains t2 k =
+    ap (λ t. contains t k) (del-gt c s v e l m r gt) ∙ prune-contains t2 k in
+  h ∙ elim (tri a v) [
+      inl al ↦
+        at-lt v e l m r2 a x al ∙ sym (at-lt v e l m r a x al)
+          ∙ keep-false (contains (node v e l m r) k) (eql k key) (eql-head a c x s (λ q. absurd (omega (q, al, gt))))
+    | inr o ↦ elim o [
+          inl q ↦
+            at-eq v e l m r2 a x q ∙ sym (at-eq v e l m r a x q)
+              ∙ keep-false (contains (node v e l m r) k) (eql k key) (eql-head a c x s (λ w. absurd (omega (w, q, gt))))
+        | inr g ↦ at-gt v e l m r2 a x g ∙ hr k
+            ∙ ap (cond (eql k key) false) (sym (at-gt v e l m r a x g)) ] ]
+del-node v e l m r c s hl hr hm (inr (inl q)) (a ∷ x) =
+  let key = c ∷ s in
+  let k = a ∷ x in
+  let t = node v e l m r in
+  let off : (a ≡ v → ⊥) → eql k key ≡ false = λ ne. eql-head a c x s (λ w. ne (w ∙ q)) in
+  elim (split (is_nil s)) [
+      inl n ↦
+        let t2 = node v false l m r in
+        let h : contains (del key t) k ≡ contains t2 k =
+          ap (λ u. contains u k) (del-eq c s v e l m r q ∙ cond-true (is_nil s) (prune t2) (prune (node v e l (del s m) r)) n)
+            ∙ prune-contains t2 k in
+        h ∙ elim (tri a v) [
+            inl al ↦ at-lt v false l m r a x al ∙ sym (at-lt v e l m r a x al)
+              ∙ keep-false (contains t k) (eql k key) (off (λ w. absurd (omega (w, al))))
+          | inr o ↦ elim o [
+                inl av ↦ at-eq v false l m r a x av ∙ elim (split (is_nil x)) [
+                    inl nx ↦ cond-true (is_nil x) false (contains m x) nx
+                      ∙ drop-true (contains t k) (eql k key) (eql-same a c x s (av ∙ sym q) ∙ eql-both x s nx n)
+                  | inr nx ↦ cond-false (is_nil x) false (contains m x) nx
+                      ∙ sym (at-eq v e l m r a x av ∙ cond-false (is_nil x) e (contains m x) nx)
+                      ∙ keep-false (contains t k) (eql k key) (eql-same a c x s (av ∙ sym q) ∙ eql-nil2 x s nx n) ]
+              | inr g ↦ at-gt v false l m r a x g ∙ sym (at-gt v e l m r a x g)
+                  ∙ keep-false (contains t k) (eql k key) (off (λ w. absurd (omega (w, g)))) ] ]
+    | inr n ↦
+        let m2 = del s m in
+        let t2 = node v e l m2 r in
+        let h : contains (del key t) k ≡ contains t2 k =
+          ap (λ u. contains u k) (del-eq c s v e l m r q ∙ cond-false (is_nil s) (prune (node v false l m r)) (prune t2) n)
+            ∙ prune-contains t2 k in
+        h ∙ elim (tri a v) [
+            inl al ↦ at-lt v e l m2 r a x al ∙ sym (at-lt v e l m r a x al)
+              ∙ keep-false (contains t k) (eql k key) (off (λ w. absurd (omega (w, al))))
+          | inr o ↦ elim o [
+                inl av ↦ at-eq v e l m2 r a x av ∙ elim (split (is_nil x)) [
+                    inl nx ↦ cond-true (is_nil x) e (contains m2 x) nx
+                      ∙ sym (at-eq v e l m r a x av ∙ cond-true (is_nil x) e (contains m x) nx)
+                      ∙ keep-false (contains t k) (eql k key) (eql-same a c x s (av ∙ sym q) ∙ eql-nil x s nx n)
+                  | inr nx ↦ cond-false (is_nil x) e (contains m2 x) nx
+                      ∙ hm n x
+                      ∙ ap (cond (eql x s) false) (sym (at-eq v e l m r a x av ∙ cond-false (is_nil x) e (contains m x) nx))
+                      ∙ ap (λ z. cond z false (contains t k)) (sym (eql-same a c x s (av ∙ sym q))) ]
+              | inr g ↦ at-gt v e l m2 r a x g ∙ sym (at-gt v e l m r a x g)
+                  ∙ keep-false (contains t k) (eql k key) (off (λ w. absurd (omega (w, g)))) ] ] ]
+
+pub del-contains : (t : Tst) (key : List ℕ) → is_nil key ≡ false → Removed key t
+del-contains t [] ne = absurd (cc ne)
+del-contains empty (c ∷ s) ne = λ k. elim (split (eql k (c ∷ s))) [
+    inl q ↦ drop-true false (eql k (c ∷ s)) q
+  | inr q ↦ keep-false false (eql k (c ∷ s)) q ]
+del-contains (node v e l m r) (c ∷ s) ne =
+  del-node v e l m r c s (del-contains l (c ∷ s) refl) (del-contains r (c ∷ s) refl) (λ n. del-contains m s n) (tri c v)
+
+-- a key of the new tree was there and isn't the deleted one
+pub del-member : (t : Tst) (key k : List ℕ) → is_nil key ≡ false → contains (del key t) k ≡ true
+    → (contains t k ≡ true) × (k ≢ key)
+del-member t key k ne h =
+  let e : cond (eql k key) false (contains t k) ≡ true = sym (del-contains t key ne k) ∙ h in
+  elim (split (eql k key)) [
+      inl q ↦ absurd (cc (sym (cond-true (eql k key) false (contains t k) q) ∙ e))
+    | inr q ↦
+        ( sym (cond-false (eql k key) false (contains t k) q) ∙ e
+        , (λ same. absurd (cc (sym q ∙ ap (eql k) (sym same) ∙ eql-refl k))) ) ]
+
+pub del-has : (t : Tst) (key k : List ℕ) → is_nil key ≡ false → contains t k ≡ true → (k ≢ key)
+    → contains (del key t) k ≡ true
+del-has t key k ne old other =
+  let q : eql k key ≡ false = elim (split (eql k key)) [
+        inl y ↦ absurd (other (eql-eq k key y))
+      | inr n ↦ n ] in
+  del-contains t key ne k ∙ cond-false (eql k key) false (contains t k) q ∙ old
+
+abbrev pub Valid : Tst → Type 0
+Valid t = wf t × (useless t ≡ false)
+
+pub del-useful : (t : Tst) (key : List ℕ) → is_nil key ≡ false → useless t ≡ false → useless (del key t) ≡ false
+del-useful t [] ne u = absurd (cc ne)
+del-useful empty (c ∷ s) ne u = refl
+del-useful (node v e l m r) (c ∷ s) ne u =
+  elim (tri c v) [
+      inl lt ↦ ap useless (del-lt c s v e l m r lt) ∙ prune-useful (node v e (del (c ∷ s) l) m r)
+    | inr o ↦ elim o [
+          inr gt ↦ ap useless (del-gt c s v e l m r gt) ∙ prune-useful (node v e l m (del (c ∷ s) r))
+        | inl q ↦ elim (split (is_nil s)) [
+              inl n ↦ ap useless (del-eq c s v e l m r q ∙ cond-true (is_nil s) (prune (node v false l m r)) (prune (node v e l (del s m) r)) n)
+                ∙ prune-useful (node v false l m r)
+            | inr n ↦ ap useless (del-eq c s v e l m r q ∙ cond-false (is_nil s) (prune (node v false l m r)) (prune (node v e l (del s m) r)) n)
+                ∙ prune-useful (node v e l (del s m) r) ] ] ]
+
+pub del-wf : (t : Tst) (key : List ℕ) → is_nil key ≡ false → wf t → wf (del key t)
+del-wf t [] ne w = absurd (cc ne)
+del-wf empty (c ∷ s) ne w = tt
+del-wf (node v e l m r) (c ∷ s) ne w =
+  let key = c ∷ s in
+  elim (tri c v) [
+      inl lt ↦
+        let l2 = del key l in
+        let order : (x : ℕ) (y : List ℕ) → contains l2 (x ∷ y) ≡ true → x < v = λ x y z.
+          w.1.2 x y (del-member l key (x ∷ y) refl z).0 in
+        let got : wf (node v e l2 m r) = (w.0, (del-wf l key ne w.1.0, del-useful l key refl w.1.1, order), w.2, w.3) in
+        subst wf (sym (del-lt c s v e l m r lt)) (prune-wf (node v e l2 m r) got)
+    | inr o ↦ elim o [
+          inr gt ↦
+            let r2 = del key r in
+            let order : (x : ℕ) (y : List ℕ) → contains r2 (x ∷ y) ≡ true → v < x = λ x y z.
+              w.2.2 x y (del-member r key (x ∷ y) refl z).0 in
+            let got : wf (node v e l m r2) = (w.0, w.1, (del-wf r key ne w.2.0, del-useful r key refl w.2.1, order), w.3) in
+            subst wf (sym (del-gt c s v e l m r gt)) (prune-wf (node v e l m r2) got)
+        | inl q ↦ elim (split (is_nil s)) [
+              inl n ↦
+                let got : wf (node v false l m r) = (w.0, w.1, w.2, w.3) in
+                subst wf (sym (del-eq c s v e l m r q ∙ cond-true (is_nil s) (prune (node v false l m r)) (prune (node v e l (del s m) r)) n))
+                  (prune-wf (node v false l m r) got)
+            | inr n ↦
+                let m2 = del s m in
+                let got : wf (node v e l m2 r) = (w.0, w.1, w.2, (del-wf m s n w.3.0, del-useful m s n w.3.1)) in
+                subst wf (sym (del-eq c s v e l m r q ∙ cond-false (is_nil s) (prune (node v false l m r)) (prune (node v e l m2 r)) n))
+                  (prune-wf (node v e l m2 r) got) ] ] ]

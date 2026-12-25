@@ -1,0 +1,122 @@
+-- Lists: an element added at the end, and the number of `true` in a list.
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+from Rattle.core.specs.Lemmas.Auto use auto
+from native.List use length-append, length-set, take-length, length-replicate
+from Rattle.core.specs.Lemmas.Lists use at_replicate
+from Rattle.core.specs.Lemmas.Lists use at_pushed
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub nonempty-len : (p : List ℕ) → p ≢ [] → 1 ≤ length p
+nonempty-len [] h = absurd (h refl)
+nonempty-len (x ∷ t) h = grind
+
+-- An entry that was appended: either an old one, or the new last one.
+pub snoc-cases : (l : List ℕ) (x j y : ℕ) → get_elem? (l ++ [ x ]) j ≡ Some y
+    → ((j < length l) × (get_elem? l j ≡ Some y)) ⊎ ((j ≡ length l) × (y ≡ x))
+snoc-cases l x j y h =
+  let lenv : length (l ++ [ x ]) ≡ length l + 1 = length-append l [ x ] in
+  let cs : (j < length l) ⊎ (j ≡ length l) = grind (get_elem?-eq-none (l ++ [ x ]) {n = j}, lenv, h) in
+  elim cs [
+    inl lt ↦ inl (lt, grind (at_front l [ x ] j lt, h))
+  | inr eq ↦ inr (eq, grind (at_back l [ x ] j 0 (grind (eq)), h)) ]
+
+pub snoc-old : (l : List ℕ) (x j y : ℕ) → get_elem? l j ≡ Some y → get_elem? (l ++ [ x ]) j ≡ Some y
+snoc-old l x j y h = grind (at_front l [ x ] j (at_bound l j h), h)
+
+pub snoc-new : (l : List ℕ) (x : ℕ) → get_elem? (l ++ [ x ]) (length l) ≡ Some x
+snoc-new l x = grind (at_back l [ x ] (length l) 0 omega)
+
+abbrev pub count : List Bool → ℕ
+count [] = 0
+count (b ∷ rest) = cond b 1 0 + count rest
+
+pub count-le : (l : List Bool) → count l ≤ length l
+count-le [] = grind
+count-le (b ∷ t) = grind (count-le t)
+
+pub count-set : (l : List Bool) (i : ℕ) → i < length l
+    → ((get_elem? l i ≡ Some false) → count (set l i true) ≡ count l + 1)
+    × ((get_elem? l i ≡ Some true) → count (set l i true) ≡ count l)
+count-set [] i lt = absurd (grind (lt))
+count-set (b ∷ t) zero lt = (λ h. grind (h), λ h. grind (h))
+count-set (b ∷ t) (suc i) lt =
+  let ih = count-set t i (grind (lt)) in
+  (λ h. grind (ih.0 (grind (h))), λ h. grind (ih.1 (grind (h))))
+
+pub count-mono : (l : List Bool) (i : ℕ) → i < length l → count l ≤ count (set l i true)
+count-mono l i lt =
+  let cs = count-set l i lt in
+  let hs = has_some l i lt in
+  elim hs.0 as (λ x. get_elem? l i ≡ Some x → count l ≤ count (set l i true)) [
+    true ↦ λ h. grind (cs.1 h)
+  | false ↦ λ h. grind (cs.0 h) ] hs.1
+
+pub count-false : (n : ℕ) → count (replicate n false) ≡ 0
+unfolding replicate
+count-false zero = grind
+count-false (suc n) = grind (count-false n)
+
+-- a push, read by `get_or`
+pub pushed-old : (l : List ℕ) (v i : ℕ) → i < length l → get_or (l ++ [ v ]) i 0 ≡ get_or l i 0
+pushed-old [] v i lt = absurd omega
+pushed-old (x ∷ l) v zero lt = refl
+pushed-old (x ∷ l) v (suc i) lt = pushed-old l v i (omega (lt))
+
+pub pushed-new : (l : List ℕ) (v i : ℕ) → i ≡ length l → get_or (l ++ [ v ]) i 0 ≡ v
+pushed-new [] v i e = ap (λ k. get_or [ v ] k 0) e
+pushed-new (x ∷ l) v zero e = absurd (grind (e))
+pushed-new (x ∷ l) v (suc i) e = pushed-new l v i (grind (e))
+
+pub fresh-false : (n v : ℕ) → get_elem? (replicate n false) v ≡ Some true → ⊥
+unfolding replicate
+fresh-false zero v h = absurd (grind (h))
+fresh-false (suc n) zero h = absurd (grind (h))
+fresh-false (suc n) (suc v) h = fresh-false n v h
+
+pub set-keeps : (l : List Bool) (i x : ℕ) → get_elem? l x ≡ Some true → get_elem? (set l i true) x ≡ Some true
+set-keeps [] i x h = absurd (grind (h))
+set-keeps (b ∷ r) zero zero h = refl
+set-keeps (b ∷ r) zero (suc x) h = h
+set-keeps (b ∷ r) (suc i) zero h = h
+set-keeps (b ∷ r) (suc i) (suc x) h = set-keeps r i x h
+
+pub set-true-split : (l : List Bool) (i x : ℕ) → get_elem? (set l i true) x ≡ Some true
+    → (x ≡ i) ⊎ (get_elem? l x ≡ Some true)
+set-true-split [] i x h = absurd (grind (h))
+set-true-split (b ∷ r) zero zero h = inl refl
+set-true-split (b ∷ r) zero (suc x) h = inr h
+set-true-split (b ∷ r) (suc i) zero h = inr h
+set-true-split (b ∷ r) (suc i) (suc x) h =
+  elim (set-true-split r i x h) [ inl q ↦ inl (ap suc q) | inr t ↦ inr t ]
+
+pub push-keeps : {A : Type 0} (l : List A) (y : A) (i : ℕ) (x : A) → get_elem? l i ≡ Some x
+    → get_elem? (l ++ [ y ]) i ≡ Some x
+push-keeps [] y i x h = absurd (grind (h))
+push-keeps (a ∷ r) y zero x h = h
+push-keeps (a ∷ r) y (suc i) x h = push-keeps r y i x h
+
+pub push-last : {A : Type 0} (l : List A) (y : A) → get_elem? (l ++ [ y ]) (length l) ≡ Some y
+push-last [] y = refl
+push-last (a ∷ r) y = push-last r y
+
+pub push-split : {A : Type 0} (l : List A) (y : A) (i : ℕ) (x : A) → get_elem? (l ++ [ y ]) i ≡ Some x
+    → ((i < length l) × (get_elem? l i ≡ Some x)) ⊎ ((i ≡ length l) × (x ≡ y))
+push-split [] y zero x h = inr (refl, grind (h))
+push-split [] y (suc i) x h = absurd (grind (h))
+push-split (a ∷ r) y zero x h = inl (grind, h)
+push-split (a ∷ r) y (suc i) x h =
+  elim (push-split r y i x h) [
+    inl p ↦ inl (grind (p.0), p.1)
+  | inr q ↦ inr (grind (q.0), q.1) ]

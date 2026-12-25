@@ -94,6 +94,7 @@
 
 pub mod base32;
 pub mod bearer;
+pub mod device;
 pub mod discovery;
 pub mod id_token;
 pub mod jwk;

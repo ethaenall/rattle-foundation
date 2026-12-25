@@ -1,0 +1,66 @@
+from Rattle.common.specs.Lemmas.Shared use M, Sq, rweight
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.edmond_karp.crate.given use max_flow_value-given
+from Rattle.edmond_karp.specs use CG
+from Rattle.edmond_karp.crate.proofs.Theory use cap
+from Rattle.edmond_karp.crate.proofs.Model use St, Run, Cut, P, L, BInv, Ch, rs, cs
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+abbrev pub max_flow_value {𝓁} : max_flow_value-given {𝓁, _}
+max_flow_value = record {
+  loop-a = λ now. (now.a ≤ now.n) × (now.n ≡ length now.adj.now) × (length now.r ≡ now.a)
+    × ((u : ℕ) → u < now.a → length (get_or now.r u []) ≡ now.n) × ((u v : ℕ) → M now.r u v ≡ pos 0);
+  loop-a-measure = λ now. now.n - now.a;
+  loop-b = λ now. (now.a < now.n) × (now.b ≤ now.n) × (now.n ≡ length now.adj.now) × (length now.r ≡ now.a)
+    × ((u : ℕ) → u < now.a → length (get_or now.r u []) ≡ now.n) × ((u v : ℕ) → M now.r u v ≡ pos 0)
+    × (length now.row ≡ now.b) × ((v : ℕ) → get_or now.row v (pos 0) ≡ pos 0);
+  loop-b-measure = λ now. now.n - now.b;
+  loop-z = λ now. (now.z ≤ now.n) × (now.n ≡ length now.adj.now) × Sq now.r now.n
+    × ((a b : ℕ) → a < now.n → b < now.n → M now.r a b ≡ cond (ltb a now.z) (cap now.adj.now a b) (pos 0));
+  loop-z-measure = λ now. now.n - now.z;
+  loop-i = λ now. (now.z < now.n) × (now.n ≡ length now.adj.now) × Sq now.r now.n
+    × ((row : List (ℕ × ℤ)) × (get_elem? now.adj.now now.z ≡ Some row) × (now.i ≤ length row)
+       × ((a b : ℕ) → a < now.n → b < now.n →
+            M now.r a b ≡ cond (ltb a now.z) (cap now.adj.now a b) (cond (eqb a now.z) (rweight (take now.i row) b) (pos 0))));
+  loop-i-measure = λ now. length (get_or now.adj now.z []) - now.i;
+  loop-running = λ now. (now.n ≡ length now.adj.now) × Run now.adj.now now.n now.args.s now.args.t now.r now.value now.rounds
+    × (now.running ≡ false → Cut now.n now.args.s now.args.t now.r);
+  loop-running-measure = λ now. (100000001 - now.rounds) + cond now.running 1 0;
+  loop-k = λ now. (now.k ≤ now.n) × (now.n ≡ length now.adj.now) × (length now.parent ≡ now.k) × (length now.level ≡ now.k)
+    × ((i v : ℕ) → get_elem? now.parent i ≡ Some v → v ≡ now.n) × ((i v : ℕ) → get_elem? now.level i ≡ Some v → v ≡ 0);
+  loop-k-measure = λ now. now.n - now.k;
+  loop-head = λ now. (now.n ≡ length now.adj.now) × BInv now.n now.args.s now.r now.parent now.level now.queue now.head;
+  loop-head-measure = λ now. length now.adj - now.head;
+  loop-y = λ now. (now.y ≤ now.n) × (now.n ≡ length now.adj.now) × (now.x < now.n) × (now.head < length now.queue)
+    × (get_elem? now.queue now.head ≡ Some now.x) × (P now.parent now.n now.x ≢ now.n)
+    × BInv now.n now.args.s now.r now.parent now.level now.queue now.head
+    × ((w : ℕ) → w < now.y → pos 1 ≤ℤ M now.r now.x w → P now.parent now.n w ≢ now.n);
+  loop-y-measure = λ now. now.n - now.y;
+  loop-v = λ now. (now.n ≡ length now.adj.now) × (now.v < now.n) × (P now.parent now.n now.v ≢ now.n)
+    × (pos 1 ≤ℤ now.delta) × (now.delta ≤ℤ pos 200000)
+    × ((d : ℤ) → d ≤ℤ now.delta → Ch now.r now.n now.parent now.args.s d (L now.level now.v) now.v
+         → Ch now.r now.n now.parent now.args.s d (L now.level now.args.t) now.args.t);
+  loop-v-measure = λ now. L now.level now.v;
+  loop-w = λ now. (now.n ≡ length now.adj.now) × (now.w < now.n) × (P now.parent now.n now.w ≢ now.n)
+    × (pos 1 ≤ℤ now.delta) × (now.delta ≤ℤ pos 200000) × St now.adj.now now.n now.r
+    × Ch now.r now.n now.parent now.args.s now.delta (L now.level now.w) now.w
+    × ((x : ℕ) → x < now.n → x ≢ now.args.s → x ≢ now.args.t →
+         rs now.r now.n x +ℤ cond (eqb x now.w) now.delta (pos 0) ≡ cs now.adj.now now.n x)
+    × (rs now.r now.n now.args.s +ℤ cond (eqb now.args.s now.w) now.delta (pos 0) +ℤ now.value ≡ cs now.adj.now now.n now.args.s);
+  loop-w-measure = λ now. L now.level now.w;
+}

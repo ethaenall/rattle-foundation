@@ -1,0 +1,33 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub all_small : List ℕ → Type 0
+all_small nums = (i : ℕ) → (x : ℕ) → get_elem? nums i ≡ Some x → x ≤ 10000
+
+-- AlgoVeri jump_game, preamble: is_valid_jump_path, position by position.
+-- `steps` says that each next index is larger and no further than the jump allows.
+abbrev pub steps : List ℕ → List ℕ → Type 0
+steps nums path = (k : ℕ) → (a b : ℕ) → get_elem? path k ≡ Some a → get_elem? path (suc k) ≡ Some b →
+    (a < b) × ((x : ℕ) → get_elem? nums a ≡ Some x → b ≤ a + x)
+
+abbrev pub is_valid_jump_path : List ℕ → List ℕ → Type 0
+is_valid_jump_path path nums =
+    (1 ≤ length path)
+    × (get_elem? path 0 ≡ Some 0)
+    × (get_elem? path (length path - 1) ≡ Some (length nums - 1))
+    × ((i : ℕ) → (a : ℕ) → get_elem? path i ≡ Some a → a < length nums)
+    × steps nums path
+
+abbrev pub can_reach : List ℕ → Type 0
+can_reach nums = (path : List ℕ) × is_valid_jump_path path nums

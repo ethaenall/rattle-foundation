@@ -1,0 +1,46 @@
+#![targets("x86_64-linux")]
+
+use seg_common::Seg;
+
+ghost { from Rattle.seg_common.specs use val, low, high, view, is_segment_tree, size };
+
+#[total]
+pub fn modify(node: Seg, idx: u64, v: u64) -> Seg
+    requires shape { is_segment_tree node }
+    requires from { low node ≤ idx }
+    requires to { idx < high node }
+    ensures shape_after { is_segment_tree result }
+    ensures low_after { low result ≡ low node }
+    ensures high_after { high result ≡ high node }
+    ensures view_after { (k : ℕ) → view result k ≡ cond (eqb k idx) (Some v) (view node k) }
+{
+    match node {
+        Seg::Leaf(_, lo, hi) => Seg::Leaf(v, lo, hi),
+        Seg::Inner(_, lo, hi, left, right) => {
+            let mid = lo + (hi - lo) / 2;
+            if idx < mid {
+                let new_left = modify(*left, idx, v);
+                let a = value(&new_left);
+                let b = value(&right);
+                let top = if a > b { a } else { b };
+                Seg::Inner(top, lo, hi, Box::new(new_left), right)
+            } else {
+                let new_right = modify(*right, idx, v);
+                let a = value(&left);
+                let b = value(&new_right);
+                let top = if a > b { a } else { b };
+                Seg::Inner(top, lo, hi, left, Box::new(new_right))
+            }
+        }
+    }
+}
+
+#[total]
+fn value(node: &Seg) -> u64
+    ensures is { result ≡ val node.now }
+{
+    match node {
+        Seg::Leaf(v, _, _) => *v,
+        Seg::Inner(v, _, _, _, _) => *v,
+    }
+}

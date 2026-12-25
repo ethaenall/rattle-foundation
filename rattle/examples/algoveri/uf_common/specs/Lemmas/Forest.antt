@@ -1,0 +1,82 @@
+-- Enough fuel, the recurrence of `spec_find`, and that a root is where a walk ends.
+from Rattle.uf_common.specs use valid, walk, spec_find
+from native.List use length-set
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub same-root : (parent : List ℕ) (fuel i : ℕ) → get_or parent i 0 ≡ i → walk parent fuel i ≡ i
+same-root parent zero i root = refl
+same-root parent (suc fuel) i root =
+  let t : eqb (get_or parent i 0) i ≡ true = grind (root) in
+  ap (λ b. cond b i (walk parent fuel (get_or parent i 0))) t
+
+pub step : (parent : List ℕ) (fuel i : ℕ) → get_or parent i 0 ≢ i
+    → walk parent (suc fuel) i ≡ walk parent fuel (get_or parent i 0)
+step parent fuel i up =
+  let f : eqb (get_or parent i 0) i ≡ false = grind (up) in
+  ap (λ b. cond b i (walk parent fuel (get_or parent i 0))) f
+
+pub is-root : (parent : List ℕ) (i : ℕ) → (get_or parent i 0 ≡ i) ⊎ (get_or parent i 0 ≢ i)
+is-root parent i = grind
+
+pub enough : (parent rank : List ℕ) → valid parent rank → (f g i : ℕ) → i < length parent
+    → length parent - get_or rank i 0 ≤ f → length parent - get_or rank i 0 ≤ g
+    → walk parent f i ≡ walk parent g i
+enough parent rank v zero g i lt a b = absurd (omega (a, (v.1 i lt).1))
+enough parent rank v (suc f) zero i lt a b = absurd (omega (b, (v.1 i lt).1))
+enough parent rank v (suc f) (suc g) i lt a b =
+  elim (is-root parent i) [
+    inl root ↦ same-root parent (suc f) i root ∙ sym (same-root parent (suc g) i root)
+  | inr up ↦
+      let at = v.1 i lt in
+      let p = get_or parent i 0 in
+      let higher = at.2 up in
+      let below = (v.1 p at.0).1 in
+      step parent f i up
+      ∙ enough parent rank v f g p at.0 (omega (a, higher, below)) (omega (b, higher, below))
+      ∙ sym (step parent g i up) ]
+
+pub spec_find-root : (parent : List ℕ) (i : ℕ) → get_or parent i 0 ≡ i → spec_find parent i ≡ i
+spec_find-root parent i root = same-root parent (length parent) i root
+
+-- the recurrence: the root of a node that isn't one is its parent's root
+pub spec_find-step : (parent rank : List ℕ) (i : ℕ) → valid parent rank → i < length parent
+    → get_or parent i 0 ≢ i → spec_find parent i ≡ spec_find parent (get_or parent i 0)
+spec_find-step parent rank i v lt up =
+  let at = v.1 i lt in
+  let p = get_or parent i 0 in
+  let higher = at.2 up in
+  let below = (v.1 p at.0).1 in
+  let n = length parent in
+  let one : n ≡ suc (n - 1) = omega (lt) in
+  ap (λ f. walk parent f i) one ∙ step parent (n - 1) i up
+  ∙ enough parent rank v (n - 1) n p at.0 (omega (higher, below)) (omega (higher, below))
+
+pub set-same : (l : List ℕ) (i v : ℕ) → i < length l → get_or (set l i v) i 0 ≡ v
+set-same [] i v lt = absurd omega
+set-same (x ∷ l) zero v lt = refl
+set-same (x ∷ l) (suc i) v lt = set-same l i v (omega (lt))
+
+pub set-other : (l : List ℕ) (i j v : ℕ) → j ≢ i → get_or (set l i v) j 0 ≡ get_or l j 0
+set-other [] i j v ne = refl
+set-other (x ∷ l) zero zero v ne = absurd (ne refl)
+set-other (x ∷ l) zero (suc j) v ne = refl
+set-other (x ∷ l) (suc i) zero v ne = refl
+set-other (x ∷ l) (suc i) (suc j) v ne = set-other l i j v (λ e. ne (ap suc e))
+
+pub read : (r l : List ℕ) (k v : ℕ) → r ≡ l → get_elem? r k ≡ Some v → get_or l k 0 ≡ v
+read r l k v same found =
+  let e : get_elem? l k ≡ Some v = sym (ap (λ x. get_elem? x k) same) ∙ found in
+  let lt : k < length l = at_bound l k e in
+  cc (get_elem?-eq-get_or l 0 {n = k} lt, e)

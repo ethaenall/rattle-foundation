@@ -3,7 +3,7 @@
 //! bits for the code length code. The encoder builds these codes from the
 //! symbol frequencies of the tokens and writes one dynamic block.
 
-use crate::deflate::{bucket, is_match, literal, match_distance, match_len, Bits, Frequencies, NUM_DIST, NUM_LITLEN};
+use crate::deflate::{distance_code, is_match, length_code, literal, match_distance, match_len, Bits, Frequencies, NUM_DIST, NUM_LITLEN};
 use crate::{DIST_BASE, DIST_EXTRA, LENGTH_BASE, LENGTH_EXTRA};
 
 /// The order code length codes are sent in (RFC 1951 section 3.2.7).
@@ -303,11 +303,11 @@ pub(crate) fn dynamic_block(tokens: &[u32], tables: &Tables) -> Vec<u8> {
         if is_match(token) {
             let len = match_len(token);
             let distance = match_distance(token);
-            let l = bucket(&LENGTH_BASE, len);
+            let l = length_code(len);
             let lit_symbol = 257 + l;
             bits.code(litlen_codes[lit_symbol], tables.litlen[lit_symbol] as u32);
             bits.put((len - LENGTH_BASE[l] as usize) as u32, LENGTH_EXTRA[l] as u32);
-            let d = bucket(&DIST_BASE, distance);
+            let d = distance_code(distance);
             bits.code(dist_codes[d], tables.dist[d] as u32);
             bits.put((distance - DIST_BASE[d] as usize) as u32, DIST_EXTRA[d] as u32);
         } else {

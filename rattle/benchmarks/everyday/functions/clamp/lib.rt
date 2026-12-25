@@ -1,0 +1,22 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Keeps a value between two limits: a volume, a zoom level, a page number.
+///
+/// The contract in words: the caller gives a lower limit that isn't above the upper one. A value from the lower to
+/// the upper limit comes back as it is, a smaller one becomes the lower limit, and a larger one the upper limit.
+#[total]
+pub fn clamp(value: i32, low: i32, high: i32) -> i32
+    requires { low ≤ℤ high }
+    ensures inside { low ≤ℤ value → value ≤ℤ high → result ≡ value }
+    ensures below { value <ℤ low → result ≡ low }
+    ensures above { high <ℤ value → result ≡ high }
+{
+    if value < low {
+        low
+    } else if value > high {
+        high
+    } else {
+        value
+    }
+}

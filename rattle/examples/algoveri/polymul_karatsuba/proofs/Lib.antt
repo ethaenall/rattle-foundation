@@ -1,0 +1,1131 @@
+from Rattle.common.specs.Lemmas.Shared use get-past, gor-get, ltn, ltn-0, ltn-1, nat-mul-le
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.polymul_karatsuba.crate.needs use karatsuba-overflow_add-deref-goal, karatsuba-overflow_add-deref-else-n-le1-goal, karatsuba-loop-i-preserved-goal, karatsuba-karatsuba-z0-requires-clause-power-goal, karatsuba-karatsuba-z0-requires-clause-a_small-goal, karatsuba-karatsuba-z0-requires-clause-b_small-goal, karatsuba-karatsuba-z2-requires-clause-power-goal, karatsuba-karatsuba-z2-requires-clause-a_small-goal, karatsuba-karatsuba-z2-requires-clause-b_small-goal, karatsuba-karatsuba-z1-requires-clause-power-goal, karatsuba-karatsuba-z1-requires-clause-a_small-goal, karatsuba-karatsuba-z1-requires-clause-b_small-goal, karatsuba-overflow_sub-r-goal, karatsuba-overflow_sub-r-then-k-len-goal, karatsuba-overflow_add-r-then-k-len-goal, karatsuba-overflow_add-r-then-k-len-2-goal, karatsuba-loop-k-preserved-goal, karatsuba-returns-clause-size-goal, karatsuba-returns-clause-product-goal, karatsuba-in_bounds-value-goal, poly_multiply-karatsuba-requires-clause-a_small-goal, poly_multiply-karatsuba-requires-clause-b_small-goal, poly_multiply-returns-clause-size-goal, poly_multiply-returns-clause-product-goal
+from Rattle.polymul_karatsuba.specs use fn, pr, shift, part, bounded, is_power_of_2
+from Rattle.polymul_karatsuba.crate.invariants use karatsuba
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append, length-set
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+from Rattle.core.specs.Lemmas.Numbers.Integers.Ring use +ℤ_comm, +ℤ_assoc, zero-+ℤ, +ℤ-zero, zero-*ℤ, *ℤ-zero
+from Rattle.polymul_karatsuba.crate.proofs.Model use shift-lt, shift-past, halve, coeff-is-pr, pow-pos, shift-range, push-step, push-len, vec-bound, two-terms, mk-halves, halves-add, three-bounds, past-three, part-is-pr, pr-past, one-product, cb-bounded
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub mod Model
+
+pub karatsuba-overflow_add-deref {𝓁} : karatsuba-overflow_add-deref-goal {𝓁}
+karatsuba-overflow_add-deref known =
+  let x = known.element-value-5.value in
+  let y = known.element-value-6.value in
+  let v = known.args.a.now in
+  let h = known.h.result in
+  let i = known.loop-i.i in
+  let B = known.args.bound in
+  let sm = known.requires.a_small in
+  let gx : fn v i ≡ known.element-value-5.value = gor-get v i known.element-value-5.value (pos 0) (subst (λ q. get_elem? q i ≡ Some known.element-value-5.value) known.deref-else-n-le1-5.ensures.value known.element-value-5.is) in
+  let gy : fn v (h + i) ≡ known.element-value-6.value = gor-get v (h + i) known.element-value-6.value (pos 0) (subst (λ q. get_elem? q (h + i) ≡ Some known.element-value-6.value) known.deref-else-n-le1-6.ensures.value known.element-value-6.is) in
+  let big : 1 < length known.args.a.now = omega only (known.if-n-le1.is, known.len-n.ensures.value) in
+  let fits = known.requires.fits in
+  let m = nat-mul-le B 2 B (length known.args.a.now) (omega) (omega only (big)) in
+  let e : B * 2 ≡ B + B = omega in
+  let tb : B + B ≤ 512000000 = omega only (m, e, fits) in
+  let lx : pos 0 -ℤ pos B ≤ℤ x = subst (λ z. pos 0 -ℤ pos B ≤ℤ z) gx (sm i).0 in
+  let ux : x ≤ℤ pos B = subst (λ z. z ≤ℤ pos B) gx (sm i).1 in
+  let ly : pos 0 -ℤ pos B ≤ℤ y = subst (λ z. pos 0 -ℤ pos B ≤ℤ z) gy (sm (h + i)).0 in
+  let uy : y ≤ℤ pos B = subst (λ z. z ≤ℤ pos B) gy (sm (h + i)).1 in
+  let lo : pos 0 -ℤ pos 512000000 ≤ℤ x +ℤ y = grind (lx, ly, tb) in
+  let up : x +ℤ y ≤ℤ pos 512000000 = grind (ux, uy, tb) in
+  omega only (lo, up)
+
+pub karatsuba-overflow_add-deref-else-n-le1 {𝓁} : karatsuba-overflow_add-deref-else-n-le1-goal {𝓁}
+karatsuba-overflow_add-deref-else-n-le1 known =
+  let x = known.element-value-7.value in
+  let y = known.element-value-8.value in
+  let v = known.args.b.now in
+  let h = known.h.result in
+  let i = known.loop-i.i in
+  let B = known.args.bound in
+  let sm = known.requires.b_small in
+  let gx : fn v i ≡ known.element-value-7.value = gor-get v i known.element-value-7.value (pos 0) (subst (λ q. get_elem? q i ≡ Some known.element-value-7.value) known.deref-else-n-le1-7.ensures.value known.element-value-7.is) in
+  let gy : fn v (h + i) ≡ known.element-value-8.value = gor-get v (h + i) known.element-value-8.value (pos 0) (subst (λ q. get_elem? q (h + i) ≡ Some known.element-value-8.value) known.deref-else-n-le1-8.ensures.value known.element-value-8.is) in
+  let big : 1 < length known.args.a.now = omega only (known.if-n-le1.is, known.len-n.ensures.value) in
+  let fits = known.requires.fits in
+  let m = nat-mul-le B 2 B (length known.args.a.now) (omega) (omega only (big)) in
+  let e : B * 2 ≡ B + B = omega in
+  let tb : B + B ≤ 512000000 = omega only (m, e, fits) in
+  let lx : pos 0 -ℤ pos B ≤ℤ x = subst (λ z. pos 0 -ℤ pos B ≤ℤ z) gx (sm i).0 in
+  let ux : x ≤ℤ pos B = subst (λ z. z ≤ℤ pos B) gx (sm i).1 in
+  let ly : pos 0 -ℤ pos B ≤ℤ y = subst (λ z. pos 0 -ℤ pos B ≤ℤ z) gy (sm (h + i)).0 in
+  let uy : y ≤ℤ pos B = subst (λ z. z ≤ℤ pos B) gy (sm (h + i)).1 in
+  let lo : pos 0 -ℤ pos 512000000 ≤ℤ x +ℤ y = grind (lx, ly, tb) in
+  let up : x +ℤ y ≤ℤ pos 512000000 = grind (ux, uy, tb) in
+  omega only (lo, up)
+
+pub karatsuba-loop-i-preserved {𝓁} : karatsuba-loop-i-preserved-goal {𝓁}
+karatsuba-loop-i-preserved known =
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let h = known.h.result in
+  let i = known.loop-i.i in
+  let inv = known.loop-i.invariant in
+  let al = known.loop-i.al in
+  let ah = known.loop-i.ah in
+  let bl = known.loop-i.bl in
+  let bh = known.loop-i.bh in
+  let sa = known.loop-i.sa in
+  let sb = known.loop-i.sb in
+  let g1 : fn a i ≡ known.element-value.value = gor-get a i known.element-value.value (pos 0) (subst (λ q. get_elem? q i ≡ Some known.element-value.value) known.deref-else-n-le1.ensures.value known.element-value.is) in
+  let g2 : fn a (h + i) ≡ known.element-value-2.value = gor-get a (h + i) known.element-value-2.value (pos 0) (subst (λ q. get_elem? q (h + i) ≡ Some known.element-value-2.value) known.deref-else-n-le1-2.ensures.value known.element-value-2.is) in
+  let g3 : fn b i ≡ known.element-value-3.value = gor-get b i known.element-value-3.value (pos 0) (subst (λ q. get_elem? q i ≡ Some known.element-value-3.value) known.deref-else-n-le1-3.ensures.value known.element-value-3.is) in
+  let g4 : fn b (h + i) ≡ known.element-value-4.value = gor-get b (h + i) known.element-value-4.value (pos 0) (subst (λ q. get_elem? q (h + i) ≡ Some known.element-value-4.value) known.deref-else-n-le1-4.ensures.value known.element-value-4.is) in
+  let g5 : fn a i ≡ known.element-value-5.value = gor-get a i known.element-value-5.value (pos 0) (subst (λ q. get_elem? q i ≡ Some known.element-value-5.value) known.deref-else-n-le1-5.ensures.value known.element-value-5.is) in
+  let g6 : fn a (h + i) ≡ known.element-value-6.value = gor-get a (h + i) known.element-value-6.value (pos 0) (subst (λ q. get_elem? q (h + i) ≡ Some known.element-value-6.value) known.deref-else-n-le1-6.ensures.value known.element-value-6.is) in
+  let g7 : fn b i ≡ known.element-value-7.value = gor-get b i known.element-value-7.value (pos 0) (subst (λ q. get_elem? q i ≡ Some known.element-value-7.value) known.deref-else-n-le1-7.ensures.value known.element-value-7.is) in
+  let g8 : fn b (h + i) ≡ known.element-value-8.value = gor-get b (h + i) known.element-value-8.value (pos 0) (subst (λ q. get_elem? q (h + i) ≡ Some known.element-value-8.value) known.deref-else-n-le1-8.ensures.value known.element-value-8.is) in
+  let p1 = known.push-else-n-le1.ensures.value in
+  let p2 = known.push-else-n-le1-2.ensures.value in
+  let p3 = known.push-else-n-le1-3.ensures.value in
+  let p4 = known.push-else-n-le1-4.ensures.value in
+  let p5 = known.push-else-n-le1-5.ensures.value in
+  let p6 = known.push-else-n-le1-6.ensures.value in
+  let n1 = known.borrow-push-else-n-le1.new in
+  let n2 = known.borrow-push-else-n-le1-2.new in
+  let n3 = known.borrow-push-else-n-le1-3.new in
+  let n4 = known.borrow-push-else-n-le1-4.new in
+  let n5 = known.borrow-push-else-n-le1-5.new in
+  let n6 = known.borrow-push-else-n-le1-6.new in
+  let x1 = known.element-value.value in
+  let x2 = known.element-value-2.value in
+  let x3 = known.element-value-3.value in
+  let x4 = known.element-value-4.value in
+  let y5 = known.element-value-5.value +ℤ known.element-value-6.value in
+  let y6 = known.element-value-7.value +ℤ known.element-value-8.value in
+  let v5 : y5 ≡ fn a i +ℤ fn a (h + i) = ap (λ z. z +ℤ known.element-value-6.value) (sym g5) ∙ ap (λ z. fn a i +ℤ z) (sym g6) in
+  let v6 : y6 ≡ fn b i +ℤ fn b (h + i) = ap (λ z. z +ℤ known.element-value-8.value) (sym g7) ∙ ap (λ z. fn b i +ℤ z) (sym g8) in
+  let j = known.i.result in
+  let je : j ≡ i + 1 = known.i.is in
+  ( omega only (known.loop-i-test.is, je), inv.1, inv.2, inv.3
+  , push-len al n1 x1 i p1 inv.4 ∙ sym je
+  , push-len ah n2 x2 i p2 inv.5 ∙ sym je
+  , push-len bl n3 x3 i p3 inv.6 ∙ sym je
+  , push-len bh n4 x4 i p4 inv.7 ∙ sym je
+  , push-len sa n5 y5 i p5 inv.8 ∙ sym je
+  , push-len sb n6 y6 i p6 inv.9 ∙ sym je
+  , λ t tl. push-step al n1 x1 (λ t. fn a t) i p1 inv.4 inv.10 (sym g1) t (omega only (tl, je))
+  , λ t tl. push-step ah n2 x2 (λ t. fn a (h + t)) i p2 inv.5 inv.11 (sym g2) t (omega only (tl, je))
+  , λ t tl. push-step bl n3 x3 (λ t. fn b t) i p3 inv.6 inv.12 (sym g3) t (omega only (tl, je))
+  , λ t tl. push-step bh n4 x4 (λ t. fn b (h + t)) i p4 inv.7 inv.13 (sym g4) t (omega only (tl, je))
+  , λ t tl. push-step sa n5 y5 (λ t. fn a t +ℤ fn a (h + t)) i p5 inv.8 inv.14 v5 t (omega only (tl, je))
+  , λ t tl. push-step sb n6 y6 (λ t. fn b t +ℤ fn b (h + t)) i p6 inv.9 inv.15 v6 t (omega only (tl, je)) )
+
+pub karatsuba-karatsuba-z0-requires-clause-power {𝓁} : karatsuba-karatsuba-z0-requires-clause-power-goal {𝓁}
+karatsuba-karatsuba-z0-requires-clause-power known =
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let B = known.args.bound in
+  let h = known.h.result in
+  let al = known.loop-i.al in
+  let ah = known.loop-i.ah in
+  let bl = known.loop-i.bl in
+  let bh = known.loop-i.bh in
+  let sa = known.loop-i.sa in
+  let sb = known.loop-i.sb in
+  let inv = known.loop-i.invariant in
+  let big : 1 < length a = omega only (known.if-n-le1.is, known.len-n.ensures.value) in
+  let hv = halve (length a) known.requires.power big in
+  let hh : h ≡ length a / 2 = known.h.is ∙ ap (λ n. n / 2) known.len-n.ensures.value in
+  let ih : known.loop-i.i ≡ h = omega only (inv.0, known.loop-i-test.is) in
+  let na : length a ≡ h + h = omega only (hv.0, hh) in
+  let nb : length b ≡ h + h = omega only (na, known.requires.same) in
+  let hp : 1 ≤ h = omega only (na, big) in
+  let ph : is_power_of_2 h = subst is_power_of_2 (sym hh) hv.1 in
+  let lal : length al ≡ h = inv.4 ∙ ih in
+  let lah : length ah ≡ h = inv.5 ∙ ih in
+  let lbl : length bl ≡ h = inv.6 ∙ ih in
+  let lbh : length bh ≡ h = inv.7 ∙ ih in
+  let lsa : length sa ≡ h = inv.8 ∙ ih in
+  let lsb : length sb ≡ h = inv.9 ∙ ih in
+  let vl : (t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t = λ t tl. inv.10 t (omega only (tl, ih)) in
+  let vh : (t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t) = λ t tl. inv.11 t (omega only (tl, ih)) in
+  let wl : (t : ℕ) → t < h → get_or bl t (pos 0) ≡ fn b t = λ t tl. inv.12 t (omega only (tl, ih)) in
+  let wh : (t : ℕ) → t < h → get_or bh t (pos 0) ≡ fn b (h + t) = λ t tl. inv.13 t (omega only (tl, ih)) in
+  let va : (t : ℕ) → t < h → get_or sa t (pos 0) ≡ fn a t +ℤ fn a (h + t) = λ t tl. inv.14 t (omega only (tl, ih)) in
+  let vb : (t : ℕ) → t < h → get_or sb t (pos 0) ≡ fn b t +ℤ fn b (h + t) = λ t tl. inv.15 t (omega only (tl, ih)) in
+  let asm = known.requires.a_small in
+  let bsm = known.requires.b_small in
+  let bal : bounded al B = vec-bound al (λ t. fn a t) h B lal vl (λ t tl. asm t) in
+  let bah : bounded ah B = vec-bound ah (λ t. fn a (h + t)) h B lah vh (λ t tl. asm (h + t)) in
+  let bbl : bounded bl B = vec-bound bl (λ t. fn b t) h B lbl wl (λ t tl. bsm t) in
+  let bbh : bounded bh B = vec-bound bh (λ t. fn b (h + t)) h B lbh wh (λ t tl. bsm (h + t)) in
+  let bsa : bounded sa (2 * B) = vec-bound sa (λ t. fn a t +ℤ fn a (h + t)) h (2 * B) lsa va
+      (λ t tl. two-terms (fn a t) (fn a (h + t)) B (asm t).0 (asm t).1 (asm (h + t)).0 (asm (h + t)).1) in
+  let bsb : bounded sb (2 * B) = vec-bound sb (λ t. fn b t +ℤ fn b (h + t)) h (2 * B) lsb vb
+      (λ t tl. two-terms (fn b t) (fn b (h + t)) B (bsm t).0 (bsm t).1 (bsm (h + t)).0 (bsm (h + t)).1) in
+  let fits : B * (h + h) ≤ 512000000 = subst (λ n. B * n ≤ 512000000) na known.requires.fits in
+  subst is_power_of_2 (sym lal) ph
+
+pub karatsuba-karatsuba-z0-requires-clause-a_small {𝓁} : karatsuba-karatsuba-z0-requires-clause-a_small-goal {𝓁}
+karatsuba-karatsuba-z0-requires-clause-a_small known =
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let B = known.args.bound in
+  let h = known.h.result in
+  let al = known.loop-i.al in
+  let ah = known.loop-i.ah in
+  let bl = known.loop-i.bl in
+  let bh = known.loop-i.bh in
+  let sa = known.loop-i.sa in
+  let sb = known.loop-i.sb in
+  let inv = known.loop-i.invariant in
+  let big : 1 < length a = omega only (known.if-n-le1.is, known.len-n.ensures.value) in
+  let hv = halve (length a) known.requires.power big in
+  let hh : h ≡ length a / 2 = known.h.is ∙ ap (λ n. n / 2) known.len-n.ensures.value in
+  let ih : known.loop-i.i ≡ h = omega only (inv.0, known.loop-i-test.is) in
+  let na : length a ≡ h + h = omega only (hv.0, hh) in
+  let nb : length b ≡ h + h = omega only (na, known.requires.same) in
+  let hp : 1 ≤ h = omega only (na, big) in
+  let ph : is_power_of_2 h = subst is_power_of_2 (sym hh) hv.1 in
+  let lal : length al ≡ h = inv.4 ∙ ih in
+  let lah : length ah ≡ h = inv.5 ∙ ih in
+  let lbl : length bl ≡ h = inv.6 ∙ ih in
+  let lbh : length bh ≡ h = inv.7 ∙ ih in
+  let lsa : length sa ≡ h = inv.8 ∙ ih in
+  let lsb : length sb ≡ h = inv.9 ∙ ih in
+  let vl : (t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t = λ t tl. inv.10 t (omega only (tl, ih)) in
+  let vh : (t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t) = λ t tl. inv.11 t (omega only (tl, ih)) in
+  let wl : (t : ℕ) → t < h → get_or bl t (pos 0) ≡ fn b t = λ t tl. inv.12 t (omega only (tl, ih)) in
+  let wh : (t : ℕ) → t < h → get_or bh t (pos 0) ≡ fn b (h + t) = λ t tl. inv.13 t (omega only (tl, ih)) in
+  let va : (t : ℕ) → t < h → get_or sa t (pos 0) ≡ fn a t +ℤ fn a (h + t) = λ t tl. inv.14 t (omega only (tl, ih)) in
+  let vb : (t : ℕ) → t < h → get_or sb t (pos 0) ≡ fn b t +ℤ fn b (h + t) = λ t tl. inv.15 t (omega only (tl, ih)) in
+  let asm = known.requires.a_small in
+  let bsm = known.requires.b_small in
+  let bal : bounded al B = vec-bound al (λ t. fn a t) h B lal vl (λ t tl. asm t) in
+  let bah : bounded ah B = vec-bound ah (λ t. fn a (h + t)) h B lah vh (λ t tl. asm (h + t)) in
+  let bbl : bounded bl B = vec-bound bl (λ t. fn b t) h B lbl wl (λ t tl. bsm t) in
+  let bbh : bounded bh B = vec-bound bh (λ t. fn b (h + t)) h B lbh wh (λ t tl. bsm (h + t)) in
+  let bsa : bounded sa (2 * B) = vec-bound sa (λ t. fn a t +ℤ fn a (h + t)) h (2 * B) lsa va
+      (λ t tl. two-terms (fn a t) (fn a (h + t)) B (asm t).0 (asm t).1 (asm (h + t)).0 (asm (h + t)).1) in
+  let bsb : bounded sb (2 * B) = vec-bound sb (λ t. fn b t +ℤ fn b (h + t)) h (2 * B) lsb vb
+      (λ t tl. two-terms (fn b t) (fn b (h + t)) B (bsm t).0 (bsm t).1 (bsm (h + t)).0 (bsm (h + t)).1) in
+  let fits : B * (h + h) ≤ 512000000 = subst (λ n. B * n ≤ 512000000) na known.requires.fits in
+  bal
+
+pub karatsuba-karatsuba-z0-requires-clause-b_small {𝓁} : karatsuba-karatsuba-z0-requires-clause-b_small-goal {𝓁}
+karatsuba-karatsuba-z0-requires-clause-b_small known =
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let B = known.args.bound in
+  let h = known.h.result in
+  let al = known.loop-i.al in
+  let ah = known.loop-i.ah in
+  let bl = known.loop-i.bl in
+  let bh = known.loop-i.bh in
+  let sa = known.loop-i.sa in
+  let sb = known.loop-i.sb in
+  let inv = known.loop-i.invariant in
+  let big : 1 < length a = omega only (known.if-n-le1.is, known.len-n.ensures.value) in
+  let hv = halve (length a) known.requires.power big in
+  let hh : h ≡ length a / 2 = known.h.is ∙ ap (λ n. n / 2) known.len-n.ensures.value in
+  let ih : known.loop-i.i ≡ h = omega only (inv.0, known.loop-i-test.is) in
+  let na : length a ≡ h + h = omega only (hv.0, hh) in
+  let nb : length b ≡ h + h = omega only (na, known.requires.same) in
+  let hp : 1 ≤ h = omega only (na, big) in
+  let ph : is_power_of_2 h = subst is_power_of_2 (sym hh) hv.1 in
+  let lal : length al ≡ h = inv.4 ∙ ih in
+  let lah : length ah ≡ h = inv.5 ∙ ih in
+  let lbl : length bl ≡ h = inv.6 ∙ ih in
+  let lbh : length bh ≡ h = inv.7 ∙ ih in
+  let lsa : length sa ≡ h = inv.8 ∙ ih in
+  let lsb : length sb ≡ h = inv.9 ∙ ih in
+  let vl : (t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t = λ t tl. inv.10 t (omega only (tl, ih)) in
+  let vh : (t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t) = λ t tl. inv.11 t (omega only (tl, ih)) in
+  let wl : (t : ℕ) → t < h → get_or bl t (pos 0) ≡ fn b t = λ t tl. inv.12 t (omega only (tl, ih)) in
+  let wh : (t : ℕ) → t < h → get_or bh t (pos 0) ≡ fn b (h + t) = λ t tl. inv.13 t (omega only (tl, ih)) in
+  let va : (t : ℕ) → t < h → get_or sa t (pos 0) ≡ fn a t +ℤ fn a (h + t) = λ t tl. inv.14 t (omega only (tl, ih)) in
+  let vb : (t : ℕ) → t < h → get_or sb t (pos 0) ≡ fn b t +ℤ fn b (h + t) = λ t tl. inv.15 t (omega only (tl, ih)) in
+  let asm = known.requires.a_small in
+  let bsm = known.requires.b_small in
+  let bal : bounded al B = vec-bound al (λ t. fn a t) h B lal vl (λ t tl. asm t) in
+  let bah : bounded ah B = vec-bound ah (λ t. fn a (h + t)) h B lah vh (λ t tl. asm (h + t)) in
+  let bbl : bounded bl B = vec-bound bl (λ t. fn b t) h B lbl wl (λ t tl. bsm t) in
+  let bbh : bounded bh B = vec-bound bh (λ t. fn b (h + t)) h B lbh wh (λ t tl. bsm (h + t)) in
+  let bsa : bounded sa (2 * B) = vec-bound sa (λ t. fn a t +ℤ fn a (h + t)) h (2 * B) lsa va
+      (λ t tl. two-terms (fn a t) (fn a (h + t)) B (asm t).0 (asm t).1 (asm (h + t)).0 (asm (h + t)).1) in
+  let bsb : bounded sb (2 * B) = vec-bound sb (λ t. fn b t +ℤ fn b (h + t)) h (2 * B) lsb vb
+      (λ t tl. two-terms (fn b t) (fn b (h + t)) B (bsm t).0 (bsm t).1 (bsm (h + t)).0 (bsm (h + t)).1) in
+  let fits : B * (h + h) ≤ 512000000 = subst (λ n. B * n ≤ 512000000) na known.requires.fits in
+  bbl
+
+pub karatsuba-karatsuba-z2-requires-clause-power {𝓁} : karatsuba-karatsuba-z2-requires-clause-power-goal {𝓁}
+karatsuba-karatsuba-z2-requires-clause-power known =
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let B = known.args.bound in
+  let h = known.h.result in
+  let al = known.loop-i.al in
+  let ah = known.loop-i.ah in
+  let bl = known.loop-i.bl in
+  let bh = known.loop-i.bh in
+  let sa = known.loop-i.sa in
+  let sb = known.loop-i.sb in
+  let inv = known.loop-i.invariant in
+  let big : 1 < length a = omega only (known.if-n-le1.is, known.len-n.ensures.value) in
+  let hv = halve (length a) known.requires.power big in
+  let hh : h ≡ length a / 2 = known.h.is ∙ ap (λ n. n / 2) known.len-n.ensures.value in
+  let ih : known.loop-i.i ≡ h = omega only (inv.0, known.loop-i-test.is) in
+  let na : length a ≡ h + h = omega only (hv.0, hh) in
+  let nb : length b ≡ h + h = omega only (na, known.requires.same) in
+  let hp : 1 ≤ h = omega only (na, big) in
+  let ph : is_power_of_2 h = subst is_power_of_2 (sym hh) hv.1 in
+  let lal : length al ≡ h = inv.4 ∙ ih in
+  let lah : length ah ≡ h = inv.5 ∙ ih in
+  let lbl : length bl ≡ h = inv.6 ∙ ih in
+  let lbh : length bh ≡ h = inv.7 ∙ ih in
+  let lsa : length sa ≡ h = inv.8 ∙ ih in
+  let lsb : length sb ≡ h = inv.9 ∙ ih in
+  let vl : (t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t = λ t tl. inv.10 t (omega only (tl, ih)) in
+  let vh : (t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t) = λ t tl. inv.11 t (omega only (tl, ih)) in
+  let wl : (t : ℕ) → t < h → get_or bl t (pos 0) ≡ fn b t = λ t tl. inv.12 t (omega only (tl, ih)) in
+  let wh : (t : ℕ) → t < h → get_or bh t (pos 0) ≡ fn b (h + t) = λ t tl. inv.13 t (omega only (tl, ih)) in
+  let va : (t : ℕ) → t < h → get_or sa t (pos 0) ≡ fn a t +ℤ fn a (h + t) = λ t tl. inv.14 t (omega only (tl, ih)) in
+  let vb : (t : ℕ) → t < h → get_or sb t (pos 0) ≡ fn b t +ℤ fn b (h + t) = λ t tl. inv.15 t (omega only (tl, ih)) in
+  let asm = known.requires.a_small in
+  let bsm = known.requires.b_small in
+  let bal : bounded al B = vec-bound al (λ t. fn a t) h B lal vl (λ t tl. asm t) in
+  let bah : bounded ah B = vec-bound ah (λ t. fn a (h + t)) h B lah vh (λ t tl. asm (h + t)) in
+  let bbl : bounded bl B = vec-bound bl (λ t. fn b t) h B lbl wl (λ t tl. bsm t) in
+  let bbh : bounded bh B = vec-bound bh (λ t. fn b (h + t)) h B lbh wh (λ t tl. bsm (h + t)) in
+  let bsa : bounded sa (2 * B) = vec-bound sa (λ t. fn a t +ℤ fn a (h + t)) h (2 * B) lsa va
+      (λ t tl. two-terms (fn a t) (fn a (h + t)) B (asm t).0 (asm t).1 (asm (h + t)).0 (asm (h + t)).1) in
+  let bsb : bounded sb (2 * B) = vec-bound sb (λ t. fn b t +ℤ fn b (h + t)) h (2 * B) lsb vb
+      (λ t tl. two-terms (fn b t) (fn b (h + t)) B (bsm t).0 (bsm t).1 (bsm (h + t)).0 (bsm (h + t)).1) in
+  let fits : B * (h + h) ≤ 512000000 = subst (λ n. B * n ≤ 512000000) na known.requires.fits in
+  subst is_power_of_2 (sym lah) ph
+
+pub karatsuba-karatsuba-z2-requires-clause-a_small {𝓁} : karatsuba-karatsuba-z2-requires-clause-a_small-goal {𝓁}
+karatsuba-karatsuba-z2-requires-clause-a_small known =
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let B = known.args.bound in
+  let h = known.h.result in
+  let al = known.loop-i.al in
+  let ah = known.loop-i.ah in
+  let bl = known.loop-i.bl in
+  let bh = known.loop-i.bh in
+  let sa = known.loop-i.sa in
+  let sb = known.loop-i.sb in
+  let inv = known.loop-i.invariant in
+  let big : 1 < length a = omega only (known.if-n-le1.is, known.len-n.ensures.value) in
+  let hv = halve (length a) known.requires.power big in
+  let hh : h ≡ length a / 2 = known.h.is ∙ ap (λ n. n / 2) known.len-n.ensures.value in
+  let ih : known.loop-i.i ≡ h = omega only (inv.0, known.loop-i-test.is) in
+  let na : length a ≡ h + h = omega only (hv.0, hh) in
+  let nb : length b ≡ h + h = omega only (na, known.requires.same) in
+  let hp : 1 ≤ h = omega only (na, big) in
+  let ph : is_power_of_2 h = subst is_power_of_2 (sym hh) hv.1 in
+  let lal : length al ≡ h = inv.4 ∙ ih in
+  let lah : length ah ≡ h = inv.5 ∙ ih in
+  let lbl : length bl ≡ h = inv.6 ∙ ih in
+  let lbh : length bh ≡ h = inv.7 ∙ ih in
+  let lsa : length sa ≡ h = inv.8 ∙ ih in
+  let lsb : length sb ≡ h = inv.9 ∙ ih in
+  let vl : (t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t = λ t tl. inv.10 t (omega only (tl, ih)) in
+  let vh : (t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t) = λ t tl. inv.11 t (omega only (tl, ih)) in
+  let wl : (t : ℕ) → t < h → get_or bl t (pos 0) ≡ fn b t = λ t tl. inv.12 t (omega only (tl, ih)) in
+  let wh : (t : ℕ) → t < h → get_or bh t (pos 0) ≡ fn b (h + t) = λ t tl. inv.13 t (omega only (tl, ih)) in
+  let va : (t : ℕ) → t < h → get_or sa t (pos 0) ≡ fn a t +ℤ fn a (h + t) = λ t tl. inv.14 t (omega only (tl, ih)) in
+  let vb : (t : ℕ) → t < h → get_or sb t (pos 0) ≡ fn b t +ℤ fn b (h + t) = λ t tl. inv.15 t (omega only (tl, ih)) in
+  let asm = known.requires.a_small in
+  let bsm = known.requires.b_small in
+  let bal : bounded al B = vec-bound al (λ t. fn a t) h B lal vl (λ t tl. asm t) in
+  let bah : bounded ah B = vec-bound ah (λ t. fn a (h + t)) h B lah vh (λ t tl. asm (h + t)) in
+  let bbl : bounded bl B = vec-bound bl (λ t. fn b t) h B lbl wl (λ t tl. bsm t) in
+  let bbh : bounded bh B = vec-bound bh (λ t. fn b (h + t)) h B lbh wh (λ t tl. bsm (h + t)) in
+  let bsa : bounded sa (2 * B) = vec-bound sa (λ t. fn a t +ℤ fn a (h + t)) h (2 * B) lsa va
+      (λ t tl. two-terms (fn a t) (fn a (h + t)) B (asm t).0 (asm t).1 (asm (h + t)).0 (asm (h + t)).1) in
+  let bsb : bounded sb (2 * B) = vec-bound sb (λ t. fn b t +ℤ fn b (h + t)) h (2 * B) lsb vb
+      (λ t tl. two-terms (fn b t) (fn b (h + t)) B (bsm t).0 (bsm t).1 (bsm (h + t)).0 (bsm (h + t)).1) in
+  let fits : B * (h + h) ≤ 512000000 = subst (λ n. B * n ≤ 512000000) na known.requires.fits in
+  bah
+
+pub karatsuba-karatsuba-z2-requires-clause-b_small {𝓁} : karatsuba-karatsuba-z2-requires-clause-b_small-goal {𝓁}
+karatsuba-karatsuba-z2-requires-clause-b_small known =
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let B = known.args.bound in
+  let h = known.h.result in
+  let al = known.loop-i.al in
+  let ah = known.loop-i.ah in
+  let bl = known.loop-i.bl in
+  let bh = known.loop-i.bh in
+  let sa = known.loop-i.sa in
+  let sb = known.loop-i.sb in
+  let inv = known.loop-i.invariant in
+  let big : 1 < length a = omega only (known.if-n-le1.is, known.len-n.ensures.value) in
+  let hv = halve (length a) known.requires.power big in
+  let hh : h ≡ length a / 2 = known.h.is ∙ ap (λ n. n / 2) known.len-n.ensures.value in
+  let ih : known.loop-i.i ≡ h = omega only (inv.0, known.loop-i-test.is) in
+  let na : length a ≡ h + h = omega only (hv.0, hh) in
+  let nb : length b ≡ h + h = omega only (na, known.requires.same) in
+  let hp : 1 ≤ h = omega only (na, big) in
+  let ph : is_power_of_2 h = subst is_power_of_2 (sym hh) hv.1 in
+  let lal : length al ≡ h = inv.4 ∙ ih in
+  let lah : length ah ≡ h = inv.5 ∙ ih in
+  let lbl : length bl ≡ h = inv.6 ∙ ih in
+  let lbh : length bh ≡ h = inv.7 ∙ ih in
+  let lsa : length sa ≡ h = inv.8 ∙ ih in
+  let lsb : length sb ≡ h = inv.9 ∙ ih in
+  let vl : (t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t = λ t tl. inv.10 t (omega only (tl, ih)) in
+  let vh : (t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t) = λ t tl. inv.11 t (omega only (tl, ih)) in
+  let wl : (t : ℕ) → t < h → get_or bl t (pos 0) ≡ fn b t = λ t tl. inv.12 t (omega only (tl, ih)) in
+  let wh : (t : ℕ) → t < h → get_or bh t (pos 0) ≡ fn b (h + t) = λ t tl. inv.13 t (omega only (tl, ih)) in
+  let va : (t : ℕ) → t < h → get_or sa t (pos 0) ≡ fn a t +ℤ fn a (h + t) = λ t tl. inv.14 t (omega only (tl, ih)) in
+  let vb : (t : ℕ) → t < h → get_or sb t (pos 0) ≡ fn b t +ℤ fn b (h + t) = λ t tl. inv.15 t (omega only (tl, ih)) in
+  let asm = known.requires.a_small in
+  let bsm = known.requires.b_small in
+  let bal : bounded al B = vec-bound al (λ t. fn a t) h B lal vl (λ t tl. asm t) in
+  let bah : bounded ah B = vec-bound ah (λ t. fn a (h + t)) h B lah vh (λ t tl. asm (h + t)) in
+  let bbl : bounded bl B = vec-bound bl (λ t. fn b t) h B lbl wl (λ t tl. bsm t) in
+  let bbh : bounded bh B = vec-bound bh (λ t. fn b (h + t)) h B lbh wh (λ t tl. bsm (h + t)) in
+  let bsa : bounded sa (2 * B) = vec-bound sa (λ t. fn a t +ℤ fn a (h + t)) h (2 * B) lsa va
+      (λ t tl. two-terms (fn a t) (fn a (h + t)) B (asm t).0 (asm t).1 (asm (h + t)).0 (asm (h + t)).1) in
+  let bsb : bounded sb (2 * B) = vec-bound sb (λ t. fn b t +ℤ fn b (h + t)) h (2 * B) lsb vb
+      (λ t tl. two-terms (fn b t) (fn b (h + t)) B (bsm t).0 (bsm t).1 (bsm (h + t)).0 (bsm (h + t)).1) in
+  let fits : B * (h + h) ≤ 512000000 = subst (λ n. B * n ≤ 512000000) na known.requires.fits in
+  bbh
+
+pub karatsuba-karatsuba-z1-requires-clause-power {𝓁} : karatsuba-karatsuba-z1-requires-clause-power-goal {𝓁}
+karatsuba-karatsuba-z1-requires-clause-power known =
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let B = known.args.bound in
+  let h = known.h.result in
+  let al = known.loop-i.al in
+  let ah = known.loop-i.ah in
+  let bl = known.loop-i.bl in
+  let bh = known.loop-i.bh in
+  let sa = known.loop-i.sa in
+  let sb = known.loop-i.sb in
+  let inv = known.loop-i.invariant in
+  let big : 1 < length a = omega only (known.if-n-le1.is, known.len-n.ensures.value) in
+  let hv = halve (length a) known.requires.power big in
+  let hh : h ≡ length a / 2 = known.h.is ∙ ap (λ n. n / 2) known.len-n.ensures.value in
+  let ih : known.loop-i.i ≡ h = omega only (inv.0, known.loop-i-test.is) in
+  let na : length a ≡ h + h = omega only (hv.0, hh) in
+  let nb : length b ≡ h + h = omega only (na, known.requires.same) in
+  let hp : 1 ≤ h = omega only (na, big) in
+  let ph : is_power_of_2 h = subst is_power_of_2 (sym hh) hv.1 in
+  let lal : length al ≡ h = inv.4 ∙ ih in
+  let lah : length ah ≡ h = inv.5 ∙ ih in
+  let lbl : length bl ≡ h = inv.6 ∙ ih in
+  let lbh : length bh ≡ h = inv.7 ∙ ih in
+  let lsa : length sa ≡ h = inv.8 ∙ ih in
+  let lsb : length sb ≡ h = inv.9 ∙ ih in
+  let vl : (t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t = λ t tl. inv.10 t (omega only (tl, ih)) in
+  let vh : (t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t) = λ t tl. inv.11 t (omega only (tl, ih)) in
+  let wl : (t : ℕ) → t < h → get_or bl t (pos 0) ≡ fn b t = λ t tl. inv.12 t (omega only (tl, ih)) in
+  let wh : (t : ℕ) → t < h → get_or bh t (pos 0) ≡ fn b (h + t) = λ t tl. inv.13 t (omega only (tl, ih)) in
+  let va : (t : ℕ) → t < h → get_or sa t (pos 0) ≡ fn a t +ℤ fn a (h + t) = λ t tl. inv.14 t (omega only (tl, ih)) in
+  let vb : (t : ℕ) → t < h → get_or sb t (pos 0) ≡ fn b t +ℤ fn b (h + t) = λ t tl. inv.15 t (omega only (tl, ih)) in
+  let asm = known.requires.a_small in
+  let bsm = known.requires.b_small in
+  let bal : bounded al B = vec-bound al (λ t. fn a t) h B lal vl (λ t tl. asm t) in
+  let bah : bounded ah B = vec-bound ah (λ t. fn a (h + t)) h B lah vh (λ t tl. asm (h + t)) in
+  let bbl : bounded bl B = vec-bound bl (λ t. fn b t) h B lbl wl (λ t tl. bsm t) in
+  let bbh : bounded bh B = vec-bound bh (λ t. fn b (h + t)) h B lbh wh (λ t tl. bsm (h + t)) in
+  let bsa : bounded sa (2 * B) = vec-bound sa (λ t. fn a t +ℤ fn a (h + t)) h (2 * B) lsa va
+      (λ t tl. two-terms (fn a t) (fn a (h + t)) B (asm t).0 (asm t).1 (asm (h + t)).0 (asm (h + t)).1) in
+  let bsb : bounded sb (2 * B) = vec-bound sb (λ t. fn b t +ℤ fn b (h + t)) h (2 * B) lsb vb
+      (λ t tl. two-terms (fn b t) (fn b (h + t)) B (bsm t).0 (bsm t).1 (bsm (h + t)).0 (bsm (h + t)).1) in
+  let fits : B * (h + h) ≤ 512000000 = subst (λ n. B * n ≤ 512000000) na known.requires.fits in
+  subst is_power_of_2 (sym lsa) ph
+
+pub karatsuba-karatsuba-z1-requires-clause-a_small {𝓁} : karatsuba-karatsuba-z1-requires-clause-a_small-goal {𝓁}
+karatsuba-karatsuba-z1-requires-clause-a_small known =
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let B = known.args.bound in
+  let h = known.h.result in
+  let al = known.loop-i.al in
+  let ah = known.loop-i.ah in
+  let bl = known.loop-i.bl in
+  let bh = known.loop-i.bh in
+  let sa = known.loop-i.sa in
+  let sb = known.loop-i.sb in
+  let inv = known.loop-i.invariant in
+  let big : 1 < length a = omega only (known.if-n-le1.is, known.len-n.ensures.value) in
+  let hv = halve (length a) known.requires.power big in
+  let hh : h ≡ length a / 2 = known.h.is ∙ ap (λ n. n / 2) known.len-n.ensures.value in
+  let ih : known.loop-i.i ≡ h = omega only (inv.0, known.loop-i-test.is) in
+  let na : length a ≡ h + h = omega only (hv.0, hh) in
+  let nb : length b ≡ h + h = omega only (na, known.requires.same) in
+  let hp : 1 ≤ h = omega only (na, big) in
+  let ph : is_power_of_2 h = subst is_power_of_2 (sym hh) hv.1 in
+  let lal : length al ≡ h = inv.4 ∙ ih in
+  let lah : length ah ≡ h = inv.5 ∙ ih in
+  let lbl : length bl ≡ h = inv.6 ∙ ih in
+  let lbh : length bh ≡ h = inv.7 ∙ ih in
+  let lsa : length sa ≡ h = inv.8 ∙ ih in
+  let lsb : length sb ≡ h = inv.9 ∙ ih in
+  let vl : (t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t = λ t tl. inv.10 t (omega only (tl, ih)) in
+  let vh : (t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t) = λ t tl. inv.11 t (omega only (tl, ih)) in
+  let wl : (t : ℕ) → t < h → get_or bl t (pos 0) ≡ fn b t = λ t tl. inv.12 t (omega only (tl, ih)) in
+  let wh : (t : ℕ) → t < h → get_or bh t (pos 0) ≡ fn b (h + t) = λ t tl. inv.13 t (omega only (tl, ih)) in
+  let va : (t : ℕ) → t < h → get_or sa t (pos 0) ≡ fn a t +ℤ fn a (h + t) = λ t tl. inv.14 t (omega only (tl, ih)) in
+  let vb : (t : ℕ) → t < h → get_or sb t (pos 0) ≡ fn b t +ℤ fn b (h + t) = λ t tl. inv.15 t (omega only (tl, ih)) in
+  let asm = known.requires.a_small in
+  let bsm = known.requires.b_small in
+  let bal : bounded al B = vec-bound al (λ t. fn a t) h B lal vl (λ t tl. asm t) in
+  let bah : bounded ah B = vec-bound ah (λ t. fn a (h + t)) h B lah vh (λ t tl. asm (h + t)) in
+  let bbl : bounded bl B = vec-bound bl (λ t. fn b t) h B lbl wl (λ t tl. bsm t) in
+  let bbh : bounded bh B = vec-bound bh (λ t. fn b (h + t)) h B lbh wh (λ t tl. bsm (h + t)) in
+  let bsa : bounded sa (2 * B) = vec-bound sa (λ t. fn a t +ℤ fn a (h + t)) h (2 * B) lsa va
+      (λ t tl. two-terms (fn a t) (fn a (h + t)) B (asm t).0 (asm t).1 (asm (h + t)).0 (asm (h + t)).1) in
+  let bsb : bounded sb (2 * B) = vec-bound sb (λ t. fn b t +ℤ fn b (h + t)) h (2 * B) lsb vb
+      (λ t tl. two-terms (fn b t) (fn b (h + t)) B (bsm t).0 (bsm t).1 (bsm (h + t)).0 (bsm (h + t)).1) in
+  let fits : B * (h + h) ≤ 512000000 = subst (λ n. B * n ≤ 512000000) na known.requires.fits in
+  bsa
+
+pub karatsuba-karatsuba-z1-requires-clause-b_small {𝓁} : karatsuba-karatsuba-z1-requires-clause-b_small-goal {𝓁}
+karatsuba-karatsuba-z1-requires-clause-b_small known =
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let B = known.args.bound in
+  let h = known.h.result in
+  let al = known.loop-i.al in
+  let ah = known.loop-i.ah in
+  let bl = known.loop-i.bl in
+  let bh = known.loop-i.bh in
+  let sa = known.loop-i.sa in
+  let sb = known.loop-i.sb in
+  let inv = known.loop-i.invariant in
+  let big : 1 < length a = omega only (known.if-n-le1.is, known.len-n.ensures.value) in
+  let hv = halve (length a) known.requires.power big in
+  let hh : h ≡ length a / 2 = known.h.is ∙ ap (λ n. n / 2) known.len-n.ensures.value in
+  let ih : known.loop-i.i ≡ h = omega only (inv.0, known.loop-i-test.is) in
+  let na : length a ≡ h + h = omega only (hv.0, hh) in
+  let nb : length b ≡ h + h = omega only (na, known.requires.same) in
+  let hp : 1 ≤ h = omega only (na, big) in
+  let ph : is_power_of_2 h = subst is_power_of_2 (sym hh) hv.1 in
+  let lal : length al ≡ h = inv.4 ∙ ih in
+  let lah : length ah ≡ h = inv.5 ∙ ih in
+  let lbl : length bl ≡ h = inv.6 ∙ ih in
+  let lbh : length bh ≡ h = inv.7 ∙ ih in
+  let lsa : length sa ≡ h = inv.8 ∙ ih in
+  let lsb : length sb ≡ h = inv.9 ∙ ih in
+  let vl : (t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t = λ t tl. inv.10 t (omega only (tl, ih)) in
+  let vh : (t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t) = λ t tl. inv.11 t (omega only (tl, ih)) in
+  let wl : (t : ℕ) → t < h → get_or bl t (pos 0) ≡ fn b t = λ t tl. inv.12 t (omega only (tl, ih)) in
+  let wh : (t : ℕ) → t < h → get_or bh t (pos 0) ≡ fn b (h + t) = λ t tl. inv.13 t (omega only (tl, ih)) in
+  let va : (t : ℕ) → t < h → get_or sa t (pos 0) ≡ fn a t +ℤ fn a (h + t) = λ t tl. inv.14 t (omega only (tl, ih)) in
+  let vb : (t : ℕ) → t < h → get_or sb t (pos 0) ≡ fn b t +ℤ fn b (h + t) = λ t tl. inv.15 t (omega only (tl, ih)) in
+  let asm = known.requires.a_small in
+  let bsm = known.requires.b_small in
+  let bal : bounded al B = vec-bound al (λ t. fn a t) h B lal vl (λ t tl. asm t) in
+  let bah : bounded ah B = vec-bound ah (λ t. fn a (h + t)) h B lah vh (λ t tl. asm (h + t)) in
+  let bbl : bounded bl B = vec-bound bl (λ t. fn b t) h B lbl wl (λ t tl. bsm t) in
+  let bbh : bounded bh B = vec-bound bh (λ t. fn b (h + t)) h B lbh wh (λ t tl. bsm (h + t)) in
+  let bsa : bounded sa (2 * B) = vec-bound sa (λ t. fn a t +ℤ fn a (h + t)) h (2 * B) lsa va
+      (λ t tl. two-terms (fn a t) (fn a (h + t)) B (asm t).0 (asm t).1 (asm (h + t)).0 (asm (h + t)).1) in
+  let bsb : bounded sb (2 * B) = vec-bound sb (λ t. fn b t +ℤ fn b (h + t)) h (2 * B) lsb vb
+      (λ t tl. two-terms (fn b t) (fn b (h + t)) B (bsm t).0 (bsm t).1 (bsm (h + t)).0 (bsm (h + t)).1) in
+  let fits : B * (h + h) ≤ 512000000 = subst (λ n. B * n ≤ 512000000) na known.requires.fits in
+  bsb
+
+pub karatsuba-overflow_sub-r {𝓁} : karatsuba-overflow_sub-r-goal {𝓁}
+karatsuba-overflow_sub-r known =
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let B = known.args.bound in
+  let h = known.h.result in
+  let al = known.loop-i.al in
+  let ah = known.loop-i.ah in
+  let bl = known.loop-i.bl in
+  let bh = known.loop-i.bh in
+  let sa = known.loop-i.sa in
+  let sb = known.loop-i.sb in
+  let inv = known.loop-i.invariant in
+  let big : 1 < length a = omega only (known.if-n-le1.is, known.len-n.ensures.value) in
+  let hv = halve (length a) known.requires.power big in
+  let hh : h ≡ length a / 2 = known.h.is ∙ ap (λ n. n / 2) known.len-n.ensures.value in
+  let ih : known.loop-i.i ≡ h = omega only (inv.0, known.loop-i-test.is) in
+  let na : length a ≡ h + h = omega only (hv.0, hh) in
+  let nb : length b ≡ h + h = omega only (na, known.requires.same) in
+  let hp : 1 ≤ h = omega only (na, big) in
+  let ph : is_power_of_2 h = subst is_power_of_2 (sym hh) hv.1 in
+  let lal : length al ≡ h = inv.4 ∙ ih in
+  let lah : length ah ≡ h = inv.5 ∙ ih in
+  let lbl : length bl ≡ h = inv.6 ∙ ih in
+  let lbh : length bh ≡ h = inv.7 ∙ ih in
+  let lsa : length sa ≡ h = inv.8 ∙ ih in
+  let lsb : length sb ≡ h = inv.9 ∙ ih in
+  let vl : (t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t = λ t tl. inv.10 t (omega only (tl, ih)) in
+  let vh : (t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t) = λ t tl. inv.11 t (omega only (tl, ih)) in
+  let wl : (t : ℕ) → t < h → get_or bl t (pos 0) ≡ fn b t = λ t tl. inv.12 t (omega only (tl, ih)) in
+  let wh : (t : ℕ) → t < h → get_or bh t (pos 0) ≡ fn b (h + t) = λ t tl. inv.13 t (omega only (tl, ih)) in
+  let va : (t : ℕ) → t < h → get_or sa t (pos 0) ≡ fn a t +ℤ fn a (h + t) = λ t tl. inv.14 t (omega only (tl, ih)) in
+  let vb : (t : ℕ) → t < h → get_or sb t (pos 0) ≡ fn b t +ℤ fn b (h + t) = λ t tl. inv.15 t (omega only (tl, ih)) in
+  let asm = known.requires.a_small in
+  let bsm = known.requires.b_small in
+  let bal : bounded al B = vec-bound al (λ t. fn a t) h B lal vl (λ t tl. asm t) in
+  let bah : bounded ah B = vec-bound ah (λ t. fn a (h + t)) h B lah vh (λ t tl. asm (h + t)) in
+  let bbl : bounded bl B = vec-bound bl (λ t. fn b t) h B lbl wl (λ t tl. bsm t) in
+  let bbh : bounded bh B = vec-bound bh (λ t. fn b (h + t)) h B lbh wh (λ t tl. bsm (h + t)) in
+  let bsa : bounded sa (2 * B) = vec-bound sa (λ t. fn a t +ℤ fn a (h + t)) h (2 * B) lsa va
+      (λ t tl. two-terms (fn a t) (fn a (h + t)) B (asm t).0 (asm t).1 (asm (h + t)).0 (asm (h + t)).1) in
+  let bsb : bounded sb (2 * B) = vec-bound sb (λ t. fn b t +ℤ fn b (h + t)) h (2 * B) lsb vb
+      (λ t tl. two-terms (fn b t) (fn b (h + t)) B (bsm t).0 (bsm t).1 (bsm (h + t)).0 (bsm (h + t)).1) in
+  let fits : B * (h + h) ≤ 512000000 = subst (λ n. B * n ≤ 512000000) na known.requires.fits in
+  let z0 = known.karatsuba-z0.result in
+  let z1 = known.karatsuba-z1.result in
+  let z2 = known.karatsuba-z2.result in
+  let zb = three-bounds z0 z1 z2 al ah bl bh sa sb h B hp fits lal lah lsa bal bah bbl bbh bsa bsb
+      known.karatsuba-z0.ensures.product known.karatsuba-z2.ensures.product known.karatsuba-z1.ensures.product in
+  let h2 = known.h.result in
+  let k = known.loop-k.k in
+  let j = k - h in
+  let g1 : fn z1 j ≡ known.element-value.value = gor-get z1 j known.element-value.value (pos 0) (subst (λ q. get_elem? q j ≡ Some known.element-value.value) known.deref-then-k-len-2.ensures.value known.element-value.is) in
+  let g2 : fn z0 j ≡ known.element-value-2.value = gor-get z0 j known.element-value-2.value (pos 0) (subst (λ q. get_elem? q j ≡ Some known.element-value-2.value) known.deref-then-k-len-3.ensures.value known.element-value-2.is) in
+  let l1 : pos 0 -ℤ pos 262144000000000000 ≤ℤ known.element-value.value = subst (λ z. pos 0 -ℤ pos 262144000000000000 ≤ℤ z) g1 (zb.1 j).0 in
+  let u1 : known.element-value.value ≤ℤ pos 262144000000000000 = subst (λ z. z ≤ℤ pos 262144000000000000) g1 (zb.1 j).1 in
+  let l2 : pos 0 -ℤ pos 65536000000000000 ≤ℤ known.element-value-2.value = subst (λ z. pos 0 -ℤ pos 65536000000000000 ≤ℤ z) g2 (zb.0 j).0 in
+  let u2 : known.element-value-2.value ≤ℤ pos 65536000000000000 = subst (λ z. z ≤ℤ pos 65536000000000000) g2 (zb.0 j).1 in
+  let lo : pos 0 -ℤ pos 400000000000000000 ≤ℤ known.element-value.value -ℤ known.element-value-2.value = grind (l1, u2) in
+  let up : known.element-value.value -ℤ known.element-value-2.value ≤ℤ pos 400000000000000000 = grind (u1, l2) in
+  omega only (lo, up)
+
+pub karatsuba-overflow_sub-r-then-k-len {𝓁} : karatsuba-overflow_sub-r-then-k-len-goal {𝓁}
+karatsuba-overflow_sub-r-then-k-len known =
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let B = known.args.bound in
+  let h = known.h.result in
+  let al = known.loop-i.al in
+  let ah = known.loop-i.ah in
+  let bl = known.loop-i.bl in
+  let bh = known.loop-i.bh in
+  let sa = known.loop-i.sa in
+  let sb = known.loop-i.sb in
+  let inv = known.loop-i.invariant in
+  let big : 1 < length a = omega only (known.if-n-le1.is, known.len-n.ensures.value) in
+  let hv = halve (length a) known.requires.power big in
+  let hh : h ≡ length a / 2 = known.h.is ∙ ap (λ n. n / 2) known.len-n.ensures.value in
+  let ih : known.loop-i.i ≡ h = omega only (inv.0, known.loop-i-test.is) in
+  let na : length a ≡ h + h = omega only (hv.0, hh) in
+  let nb : length b ≡ h + h = omega only (na, known.requires.same) in
+  let hp : 1 ≤ h = omega only (na, big) in
+  let ph : is_power_of_2 h = subst is_power_of_2 (sym hh) hv.1 in
+  let lal : length al ≡ h = inv.4 ∙ ih in
+  let lah : length ah ≡ h = inv.5 ∙ ih in
+  let lbl : length bl ≡ h = inv.6 ∙ ih in
+  let lbh : length bh ≡ h = inv.7 ∙ ih in
+  let lsa : length sa ≡ h = inv.8 ∙ ih in
+  let lsb : length sb ≡ h = inv.9 ∙ ih in
+  let vl : (t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t = λ t tl. inv.10 t (omega only (tl, ih)) in
+  let vh : (t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t) = λ t tl. inv.11 t (omega only (tl, ih)) in
+  let wl : (t : ℕ) → t < h → get_or bl t (pos 0) ≡ fn b t = λ t tl. inv.12 t (omega only (tl, ih)) in
+  let wh : (t : ℕ) → t < h → get_or bh t (pos 0) ≡ fn b (h + t) = λ t tl. inv.13 t (omega only (tl, ih)) in
+  let va : (t : ℕ) → t < h → get_or sa t (pos 0) ≡ fn a t +ℤ fn a (h + t) = λ t tl. inv.14 t (omega only (tl, ih)) in
+  let vb : (t : ℕ) → t < h → get_or sb t (pos 0) ≡ fn b t +ℤ fn b (h + t) = λ t tl. inv.15 t (omega only (tl, ih)) in
+  let asm = known.requires.a_small in
+  let bsm = known.requires.b_small in
+  let bal : bounded al B = vec-bound al (λ t. fn a t) h B lal vl (λ t tl. asm t) in
+  let bah : bounded ah B = vec-bound ah (λ t. fn a (h + t)) h B lah vh (λ t tl. asm (h + t)) in
+  let bbl : bounded bl B = vec-bound bl (λ t. fn b t) h B lbl wl (λ t tl. bsm t) in
+  let bbh : bounded bh B = vec-bound bh (λ t. fn b (h + t)) h B lbh wh (λ t tl. bsm (h + t)) in
+  let bsa : bounded sa (2 * B) = vec-bound sa (λ t. fn a t +ℤ fn a (h + t)) h (2 * B) lsa va
+      (λ t tl. two-terms (fn a t) (fn a (h + t)) B (asm t).0 (asm t).1 (asm (h + t)).0 (asm (h + t)).1) in
+  let bsb : bounded sb (2 * B) = vec-bound sb (λ t. fn b t +ℤ fn b (h + t)) h (2 * B) lsb vb
+      (λ t tl. two-terms (fn b t) (fn b (h + t)) B (bsm t).0 (bsm t).1 (bsm (h + t)).0 (bsm (h + t)).1) in
+  let fits : B * (h + h) ≤ 512000000 = subst (λ n. B * n ≤ 512000000) na known.requires.fits in
+  let z0 = known.karatsuba-z0.result in
+  let z1 = known.karatsuba-z1.result in
+  let z2 = known.karatsuba-z2.result in
+  let zb = three-bounds z0 z1 z2 al ah bl bh sa sb h B hp fits lal lah lsa bal bah bbl bbh bsa bsb
+      known.karatsuba-z0.ensures.product known.karatsuba-z2.ensures.product known.karatsuba-z1.ensures.product in
+  let h2 = known.h.result in
+  let k = known.loop-k.k in
+  let j = k - h in
+  let g1 : fn z1 j ≡ known.element-value.value = gor-get z1 j known.element-value.value (pos 0) (subst (λ q. get_elem? q j ≡ Some known.element-value.value) known.deref-then-k-len-2.ensures.value known.element-value.is) in
+  let g2 : fn z0 j ≡ known.element-value-2.value = gor-get z0 j known.element-value-2.value (pos 0) (subst (λ q. get_elem? q j ≡ Some known.element-value-2.value) known.deref-then-k-len-3.ensures.value known.element-value-2.is) in
+  let g3 : fn z2 j ≡ known.element-value-3.value = gor-get z2 j known.element-value-3.value (pos 0) (subst (λ q. get_elem? q j ≡ Some known.element-value-3.value) known.deref-then-k-len-4.ensures.value known.element-value-3.is) in
+  let x1 = known.element-value.value in
+  let x2 = known.element-value-2.value in
+  let x3 = known.element-value-3.value in
+  let l1 : pos 0 -ℤ pos 262144000000000000 ≤ℤ x1 = subst (λ z. pos 0 -ℤ pos 262144000000000000 ≤ℤ z) g1 (zb.1 j).0 in
+  let u1 : x1 ≤ℤ pos 262144000000000000 = subst (λ z. z ≤ℤ pos 262144000000000000) g1 (zb.1 j).1 in
+  let l2 : pos 0 -ℤ pos 65536000000000000 ≤ℤ x2 = subst (λ z. pos 0 -ℤ pos 65536000000000000 ≤ℤ z) g2 (zb.0 j).0 in
+  let u2 : x2 ≤ℤ pos 65536000000000000 = subst (λ z. z ≤ℤ pos 65536000000000000) g2 (zb.0 j).1 in
+  let l3 : pos 0 -ℤ pos 65536000000000000 ≤ℤ x3 = subst (λ z. pos 0 -ℤ pos 65536000000000000 ≤ℤ z) g3 (zb.2 j).0 in
+  let u3 : x3 ≤ℤ pos 65536000000000000 = subst (λ z. z ≤ℤ pos 65536000000000000) g3 (zb.2 j).1 in
+  let lo : pos 0 -ℤ pos 400000000000000000 ≤ℤ (x1 -ℤ x2) -ℤ x3 = grind (l1, u2, u3) in
+  let up : (x1 -ℤ x2) -ℤ x3 ≤ℤ pos 400000000000000000 = grind (u1, l2, l3) in
+  omega only (lo, up)
+
+pub karatsuba-overflow_add-r-then-k-len {𝓁} : karatsuba-overflow_add-r-then-k-len-goal {𝓁}
+karatsuba-overflow_add-r-then-k-len known =
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let B = known.args.bound in
+  let h = known.h.result in
+  let al = known.loop-i.al in
+  let ah = known.loop-i.ah in
+  let bl = known.loop-i.bl in
+  let bh = known.loop-i.bh in
+  let sa = known.loop-i.sa in
+  let sb = known.loop-i.sb in
+  let inv = known.loop-i.invariant in
+  let big : 1 < length a = omega only (known.if-n-le1.is, known.len-n.ensures.value) in
+  let hv = halve (length a) known.requires.power big in
+  let hh : h ≡ length a / 2 = known.h.is ∙ ap (λ n. n / 2) known.len-n.ensures.value in
+  let ih : known.loop-i.i ≡ h = omega only (inv.0, known.loop-i-test.is) in
+  let na : length a ≡ h + h = omega only (hv.0, hh) in
+  let nb : length b ≡ h + h = omega only (na, known.requires.same) in
+  let hp : 1 ≤ h = omega only (na, big) in
+  let ph : is_power_of_2 h = subst is_power_of_2 (sym hh) hv.1 in
+  let lal : length al ≡ h = inv.4 ∙ ih in
+  let lah : length ah ≡ h = inv.5 ∙ ih in
+  let lbl : length bl ≡ h = inv.6 ∙ ih in
+  let lbh : length bh ≡ h = inv.7 ∙ ih in
+  let lsa : length sa ≡ h = inv.8 ∙ ih in
+  let lsb : length sb ≡ h = inv.9 ∙ ih in
+  let vl : (t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t = λ t tl. inv.10 t (omega only (tl, ih)) in
+  let vh : (t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t) = λ t tl. inv.11 t (omega only (tl, ih)) in
+  let wl : (t : ℕ) → t < h → get_or bl t (pos 0) ≡ fn b t = λ t tl. inv.12 t (omega only (tl, ih)) in
+  let wh : (t : ℕ) → t < h → get_or bh t (pos 0) ≡ fn b (h + t) = λ t tl. inv.13 t (omega only (tl, ih)) in
+  let va : (t : ℕ) → t < h → get_or sa t (pos 0) ≡ fn a t +ℤ fn a (h + t) = λ t tl. inv.14 t (omega only (tl, ih)) in
+  let vb : (t : ℕ) → t < h → get_or sb t (pos 0) ≡ fn b t +ℤ fn b (h + t) = λ t tl. inv.15 t (omega only (tl, ih)) in
+  let asm = known.requires.a_small in
+  let bsm = known.requires.b_small in
+  let bal : bounded al B = vec-bound al (λ t. fn a t) h B lal vl (λ t tl. asm t) in
+  let bah : bounded ah B = vec-bound ah (λ t. fn a (h + t)) h B lah vh (λ t tl. asm (h + t)) in
+  let bbl : bounded bl B = vec-bound bl (λ t. fn b t) h B lbl wl (λ t tl. bsm t) in
+  let bbh : bounded bh B = vec-bound bh (λ t. fn b (h + t)) h B lbh wh (λ t tl. bsm (h + t)) in
+  let bsa : bounded sa (2 * B) = vec-bound sa (λ t. fn a t +ℤ fn a (h + t)) h (2 * B) lsa va
+      (λ t tl. two-terms (fn a t) (fn a (h + t)) B (asm t).0 (asm t).1 (asm (h + t)).0 (asm (h + t)).1) in
+  let bsb : bounded sb (2 * B) = vec-bound sb (λ t. fn b t +ℤ fn b (h + t)) h (2 * B) lsb vb
+      (λ t tl. two-terms (fn b t) (fn b (h + t)) B (bsm t).0 (bsm t).1 (bsm (h + t)).0 (bsm (h + t)).1) in
+  let fits : B * (h + h) ≤ 512000000 = subst (λ n. B * n ≤ 512000000) na known.requires.fits in
+  let z0 = known.karatsuba-z0.result in
+  let z1 = known.karatsuba-z1.result in
+  let z2 = known.karatsuba-z2.result in
+  let zb = three-bounds z0 z1 z2 al ah bl bh sa sb h B hp fits lal lah lsa bal bah bbl bbh bsa bsb
+      known.karatsuba-z0.ensures.product known.karatsuba-z2.ensures.product known.karatsuba-z1.ensures.product in
+  let h2 = known.h.result in
+  let k = known.loop-k.k in
+  let j = k - h in
+  let g1 : fn z1 j ≡ known.element-value.value = gor-get z1 j known.element-value.value (pos 0) (subst (λ q. get_elem? q j ≡ Some known.element-value.value) known.deref-then-k-len-2.ensures.value known.element-value.is) in
+  let g2 : fn z0 j ≡ known.element-value-2.value = gor-get z0 j known.element-value-2.value (pos 0) (subst (λ q. get_elem? q j ≡ Some known.element-value-2.value) known.deref-then-k-len-3.ensures.value known.element-value-2.is) in
+  let g3 : fn z2 j ≡ known.element-value-3.value = gor-get z2 j known.element-value-3.value (pos 0) (subst (λ q. get_elem? q j ≡ Some known.element-value-3.value) known.deref-then-k-len-4.ensures.value known.element-value-3.is) in
+  let x1 = known.element-value.value in
+  let x2 = known.element-value-2.value in
+  let x3 = known.element-value-3.value in
+  let l1 : pos 0 -ℤ pos 262144000000000000 ≤ℤ x1 = subst (λ z. pos 0 -ℤ pos 262144000000000000 ≤ℤ z) g1 (zb.1 j).0 in
+  let u1 : x1 ≤ℤ pos 262144000000000000 = subst (λ z. z ≤ℤ pos 262144000000000000) g1 (zb.1 j).1 in
+  let l2 : pos 0 -ℤ pos 65536000000000000 ≤ℤ x2 = subst (λ z. pos 0 -ℤ pos 65536000000000000 ≤ℤ z) g2 (zb.0 j).0 in
+  let u2 : x2 ≤ℤ pos 65536000000000000 = subst (λ z. z ≤ℤ pos 65536000000000000) g2 (zb.0 j).1 in
+  let l3 : pos 0 -ℤ pos 65536000000000000 ≤ℤ x3 = subst (λ z. pos 0 -ℤ pos 65536000000000000 ≤ℤ z) g3 (zb.2 j).0 in
+  let u3 : x3 ≤ℤ pos 65536000000000000 = subst (λ z. z ≤ℤ pos 65536000000000000) g3 (zb.2 j).1 in
+  let r1 = known.if-k-len.r in
+  let r1v : r1 ≡ fn z0 k = elim known.if-k-len.branch [
+      inl way ↦
+        let g0 : fn z0 k ≡ way.element-value.value = gor-get z0 k way.element-value.value (pos 0) (subst (λ q. get_elem? q k ≡ Some way.element-value.value) way.deref-then-k-len.ensures.value way.element-value.is) in
+        way.r-is ∙ way.r.is ∙ zero-+ℤ way.element-value.value ∙ sym g0
+    | inr way ↦ way.r-is ∙ sym (get-past z0 k (grind (way.if-k-len.is, known.len-2.ensures.value))) ] in
+  let r1l : pos 0 -ℤ pos 65536000000000000 ≤ℤ r1 = subst (λ z. pos 0 -ℤ pos 65536000000000000 ≤ℤ z) (sym r1v) (zb.0 k).0 in
+  let r1u : r1 ≤ℤ pos 65536000000000000 = subst (λ z. z ≤ℤ pos 65536000000000000) (sym r1v) (zb.0 k).1 in
+  let d = (x1 -ℤ x2) -ℤ x3 in
+  let lo : pos 0 -ℤ pos 500000000000000000 ≤ℤ r1 +ℤ d = grind (r1l, l1, u2, u3) in
+  let up : r1 +ℤ d ≤ℤ pos 500000000000000000 = grind (r1u, u1, l2, l3) in
+  omega only (lo, up)
+
+pub karatsuba-overflow_add-r-then-k-len-2 {𝓁} : karatsuba-overflow_add-r-then-k-len-2-goal {𝓁}
+karatsuba-overflow_add-r-then-k-len-2 known =
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let B = known.args.bound in
+  let h = known.h.result in
+  let al = known.loop-i.al in
+  let ah = known.loop-i.ah in
+  let bl = known.loop-i.bl in
+  let bh = known.loop-i.bh in
+  let sa = known.loop-i.sa in
+  let sb = known.loop-i.sb in
+  let inv = known.loop-i.invariant in
+  let big : 1 < length a = omega only (known.if-n-le1.is, known.len-n.ensures.value) in
+  let hv = halve (length a) known.requires.power big in
+  let hh : h ≡ length a / 2 = known.h.is ∙ ap (λ n. n / 2) known.len-n.ensures.value in
+  let ih : known.loop-i.i ≡ h = omega only (inv.0, known.loop-i-test.is) in
+  let na : length a ≡ h + h = omega only (hv.0, hh) in
+  let nb : length b ≡ h + h = omega only (na, known.requires.same) in
+  let hp : 1 ≤ h = omega only (na, big) in
+  let ph : is_power_of_2 h = subst is_power_of_2 (sym hh) hv.1 in
+  let lal : length al ≡ h = inv.4 ∙ ih in
+  let lah : length ah ≡ h = inv.5 ∙ ih in
+  let lbl : length bl ≡ h = inv.6 ∙ ih in
+  let lbh : length bh ≡ h = inv.7 ∙ ih in
+  let lsa : length sa ≡ h = inv.8 ∙ ih in
+  let lsb : length sb ≡ h = inv.9 ∙ ih in
+  let vl : (t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t = λ t tl. inv.10 t (omega only (tl, ih)) in
+  let vh : (t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t) = λ t tl. inv.11 t (omega only (tl, ih)) in
+  let wl : (t : ℕ) → t < h → get_or bl t (pos 0) ≡ fn b t = λ t tl. inv.12 t (omega only (tl, ih)) in
+  let wh : (t : ℕ) → t < h → get_or bh t (pos 0) ≡ fn b (h + t) = λ t tl. inv.13 t (omega only (tl, ih)) in
+  let va : (t : ℕ) → t < h → get_or sa t (pos 0) ≡ fn a t +ℤ fn a (h + t) = λ t tl. inv.14 t (omega only (tl, ih)) in
+  let vb : (t : ℕ) → t < h → get_or sb t (pos 0) ≡ fn b t +ℤ fn b (h + t) = λ t tl. inv.15 t (omega only (tl, ih)) in
+  let asm = known.requires.a_small in
+  let bsm = known.requires.b_small in
+  let bal : bounded al B = vec-bound al (λ t. fn a t) h B lal vl (λ t tl. asm t) in
+  let bah : bounded ah B = vec-bound ah (λ t. fn a (h + t)) h B lah vh (λ t tl. asm (h + t)) in
+  let bbl : bounded bl B = vec-bound bl (λ t. fn b t) h B lbl wl (λ t tl. bsm t) in
+  let bbh : bounded bh B = vec-bound bh (λ t. fn b (h + t)) h B lbh wh (λ t tl. bsm (h + t)) in
+  let bsa : bounded sa (2 * B) = vec-bound sa (λ t. fn a t +ℤ fn a (h + t)) h (2 * B) lsa va
+      (λ t tl. two-terms (fn a t) (fn a (h + t)) B (asm t).0 (asm t).1 (asm (h + t)).0 (asm (h + t)).1) in
+  let bsb : bounded sb (2 * B) = vec-bound sb (λ t. fn b t +ℤ fn b (h + t)) h (2 * B) lsb vb
+      (λ t tl. two-terms (fn b t) (fn b (h + t)) B (bsm t).0 (bsm t).1 (bsm (h + t)).0 (bsm (h + t)).1) in
+  let fits : B * (h + h) ≤ 512000000 = subst (λ n. B * n ≤ 512000000) na known.requires.fits in
+  let z0 = known.karatsuba-z0.result in
+  let z1 = known.karatsuba-z1.result in
+  let z2 = known.karatsuba-z2.result in
+  let zb = three-bounds z0 z1 z2 al ah bl bh sa sb h B hp fits lal lah lsa bal bah bbl bbh bsa bsb
+      known.karatsuba-z0.ensures.product known.karatsuba-z2.ensures.product known.karatsuba-z1.ensures.product in
+  let h2 = known.h.result in
+  let k = known.loop-k.k in
+  let j = k - h in
+  let j2 = k - 2 * h in
+  let g3 : fn z2 j2 ≡ known.element-value.value = gor-get z2 j2 known.element-value.value (pos 0) (subst (λ q. get_elem? q j2 ≡ Some known.element-value.value) known.deref-then-k-len-5.ensures.value known.element-value.is) in
+  let x3 = known.element-value.value in
+  let l3 : pos 0 -ℤ pos 65536000000000000 ≤ℤ x3 = subst (λ z. pos 0 -ℤ pos 65536000000000000 ≤ℤ z) g3 (zb.2 j2).0 in
+  let u3 : x3 ≤ℤ pos 65536000000000000 = subst (λ z. z ≤ℤ pos 65536000000000000) g3 (zb.2 j2).1 in
+  let r1 = known.if-k-len.r in
+  let r1v : r1 ≡ fn z0 k = elim known.if-k-len.branch [
+      inl way ↦
+        let g0 : fn z0 k ≡ way.element-value.value = gor-get z0 k way.element-value.value (pos 0) (subst (λ q. get_elem? q k ≡ Some way.element-value.value) way.deref-then-k-len.ensures.value way.element-value.is) in
+        way.r-is ∙ way.r.is ∙ zero-+ℤ way.element-value.value ∙ sym g0
+    | inr way ↦ way.r-is ∙ sym (get-past z0 k (grind (way.if-k-len.is, known.len-2.ensures.value))) ] in
+  let r1l : pos 0 -ℤ pos 65536000000000000 ≤ℤ r1 = subst (λ z. pos 0 -ℤ pos 65536000000000000 ≤ℤ z) (sym r1v) (zb.0 k).0 in
+  let r1u : r1 ≤ℤ pos 65536000000000000 = subst (λ z. z ≤ℤ pos 65536000000000000) (sym r1v) (zb.0 k).1 in
+  let D : ℕ → ℤ = λ j. (fn z1 j -ℤ fn z0 j) -ℤ fn z2 j in
+  let r2 = known.after-if-h-k.r in
+  let r2v : r2 ≡ fn z0 k +ℤ shift h D k = elim known.after-if-h-k.branch [
+      inl way ↦
+        let x1 = way.element-value.value in
+        let x2 = way.element-value-2.value in
+        let x3 = way.element-value-3.value in
+        let g1 : fn z1 j ≡ x1 = gor-get z1 j x1 (pos 0) (subst (λ q. get_elem? q j ≡ Some x1) way.deref-then-k-len-2.ensures.value way.element-value.is) in
+        let g2 : fn z0 j ≡ x2 = gor-get z0 j x2 (pos 0) (subst (λ q. get_elem? q j ≡ Some x2) way.deref-then-k-len-3.ensures.value way.element-value-2.is) in
+        let g3 : fn z2 j ≡ x3 = gor-get z2 j x3 (pos 0) (subst (λ q. get_elem? q j ≡ Some x3) way.deref-then-k-len-4.ensures.value way.element-value-3.is) in
+        let dv : (x1 -ℤ x2) -ℤ x3 ≡ shift h D k =
+          ap (λ z. (z -ℤ x2) -ℤ x3) (sym g1) ∙ ap (λ z. (fn z1 j -ℤ z) -ℤ x3) (sym g2) ∙ ap (λ z. (fn z1 j -ℤ fn z0 j) -ℤ z) (sym g3)
+            ∙ sym (shift-past h D k way.if-h-k.is) in
+        way.r-is ∙ way.r.is ∙ ap (λ z. z +ℤ ((x1 -ℤ x2) -ℤ x3)) r1v ∙ ap (λ z. fn z0 k +ℤ z) dv
+    | inr way ↦
+        let zero : shift h D k ≡ pos 0 = elim way.not-then-h-k.branch [
+            inl u ↦ shift-lt h D k u.if-h-k.is
+          | inr u ↦
+              let p0 : length z0 ≤ j = grind (u.if-k-len-then-h-k.is, u.len-then-h-k.ensures.value, known.karatsuba-z0.ensures.size, known.karatsuba-z1.ensures.size, lal, lsa) in
+              let p1 : length z1 ≤ j = grind (u.if-k-len-then-h-k.is, u.len-then-h-k.ensures.value) in
+              let p2 : length z2 ≤ j = grind (p0, known.karatsuba-z0.ensures.size, known.karatsuba-z2.ensures.size, lal, lah) in
+              shift-past h D k u.if-h-k.is ∙ past-three z0 z1 z2 j p0 p1 p2 ] in
+        way.r-is ∙ r1v ∙ sym (+ℤ-zero (fn z0 k)) ∙ ap (λ z. fn z0 k +ℤ z) (sym zero) ] in
+  let sb : (pos 0 -ℤ pos 500000000000000000 ≤ℤ shift h D k) × (shift h D k ≤ℤ pos 500000000000000000) =
+    shift-range h D 500000000000000000 k (λ t.
+      let lo : pos 0 -ℤ pos 500000000000000000 ≤ℤ D t = grind ((zb.1 t).0, (zb.0 t).1, (zb.2 t).1) in
+      let up : D t ≤ℤ pos 500000000000000000 = grind ((zb.1 t).1, (zb.0 t).0, (zb.2 t).0) in
+      (lo, up)) in
+  let lo : pos 0 -ℤ pos 700000000000000000 ≤ℤ r2 +ℤ x3 = grind (r2v, sb, zb.0 k, l3) in
+  let up : r2 +ℤ x3 ≤ℤ pos 700000000000000000 = grind (r2v, sb, zb.0 k, u3) in
+  omega only (lo, up)
+
+pub karatsuba-loop-k-preserved {𝓁} : karatsuba-loop-k-preserved-goal {𝓁}
+karatsuba-loop-k-preserved known =
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let B = known.args.bound in
+  let h = known.h.result in
+  let al = known.loop-i.al in
+  let ah = known.loop-i.ah in
+  let bl = known.loop-i.bl in
+  let bh = known.loop-i.bh in
+  let sa = known.loop-i.sa in
+  let sb = known.loop-i.sb in
+  let inv = known.loop-i.invariant in
+  let big : 1 < length a = omega only (known.if-n-le1.is, known.len-n.ensures.value) in
+  let hv = halve (length a) known.requires.power big in
+  let hh : h ≡ length a / 2 = known.h.is ∙ ap (λ n. n / 2) known.len-n.ensures.value in
+  let ih : known.loop-i.i ≡ h = omega only (inv.0, known.loop-i-test.is) in
+  let na : length a ≡ h + h = omega only (hv.0, hh) in
+  let nb : length b ≡ h + h = omega only (na, known.requires.same) in
+  let hp : 1 ≤ h = omega only (na, big) in
+  let ph : is_power_of_2 h = subst is_power_of_2 (sym hh) hv.1 in
+  let lal : length al ≡ h = inv.4 ∙ ih in
+  let lah : length ah ≡ h = inv.5 ∙ ih in
+  let lbl : length bl ≡ h = inv.6 ∙ ih in
+  let lbh : length bh ≡ h = inv.7 ∙ ih in
+  let lsa : length sa ≡ h = inv.8 ∙ ih in
+  let lsb : length sb ≡ h = inv.9 ∙ ih in
+  let vl : (t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t = λ t tl. inv.10 t (omega only (tl, ih)) in
+  let vh : (t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t) = λ t tl. inv.11 t (omega only (tl, ih)) in
+  let wl : (t : ℕ) → t < h → get_or bl t (pos 0) ≡ fn b t = λ t tl. inv.12 t (omega only (tl, ih)) in
+  let wh : (t : ℕ) → t < h → get_or bh t (pos 0) ≡ fn b (h + t) = λ t tl. inv.13 t (omega only (tl, ih)) in
+  let va : (t : ℕ) → t < h → get_or sa t (pos 0) ≡ fn a t +ℤ fn a (h + t) = λ t tl. inv.14 t (omega only (tl, ih)) in
+  let vb : (t : ℕ) → t < h → get_or sb t (pos 0) ≡ fn b t +ℤ fn b (h + t) = λ t tl. inv.15 t (omega only (tl, ih)) in
+  let asm = known.requires.a_small in
+  let bsm = known.requires.b_small in
+  let bal : bounded al B = vec-bound al (λ t. fn a t) h B lal vl (λ t tl. asm t) in
+  let bah : bounded ah B = vec-bound ah (λ t. fn a (h + t)) h B lah vh (λ t tl. asm (h + t)) in
+  let bbl : bounded bl B = vec-bound bl (λ t. fn b t) h B lbl wl (λ t tl. bsm t) in
+  let bbh : bounded bh B = vec-bound bh (λ t. fn b (h + t)) h B lbh wh (λ t tl. bsm (h + t)) in
+  let bsa : bounded sa (2 * B) = vec-bound sa (λ t. fn a t +ℤ fn a (h + t)) h (2 * B) lsa va
+      (λ t tl. two-terms (fn a t) (fn a (h + t)) B (asm t).0 (asm t).1 (asm (h + t)).0 (asm (h + t)).1) in
+  let bsb : bounded sb (2 * B) = vec-bound sb (λ t. fn b t +ℤ fn b (h + t)) h (2 * B) lsb vb
+      (λ t tl. two-terms (fn b t) (fn b (h + t)) B (bsm t).0 (bsm t).1 (bsm (h + t)).0 (bsm (h + t)).1) in
+  let fits : B * (h + h) ≤ 512000000 = subst (λ n. B * n ≤ 512000000) na known.requires.fits in
+  let z0 = known.karatsuba-z0.result in
+  let z1 = known.karatsuba-z1.result in
+  let z2 = known.karatsuba-z2.result in
+  let zb = three-bounds z0 z1 z2 al ah bl bh sa sb h B hp fits lal lah lsa bal bah bbl bbh bsa bsb
+      known.karatsuba-z0.ensures.product known.karatsuba-z2.ensures.product known.karatsuba-z1.ensures.product in
+  let h2 = known.h.result in
+  let k = known.loop-k.k in
+  let j = k - h in
+  let r1 = known.if-k-len.r in
+  let r1v : r1 ≡ fn z0 k = elim known.if-k-len.branch [
+      inl way ↦
+        let g0 : fn z0 k ≡ way.element-value.value = gor-get z0 k way.element-value.value (pos 0) (subst (λ q. get_elem? q k ≡ Some way.element-value.value) way.deref-then-k-len.ensures.value way.element-value.is) in
+        way.r-is ∙ way.r.is ∙ zero-+ℤ way.element-value.value ∙ sym g0
+    | inr way ↦ way.r-is ∙ sym (get-past z0 k (grind (way.if-k-len.is, known.len-2.ensures.value))) ] in
+  let r1l : pos 0 -ℤ pos 65536000000000000 ≤ℤ r1 = subst (λ z. pos 0 -ℤ pos 65536000000000000 ≤ℤ z) (sym r1v) (zb.0 k).0 in
+  let r1u : r1 ≤ℤ pos 65536000000000000 = subst (λ z. z ≤ℤ pos 65536000000000000) (sym r1v) (zb.0 k).1 in
+  let D : ℕ → ℤ = λ j. (fn z1 j -ℤ fn z0 j) -ℤ fn z2 j in
+  let r2 = known.after-if-h-k.r in
+  let r2v : r2 ≡ fn z0 k +ℤ shift h D k = elim known.after-if-h-k.branch [
+      inl way ↦
+        let x1 = way.element-value.value in
+        let x2 = way.element-value-2.value in
+        let x3 = way.element-value-3.value in
+        let g1 : fn z1 j ≡ x1 = gor-get z1 j x1 (pos 0) (subst (λ q. get_elem? q j ≡ Some x1) way.deref-then-k-len-2.ensures.value way.element-value.is) in
+        let g2 : fn z0 j ≡ x2 = gor-get z0 j x2 (pos 0) (subst (λ q. get_elem? q j ≡ Some x2) way.deref-then-k-len-3.ensures.value way.element-value-2.is) in
+        let g3 : fn z2 j ≡ x3 = gor-get z2 j x3 (pos 0) (subst (λ q. get_elem? q j ≡ Some x3) way.deref-then-k-len-4.ensures.value way.element-value-3.is) in
+        let dv : (x1 -ℤ x2) -ℤ x3 ≡ shift h D k =
+          ap (λ z. (z -ℤ x2) -ℤ x3) (sym g1) ∙ ap (λ z. (fn z1 j -ℤ z) -ℤ x3) (sym g2) ∙ ap (λ z. (fn z1 j -ℤ fn z0 j) -ℤ z) (sym g3)
+            ∙ sym (shift-past h D k way.if-h-k.is) in
+        way.r-is ∙ way.r.is ∙ ap (λ z. z +ℤ ((x1 -ℤ x2) -ℤ x3)) r1v ∙ ap (λ z. fn z0 k +ℤ z) dv
+    | inr way ↦
+        let zero : shift h D k ≡ pos 0 = elim way.not-then-h-k.branch [
+            inl u ↦ shift-lt h D k u.if-h-k.is
+          | inr u ↦
+              let p0 : length z0 ≤ j = grind (u.if-k-len-then-h-k.is, u.len-then-h-k.ensures.value, known.karatsuba-z0.ensures.size, known.karatsuba-z1.ensures.size, lal, lsa) in
+              let p1 : length z1 ≤ j = grind (u.if-k-len-then-h-k.is, u.len-then-h-k.ensures.value) in
+              let p2 : length z2 ≤ j = grind (p0, known.karatsuba-z0.ensures.size, known.karatsuba-z2.ensures.size, lal, lah) in
+              shift-past h D k u.if-h-k.is ∙ past-three z0 z1 z2 j p0 p1 p2 ] in
+        way.r-is ∙ r1v ∙ sym (+ℤ-zero (fn z0 k)) ∙ ap (λ z. fn z0 k +ℤ z) (sym zero) ] in
+  let inv2 = known.loop-k.invariant in
+  let out = known.loop-k.out in
+  let new = known.borrow-push-else-n-le1-7.new in
+  let r3 = known.after-if-h-k-else-n-le1.r in
+  let T = shift (h + h) (fn z2) k in
+  let two : 2 * h ≡ h + h = omega in
+  let r3v : r3 ≡ part z0 z1 z2 h k = elim known.after-if-h-k-else-n-le1.branch [
+      inl way ↦
+        let x = way.element-value.value in
+        let j2 = k - 2 * h in
+        let g : fn z2 j2 ≡ x = gor-get z2 j2 x (pos 0) (subst (λ q. get_elem? q j2 ≡ Some x) way.deref-then-k-len-5.ensures.value way.element-value.is) in
+        let le : h + h ≤ k = omega only (way.if-h-k-else-n-le1.is, two) in
+        let tv : x ≡ T = sym g ∙ ap (λ m. fn z2 (k - m)) two ∙ sym (shift-past (h + h) (fn z2) k le) in
+        way.r-is ∙ way.r.is ∙ ap (λ z. z +ℤ x) r2v ∙ ap (λ z. (fn z0 k +ℤ shift h D k) +ℤ z) tv
+    | inr way ↦
+        let zero : T ≡ pos 0 = elim way.not-then-h-k-else-n-le1.branch [
+            inl u ↦ shift-lt (h + h) (fn z2) k (omega only (u.if-h-k-else-n-le1.is, two))
+          | inr u ↦
+              let le : h + h ≤ k = omega only (u.if-h-k-else-n-le1.is, two) in
+              let p : length z2 ≤ k - (h + h) = grind (u.if-k-len-then-h-k-2.is, u.len-then-h-k-2.ensures.value) in
+              shift-past (h + h) (fn z2) k le ∙ get-past z2 (k - (h + h)) p ] in
+        way.r-is ∙ r2v ∙ sym (+ℤ-zero (fn z0 k +ℤ shift h D k)) ∙ ap (λ z. (fn z0 k +ℤ shift h D k) +ℤ z) (sym zero) ] in
+  let e : new ≡ out ++ [ r3 ] = grind (known.push-else-n-le1-7.ensures.value) in
+  let ke = known.k.is in
+  ( omega only (known.loop-k-test.is, ke), push-len out new r3 k e inv2.1 ∙ sym ke
+  , λ t tl. push-step out new r3 (λ t. part z0 z1 z2 h t) k e inv2.1 inv2.2 r3v t (omega only (tl, ke)) )
+
+pub karatsuba-returns-clause-size {𝓁} : karatsuba-returns-clause-size-goal {𝓁}
+karatsuba-returns-clause-size known =
+  elim known.if-n-le1.branch [
+    inl way ↦
+      let a = known.args.a.now in
+      let b = known.args.b.now in
+      let n1 : length a ≡ 1 = omega only (way.if-n-le1.is, known.len-n.ensures.value, pow-pos (length a) known.requires.power) in
+      let x = way.element-value.value in
+      let y = way.element-value-2.value in
+      let gx : fn a 0 ≡ x = gor-get a 0 x (pos 0) (subst (λ q. get_elem? q 0 ≡ Some x) way.deref.ensures.value way.element-value.is) in
+      let gy : fn b 0 ≡ y = gor-get b 0 y (pos 0) (subst (λ q. get_elem? q 0 ≡ Some y) way.deref-then-n-le1.ensures.value way.element-value-2.is) in
+      let eo : known.if-n-le1.out ≡ [ x *ℤ y ] = way.out-is ∙ grind (way.push.ensures.value, known.new-out.ensures.value) in
+      grind (eo, n1)
+  | inr way ↦
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let B = known.args.bound in
+  let h = way.h.result in
+  let al = way.loop-i.al in
+  let ah = way.loop-i.ah in
+  let bl = way.loop-i.bl in
+  let bh = way.loop-i.bh in
+  let sa = way.loop-i.sa in
+  let sb = way.loop-i.sb in
+  let inv = way.loop-i.invariant in
+  let big : 1 < length a = omega only (way.if-n-le1.is, known.len-n.ensures.value) in
+  let hv = halve (length a) known.requires.power big in
+  let hh : h ≡ length a / 2 = way.h.is ∙ ap (λ n. n / 2) known.len-n.ensures.value in
+  let ih : way.loop-i.i ≡ h = omega only (inv.0, way.loop-i-test.is) in
+  let na : length a ≡ h + h = omega only (hv.0, hh) in
+  let nb : length b ≡ h + h = omega only (na, known.requires.same) in
+  let hp : 1 ≤ h = omega only (na, big) in
+  let ph : is_power_of_2 h = subst is_power_of_2 (sym hh) hv.1 in
+  let lal : length al ≡ h = inv.4 ∙ ih in
+  let lah : length ah ≡ h = inv.5 ∙ ih in
+  let lbl : length bl ≡ h = inv.6 ∙ ih in
+  let lbh : length bh ≡ h = inv.7 ∙ ih in
+  let lsa : length sa ≡ h = inv.8 ∙ ih in
+  let lsb : length sb ≡ h = inv.9 ∙ ih in
+  let vl : (t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t = λ t tl. inv.10 t (omega only (tl, ih)) in
+  let vh : (t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t) = λ t tl. inv.11 t (omega only (tl, ih)) in
+  let wl : (t : ℕ) → t < h → get_or bl t (pos 0) ≡ fn b t = λ t tl. inv.12 t (omega only (tl, ih)) in
+  let wh : (t : ℕ) → t < h → get_or bh t (pos 0) ≡ fn b (h + t) = λ t tl. inv.13 t (omega only (tl, ih)) in
+  let va : (t : ℕ) → t < h → get_or sa t (pos 0) ≡ fn a t +ℤ fn a (h + t) = λ t tl. inv.14 t (omega only (tl, ih)) in
+  let vb : (t : ℕ) → t < h → get_or sb t (pos 0) ≡ fn b t +ℤ fn b (h + t) = λ t tl. inv.15 t (omega only (tl, ih)) in
+  let asm = known.requires.a_small in
+  let bsm = known.requires.b_small in
+  let bal : bounded al B = vec-bound al (λ t. fn a t) h B lal vl (λ t tl. asm t) in
+  let bah : bounded ah B = vec-bound ah (λ t. fn a (h + t)) h B lah vh (λ t tl. asm (h + t)) in
+  let bbl : bounded bl B = vec-bound bl (λ t. fn b t) h B lbl wl (λ t tl. bsm t) in
+  let bbh : bounded bh B = vec-bound bh (λ t. fn b (h + t)) h B lbh wh (λ t tl. bsm (h + t)) in
+  let bsa : bounded sa (2 * B) = vec-bound sa (λ t. fn a t +ℤ fn a (h + t)) h (2 * B) lsa va
+      (λ t tl. two-terms (fn a t) (fn a (h + t)) B (asm t).0 (asm t).1 (asm (h + t)).0 (asm (h + t)).1) in
+  let bsb : bounded sb (2 * B) = vec-bound sb (λ t. fn b t +ℤ fn b (h + t)) h (2 * B) lsb vb
+      (λ t tl. two-terms (fn b t) (fn b (h + t)) B (bsm t).0 (bsm t).1 (bsm (h + t)).0 (bsm (h + t)).1) in
+  let fits : B * (h + h) ≤ 512000000 = subst (λ n. B * n ≤ 512000000) na known.requires.fits in
+      let out = way.loop-k.out in
+      let k2 = way.loop-k.invariant in
+      let ke : way.loop-k.k ≡ way.len.result = omega only (k2.0, way.loop-k-test.is) in
+      let ln : length out + 1 ≡ h + h + (h + h) = grind (k2.1, ke, way.len.is, known.len-n.ensures.value, na) in
+  grind (way.out-is, ln, na)
+ ]
+
+pub karatsuba-returns-clause-product {𝓁} : karatsuba-returns-clause-product-goal {𝓁}
+karatsuba-returns-clause-product known =
+  elim known.if-n-le1.branch [
+    inl way ↦
+      let a = known.args.a.now in
+      let b = known.args.b.now in
+      let n1 : length a ≡ 1 = omega only (way.if-n-le1.is, known.len-n.ensures.value, pow-pos (length a) known.requires.power) in
+      let x = way.element-value.value in
+      let y = way.element-value-2.value in
+      let gx : fn a 0 ≡ x = gor-get a 0 x (pos 0) (subst (λ q. get_elem? q 0 ≡ Some x) way.deref.ensures.value way.element-value.is) in
+      let gy : fn b 0 ≡ y = gor-get b 0 y (pos 0) (subst (λ q. get_elem? q 0 ≡ Some y) way.deref-then-n-le1.ensures.value way.element-value-2.is) in
+      let eo : known.if-n-le1.out ≡ [ x *ℤ y ] = way.out-is ∙ grind (way.push.ensures.value, known.new-out.ensures.value) in
+      let p = one-product a b known.if-n-le1.out x y (omega only (n1, known.requires.same)) gx gy eo in
+      λ k. p k ∙ ap (λ n. pr (fn a) (fn b) n k) (sym n1)
+  | inr way ↦
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let B = known.args.bound in
+  let h = way.h.result in
+  let al = way.loop-i.al in
+  let ah = way.loop-i.ah in
+  let bl = way.loop-i.bl in
+  let bh = way.loop-i.bh in
+  let sa = way.loop-i.sa in
+  let sb = way.loop-i.sb in
+  let inv = way.loop-i.invariant in
+  let big : 1 < length a = omega only (way.if-n-le1.is, known.len-n.ensures.value) in
+  let hv = halve (length a) known.requires.power big in
+  let hh : h ≡ length a / 2 = way.h.is ∙ ap (λ n. n / 2) known.len-n.ensures.value in
+  let ih : way.loop-i.i ≡ h = omega only (inv.0, way.loop-i-test.is) in
+  let na : length a ≡ h + h = omega only (hv.0, hh) in
+  let nb : length b ≡ h + h = omega only (na, known.requires.same) in
+  let hp : 1 ≤ h = omega only (na, big) in
+  let ph : is_power_of_2 h = subst is_power_of_2 (sym hh) hv.1 in
+  let lal : length al ≡ h = inv.4 ∙ ih in
+  let lah : length ah ≡ h = inv.5 ∙ ih in
+  let lbl : length bl ≡ h = inv.6 ∙ ih in
+  let lbh : length bh ≡ h = inv.7 ∙ ih in
+  let lsa : length sa ≡ h = inv.8 ∙ ih in
+  let lsb : length sb ≡ h = inv.9 ∙ ih in
+  let vl : (t : ℕ) → t < h → get_or al t (pos 0) ≡ fn a t = λ t tl. inv.10 t (omega only (tl, ih)) in
+  let vh : (t : ℕ) → t < h → get_or ah t (pos 0) ≡ fn a (h + t) = λ t tl. inv.11 t (omega only (tl, ih)) in
+  let wl : (t : ℕ) → t < h → get_or bl t (pos 0) ≡ fn b t = λ t tl. inv.12 t (omega only (tl, ih)) in
+  let wh : (t : ℕ) → t < h → get_or bh t (pos 0) ≡ fn b (h + t) = λ t tl. inv.13 t (omega only (tl, ih)) in
+  let va : (t : ℕ) → t < h → get_or sa t (pos 0) ≡ fn a t +ℤ fn a (h + t) = λ t tl. inv.14 t (omega only (tl, ih)) in
+  let vb : (t : ℕ) → t < h → get_or sb t (pos 0) ≡ fn b t +ℤ fn b (h + t) = λ t tl. inv.15 t (omega only (tl, ih)) in
+  let asm = known.requires.a_small in
+  let bsm = known.requires.b_small in
+  let bal : bounded al B = vec-bound al (λ t. fn a t) h B lal vl (λ t tl. asm t) in
+  let bah : bounded ah B = vec-bound ah (λ t. fn a (h + t)) h B lah vh (λ t tl. asm (h + t)) in
+  let bbl : bounded bl B = vec-bound bl (λ t. fn b t) h B lbl wl (λ t tl. bsm t) in
+  let bbh : bounded bh B = vec-bound bh (λ t. fn b (h + t)) h B lbh wh (λ t tl. bsm (h + t)) in
+  let bsa : bounded sa (2 * B) = vec-bound sa (λ t. fn a t +ℤ fn a (h + t)) h (2 * B) lsa va
+      (λ t tl. two-terms (fn a t) (fn a (h + t)) B (asm t).0 (asm t).1 (asm (h + t)).0 (asm (h + t)).1) in
+  let bsb : bounded sb (2 * B) = vec-bound sb (λ t. fn b t +ℤ fn b (h + t)) h (2 * B) lsb vb
+      (λ t tl. two-terms (fn b t) (fn b (h + t)) B (bsm t).0 (bsm t).1 (bsm (h + t)).0 (bsm (h + t)).1) in
+  let fits : B * (h + h) ≤ 512000000 = subst (λ n. B * n ≤ 512000000) na known.requires.fits in
+  let z0 = way.karatsuba-z0.result in
+  let z1 = way.karatsuba-z1.result in
+  let z2 = way.karatsuba-z2.result in
+  let zb = three-bounds z0 z1 z2 al ah bl bh sa sb h B hp fits lal lah lsa bal bah bbl bbh bsa bsb
+      way.karatsuba-z0.ensures.product way.karatsuba-z2.ensures.product way.karatsuba-z1.ensures.product in
+      let out = way.loop-k.out in
+      let k2 = way.loop-k.invariant in
+      let ke : way.loop-k.k ≡ way.len.result = omega only (k2.0, way.loop-k-test.is) in
+      let ln : length out + 1 ≡ h + h + (h + h) = grind (k2.1, ke, way.len.is, known.len-n.ensures.value, na) in
+  let v0 : (j : ℕ) → fn z0 j ≡ pr (fn al) (fn bl) h j = λ j. way.karatsuba-z0.ensures.product j ∙ ap (λ n. pr (fn al) (fn bl) n j) lal in
+  let v1 : (j : ℕ) → fn z1 j ≡ pr (fn sa) (fn sb) h j = λ j. way.karatsuba-z1.ensures.product j ∙ ap (λ n. pr (fn sa) (fn sb) n j) lsa in
+  let v2 : (j : ℕ) → fn z2 j ≡ pr (fn ah) (fn bh) h j = λ j. way.karatsuba-z2.ensures.product j ∙ ap (λ n. pr (fn ah) (fn bh) n j) lah in
+  let wa = mk-halves a al ah h na lal lah vl vh in
+  let wb = mk-halves b bl bh h nb lbl lbh wl wh in
+  let ea = halves-add a al ah sa h lsa wa va in
+  let eb = halves-add b bl bh sb h lsb wb vb in
+  λ k. ap (λ l. get_or l k (pos 0)) way.out-is ∙ elim (same_or_not (ltn k (length out)) 1) [
+      inl l ↦
+        let kl : k < way.loop-k.k = omega only (ltn-1 k (length out) l, k2.1) in
+        k2.2 k kl ∙ part-is-pr a b al ah bl bh sa sb z0 z1 z2 h k wa wb ea eb v0 v1 v2 ∙ ap (λ n. pr (fn a) (fn b) n k) (sym na)
+    | inr nl ↦
+        let kg : length out ≤ k = ltn-0 k (length out) nl in
+        let big2 : length a + length a ≤ k + 1 = omega only (kg, ln, na) in
+        get-past out k kg ∙ sym (pr-past a b (length a) k (omega only (known.requires.same)) big2) ]
+ ]
+
+pub karatsuba-in_bounds-value {𝓁} : karatsuba-in_bounds-value-goal {𝓁}
+karatsuba-in_bounds-value known =
+  grind (pow-pos (length known.args.a.now) known.requires.power, known.deref.ensures.value)
+
+pub poly_multiply-karatsuba-requires-clause-a_small {𝓁} : poly_multiply-karatsuba-requires-clause-a_small-goal {𝓁}
+poly_multiply-karatsuba-requires-clause-a_small known =
+  cb-bounded known.args.a known.requires.a_small
+
+pub poly_multiply-karatsuba-requires-clause-b_small {𝓁} : poly_multiply-karatsuba-requires-clause-b_small-goal {𝓁}
+poly_multiply-karatsuba-requires-clause-b_small known =
+  cb-bounded known.args.b known.requires.b_small
+
+pub poly_multiply-returns-clause-size {𝓁} : poly_multiply-returns-clause-size-goal {𝓁}
+poly_multiply-returns-clause-size known =
+  let z = known.karatsuba.ensures.size in
+  grind (z, known.requires.same)
+
+pub poly_multiply-returns-clause-product {𝓁} : poly_multiply-returns-clause-product-goal {𝓁}
+poly_multiply-returns-clause-product known =
+  let a = known.args.a in
+  let b = known.args.b in
+  λ k kl. known.karatsuba.ensures.product k ∙ sym (coeff-is-pr a b k)

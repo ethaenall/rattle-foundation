@@ -1,0 +1,76 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_or };
+
+// AlgoVeri polymul_karatsuba. `bound` bounds the magnitude of the coefficients; it doubles
+// where the halves are added.
+#[total]
+fn karatsuba(a: &Vec<i64>, b: &Vec<i64>, bound: u64) -> Vec<i64>
+    requires same { length a.now ≡ length b.now }
+    requires power { specs.is_power_of_2 (length a.now) }
+    requires fits { bound * length a.now ≤ 512000000 }
+    requires a_small { specs.bounded a.now bound }
+    requires b_small { specs.bounded b.now bound }
+    ensures size { length result + 1 ≡ 2 * length a.now }
+    ensures product { (k : ℕ) → get_or result k (pos 0) ≡ specs.pr (specs.fn a.now) (specs.fn b.now) (length a.now) k }
+{
+    let n = a.len();
+    let mut out: Vec<i64> = Vec::new();
+    if n <= 1 {
+        out.push(a[0] * b[0]);
+    } else {
+        let h = n / 2;
+        let mut al: Vec<i64> = Vec::new();
+        let mut ah: Vec<i64> = Vec::new();
+        let mut bl: Vec<i64> = Vec::new();
+        let mut bh: Vec<i64> = Vec::new();
+        let mut sa: Vec<i64> = Vec::new();
+        let mut sb: Vec<i64> = Vec::new();
+        let mut i = 0;
+        while i < h {
+            al.push(a[i]);
+            ah.push(a[h + i]);
+            bl.push(b[i]);
+            bh.push(b[h + i]);
+            sa.push(a[i] + a[h + i]);
+            sb.push(b[i] + b[h + i]);
+            i += 1;
+        }
+        let z0 = karatsuba(&al, &bl, bound);
+        let z2 = karatsuba(&ah, &bh, bound);
+        let z1 = karatsuba(&sa, &sb, 2 * bound);
+        let len = 2 * n - 1;
+        let mut k = 0;
+        while k < len {
+            let mut r: i64 = 0;
+            if k < z0.len() {
+                r += z0[k];
+            }
+            if h <= k && k - h < z1.len() {
+                r += z1[k - h] - z0[k - h] - z2[k - h];
+            }
+            if 2 * h <= k && k - 2 * h < z2.len() {
+                r += z2[k - 2 * h];
+            }
+            out.push(r);
+            k += 1;
+        }
+    }
+    out
+}
+
+#[total]
+pub fn poly_multiply(a: Vec<i64>, b: Vec<i64>) -> Vec<i64>
+    requires a_some { 0 < length a }
+    requires b_some { 0 < length b }
+    requires short { length a + length b ≤ 1000 }
+    requires a_power { specs.is_power_of_2 (length a) }
+    requires b_power { specs.is_power_of_2 (length b) }
+    requires same { length a ≡ length b }
+    requires a_small { specs.coeffs_bounded a }
+    requires b_small { specs.coeffs_bounded b }
+    ensures size { length result ≡ length a + length b - 1 }
+    ensures product { (k : ℕ) → k < length result → get_or result k (pos 0) ≡ specs.coeff a b k }
+{
+    karatsuba(&a, &b, 1000000)
+}

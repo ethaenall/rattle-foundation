@@ -1,0 +1,56 @@
+from Rattle.common.specs.Lemmas.Shared use multiple, split
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.trial_division_optimized.specs use is_prime
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub mul-mono : (a b m : ℕ) → a ≤ b → a * m ≤ b * m
+mul-mono zero b m h = grind
+mul-mono (suc a) zero m h = absurd omega
+mul-mono (suc a) (suc b) m h =
+  let ih = mul-mono a b m (omega (h)) in
+  let l : suc a * m ≡ a * m + m = grind in
+  let r : suc b * m ≡ b * m + m = grind in
+  omega (ih, l, r)
+
+-- With no divisor up to the square root there is none below n at all.
+pub no-larger : (n d k : ℕ) → 2 ≤ d → n / d < d → ((j : ℕ) → 1 < j → j < d → n % j ≢ 0) → d ≤ k → k < n
+    → n % k ≢ 0
+no-larger n d k two root none dk kn div0 =
+  let q = n / k in
+  let e : k * q ≡ n = split n k div0 in
+  let cs : (q ≡ 0) ⊎ ((q ≡ 1) ⊎ (1 < q)) = omega in
+  elim cs [
+    inl z ↦ absurd (grind (e, z, kn))
+  | inr rest ↦
+      elim rest [
+        inl one ↦ absurd (grind (e, one, kn))
+      | inr big ↦
+          let small : (q < d) ⊎ (d ≤ q) = omega in
+          elim small [
+            inl lt ↦
+              let swapped-over : q * k ≡ n = grind (e) in
+              none q big lt (ap (λ x. x % q) (sym swapped-over) ∙ grind (multiple k q))
+          | inr ge ↦
+              -- d * d ≤ q * k = n, so d ≤ n / d
+              let a = mul-mono d q d ge in
+              let b = mul-mono d k q dk in
+              let dd : d * d ≤ n = grind (a, b, e) in
+              let m : n ≡ d * (n / d) + n % d = grind in
+              let low : n % d < d = grind (two) in
+              let step = mul-mono (suc (n / d)) d d (grind (root)) in
+              let ex : suc (n / d) * d ≡ d * (n / d) + d = grind in
+              absurd (grind (dd, m, low, step, ex)) ] ] ]

@@ -30,10 +30,19 @@
 //!   in time is not cut.
 //! * A timeout, from the socket's read or write timeout, is passed on as it is (`TimedOut` or `WouldBlock`), and
 //!   nothing is lost: the stream keeps the half record that it has read and the bytes that the socket did not take,
-//!   and goes on when the call is made again. So the server's own timeouts and ticks work on it unchanged.
+//!   and goes on when the call is made again. So the server's own timeouts and ticks work on it unchanged. On
+//!   Windows a write of the socket that timed out is different: the system says that the connection is then in an
+//!   indeterminate state, and bytes of that send can still arrive, so nothing more is written and every call that
+//!   would have to write gives `TimedOut`.
 //! * `write` takes what the connection takes (at most 2^16 bytes at a time) and says how many; the records are
 //!   written before it returns, unless the socket times out first, then they are written by the next call or by
 //!   `flush`.
+//! * The socket's write timeout is the most that one `write` or `flush` waits in all, not for each part that the
+//!   socket takes: a client that reads very slowly is cut at the deadline that `server` sets before each write. So
+//!   the limit is the one of plain HTTP and holds for each piece that the server writes (a whole answer from
+//!   memory, or one piece of a streamed one, as `files` sends a file in pieces of 64 KiB), not for a whole stream:
+//!   a client that takes each piece in time gets a file of any size. A piece that a write accepted and could not
+//!   send in time gets the flush after it, so it may take up to twice the timeout.
 //! * Dropping a stream that was set up says `close_notify` (best effort, with one second to write it), after what is
 //!   still unsent. An answer that stops short (its body failed, or the client did not take it in time) is not ended
 //!   so but with the alert `internal_error` (`Tls::cut`), or, if the client does not take that either, with
@@ -79,6 +88,8 @@ pub const MAX_CHAIN: usize = (1 << 16) - 1;
 const FAREWELL: Duration = Duration::from_secs(1);
 /// How much is read from the socket at once: a record and a bit.
 const READ_SIZE: usize = 16 * 1024 + 512;
+/// How long one read of the handshake waits on Windows (see `handshake_read`).
+const HANDSHAKE_TICK: Duration = Duration::from_millis(100);
 
 /// Why a certificate and a key could not be made into a [`Tls`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -168,7 +179,7 @@ impl Transport for Tls {
 
     fn accept(&self, socket: &Arc<TcpStream>, deadline: Instant) -> io::Result<TlsStream> {
         let connection = ServerConnection::new(Arc::clone(&self.config), Box::new(SystemRandom));
-        let mut stream = TlsStream { socket: Arc::clone(socket), connection, unread: Vec::new(), unsent: Vec::new(), early: Vec::new(), eof: false, http2: false };
+        let mut stream = TlsStream { socket: Arc::clone(socket), connection, unread: Vec::new(), unsent: Vec::new(), early: Vec::new(), eof: false, http2: false, timeout_ends_writing: cfg!(windows), stalled: false };
         // The handshake sets the socket's timeouts to the time left; the socket goes back as it was found.
         let before = (socket.read_timeout().ok().flatten(), socket.write_timeout().ok().flatten());
         let done = stream.handshake(deadline);
@@ -221,6 +232,32 @@ pub struct TlsStream {
     eof: bool,
     /// ALPN chose `h2`.
     http2: bool,
+    /// Whether the system makes a socket unusable when a write on it times out: Windows does.
+    timeout_ends_writing: bool,
+    /// Such a timeout happened: nothing more goes to the socket.
+    stalled: bool,
+}
+
+/// One `write` of the socket.
+fn to_socket(mut socket: &TcpStream, bytes: &[u8]) -> io::Result<usize> {
+    socket.write(bytes)
+}
+
+/// One read of the handshake; the socket's timeout is the time that the handshake has left.
+///
+/// Windows does not end a `recv` that waits when another thread shuts the socket down, which is how `Stopper::stop`
+/// cuts a handshake: a silent client kept a stop waiting until its deadline. There (`in_ticks`) a read waits
+/// `HANDSHAKE_TICK` at most and is then `Interrupted`, so the caller makes it again, with the time that is left then,
+/// and the next one on a socket that was cut fails.
+fn handshake_read(in_ticks: bool, mut socket: &TcpStream, buf: &mut [u8]) -> io::Result<usize> {
+    if !in_ticks || socket.read_timeout()?.is_none_or(|left| left <= HANDSHAKE_TICK) {
+        return socket.read(buf);
+    }
+    socket.set_read_timeout(Some(HANDSHAKE_TICK))?;
+    match socket.read(buf) {
+        Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => Err(ErrorKind::Interrupted.into()),
+        read => read,
+    }
 }
 
 /// The time left until `deadline`, or `TimedOut`.
@@ -235,8 +272,16 @@ fn time_left(deadline: Instant) -> io::Result<Duration> {
 
 impl TlsStream {
     /// Writes what the connection has queued, and what the socket did not take before. With a `deadline`, each
-    /// write waits at most what is left of it. On an error nothing is lost: what was not written stays.
+    /// write waits at most what is left of it. On an error nothing is lost: what was not written stays, except that
+    /// after a timeout that ends the writing nothing is written any more.
     fn send(&mut self, deadline: Option<Instant>) -> io::Result<()> {
+        self.send_with(deadline, &mut to_socket)
+    }
+
+    fn send_with(&mut self, deadline: Option<Instant>, write: &mut impl FnMut(&TcpStream, &[u8]) -> io::Result<usize>) -> io::Result<()> {
+        if self.stalled {
+            return Err(io::Error::new(ErrorKind::TimedOut, "tls: a write timed out, and nothing more can be written"));
+        }
         self.unsent.extend(self.connection.output());
         let mut at = 0;
         let result = loop {
@@ -251,15 +296,58 @@ impl TlsStream {
                     Err(e) => break Err(e),
                 }
             }
-            match (&*self.socket).write(&self.unsent[at..]) {
+            match write(&self.socket, &self.unsent[at..]) {
                 Ok(0) => break Err(ErrorKind::WriteZero.into()),
                 Ok(n) => at += n,
                 Err(e) if e.kind() == ErrorKind::Interrupted => {}
-                Err(e) => break Err(e),
+                Err(e) => {
+                    self.stalled = self.timeout_ends_writing && e.kind() == ErrorKind::TimedOut;
+                    break Err(e);
+                }
             }
         };
         self.unsent.drain(..at);
         result
+    }
+
+    /// `send_with`, with the socket's write timeout as the most that it waits in all: the socket's own timeout
+    /// starts again with each part that the peer makes room for. The timeout is put back when it is done.
+    fn send_within(&mut self, write: &mut impl FnMut(&TcpStream, &[u8]) -> io::Result<usize>) -> io::Result<()> {
+        let timeout = self.socket.write_timeout().ok().flatten();
+        let until = timeout.and_then(|wait| Instant::now().checked_add(wait));
+        let result = self.send_with(until, write);
+        if timeout.is_some() {
+            let _ = self.socket.set_write_timeout(timeout);
+        }
+        result
+    }
+
+    fn write_with(&mut self, data: &[u8], write: &mut impl FnMut(&TcpStream, &[u8]) -> io::Result<usize>) -> io::Result<usize> {
+        if data.is_empty() {
+            return Ok(0);
+        }
+        // What is still unsent is first: a stream that the socket does not drain takes no more.
+        self.send_within(write)?;
+        let mut taken = self.connection.write(data).map_err(|failed| self.failure(failed))?;
+        if taken == 0 {
+            // No room under the write bound, or no data allowed any more.
+            self.send_within(write)?;
+            taken = self.connection.write(data).map_err(|failed| self.failure(failed))?;
+            if taken == 0 {
+                return Err(io::Error::new(ErrorKind::BrokenPipe, "tls: the connection is closed"));
+            }
+        }
+        match self.send_within(write) {
+            // The bytes are accepted and are kept: `flush`, or the next call, writes them.
+            Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {}
+            Err(e) => return Err(e),
+            Ok(()) => {}
+        }
+        Ok(taken)
+    }
+
+    fn flush_with(&mut self, write: &mut impl FnMut(&TcpStream, &[u8]) -> io::Result<usize>) -> io::Result<()> {
+        self.send_within(write)
     }
 
     /// Reads once from the socket into `unread`. With a `deadline`, waits at most what is left of it.
@@ -335,7 +423,7 @@ impl TlsStream {
             } else if self.eof {
                 return Err(io::Error::new(ErrorKind::UnexpectedEof, "tls: the client left during the handshake"));
             } else {
-                self.fill(Some(deadline))?;
+                self.fill_with(Some(deadline), |socket, buf| handshake_read(cfg!(windows), socket, buf))?;
             }
         }
     }
@@ -355,7 +443,7 @@ impl TlsStream {
                 return Err(self.failure(failed));
             }
             // What the connection queued (an answer to a `KeyUpdate`) goes out before we wait for more.
-            self.send(None)?;
+            self.send_within(&mut to_socket)?;
             if !self.unread.is_empty() {
                 self.process()?;
             } else if self.connection.end_of_input().is_ok() {
@@ -408,31 +496,11 @@ impl Wire for TlsStream {
 
 impl Write for TlsStream {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        if data.is_empty() {
-            return Ok(0);
-        }
-        // What is still unsent is first: a stream that the socket does not drain takes no more.
-        self.send(None)?;
-        let mut taken = self.connection.write(data).map_err(|failed| self.failure(failed))?;
-        if taken == 0 {
-            // No room under the write bound, or no data allowed any more.
-            self.send(None)?;
-            taken = self.connection.write(data).map_err(|failed| self.failure(failed))?;
-            if taken == 0 {
-                return Err(io::Error::new(ErrorKind::BrokenPipe, "tls: the connection is closed"));
-            }
-        }
-        match self.send(None) {
-            // The bytes are accepted and are kept: `flush`, or the next call, writes them.
-            Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {}
-            Err(e) => return Err(e),
-            Ok(()) => {}
-        }
-        Ok(taken)
+        self.write_with(data, &mut to_socket)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.send(None)
+        self.flush_with(&mut to_socket)
     }
 }
 

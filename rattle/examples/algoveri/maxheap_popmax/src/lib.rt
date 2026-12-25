@@ -1,0 +1,40 @@
+#![targets("x86_64-linux")]
+
+// AlgoVeri maxheap_popmax: move the last value to the root, sift down.
+pub struct BinaryMaxHeap {
+    pub storage: Vec<u32>,
+    pub len: usize,
+}
+
+#[total]
+pub fn pop_max(heap: &mut BinaryMaxHeap) -> u32
+    requires heap_ok { specs.is_heap heap.old.storage heap.old.len }
+    requires nonempty { 0 < heap.old.len }
+    ensures still { specs.is_heap heap.new.storage heap.new.len }
+    ensures shrunk { heap.new.len + 1 ≡ heap.old.len }
+    ensures maximum { (x : ℕ) → 0 < specs.occurs x heap.old.storage heap.old.len → x ≤ result }
+    ensures removed {
+        (x : ℕ) → specs.occurs x heap.new.storage heap.new.len + specs.one x result ≡ specs.occurs x heap.old.storage heap.old.len
+    }
+{
+    let max = heap.storage[0];
+    let n = heap.len - 1;
+    let last = heap.storage[n];
+    heap.storage[0] = last;
+    heap.len = n;
+    let mut i: usize = 0;
+    let mut done = false;
+    while !done && 2 * i + 1 < heap.len {
+        let mut c = 2 * i + 1;
+        if c + 1 < heap.len && heap.storage[c + 1] > heap.storage[c] {
+            c += 1;
+        }
+        if heap.storage[c] <= heap.storage[i] {
+            done = true;
+        } else {
+            heap.storage.swap(i, c);
+            i = c;
+        }
+    }
+    max
+}

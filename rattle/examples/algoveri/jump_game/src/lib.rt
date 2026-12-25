@@ -1,0 +1,21 @@
+#![targets("x86_64-linux")]
+
+#[total]
+pub fn can_jump(nums: &[u64]) -> bool
+    requires nonempty { 0 < length nums.now }
+    requires short { length nums.now ≤ 10000 }
+    requires small { specs.all_small nums.now }
+    ensures sound { result ≡ true → specs.can_reach nums.now }
+    ensures complete { specs.can_reach nums.now → result ≡ true }
+{
+    let mut reach: u64 = 0;
+    let mut i = 0;
+    while i < nums.len() && i as u64 <= reach {
+        let far = i as u64 + nums[i];
+        if far > reach {
+            reach = far;
+        }
+        i += 1;
+    }
+    i == nums.len()
+}

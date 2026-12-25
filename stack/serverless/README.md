@@ -26,6 +26,8 @@ Each event is written as an HTTP/1.1 request, answered by `server::handle` in me
 | A request id that could change the runtime URL gets nothing posted | The id is part of the path we post to |
 | A bad event is posted to the invocation's `error` path, and the loop goes on | One bad event never stops the function |
 
+**On Google Cloud a server can take events without an adapter.** A Cloud Run service is a program that answers HTTP on `PORT`, and events (Pub/Sub, Eventarc) arrive as `POST` requests. Deploy the server with [`deploy`](../deploy/README.md) and no minimum of instances. On 2026-12-25 [`deploy/live/gcp-functions.sh`](../deploy/live/gcp-functions.sh) did this on Google Cloud: a Pub/Sub message was pushed to a private service with no minimum of instances, which answered 204. This is a Cloud Run service that takes events. Google's **Cloud Run functions**, where you hand over source code in one of the languages that Google builds, is another product, and Rust is not one of them.
+
 Cloudflare Workers run wasm, not a native binary. A stack app can run there once the wasm build in [`ui-web`](../ui-web/README.md) can host it.
 
 ```sh

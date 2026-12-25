@@ -8,11 +8,14 @@ use std::io::{self, ErrorKind};
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::sync::Mutex;
 
-/// What each path held when it was first read (`None` if it wasn't there), as two 64-bit hashes and the length.
-static READ: Mutex<BTreeMap<String, Option<(u64, u64, usize)>>> = Mutex::new(BTreeMap::new());
+// Both start as `None`: the reference front end, which builds the first compiler, can't compute an empty map or
+// `Vec` for a static.
 
-/// A path that two reads saw differently.
-static CHANGED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// What each path held when it was first read (`None` if it wasn't there), as two 64-bit hashes and the length.
+static READ: Mutex<Option<BTreeMap<String, Option<(u64, u64, usize)>>>> = Mutex::new(None);
+
+/// The paths that two reads saw differently.
+static CHANGED: Mutex<Option<Vec<String>>> = Mutex::new(None);
 
 /// Which of the character devices `/dev/null` is.
 const NULL_DEVICE: u64 = 0x103;
@@ -55,6 +58,8 @@ fn note(path: &str, outcome: &io::Result<Vec<u8>>) {
         Err(_) => return,
     };
     let (mut all, mut changed) = (READ.lock(), CHANGED.lock());
+    let all = all.get_or_insert_with(|| BTreeMap::new());
+    let changed = changed.get_or_insert_with(|| Vec::new());
     match all.get(path) {
         Some(earlier) if *earlier != seen => changed.push(String::from(path)),
         Some(_) => {}
@@ -69,8 +74,12 @@ fn note(path: &str, outcome: &io::Result<Vec<u8>>) {
 #[unconfined]
 pub fn forget(path: &str) {
     let (mut all, mut changed) = (READ.lock(), CHANGED.lock());
-    all.remove(path);
-    changed.retain(|it| it.as_str() != path);
+    if let Some(all) = &mut *all {
+        all.remove(path);
+    }
+    if let Some(changed) = &mut *changed {
+        changed.retain(|it| it.as_str() != path);
+    }
 }
 
 /// What is another now than when it was read, or what two reads saw differently: the start of a message that goes
@@ -83,9 +92,14 @@ pub fn forget(path: &str) {
 #[unconfined]
 pub fn edited() -> Option<String> {
     let (all, changed) = (READ.lock(), CHANGED.lock());
-    if let Some(path) = changed.first() {
-        return Some(path.clone());
+    if let Some(changed) = &*changed {
+        if let Some(path) = changed.first() {
+            return Some(path.clone());
+        }
     }
+    let Some(all) = &*all else {
+        return None;
+    };
     for (path, seen) in all.iter() {
         if is_stream(path.as_str()) {
             if seen.is_none() || !is_descriptor(path.as_str()) {

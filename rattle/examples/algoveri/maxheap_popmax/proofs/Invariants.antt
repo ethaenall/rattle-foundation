@@ -1,0 +1,34 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.maxheap_popmax.crate.given use pop_max-given
+from Rattle.maxheap_popmax.specs use occurs, one
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub pop_max {𝓁} : pop_max-given {𝓁, _}
+pop_max = record {
+  loop-done = λ now. (now.heap.old.len + 1 ≡ now.args.heap.old.len) × (length now.heap.old.storage ≡ length now.args.heap.old.storage)
+    × (now.heap.old.len < length now.heap.old.storage) × (now.args.heap.old.len ≤ 1023)
+    × (now.max ≡ get_or now.args.heap.old.storage 0 0)
+    × ((x : ℕ) → occurs x now.heap.old.storage now.heap.old.len + one x now.max ≡ occurs x now.args.heap.old.storage now.args.heap.old.len)
+    × ((now.i ≡ 0) ⊎ (now.i < now.heap.old.len))
+    × ((j : ℕ) → 1 ≤ j → j < now.heap.old.len → (j - 1) / 2 ≢ now.i
+         → get_or now.heap.old.storage j 0 ≤ get_or now.heap.old.storage ((j - 1) / 2) 0)
+    × ((j : ℕ) → 1 ≤ j → j < now.heap.old.len → (j - 1) / 2 ≡ now.i → 1 ≤ now.i
+         → get_or now.heap.old.storage j 0 ≤ get_or now.heap.old.storage ((now.i - 1) / 2) 0)
+    × (now.done ≡ true → (j : ℕ) → 1 ≤ j → j < now.heap.old.len → (j - 1) / 2 ≡ now.i
+         → get_or now.heap.old.storage j 0 ≤ get_or now.heap.old.storage now.i 0);
+  loop-done-measure = λ now. cond now.done 0 (now.heap.len + 1 - now.i);
+}

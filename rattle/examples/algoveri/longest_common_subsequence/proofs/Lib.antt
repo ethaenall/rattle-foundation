@@ -1,0 +1,136 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Defs
+pub mod Lemmas
+from Rattle.longest_common_subsequence.crate.proofs.Lemmas use small, zero-row, zero-col, row-push, pushed-old, pushed-new, read
+from Rattle.longest_common_subsequence.crate.proofs.Defs use Row
+from Rattle.longest_common_subsequence.specs use lcs_spec
+from native.List use length-append
+from Rattle.longest_common_subsequence.crate.needs use solve_longest_common_subsequence-loop-k-preserved-goal, solve_longest_common_subsequence-overflow_add-value-goal, solve_longest_common_subsequence-loop-j-preserved-goal, solve_longest_common_subsequence-returns-clause-spec-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub solve_longest_common_subsequence-loop-k-preserved {𝓁} : solve_longest_common_subsequence-loop-k-preserved-goal {𝓁}
+solve_longest_common_subsequence-loop-k-preserved known =
+  let inv = known.loop-k.invariant in
+  let prev = known.loop-k.prev in
+  let k = known.loop-k.k in
+  let new : known.borrow-push.new ≡ prev ++ [ 0 ] = known.push.ensures.value in
+  let len : length (prev ++ [ 0 ]) ≡ length prev + 1 = length-append prev [ 0 ] in
+  let kn : known.k.result ≡ k + 1 = known.k.is in
+  ( grind (kn, known.loop-k-test.is)
+  , grind (new, len, inv.1, kn)
+  , (λ x lt.
+      let cs : (x < k) ⊎ (x ≡ k) = grind (lt, kn) in
+      ap (λ l. get_or l x 0) new ∙ elim cs [
+        inl old ↦ pushed-old prev 0 x (grind (old, inv.1)) ∙ inv.2 x old
+      | inr here ↦ pushed-new prev 0 x (grind (here, inv.1)) ]) )
+
+pub solve_longest_common_subsequence-overflow_add-value {𝓁} : solve_longest_common_subsequence-overflow_add-value-goal {𝓁}
+solve_longest_common_subsequence-overflow_add-value known =
+  let prev = known.loop-i.prev in
+  let j = known.loop-j.j in
+  let i = known.loop-i.i in
+  let v = known.element-value.value in
+  let same : known.deref.result.now ≡ prev = grind (known.deref.ensures.value) in
+  let got = read known.deref.result.now prev j v same known.element-value.is in
+  let row = known.loop-i.invariant.1 in
+  let lt : j < known.len-n.result + 1 = grind (known.loop-j-test.is) in
+  let e : v ≡ lcs_spec known.args.s.now known.args.t.now i j = sym got ∙ row.1 j lt in
+  let s = small known.args.s.now known.args.t.now i j in
+  grind (e, s, known.loop-i-test.is, known.len.ensures.value, known.requires.short_s)
+
+pub solve_longest_common_subsequence-loop-j-preserved {𝓁} : solve_longest_common_subsequence-loop-j-preserved-goal {𝓁}
+solve_longest_common_subsequence-loop-j-preserved known =
+  let inv = known.loop-j.invariant in
+  let s = known.args.s.now in
+  let t = known.args.t.now in
+  let i = known.loop-i.i in
+  let j = known.loop-j.j in
+  let n = known.len-n.result in
+  let prev = known.loop-i.prev in
+  let cur = known.loop-j.cur in
+  let row = known.loop-i.invariant.1 in
+  let lti : i < length s = grind (known.loop-i-test.is, known.len.ensures.value) in
+  let ltj : j < length t = grind (known.loop-j-test.is, known.len-n.ensures.value) in
+  let cs : get_or s i 0 ≡ known.element-s.value =
+    cc (get_elem?-eq-get_or s 0 {n = i} lti, known.element-s.is) in
+  let ct : get_or t j 0 ≡ known.element-t.value =
+    cc (get_elem?-eq-get_or t 0 {n = j} ltj, known.element-t.is) in
+  let diag : get_or prev j 0 ≡ lcs_spec s t i j = row.1 j (grind (known.loop-j-test.is)) in
+  let up : get_or prev (j + 1) 0 ≡ lcs_spec s t i (j + 1) = row.1 (j + 1) (grind (known.loop-j-test.is)) in
+  let left : get_or cur j 0 ≡ lcs_spec s t (i + 1) j = inv.1.1 j (grind) in
+  let u : lcs_spec s t (suc i) (suc j)
+        ≡ cond (eqb (get_or s i 0) (get_or t j 0)) (1 + lcs_spec s t i j)
+            (max (lcs_spec s t i (suc j)) (lcs_spec s t (suc i) j)) = refl in
+  let value : known.if-s-t.value ≡ lcs_spec s t (suc i) (suc j) =
+    elim known.if-s-t.branch [
+      inl way ↦
+        let same : way.deref.result.now ≡ prev = grind (way.deref.ensures.value) in
+        let got = read way.deref.result.now prev j way.element-value.value same way.element-value.is in
+        grind (way.value-is, way.value.is, got, diag, u, cs, ct, way.if-s-t.is)
+    | inr way ↦
+        let sameP : way.deref-else-s-t.result.now ≡ prev = grind (way.deref-else-s-t.ensures.value) in
+        let sameC : way.deref-else-s-t-2.result.now ≡ cur = grind (way.deref-else-s-t-2.ensures.value) in
+        let a = read way.deref-else-s-t.result.now prev (j + 1) way.element-value.value sameP way.element-value.is in
+        let b = read way.deref-else-s-t-2.result.now cur j way.element-value-2.value sameC way.element-value-2.is in
+        let av : way.element-value.value ≡ lcs_spec s t i (suc j) =
+          sym a ∙ up ∙ ap (λ x. lcs_spec s t i x) {x = j + 1} {y = suc j} (grind) in
+        let bv : way.element-value-2.value ≡ lcs_spec s t (suc i) j =
+          sym b ∙ left ∙ ap (λ x. lcs_spec s t x j) {x = i + 1} {y = suc i} (grind) in
+        let m : way.if-deref-deref.value ≡ max (lcs_spec s t i (suc j)) (lcs_spec s t (suc i) j) =
+          elim way.if-deref-deref.branch [
+            inl w ↦
+              let sm : w.deref-value.result.now ≡ prev = grind (w.deref-value.ensures.value) in
+              let g = read w.deref-value.result.now prev (j + 1) w.element-value-3.value sm w.element-value-3.is in
+              grind (w.value-is, g, up, av, bv, w.if-deref-deref.is, a)
+          | inr w ↦
+              let sm : w.deref-value-else-deref-deref.result.now ≡ cur =
+                grind (w.deref-value-else-deref-deref.ensures.value) in
+              let g = read w.deref-value-else-deref-deref.result.now cur j w.element-value-3.value sm
+                        w.element-value-3.is in
+              grind (w.value-is, g, b, av, bv, w.if-deref-deref.is) ] in
+        let ne : eqb (get_or s i 0) (get_or t j 0) ≡ false = grind (cs, ct, way.if-s-t.is) in
+        let un : lcs_spec s t (suc i) (suc j) ≡ max (lcs_spec s t i (suc j)) (lcs_spec s t (suc i) j) =
+          u ∙ ap (λ c. cond c (1 + lcs_spec s t i j) (max (lcs_spec s t i (suc j)) (lcs_spec s t (suc i) j))) ne in
+        way.value-is ∙ m ∙ sym un ] in
+  let jn : known.j.result ≡ j + 1 = known.j.is in
+  let at : j + 1 ≡ j + 1 = refl in
+  let here : known.if-s-t.value ≡ lcs_spec s t (i + 1) (j + 1) =
+    let a : suc i ≡ i + 1 = grind in
+    let b : suc j ≡ j + 1 = grind in
+    value ∙ ap (λ x. lcs_spec s t x (suc j)) a ∙ ap (λ x. lcs_spec s t (i + 1) x) b in
+  let pushed = row-push s t (i + 1) (j + 1) known.if-s-t.value cur known.borrow-push-3.new inv.1 here
+                 known.push-3.ensures.value in
+  ( grind (jn, known.loop-j-test.is)
+  , subst (λ l. Row s t (i + 1) l known.borrow-push-3.new) (sym (ap (λ x. x + 1) jn)) pushed )
+
+pub solve_longest_common_subsequence-returns-clause-spec {𝓁} : solve_longest_common_subsequence-returns-clause-spec-goal {𝓁}
+solve_longest_common_subsequence-returns-clause-spec known =
+  let s = known.args.s.now in
+  let t = known.args.t.now in
+  let i = known.loop-i.i in
+  let n = known.len-n.result in
+  let prev = known.loop-i.prev in
+  let same : known.deref-2.result.now ≡ prev = grind (known.deref-2.ensures.value) in
+  let got = read known.deref-2.result.now prev n known.element-value.value same known.element-value.is in
+  let row = known.loop-i.invariant.1 in
+  let iend : i ≡ length s =
+    grind (known.loop-i.invariant.0, known.loop-i-test.is, known.len.ensures.value) in
+  let nt : n ≡ length t = known.len-n.ensures.value in
+  sym got ∙ row.1 n (grind) ∙ ap (λ x. lcs_spec s t x n) iend ∙ ap (λ x. lcs_spec s t (length s) x) nt

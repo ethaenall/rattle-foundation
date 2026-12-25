@@ -1,0 +1,235 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.llrbt_insert.specs use
+    Tree, black_height, empty, fix1, fix2, fix3, fixup, flip, is_bst, is_llrbt, is_node, left, lift, meet, mem, node, red, red_props, right, rot_left, rot_right, size, toggle, val, insert_post
+from Rattle.llrbt_common.specs.Lemmas.Tree use
+    split, not-red, meet-nz, lift-back, same-fixup, bst-fixup
+from Rattle.llrbt_common.specs.Lemmas.Fix use
+    fix1-black-right, fix1-red-left, fix1-rotates, fix2-noop, fix2-rotates, fix3-black-right, fix3-flips, fixup-is, fixup-noop, fixup-node, Flipsafe, bh-fixup-nz, bh-fixup, safe-black-right, bst-left, bst-right
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff, ltb-eq-false_iff, ltb-eq-true_iff
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+abbrev pub Colors : Bool → Tree → Tree → Type 0
+Colors c l u = red_props (fixup u) × (c ≡ false → red (fixup u) ≡ true → red (left (fixup u)) ≡ false)
+  × ((c ≡ true → red l ≡ false) → Flipsafe u)
+
+-- the fixups leave u alone, and u is already right
+pub keep : (c : Bool) (l u : Tree) → red (right u) ≡ false → (red (left u) ≡ true → red (left (left u)) ≡ false)
+    → red_props u → (c ≡ false → red u ≡ true → red (left u) ≡ false) → Colors c l u
+keep c l u a b sp col =
+  let e : fixup u ≡ u = fixup-noop u a b in
+  ( subst red_props (sym e) sp
+  , (λ q z. ap (λ t. red (left t)) e ∙ col q (sym (ap red e) ∙ z))
+  , (λ s. safe-black-right u (ap fix2 (fix1-black-right u a) ∙ fix2-noop u b) a) )
+
+pub two-reds-left : (x : ℕ) (c : Bool) (l l' r : Tree) → red_props (node x c l r) → red_props l'
+    → (red l ≡ false → red l' ≡ true → red (left l') ≡ false) → red l' ≡ true → red (left l') ≡ true
+    → Colors c l (node x c l' r)
+two-reds-left x c l empty r sp sl col a b = absurd (cc a)
+two-reds-left x c l (node y cy empty b) r sp sl col a u = absurd (cc u)
+two-reds-left x c l (node y cy (node z cz p q) b) r sp sl col a under =
+  let l' = node y cy (node z cz p q) b in
+  let u = node x c l' r in
+  let v1 : fix1 u ≡ u = fix1-black-right u sp.2 in
+  let v2 : fix2 u ≡ rot_right u = fix2-rotates u a under in
+  let w = node y c (node z cz p q) (node x true b r) in
+  let v3 : fix3 w ≡ flip w = fix3-flips w under refl in
+  let out = node y (not c) (node z (not cz) p q) (node x false b r) in
+  let e : fixup u ≡ out = fixup-is u u w v1 v2 out v3 in
+  let zred : red (node z (not cz) p q) ≡ false = ap not under in
+  let brb : red b ≡ false = sl.2 in
+  let spz = sl.0 in
+  let out-ok : red_props out =
+    ( (spz.0, spz.1, spz.2, spz.3)
+    , (sl.1, sp.1, sp.2, (λ t. absurd (not-red (red b) brb t)))
+    , refl
+    , (λ t. absurd (not-red (red (node z (not cz) p q)) zred t)) ) in
+  ( subst red_props (sym e) out-ok
+  , (λ t s. ap (λ k. red (left k)) e ∙ zred)
+  , (λ safe f g h.
+      let cred : c ≡ true = sym (ap (λ k. red (fix2 k)) v1 ∙ ap red v2) ∙ h in
+      not-red (red (left l')) (col (safe cred) a) under) )
+
+pub colors-left : (x : ℕ) (c : Bool) (l l' r : Tree) → red_props (node x c l r) → red_props l'
+    → (red l ≡ false → red l' ≡ true → red (left l') ≡ false) → Colors c l (node x c l' r)
+colors-left x c l l' r sp sl col = elim (split (red l')) [
+    inr black ↦
+      keep c l (node x c l' r) sp.2 (λ z. absurd (not-red (red l') black z))
+        (sl, sp.1, sp.2, (λ z. absurd (not-red (red l') black z)))
+        (λ q z. absurd (not-red c q z))
+  | inl isred ↦ elim (split (red (left l'))) [
+        inr under ↦
+          keep c l (node x c l' r) sp.2 (λ z. under) (sl, sp.1, sp.2, (λ z. under)) (λ q z. absurd (not-red c q z))
+      | inl under ↦ two-reds-left x c l l' r sp sl col isred under ] ]
+
+pub rotated-right : (x : ℕ) (c : Bool) (l r r' : Tree) → red_props (node x c l r) → red_props r'
+    → (red r' ≡ true → red (left r') ≡ false) → red r' ≡ true → red l ≡ false → Colors c l (node x c l r')
+rotated-right x c l r empty sp sr col a lb = absurd (cc a)
+rotated-right x c l r (node y cy p q) sp sr col a lb =
+  let u = node x c l (node y cy p q) in
+  let w = node y c (node x true l p) q in
+  let v1 : fix1 u ≡ w = fix1-rotates u a lb in
+  let v2 : fix2 w ≡ w = fix2-noop w (λ t. lb) in
+  let qb : red q ≡ false = sr.2 in
+  let v3 : fix3 w ≡ w = fix3-black-right w qb in
+  let e : fixup u ≡ w = fixup-is u w w v1 v2 w v3 in
+  let under : red p ≡ false = col a in
+  let out-ok : red_props w =
+    ( (sp.0, sr.0, under, (λ t. absurd (not-red (red l) lb t))), sr.1, qb, (λ t. lb) ) in
+  ( subst red_props (sym e) out-ok
+  , (λ t s. absurd (not-red c t (sym (ap red e) ∙ s)))
+  , (λ safe f g h.
+      let back : fix2 (fix1 u) ≡ w = ap fix2 v1 ∙ v2 in
+      not-red (red q) qb (sym (ap (λ k. red (right k)) back) ∙ g)) )
+
+pub flipped-right : (x : ℕ) (c : Bool) (l r r' : Tree) → red_props (node x c l r) → red_props r'
+    → (red r' ≡ true → red (left r') ≡ false) → red r' ≡ true → red l ≡ true → Colors c l (node x c l r')
+flipped-right x c empty r r' sp sr col a lr = absurd (cc lr)
+flipped-right x c (node y cy p q) r empty sp sr col a lr = absurd (cc a)
+flipped-right x c (node y cy p q) r (node z cz s t) sp sr col a lr =
+  let l = node y cy p q in
+  let r' = node z cz s t in
+  let u = node x c l r' in
+  let v1 : fix1 u ≡ u = fix1-red-left u lr in
+  let under : red p ≡ false = sp.3 lr in
+  let v2 : fix2 u ≡ u = fix2-noop u (λ k. under) in
+  let v3 : fix3 u ≡ flip u = fix3-flips u lr a in
+  let out = node x (not c) (node y (not cy) p q) (node z (not cz) s t) in
+  let e : fixup u ≡ out = fixup-is u u u v1 v2 out v3 in
+  let yb : not cy ≡ false = ap not lr in
+  let zb : not cz ≡ false = ap not a in
+  let spl = sp.0 in
+  let out-ok : red_props out =
+    ( (spl.0, spl.1, spl.2, spl.3), (sr.0, sr.1, sr.2, sr.3), zb, (λ k. absurd (not-red (not cy) yb k)) ) in
+  ( subst red_props (sym e) out-ok
+  , (λ k m. ap (λ n. red (left n)) e ∙ yb)
+  , (λ safe f g h.
+      let back : fix2 (fix1 u) ≡ u = ap fix2 v1 ∙ v2 in
+      let cred : c ≡ true = sym (ap red back) ∙ h in
+      not-red (red l) (safe cred) lr) )
+
+pub colors-right : (x : ℕ) (c : Bool) (l r r' : Tree) → red_props (node x c l r) → red_props r'
+    → (red r' ≡ true → red (left r') ≡ false) → Colors c l (node x c l r')
+colors-right x c l r r' sp sr col = elim (split (red r')) [
+    inr black ↦
+      keep c l (node x c l r') black sp.3
+        (sp.0, sr, black, sp.3)
+        (λ q z. absurd (not-red c q z))
+  | inl isred ↦ elim (split (red l)) [
+        inr lblack ↦ rotated-right x c l r r' sp sr col isred lblack
+      | inl lred ↦ flipped-right x c l r r' sp sr col isred lred ] ]
+
+-- one step of the insertion, from the result for a child
+pub step-left : (x v : ℕ) (c : Bool) (l r l' : Tree) → is_llrbt (node x c l r) → v < x → insert_post l v l'
+    → insert_post (node x c l r) v (fixup (node x c l' r))
+step-left x v c l r l' h lt p =
+  let u = node x c l' r in
+  let sp = h.2 in
+  let nz : black_height (node x c l r) ≡ 0 → ⊥ = h.1 in
+  let inner : meet (black_height l) (black_height r) ≡ 0 → ⊥ = lift-back c (meet (black_height l) (black_height r)) nz in
+  let lk : black_height l' ≡ black_height l = p.4 (sp.3) in
+  let same : black_height u ≡ black_height (node x c l r) = ap (λ z. lift c (meet z (black_height r))) lk in
+  let cols = colors-left x c l l' r sp p.5 p.6 in
+  let bu : is_bst u = bst-left x c c l l' r h.0 p.1
+        (λ y m. elim ((p.2 y).0 m) [ inl old ↦ h.0.0.0 y old | inr q ↦ omega only (q, lt) ]) in
+  ( fixup-node x c l' r
+  , bst-fixup u bu
+  , (λ y.
+      let f = same-fixup u y in
+      ( (λ m. elim (f.0 m) [
+            inl m1 ↦ elim m1 [
+                inl a ↦ elim ((p.2 y).0 a) [ inl old ↦ inl (inl (inl old)) | inr q ↦ inr q ]
+              | inr b ↦ inl (inl (inr b)) ]
+          | inr e ↦ inl (inr e) ])
+      , (λ m. f.1 (elim m [
+            inl old ↦ elim old [
+                inl m1 ↦ elim m1 [ inl a ↦ inl (inl ((p.2 y).1 (inl a))) | inr b ↦ inl (inr b) ]
+              | inr e ↦ inr e ]
+          | inr q ↦ inl (inl ((p.2 y).1 (inr q))) ])) ))
+  , bh-fixup-nz u (λ z. nz (sym same ∙ z))
+  , (λ sane. bh-fixup u (cols.2 sane) ∙ same)
+  , cols.0
+  , cols.1 )
+
+pub step-right : (x v : ℕ) (c : Bool) (l r r' : Tree) → is_llrbt (node x c l r) → x < v → insert_post r v r'
+    → insert_post (node x c l r) v (fixup (node x c l r'))
+step-right x v c l r r' h lt p =
+  let u = node x c l r' in
+  let sp = h.2 in
+  let nz : black_height (node x c l r) ≡ 0 → ⊥ = h.1 in
+  let rk : black_height r' ≡ black_height r = p.4 (λ z. absurd (not-red (red r) sp.2 z)) in
+  let same : black_height u ≡ black_height (node x c l r) = ap (λ z. lift c (meet (black_height l) z)) rk in
+  let cols = colors-right x c l r r' sp p.5 (p.6 sp.2) in
+  let bu : is_bst u = bst-right x c c l r r' h.0 p.1
+        (λ y m. elim ((p.2 y).0 m) [ inl old ↦ h.0.1.0 y old | inr q ↦ omega only (q, lt) ]) in
+  ( fixup-node x c l r'
+  , bst-fixup u bu
+  , (λ y.
+      let f = same-fixup u y in
+      ( (λ m. elim (f.0 m) [
+            inl m1 ↦ elim m1 [
+                inl a ↦ inl (inl (inl a))
+              | inr b ↦ elim ((p.2 y).0 b) [ inl old ↦ inl (inl (inr old)) | inr q ↦ inr q ] ]
+          | inr e ↦ inl (inr e) ])
+      , (λ m. f.1 (elim m [
+            inl old ↦ elim old [
+                inl m1 ↦ elim m1 [ inl a ↦ inl (inl a) | inr b ↦ inl (inr ((p.2 y).1 (inl b))) ]
+              | inr e ↦ inr e ]
+          | inr q ↦ inl (inr ((p.2 y).1 (inr q))) ])) ))
+  , bh-fixup-nz u (λ z. nz (sym same ∙ z))
+  , (λ sane. bh-fixup u (cols.2 sane) ∙ same)
+  , cols.0
+  , cols.1 )
+
+pub step-here : (x v : ℕ) (c : Bool) (l r : Tree) → is_llrbt (node x c l r) → v ≡ x
+    → insert_post (node x c l r) v (fixup (node x c l r))
+step-here x v c l r h q =
+  let u = node x c l r in
+  let sp = h.2 in
+  let e : fixup u ≡ u = fixup-noop u sp.2 sp.3 in
+  let here : insert_post u v u =
+    ( tt, h.0
+    , (λ y. ((λ m. inl m), (λ m. elim m [ inl a ↦ a | inr z ↦ inr (z ∙ q) ])))
+    , h.1
+    , (λ s. refl)
+    , sp
+    , (λ a b. absurd (not-red c a b)) ) in
+  subst (λ t. insert_post u v t) (sym e) here
+
+pub step-empty : (v : ℕ) → insert_post empty v (node v true empty empty)
+step-empty v =
+  ( tt
+  , (((λ x m. absurd m), tt), ((λ x m. absurd m), tt))
+  , (λ y.
+      ( (λ m. elim m [ inl m1 ↦ elim m1 [ inl a ↦ absurd a | inr b ↦ absurd b ] | inr e ↦ inr e ])
+      , (λ m. elim m [ inl a ↦ absurd a | inr e ↦ inr e ]) ))
+  , (λ z. absurd (omega (z)))
+  , (λ s. refl)
+  , (tt, tt, refl, (λ z. absurd (cc z)))
+  , (λ a b. refl) )
+
+pub left-llrbt : (x : ℕ) (c : Bool) (l r : Tree) → is_llrbt (node x c l r) → is_llrbt l
+left-llrbt x c l r h =
+  let inner = lift-back c (meet (black_height l) (black_height r)) h.1 in
+  let m = meet-nz (black_height l) (black_height r) inner in
+  (h.0.0.1, m.1, h.2.0)
+
+pub right-llrbt : (x : ℕ) (c : Bool) (l r : Tree) → is_llrbt (node x c l r) → is_llrbt r
+right-llrbt x c l r h =
+  let inner = lift-back c (meet (black_height l) (black_height r)) h.1 in
+  let m = meet-nz (black_height l) (black_height r) inner in
+  (h.0.1.1, (λ z. m.1 (m.0 ∙ z)), h.2.1)

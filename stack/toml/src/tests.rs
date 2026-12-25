@@ -524,6 +524,20 @@ fn the_specifications_invalid_examples_are_refused() {
 }
 
 #[test]
+fn a_key_is_found_again_in_a_table_of_any_size() {
+    // Around the size at which a table starts its index of keys.
+    for n in [15, 16, 17, 18, 40] {
+        let text: String = (0..n).map(|i| format!("k{i} = {i}
+")).collect();
+        assert_eq!(ok(&text).entries().len(), n);
+        for i in 0..n {
+            bad_why(&format!("{text}k{i} = 1"), "redefining a key");
+            assert!(parse(&format!("{text}[k{i}]")).is_err(), "[k{i}] after {n} keys");
+        }
+    }
+}
+
+#[test]
 fn limits_are_enforced() {
     // Input size.
     let big = "#".repeat(MAX_SIZE + 1);

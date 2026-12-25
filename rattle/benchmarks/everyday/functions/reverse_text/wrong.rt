@@ -1,0 +1,17 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+ghost { from std.List use reverse };
+ghost { from Rattle.core.specs.Text.Characters use characters_of };
+
+/// Wrong on purpose: it turns the bytes round and not the characters, which is the same only for ASCII text.
+#[total]
+pub fn reverse_text(text: &str) -> String
+    ensures { characters_of result ≡ reverse (characters_of text.now) }
+{
+    let mut reversed = String::new();
+    for byte in text.bytes().rev() {
+        reversed.push(byte as char);
+    }
+    reversed
+}

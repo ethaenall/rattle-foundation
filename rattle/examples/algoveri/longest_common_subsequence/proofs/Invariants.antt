@@ -1,0 +1,28 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.longest_common_subsequence.crate.given use solve_longest_common_subsequence-given
+from Rattle.longest_common_subsequence.crate.proofs.Defs use Row
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub solve_longest_common_subsequence {𝓁} : solve_longest_common_subsequence-given {𝓁, _}
+solve_longest_common_subsequence = record {
+  loop-k = λ now. (now.k ≤ now.n + 1) × (length now.prev ≡ now.k) × ((x : ℕ) → x < now.k → get_or now.prev x 0 ≡ 0);
+  loop-k-measure = λ now. now.n + 1 - now.k;
+  loop-i = λ now. (now.i ≤ length now.s.now) × Row now.s.now now.t.now now.i (now.n + 1) now.prev;
+  loop-i-measure = λ now. length now.s - now.i;
+  loop-j = λ now. (now.j ≤ now.n) × Row now.s.now now.t.now (now.i + 1) (now.j + 1) now.cur;
+  loop-j-measure = λ now. now.n - now.j;
+}

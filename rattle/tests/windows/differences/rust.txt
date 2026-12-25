@@ -129,3 +129,7 @@ recv_timeout Err(Timeout)
 recv_timeout: in time
 main is called Some("main")
 a thread with a stack of 1 byte: 5
+# calls of Windows that fail
+the attributes of a missing file: Some(NotFound), Some(2)
+connect where nobody listens: Some(ConnectionRefused), Some(10061)
+close a socket twice: Some(Uncategorized), Some(10038)

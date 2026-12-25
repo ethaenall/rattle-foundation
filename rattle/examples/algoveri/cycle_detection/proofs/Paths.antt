@@ -1,0 +1,243 @@
+from Rattle.cycle_detection.specs use is_path, has_edge, is_cycle, graph_has_cycle, Walk, well_formed
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not, at_end, at_drop, is_nil
+from native.List use length-eq-zero_iff, length-append, length-take, take-nil
+
+-- ── lists and paths
+
+pub nonempty : {A : Type 0} (l : List A) → l ≢ [] → 0 < length l
+nonempty [] h = absurd (h refl)
+nonempty (x ∷ l) h = grind
+
+pub path-tail : (g : List (List ℕ)) (a : ℕ) (rest : List ℕ) → rest ≢ [] → is_path g (a ∷ rest) → is_path g rest
+path-tail g a rest ne ip = (ne, λ i x y hx hy. ip.1 (i + 1) x y (grind (hx)) (grind (hy)))
+
+pub cons-ne : (a : ℕ) (l : List ℕ) → a ∷ l ≢ []
+cons-ne a l h = cc
+
+pub path-cons-step : (g : List (List ℕ)) (a b : ℕ) (rest : List ℕ) → has_edge g a b → is_path g (b ∷ rest)
+    → (i x y : ℕ) → get_elem? (a ∷ b ∷ rest) i ≡ Some x → get_elem? (a ∷ b ∷ rest) (i + 1) ≡ Some y → has_edge g x y
+path-cons-step g a b rest e ip zero x y hx hy =
+  let ex : x ≡ a = grind (hx) in
+  let ey : y ≡ b = grind (hy) in
+  rw (ex, ey) e
+path-cons-step g a b rest e ip (suc i) x y hx hy = ip.1 i x y (grind (hx)) (grind (hy))
+
+pub path-cons : (g : List (List ℕ)) (a b : ℕ) (rest : List ℕ) → has_edge g a b → is_path g (b ∷ rest)
+    → is_path g (a ∷ b ∷ rest)
+path-cons g a b rest e ip = (cons-ne a (b ∷ rest), path-cons-step g a b rest e ip)
+
+pub path-take : (g : List (List ℕ)) (p : List ℕ) (m : ℕ) → is_path g p → 0 < m → is_path g (take m p)
+path-take g p m ip hm =
+  ( (λ h. grind (length-take m p, nonempty p ip.0, ap length h))
+  , (λ i x y hx hy.
+      let lb = at_bound (take m p) (i + 1) hy in
+      let lt : i + 1 < m = grind (lb, length-take m p) in
+      ip.1 i x y (grind (at_take p m i omega, hx)) (grind (at_take p m (i + 1) lt, hy))) )
+
+pub path-append : (g : List (List ℕ)) (q r : List ℕ) (a b : ℕ) → is_path g q → is_path g r
+    → get_elem? q (length q - 1) ≡ Some a → get_elem? r 0 ≡ Some b → has_edge g a b → is_path g (q ++ r)
+path-append g q r a b pq pr ha hb e =
+  ( (λ h. grind (length-append q r, nonempty q pq.0, ap length h))
+  , (λ i x y hx hy.
+      let cs : (i + 1 < length q) ⊎ ((i + 1 ≡ length q) ⊎ (length q ≤ i)) = omega in
+      elim cs [
+        inl lo ↦ pq.1 i x y (grind (at_front q r i omega, hx)) (grind (at_front q r (i + 1) lo, hy))
+      | inr rest ↦ elim rest [
+          inl eq ↦
+            let ex : x ≡ a = grind (at_front q r i omega, hx, ha, eq) in
+            let ey : y ≡ b = grind (at_back q r (i + 1) 0 omega, hy, hb) in
+            rw (ex, ey) e
+        | inr hi ↦
+            pr.1 (i - length q) x y (grind (at_back q r i (i - length q) omega, hx))
+              (grind (at_back q r (i + 1) (i - length q + 1) omega, hy)) ] ]) )
+
+-- ── going around a cycle
+
+pub closed-walks : (g : List (List ℕ)) (a : ℕ) (rest : List ℕ) → is_path g (a ∷ rest) → 0 < length rest
+    → get_elem? rest (length rest - 1) ≡ Some a → (m : ℕ)
+    → (q : List ℕ) × is_path g q × (m < length q) × (get_elem? q 0 ≡ Some a) × (get_elem? q (length q - 1) ≡ Some a)
+closed-walks g a rest ip hl hlast zero = (a ∷ rest, ip, grind, grind, grind (hlast))
+closed-walks g a rest ip hl hlast (suc m) =
+  let ih = closed-walks g a rest ip hl hlast m in
+  let q = ih.0 in
+  let b = has_some rest 0 hl in
+  let edge : has_edge g a b.0 = ip.1 0 a b.0 (grind) (grind (b.1)) in
+  ( q ++ rest
+  , path-append g q rest a b.0 ih.1 (path-tail g a rest (λ h. grind (hl, ap length h)) ip) ih.4 b.1 edge
+  , grind (length-append q rest, ih.2)
+  , grind (at_front q rest 0 (grind (ih.2)), ih.3)
+  , grind (at_back q rest (length (q ++ rest) - 1) (length rest - 1) (grind (length-append q rest, hl, ih.2)), hlast) )
+
+-- ── walks
+
+pub walk-take : (g : List (List ℕ)) (q : List ℕ) (a m : ℕ) → is_path g q → m < length q → get_elem? q 0 ≡ Some a
+    → Walk g m a
+walk-take g q a m pq hm h0 =
+  (take (m + 1) q, path-take g q (m + 1) pq omega, grind (length-take (m + 1) q), grind (at_take q (m + 1) 0 omega, h0))
+
+pub walk-zero : (g : List (List ℕ)) (u : ℕ) → Walk g 0 u
+walk-zero g u =
+  ( [ u ]
+  , (cons-ne u [], λ i x y hx hy. absurd (grind (at_bound [ u ] (i + 1) hy)))
+  , grind
+  , grind )
+
+pub walk-succ-aux : (g : List (List ℕ)) (k u : ℕ) (p : List ℕ) → is_path g p → length p ≡ k + 2 → get_elem? p 0 ≡ Some u
+    → (v : ℕ) × has_edge g u v × Walk g k v
+walk-succ-aux g k u [] ip hl h0 = absurd (grind (hl))
+walk-succ-aux g k u (a ∷ rest) ip hl h0 =
+  let ne : rest ≢ [] = λ h. grind (hl, ap length h) in
+  let hr = has_some rest 0 (grind (hl)) in
+  let ea : a ≡ u = grind (h0) in
+  let edge : has_edge g a hr.0 = ip.1 0 a hr.0 (grind) (grind (hr.1)) in
+  (hr.0, rw (← ea) edge, (rest, path-tail g a rest ne ip, grind (hl), hr.1))
+
+pub walk-succ : (g : List (List ℕ)) (k u : ℕ) → Walk g (k + 1) u → (v : ℕ) × has_edge g u v × Walk g k v
+walk-succ g k u w = walk-succ-aux g k u w.0 w.1 (grind (w.2)) w.3
+
+pub walk-cons-aux : (g : List (List ℕ)) (k u v : ℕ) (p : List ℕ) → has_edge g u v → is_path g p → length p ≡ k + 1
+    → get_elem? p 0 ≡ Some v → Walk g (k + 1) u
+walk-cons-aux g k u v [] e ip hl h0 = absurd (grind (hl))
+walk-cons-aux g k u v (b ∷ ps) e ip hl h0 =
+  let eb : b ≡ v = grind (h0) in
+  (u ∷ b ∷ ps, path-cons g u b ps (rw eb e) ip, grind (hl), grind)
+
+pub walk-cons : (g : List (List ℕ)) (k u v : ℕ) → has_edge g u v → Walk g k v → Walk g (k + 1) u
+walk-cons g k u v e w = walk-cons-aux g k u v w.0 e w.1 w.2 w.3
+
+-- ── pigeonhole: a long path over few places repeats a node, and a repeat is a cycle
+
+abbrev pub count_false : List Bool → ℕ
+count_false [] = 0
+count_false (x ∷ xs) = cond x 0 1 + count_false xs
+
+pub cf-pos : (vis : List Bool) (x : ℕ) → get_elem? vis x ≡ Some false → 1 ≤ count_false vis
+cf-pos [] x h = absurd (grind (h))
+cf-pos (b ∷ xs) zero h = grind (h)
+cf-pos (b ∷ xs) (suc x) h = grind (cf-pos xs x (grind (h)))
+
+pub cf-set : (vis : List Bool) (a : ℕ) → get_elem? vis a ≡ Some false → count_false (set vis a true) + 1 ≡ count_false vis
+cf-set [] a h = absurd (grind (h))
+cf-set (b ∷ xs) zero h = grind (h)
+cf-set (b ∷ xs) (suc a) h = grind (cf-set xs a (grind (h)))
+
+pub mem-cons-no : (x a : ℕ) (xs : List ℕ) → x ≢ a → ((i : ℕ) → get_elem? xs i ≢ Some a)
+    → (i : ℕ) → get_elem? (x ∷ xs) i ≢ Some a
+mem-cons-no x a xs ne nd zero h = ne (grind (h))
+mem-cons-no x a xs ne nd (suc i) h = nd i (grind (h))
+
+pub mem-dec : (xs : List ℕ) (a : ℕ) → ((i : ℕ) × (get_elem? xs i ≡ Some a)) ⊎ ((i : ℕ) → get_elem? xs i ≢ Some a)
+mem-dec [] a = inr (λ i h. grind (h))
+mem-dec (x ∷ xs) a =
+  elim (same_or_not x a) [
+    inl e ↦ inl (0, grind (e))
+  | inr ne ↦
+      elim (mem-dec xs a) [
+        inl f ↦ inl (suc f.0, grind (f.1))
+      | inr nf ↦ inr (mem-cons-no x a xs ne nf) ] ]
+
+pub path-cons-gen : (g : List (List ℕ)) (a b : ℕ) (l : List ℕ) → has_edge g a b → is_path g l → get_elem? l 0 ≡ Some b
+    → is_path g (a ∷ l)
+path-cons-gen g a b [] e ip h = absurd (grind (h))
+path-cons-gen g a b (c ∷ ps) e ip h =
+  let ec : c ≡ b = grind (h) in
+  path-cons g a c ps (rw ec e) ip
+
+pub cycle-from-dup : (g : List (List ℕ)) (a : ℕ) (rest : List ℕ) → is_path g (a ∷ rest) → (i : ℕ)
+    → get_elem? rest i ≡ Some a → graph_has_cycle g
+cycle-from-dup g a rest ip i hi =
+  let lt : i < length rest = at_bound rest i hi in
+  let ne : rest ≢ [] = λ h. grind (lt, ap length h) in
+  let pr = path-tail g a rest ne ip in
+  let b = has_some rest 0 (grind (lt)) in
+  let edge : has_edge g a b.0 = ip.1 0 a b.0 (grind) (grind (b.1)) in
+  let tk = take (i + 1) rest in
+  let ptk : is_path g tk = path-take g rest (i + 1) pr omega in
+  let t0 : get_elem? tk 0 ≡ Some b.0 = grind (at_take rest (i + 1) 0 omega, b.1) in
+  let tl : get_elem? tk i ≡ Some a = grind (at_take rest (i + 1) i omega, hi) in
+  let len : length tk ≡ i + 1 = grind (length-take (i + 1) rest, lt) in
+  ( a ∷ tk
+  , ( path-cons-gen g a b.0 tk edge ptk t0
+    , grind (len)
+    , (λ x y hx hy. grind (hx, hy, tl, len)) ) )
+
+pub pigeon : (g : List (List ℕ)) (c : ℕ) (vis : List Bool) → count_false vis ≤ c → (p : List ℕ) → is_path g p
+    → c + 1 ≤ length p → ((i x : ℕ) → get_elem? p i ≡ Some x → get_elem? vis x ≡ Some false) → graph_has_cycle g
+pigeon g zero vis hc p ip hl allv =
+  let x0 = has_some p 0 (grind (hl)) in
+  absurd (grind (cf-pos vis x0.0 (allv 0 x0.0 x0.1), hc))
+pigeon g (suc c) vis hc [] ip hl allv = absurd (grind (hl))
+pigeon g (suc c) vis hc (a ∷ rest) ip hl allv =
+  let ne : rest ≢ [] = λ h. grind (hl, ap length h) in
+  elim (mem-dec rest a) [
+    inl d ↦ cycle-from-dup g a rest ip d.0 d.1
+  | inr nd ↦
+      pigeon g c (set vis a true) (grind (cf-set vis a (allv 0 a (grind)), hc)) rest (path-tail g a rest ne ip)
+        (grind (hl))
+        (λ i x h.
+          grind (at_set_other vis a x true (λ e. nd i (grind (h, e))), allv (i + 1) x (grind (h)))) ]
+
+-- ── the flags of the rounds
+
+-- w[u] says that a walk with k edges starts at u
+abbrev pub Inv : List (List ℕ) → List Bool → ℕ → Type 0
+Inv g w k = (length w ≡ length g) × ((u : ℕ) → u < length g → (get_elem? w u ≡ Some true) ↔ Walk g k u)
+
+pub path-range : (g : List (List ℕ)) (p : List ℕ) (u : ℕ) → well_formed g → is_path g p → get_elem? p 0 ≡ Some u
+    → u < length g → (i x : ℕ) → get_elem? p i ≡ Some x → x < length g
+path-range g p u wf ip h0 hu zero x h = grind (h, h0, hu)
+path-range g p u wf ip h0 hu (suc i) x h =
+  let z = has_some p i (grind (at_bound p (suc i) h)) in
+  let e = ip.1 i z.0 x z.1 (grind (h)) in
+  wf z.0 e.0 e.1 e.2 x e.3
+
+pub step-iff : (g : List (List ℕ)) (w : List Bool) (k u : ℕ) → well_formed g → Inv g w k → u < length g
+    → ((row : List ℕ) × (get_elem? g u ≡ Some row) × (i : ℕ) × (v : ℕ) × (get_elem? row i ≡ Some v) × (get_elem? w v ≡ Some true))
+      ↔ Walk g (k + 1) u
+step-iff g w k u wf inv hu =
+  ( (λ s.
+      let hv : s.3 < length g = wf u s.0 s.1 s.2 s.3 s.4 in
+      walk-cons g k u s.3 (s.0, s.1, s.2, s.4) ((inv.1 s.3 hv).0 s.5))
+  , (λ wk.
+      let st = walk-succ g k u wk in
+      let hv : st.0 < length g = wf u st.1.0 st.1.1 st.1.2 st.0 st.1.3 in
+      (st.1.0, st.1.1, st.1.2, st.0, st.1.3, (inv.1 st.0 hv).1 st.2)) )
+
+pub cf-rep : (n : ℕ) → count_false (replicate n false) ≡ n
+unfolding replicate
+cf-rep zero = grind
+cf-rep (suc n) = grind (cf-rep n)
+
+pub cycle-gives-walk-aux : (g : List (List ℕ)) (m : ℕ) (p : List ℕ) → is_cycle g p → (a : ℕ) × (a < length g) × Walk g m a
+cycle-gives-walk-aux g m [] c = absurd (c.0.0 refl)
+cycle-gives-walk-aux g m (a ∷ rest) c =
+  let ip = c.0 in
+  let hl : 0 < length rest = grind (c.1) in
+  let lastx = has_some (a ∷ rest) (length rest) (grind) in
+  let ea : a ≡ lastx.0 = c.2 a lastx.0 (grind) (grind (lastx.1)) in
+  let hlast : get_elem? rest (length rest - 1) ≡ Some a = grind (lastx.1, ea) in
+  let b = has_some rest 0 hl in
+  let edge : has_edge g a b.0 = ip.1 0 a b.0 (grind) (grind (b.1)) in
+  let cw = closed-walks g a rest ip hl hlast m in
+  (a, at_bound g a edge.1, walk-take g cw.0 a m cw.1 cw.2 cw.3)
+
+pub cycle-gives-walk : (g : List (List ℕ)) (m : ℕ) → graph_has_cycle g → (a : ℕ) × (a < length g) × Walk g m a
+cycle-gives-walk g m c = cycle-gives-walk-aux g m c.0 c.1
+
+pub step-iff2 : (g : List (List ℕ)) (w w2 : List Bool) (k u : ℕ) → well_formed g → Inv g w k → u < length g → w2 ≡ w
+    → ((row : List ℕ) × (get_elem? g u ≡ Some row) × (i : ℕ) × (v : ℕ) × (get_elem? row i ≡ Some v) × (get_elem? w2 v ≡ Some true))
+      ↔ Walk g (k + 1) u
+step-iff2 g w w2 k u wf inv hu e = rw e (step-iff g w k u wf inv hu)

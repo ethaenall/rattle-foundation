@@ -1,0 +1,34 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+from Rattle.stack_pop.crate.needs use impl-Stack-T-pop-returns-clause-view-goal
+pub ruleset default_tactic = (auto)
+
+pub drop-all : {A : Type 0} (d : List A) (n : ℕ) → n ≡ length d → drop n d ≡ []
+drop-all [] n e = grind
+drop-all (x ∷ r) zero e = absurd (grind (e))
+drop-all (x ∷ r) (suc n) e = drop-all r n (grind (e))
+
+pub impl-Stack-T-pop-returns-clause-view {𝓁} : impl-Stack-T-pop-returns-clause-view-goal {𝓁}
+impl-Stack-T-pop-returns-clause-view generics known =
+  let d = known.args.self.old.data in
+  let i = known.last.result in
+  let is : i ≡ length d - 1 = grind (known.last.is, known.len.ensures.value) in
+  let gone : drop (i + 1) d ≡ [] = drop-all d (i + 1) (grind (is, known.requires.nonempty)) in
+  ap (λ s. s.data) known.end-self ∙ known.remove.ensures.rest ∙ ap (λ r. take i d ++ r) gone ∙ append-nil (take i d)
+    ∙ ap (λ k. take k d) is

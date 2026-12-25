@@ -1,0 +1,148 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.kmp.specs use ends, longest, matches_at
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+-- the first k symbols of p ending in s: facts for any p and s
+pub ends-zero : (p s : List ℕ) (e : ℕ) → ends p s e 0
+ends-zero p s e = (omega, λ t lt. absurd (omega lt))
+
+pub ends-ext : (p s : List ℕ) (e k : ℕ) → ends p s e k → get_elem? p k ≡ get_elem? s e → ends p s (e + 1) (k + 1)
+ends-ext p s e k h c = (omega (h.0), λ t lt.
+  let cases : (t < k) ⊎ (t ≡ k) = omega lt in
+  elim cases [
+    inl l ↦ h.1 t l ∙ ap (λ x. get_elem? s x) (omega (h.0))
+  | inr q ↦ ap (λ x. get_elem? p x) q ∙ c ∙ ap (λ x. get_elem? s x) (omega (h.0, q)) ])
+
+pub ends-shrink : (p s : List ℕ) (e k : ℕ) → ends p s (e + 1) (k + 1) → ends p s e k × (get_elem? p k ≡ get_elem? s e)
+ends-shrink p s e k h =
+  let le : k ≤ e = omega (h.0) in
+  ( (le, λ t lt. h.1 t (omega lt) ∙ ap (λ x. get_elem? s x) (omega (le, lt)))
+  , h.1 k (omega) ∙ ap (λ x. get_elem? s x) (omega le) )
+
+-- a border of a match is a match
+pub ends-chain : (p s : List ℕ) (e j k : ℕ) → ends p s e j → ends p p j k → ends p s e k
+ends-chain p s e j k h g = (omega (h.0, g.0), λ t lt.
+  g.1 t lt ∙ h.1 (j - k + t) (omega (g.0, lt)) ∙ ap (λ x. get_elem? s x) (omega (h.0, g.0, lt)))
+
+-- the shorter of two matches that end together is a border of the longer
+pub ends-nest : (p s : List ℕ) (e j k : ℕ) → ends p s e j → ends p s e k → k ≤ j → ends p p j k
+ends-nest p s e j k h g le = (le, λ t lt.
+  g.1 t lt ∙ sym (h.1 (j - k + t) (omega (le, lt)) ∙ ap (λ x. get_elem? s x) (omega (le, lt, h.0, g.0))))
+
+pub zero-or : (k : ℕ) → (k ≡ 0) ⊎ ((b : ℕ) × (k ≡ b + 1))
+zero-or zero = inl refl
+zero-or (suc b) = inr (b, omega)
+
+-- j bounds every match of length below M that the symbol at i extends: what holds one symbol later
+pub grow : (p s : List ℕ) (i j M : ℕ)
+    → ((k : ℕ) → k < M → ends p s i k → get_elem? p k ≡ get_elem? s i → k ≤ j)
+    → (k : ℕ) → k < M + 1 → ends p s (i + 1) k → k ≤ j + 1
+grow p s i j M h k lt g = elim (zero-or k) [
+    inl z ↦ omega z
+  | inr b ↦
+      let sh = ends-shrink p s i b.0 (subst (λ x. ends p s (i + 1) x) b.1 g) in
+      let le : b.0 ≤ j = h b.0 (omega (lt, b.1)) sh.0 sh.1 in
+      omega (le, b.1) ]
+
+-- the symbol at i does not even start p: nothing ends one symbol later
+pub stuck : (p s : List ℕ) (i M : ℕ)
+    → ((k : ℕ) → k < M → ends p s i k → get_elem? p k ≡ get_elem? s i → k ≤ 0)
+    → (get_elem? p 0 ≡ get_elem? s i → ⊥)
+    → (k : ℕ) → k < M + 1 → ends p s (i + 1) k → k ≡ 0
+stuck p s i M h ne k lt g = elim (zero-or k) [
+    inl z ↦ z
+  | inr b ↦
+      let sh = ends-shrink p s i b.0 (subst (λ x. ends p s (i + 1) x) b.1 g) in
+      let le : b.0 ≤ 0 = h b.0 (omega (lt, b.1)) sh.0 sh.1 in
+      let z : b.0 ≡ 0 = omega le in
+      absurd (ne (subst (λ x. get_elem? p x ≡ get_elem? s i) z sh.1)) ]
+
+-- the skip of the failure function loses no match
+pub fall : (p s : List ℕ) (i j v M : ℕ)
+    → ((k : ℕ) → k < M → ends p s i k → get_elem? p k ≡ get_elem? s i → k ≤ j)
+    → (get_elem? p j ≡ get_elem? s i → ⊥) → ends p s i j → longest p j v
+    → (k : ℕ) → k < M → ends p s i k → get_elem? p k ≡ get_elem? s i → k ≤ v
+fall p s i j v M h ne ej lo k lt g c =
+  let le : k ≤ j = h k lt g c in
+  let cases : (k < j) ⊎ (k ≡ j) = omega le in
+  elim cases [
+    inl l ↦ lo.2 k l (ends-nest p s i j k ej g le)
+  | inr q ↦ absurd (ne (subst (λ x. get_elem? p x ≡ get_elem? s i) q c)) ]
+
+pub matches-of-ends : (p s : List ℕ) (e x : ℕ) → e ≤ length s → ends p s e (length p) → x + length p ≡ e → matches_at s p x
+matches-of-ends p s e x le h q = (omega (le, q), λ t lt.
+  sym (h.1 t lt ∙ ap (λ y. get_elem? s y) (omega (q, h.0))))
+
+pub ends-of-matches : (p s : List ℕ) (e x : ℕ) → matches_at s p x → x + length p ≡ e → ends p s e (length p)
+ends-of-matches p s e x h q = (omega q, λ t lt.
+  sym (h.1 t lt) ∙ ap (λ y. get_elem? s y) (omega q))
+
+-- lists
+pub get-bound : (xs : List ℕ) (t v : ℕ) → get_elem? xs t ≡ Some v → t < length xs
+get-bound [] t v g = absurd (cc g)
+get-bound (x ∷ xs) zero v g = omega
+get-bound (x ∷ xs) (suc t) v g = omega (get-bound xs t v g)
+
+pub get-app-left : (xs ys : List ℕ) (t v : ℕ) → get_elem? xs t ≡ Some v → get_elem? (xs ++ ys) t ≡ Some v
+get-app-left [] ys t v g = absurd (cc g)
+get-app-left (x ∷ xs) ys zero v g = g
+get-app-left (x ∷ xs) ys (suc t) v g = get-app-left xs ys t v g
+
+pub get-app-last : (xs : List ℕ) (x : ℕ) → get_elem? (xs ++ [ x ]) (length xs) ≡ Some x
+get-app-last [] x = refl
+get-app-last (y ∷ xs) x = get-app-last xs x
+
+pub get-app-inv : (xs : List ℕ) (x t v : ℕ) → get_elem? (xs ++ [ x ]) t ≡ Some v → (get_elem? xs t ≡ Some v) ⊎ (v ≡ x)
+get-app-inv [] x zero v g = inr (sym (cc g))
+get-app-inv [] x (suc t) v g = absurd (cc g)
+get-app-inv (y ∷ xs) x zero v g = inl g
+get-app-inv (y ∷ xs) x (suc t) v g = get-app-inv xs x t v g
+
+-- the answers so far
+abbrev pub Found : List ℕ → ℕ → Type 0
+Found r x = (t : ℕ) × (get_elem? r t ≡ Some x)
+
+pub found-push : (r : List ℕ) (y x : ℕ) → Found r x → Found (r ++ [ y ]) x
+found-push r y x f = (f.0, get-app-left r [ y ] f.0 x f.1)
+
+pub found-last : (r : List ℕ) (y x : ℕ) → x ≡ y → Found (r ++ [ y ]) x
+found-last r y x q = (length r, get-app-last r y ∙ ap (λ z. Some z) (sym q))
+
+abbrev pub Sound : List ℕ → List ℕ → List ℕ → Type 0
+Sound p s r = (t : ℕ) (x : ℕ) → get_elem? r t ≡ Some x → matches_at s p x
+
+pub sound-push : (p s r : List ℕ) (y : ℕ) → Sound p s r → matches_at s p y → Sound p s (r ++ [ y ])
+sound-push p s r y h m = λ t x g. elim (get-app-inv r y t x g) [
+    inl old ↦ h t x old
+  | inr q ↦ subst (λ z. matches_at s p z) (sym q) m ]
+
+abbrev pub Table : List ℕ → List ℕ → ℕ → Type 0
+Table p lps i = (t : ℕ) (v : ℕ) → t < i → get_elem? lps t ≡ Some v → longest p (t + 1) v
+
+pub table-set : (p lps : List ℕ) (i x : ℕ) → i < length lps → Table p lps i → longest p (i + 1) x → Table p (set lps i x) (i + 1)
+table-set p lps i x il h lx = λ t v lt g.
+  let cases : (t < i) ⊎ (t ≡ i) = omega lt in
+  elim cases [
+    inl l ↦
+      let other = at_set_other lps i t x (omega l) in
+      h t v l (sym other ∙ g)
+  | inr q ↦
+      let same = at_set_same lps i x il in
+      let g2 : get_elem? (set lps i x) i ≡ Some v = subst (λ a. get_elem? (set lps i x) a ≡ Some v) q g in
+      let e : v ≡ x = cc (g2, same) in
+      subst (λ a. longest p (a + 1) v) (sym q) (subst (λ w. longest p (i + 1) w) (sym e) lx) ]

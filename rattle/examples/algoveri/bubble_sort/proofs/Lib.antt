@@ -1,0 +1,99 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Defs
+from Rattle.bubble_sort.crate.proofs.Defs use inner, outer
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.common.specs.Lemmas.Perm use identity-permutation, swap-view, sig-out, perm-swap
+from Rattle.bubble_sort.specs use is_permutation, is_valid_index_permutation
+from Rattle.bubble_sort.crate.needs use bubble_sort-loop-end-init-goal, bubble_sort-loop-j-preserved-goal
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_set, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use length-set,
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub inner-swap : (old cur : List ℤ) (e j : ℕ) (x y : ℤ) → inner old cur e j → j + 1 < e → get_elem? cur j ≡ Some x
+    → get_elem? cur (j + 1) ≡ Some y → y <ℤ x → inner old (set (set cur j y) (j + 1) x) e (j + 1)
+inner-swap old cur e j x y inv lt hx hy hlt =
+  let o = inv.0 in
+  let nlen : length (set (set cur j y) (j + 1) x) ≡ length cur = grind (length-set) in
+  ( ( grind (o.0, nlen)
+    , grind (o.1, nlen)
+    , perm-swap old cur j x y (grind (o.0, lt)) hx hy o.2
+    , (λ k m hk km a b ha hb.
+        let va = swap-view cur j x y hx hy k a ha in
+        let vb = swap-view cur j x y hx hy m b hb in
+        let fa = sig-out j e k va.0 lt va.2 in
+        let fb = sig-out j e m vb.0 lt vb.2 in
+        o.3 va.0 vb.0 (grind (fa.0 hk, hk)) (grind (fa.0 hk, fb.0 (grind (hk, km)), km)) a b va.1 vb.1)
+    , (λ k m hk hm a b ha hb.
+        let va = swap-view cur j x y hx hy k a ha in
+        let vb = swap-view cur j x y hx hy m b hb in
+        let fa = sig-out j e k va.0 lt va.2 in
+        let fb = sig-out j e m vb.0 lt vb.2 in
+        o.4 va.0 vb.0 (fa.1 hk) (grind (fb.0 hm, hm)) a b va.1 vb.1) )
+  , lt
+  , (λ k kle a b ha hb.
+      let va = swap-view cur j x y hx hy k a ha in
+      let vb = swap-view cur j x y hx hy (j + 1) b hb in
+      let xb : b ≡ x = grind (vb.1, vb.2, hx) in
+      elim va.2 [
+        inl c ↦ grind (c.0, c.1, va.1, hy, xb, hlt)
+      | inr c ↦ elim c [
+          inl d ↦ grind (d.0, d.1, va.1, hx, xb)
+        | inr d ↦ grind (inv.2 k (grind (d.0, d.1, kle)) a x (grind (va.1, d.2)) hx, xb) ] ]) )
+
+pub inner-keep : (old cur : List ℤ) (e j : ℕ) (x y : ℤ) → inner old cur e j → j + 1 < e → get_elem? cur j ≡ Some x
+    → get_elem? cur (j + 1) ≡ Some y → x ≤ℤ y → inner old cur e (j + 1)
+inner-keep old cur e j x y inv lt hx hy hle =
+  ( inv.0
+  , lt
+  , (λ k kle a b ha hb.
+      let cs : (k ≤ j) ⊎ (k ≡ j + 1) = omega in
+      elim cs [
+        inl lo ↦ grind (inv.2 k lo a x ha hx, hb, hy, hle)
+      | inr hi ↦ grind (ha, hb, hi) ]) )
+
+pub inner-swap' : (old cur new : List ℤ) (e j j' : ℕ) (x y : ℤ) → inner old cur e j → j + 1 < e
+    → get_elem? cur j ≡ Some x → get_elem? cur (j + 1) ≡ Some y → y <ℤ x
+    → new ≡ set (set cur j y) (j + 1) x → j' ≡ j + 1 → inner old new e j'
+inner-swap' old cur new e j j' x y inv lt hx hy hlt en ej = rw (en, ej) (inner-swap old cur e j x y inv lt hx hy hlt)
+
+pub inner-keep' : (old cur new : List ℤ) (e j j' : ℕ) (x y : ℤ) → inner old cur e j → j + 1 < e
+    → get_elem? cur j ≡ Some x → get_elem? cur (j + 1) ≡ Some y → x ≤ℤ y
+    → new ≡ cur → j' ≡ j + 1 → inner old new e j'
+inner-keep' old cur new e j j' x y inv lt hx hy hle en ej = rw (en, ej) (inner-keep old cur e j x y inv lt hx hy hle)
+
+pub ruleset default_tactic = (auto)
+
+pub bubble_sort-loop-end-init {𝓁} : bubble_sort-loop-end-init-goal {𝓁}
+bubble_sort-loop-end-init known =
+  ( grind (known.len-end.ensures.value)
+  , refl
+  , identity-permutation known.args.v.old
+  , (λ k m hk km a b ha hb. absurd (grind (at_bound known.args.v.old m hb, known.len-end.ensures.value, hk, km)))
+  , (λ k m hk hm a b ha hb. absurd (grind (at_bound known.args.v.old m hb, known.len-end.ensures.value, hk, hm))) )
+
+pub bubble_sort-loop-j-preserved {𝓁} : bubble_sort-loop-j-preserved-goal {𝓁}
+bubble_sort-loop-j-preserved known =
+  elim known.if-v-v.branch [
+    inl way ↦
+      let sw = way.swap.ensures.value in
+      inner-swap' known.args.v.old known.loop-j.v known.if-v-v.v known.loop-end.end known.loop-j.j known.j.result
+        sw.0 sw.1 known.loop-j.invariant (grind (known.loop-j-test.is)) sw.2 sw.3
+        (grind (sw.2, sw.3, known.element-v.is, known.element-v-2.is, way.if-v-v.is))
+        (grind (way.v-is, sw.4)) known.j.is
+  | inr way ↦
+      inner-keep' known.args.v.old known.loop-j.v known.if-v-v.v known.loop-end.end known.loop-j.j known.j.result
+        known.element-v.value known.element-v-2.value known.loop-j.invariant (grind (known.loop-j-test.is))
+        known.element-v.is known.element-v-2.is way.if-v-v.is way.v-is known.j.is ]

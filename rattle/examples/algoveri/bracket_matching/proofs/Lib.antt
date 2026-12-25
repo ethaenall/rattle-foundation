@@ -1,0 +1,71 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.bracket_matching.specs use total_weight, char_weight, is_matched
+from Rattle.bracket_matching.crate.needs use bracket_match-loop-i-preserved-goal, bracket_match-returns-clause-matches_spec-goal
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use take-length,
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub tw-append : (xs ys : List ℕ) → total_weight (xs ++ ys) ≡ total_weight xs +ℤ total_weight ys
+tw-append [] ys = grind
+tw-append (x ∷ xs) ys = grind (tw-append xs ys)
+
+pub tw-take-next : (s : List ℕ) (i c : ℕ) → get_elem? s i ≡ Some c
+    → total_weight (take (i + 1) s) ≡ total_weight (take i s) +ℤ char_weight c
+tw-take-next s i c h =
+  let e : take (i + 1) s ≡ take i s ++ [ c ] = take_next s i h in
+  rw e (tw-append (take i s) [ c ] ∙ grind)
+
+pub step : (s : List ℕ) (i b b' c : ℕ) → get_elem? s i ≡ Some c → pos b ≡ total_weight (take i s)
+    → ((j : ℕ) → j ≤ i → pos 0 ≤ℤ total_weight (take j s))
+    → pos b' ≡ pos b +ℤ char_weight c
+    → (pos b' ≡ total_weight (take (i + 1) s)) × ((j : ℕ) → j ≤ i + 1 → pos 0 ≤ℤ total_weight (take j s))
+step s i b b' c h inv0 allj rel =
+  let nx : total_weight (take (i + 1) s) ≡ total_weight (take i s) +ℤ char_weight c = tw-take-next s i c h in
+  let eq : pos b' ≡ total_weight (take (i + 1) s) = grind (nx, inv0, rel) in
+  ( eq
+  , λ j le. let cs : (j ≤ i) ⊎ (j ≡ i + 1) = omega in
+      elim cs [ inl lo ↦ allj j lo | inr hi ↦ rw hi (rw (sym eq) omega) ] )
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc, tw-append, take_next)
+
+pub bracket_match-loop-i-preserved {𝓁} : bracket_match-loop-i-preserved-goal {𝓁}
+bracket_match-loop-i-preserved known =
+  let inv = known.loop-i.invariant in
+  let len = known.len.ensures.value in
+  elim known.if-c-eq40.branch [
+    inl way ↦
+      let r = step known.args.s.now known.loop-i.i known.loop-i.balance way.balance.result known.element-s.value
+                known.element-s.is inv.2 inv.3 (grind (way.balance.is, way.if-c-eq40.is)) in
+      (grind, grind, grind (way.balance-is, r.0), grind (way.balance-is, r.1))
+  | inr way ↦
+      elim way.if-c-eq41.branch [
+        inl w2 ↦
+          let r = step known.args.s.now known.loop-i.i known.loop-i.balance w2.balance.result known.element-s.value
+                    known.element-s.is inv.2 inv.3 (grind (w2.balance.is, w2.if-c-eq41.is, w2.if-balance-eq0.is, inv.1)) in
+          (grind, grind, grind (way.balance-is, w2.balance-is, r.0), grind (way.balance-is, w2.balance-is, r.1))
+      | inr w2 ↦
+          let r = step known.args.s.now known.loop-i.i known.loop-i.balance known.loop-i.balance
+                    known.element-s.value known.element-s.is inv.2 inv.3 (grind (w2.if-c-eq41.is, way.if-c-eq40.is)) in
+          (grind, grind, grind (way.balance-is, w2.balance-is, r.0), grind (way.balance-is, w2.balance-is, r.1)) ] ]
+
+pub bracket_match-returns-clause-matches_spec {𝓁} : bracket_match-returns-clause-matches_spec-goal {𝓁}
+bracket_match-returns-clause-matches_spec known =
+  let inv = known.loop-i.invariant in
+  let il : known.loop-i.i ≡ length known.args.s.now = grind (inv.0, known.len.ensures.value, known.loop-i-test.is) in
+  let ts : take known.loop-i.i known.args.s.now ≡ known.args.s.now = rw il (take-length known.args.s.now) in
+  let eqw : pos known.loop-i.balance ≡ total_weight known.args.s.now = rw (← ts) inv.2 in
+  ( (λ h. (grind (eqw, h), λ j le. inv.3 j (grind (il, le))))
+  , (λ m. grind (eqw, m.0)) )

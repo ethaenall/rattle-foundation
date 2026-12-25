@@ -1,0 +1,43 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.sort_common.specs.Lemmas.After use after-sort
+from Rattle.common.specs use is_permutation
+from Rattle.k_smallest.crate.needs use quick_select-returns-clause-permutation-goal, quick_select-returns-clause-smallest-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub quick_select-returns-clause-permutation {𝓁} : quick_select-returns-clause-permutation-goal {𝓁}
+quick_select-returns-clause-permutation known =
+  let before : known.deref_mut.result.old ≡ known.args.v.old = grind (known.deref_mut.ensures.before) in
+  let after : known.deref_mut.result.new ≡ known.borrow-deref_mut.new = grind (known.deref_mut.ensures.after) in
+  let r = after-sort known.args.v.old known.deref_mut.result.old known.deref_mut.result.new known.borrow-deref_mut.new before after
+            known.sort.ensures.kept known.sort.ensures.sorted in
+  subst (λ l. is_permutation known.args.v.old l) (sym known.end-v) r.1
+
+pub quick_select-returns-clause-smallest {𝓁} : quick_select-returns-clause-smallest-goal {𝓁}
+quick_select-returns-clause-smallest known =
+  let before : known.deref_mut.result.old ≡ known.args.v.old = grind (known.deref_mut.ensures.before) in
+  let after : known.deref_mut.result.new ≡ known.borrow-deref_mut.new = grind (known.deref_mut.ensures.after) in
+  let r = after-sort known.args.v.old known.deref_mut.result.old known.deref_mut.result.new known.borrow-deref_mut.new before after
+            known.sort.ensures.kept known.sort.ensures.sorted in
+  let new = known.borrow-deref_mut.new in
+  let k = known.args.k in
+  let x = known.element-value.value in
+  let same : known.deref.result.now ≡ new = grind (known.deref.ensures.value) in
+  let at : get_elem? new k ≡ Some x = sym (ap (λ l. get_elem? l k) same) ∙ known.element-value.is in
+  (new, r.1, r.0, known.requires.inside, at)

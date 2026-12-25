@@ -1,0 +1,30 @@
+from Rattle.rod_cutting.specs use sum_lengths, calculate_revenue, all_cuts, is_valid_strategy
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub Most : List ℕ → ℕ → ℕ → Type 0
+Most prices n v = ((cuts : List ℕ) → is_valid_strategy cuts n prices → calculate_revenue cuts prices ≤ v)
+    × ((cuts : List ℕ) × is_valid_strategy cuts n prices × (calculate_revenue cuts prices ≡ v))
+
+abbrev pub Table : List ℕ → List ℕ → ℕ → Type 0
+Table prices best len = (length best ≡ len)
+    × ((m : ℕ) → m < len → Most prices m (get_or best m 0))
+    × ((m : ℕ) → m < len → get_or best m 0 ≤ m * 10000)
+
+-- the best over a first cut shorter than `cut`
+abbrev pub Upto : List ℕ → ℕ → ℕ → ℕ → Type 0
+Upto prices len cut top =
+    ((c : ℕ) (rest : List ℕ) → 0 < c → c < cut → is_valid_strategy rest (len - c) prices
+        → get_or prices (c - 1) 0 + calculate_revenue rest prices ≤ top)
+    × ((top ≡ 0) ⊎ ((cuts : List ℕ) × is_valid_strategy cuts len prices × (calculate_revenue cuts prices ≡ top)))

@@ -30,7 +30,12 @@ What is compared, and when:
 
 `report.py` writes tables and the facts that follow from the numbers by a rule. It does not explain them: a reason (the allocator, a hash function, machine code) is written by hand next to the numbers that carry it, for the run that is published. `test_report.py` checks that on made-up results, with the standard library only: `python3 -m unittest discover -s rattle/benchmarks/rust -p 'test_report.py'`. CI runs it on every pull request.
 
-`results/` holds the run that the page shows: `results.json` with every sample, and `tables.txt`. It is the Rattle preview 2 package (commit `28fcb798e184`) on an AMD EPYC 9B45 virtual machine, processors 60 to 63, which are four different cores there (their second threads are 28 to 31), 20 runs and 3 proofs of each package; the file records the versions, the processor and the load.
+`results/` holds one run: `results.json` with every sample, and `tables.txt`. It is the Rattle preview 3 package (commit
+`5e4eded2ac55`) on an AMD EPYC 9B45 virtual machine, processors 60 to 63, 20 runs and 5 proofs of each package; the file
+records the versions, the processor and the load of the first start. The builds with mimalloc and the proofs come from a
+second start on the same machine a few minutes later (`diag_proof_run` in the file), because a mimalloc build failed in
+the first. For that second start the file has no load, no version of mimalloc (`mimalloc_lock`) and no output of those
+builds (`outputs`).
 
 ## Proved programs
 

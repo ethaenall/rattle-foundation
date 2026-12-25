@@ -1,0 +1,107 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.jump_game.specs use steps, is_valid_jump_path
+from Rattle.jump_game.crate.proofs.Defs use To, Within
+from Rattle.common.specs.Lemmas.Lists use snoc-cases, snoc-old, snoc-new
+from native.List use length-append
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub to-zero : (nums : List ℕ) → 0 < length nums → To nums 0
+to-zero nums h =
+  ( [ 0 ]
+  , grind
+  , refl
+  , grind
+  , (λ i a e.
+      let cs = snoc-cases [] 0 i a e in
+      elim cs [ inl o ↦ absurd (grind (o.0)) | inr n ↦ grind (n.1, h) ])
+  , (λ k a b ea eb. absurd (grind (at_bound [ 0 ] (suc k) eb))) )
+
+pub to-snoc : (nums : List ℕ) (a p x : ℕ) → To nums a → a < p → p < length nums → get_elem? nums a ≡ Some x
+    → p ≤ a + x → To nums p
+to-snoc nums a p x t lt pn hx le =
+  let path = t.0 in
+  let lenv : length (path ++ [ p ]) ≡ length path + 1 = length-append path [ p ] in
+  ( path ++ [ p ]
+  , grind (lenv)
+  , snoc-old path p 0 0 t.2
+  , (let last : length (path ++ [ p ]) - 1 ≡ length path = grind (lenv) in
+     ap (λ k. get_elem? (path ++ [ p ]) k) last ∙ snoc-new path p)
+  , (λ i b e.
+      elim (snoc-cases path p i b e) [ inl o ↦ t.4 i b o.1 | inr n ↦ grind (n.1, pn) ])
+  , (λ k b c eb ec.
+      elim (snoc-cases path p (suc k) c ec) [
+        inl o ↦
+          let eb' : get_elem? path k ≡ Some b =
+            elim (snoc-cases path p k b eb) [ inl q ↦ q.1 | inr n ↦ absurd (grind (n.0, o.0)) ] in
+          t.5 k b c eb' o.1
+      | inr n ↦
+          let klast : k ≡ length path - 1 = grind (n.0) in
+          let eb' : get_elem? path k ≡ Some b =
+            elim (snoc-cases path p k b eb) [ inl q ↦ q.1 | inr m ↦ absurd (grind (m.0, n.0)) ] in
+          let same : b ≡ a =
+            let both : Some b ≡ Some a = sym eb' ∙ ap (λ j. get_elem? path j) klast ∙ t.3 in
+            cc (both) in
+          ( grind (same, n.1, lt)
+          , (λ y hy.
+              let hy' : get_elem? nums a ≡ Some y = ap (λ j. get_elem? nums j) (sym same) ∙ hy in
+              let yx : y ≡ x = cc (hy', hx) in
+              grind (same, yx, n.1, le)) ) ]) )
+
+pub within-step : (nums : List ℕ) (i reach x reach2 : ℕ) → Within nums i reach → i < length nums → i ≤ reach
+    → get_elem? nums i ≡ Some x → reach ≤ reach2 → i + x ≤ reach2 → (reach2 ≡ reach) ⊎ (reach2 ≡ i + x)
+    → Within nums (i + 1) reach2
+within-step nums i reach x reach2 w lt le hx mono far which =
+  ( grind (le, mono)
+  , (λ p pr pn.
+      let cs : (p ≤ reach) ⊎ (reach < p) = omega in
+      elim cs [
+        inl old ↦ w.1 p old pn
+      | inr new ↦
+          let top : p ≤ i + x = elim which [ inl s ↦ absurd (grind (s, new, pr)) | inr f ↦ grind (f, pr) ] in
+          to-snoc nums i p x (w.1 i le lt) (grind (new, le)) pn hx top ])
+  , (λ a ai y hy.
+      let cs : (a < i) ⊎ (a ≡ i) = omega in
+      elim cs [
+        inl lo ↦ grind (w.2 a lo y hy, mono)
+      | inr eq ↦
+          let hy' : get_elem? nums i ≡ Some y = ap (λ j. get_elem? nums j) (sym eq) ∙ hy in
+          let yx : y ≡ x = cc (hy', hx) in
+          grind (eq, yx, far) ]) )
+
+-- With the frontier behind `i`, no path gets past the frontier.
+pub stays : (nums path : List ℕ) (i reach : ℕ) → Within nums i reach → reach < i → get_elem? path 0 ≡ Some 0
+    → ((k : ℕ) (a : ℕ) → get_elem? path k ≡ Some a → a < length nums) → steps nums path
+    → i < length nums → (k a : ℕ) → get_elem? path k ≡ Some a → a ≤ reach
+stays nums path i reach w behind h0 inside st ilt zero a ha =
+  let z : a ≡ 0 = cc (ha, h0) in
+  grind (z)
+stays nums path i reach w behind h0 inside st ilt (suc k) b hb =
+  let lt : suc k < length path = at_bound path (suc k) hb in
+  let got = has_some path k (grind (lt)) in
+  let a = got.0 in
+  let ih = stays nums path i reach w behind h0 inside st ilt k a got.1 in
+  let an : a < length nums = inside k a got.1 in
+  let gx = has_some nums a an in
+  let move = st k a b got.1 hb in
+  let far = w.2 a (grind (ih, behind)) gx.0 gx.1 in
+  grind (move.1 gx.0 gx.1, far)
+
+pub done-sound : (nums : List ℕ) (i reach : ℕ) → Within nums i reach → 0 < length nums → i ≡ length nums
+    → (path : List ℕ) × is_valid_jump_path path nums
+done-sound nums i reach w ne done =
+  let t = w.1 (length nums - 1) (grind (w.0, done, ne)) (grind (ne)) in
+  (t.0, (t.1, t.2, t.3, t.4, t.5))

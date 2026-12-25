@@ -1,0 +1,65 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- the tree and its predicates, shared by the llrbt tasks
+pub from Rattle.llrbt_common.specs use
+    Tree, black_height, empty, fix1, fix2, fix3, fixup, flip, is_bst, is_llrbt, is_node, left, lift, meet, mem, node, red, red_props, right, rot_left, rot_right, size, toggle, val
+
+-- the steps of the deletion on the way down (move_red_left, move_red_right)
+abbrev pub set_right : Tree → Tree → Tree
+set_right empty b = empty
+set_right (node v c a _) b = node v c a b
+
+abbrev pub mrl : Tree → Tree
+mrl t = cond (red (left (right (flip t))))
+  (flip (rot_left (set_right (flip t) (rot_right (right (flip t)))))) (flip t)
+
+abbrev pub mrr : Tree → Tree
+mrr t = cond (red (left (left (flip t)))) (flip (rot_right (flip t))) (flip t)
+
+abbrev pub is_empty : Tree → Bool
+is_empty empty = true
+is_empty (node _ _ _ _) = false
+
+abbrev pub balance_right : Tree → Tree
+balance_right g = cond (red (right g)) g (cond (red (left (right g))) g (mrr g))
+
+abbrev pub prep_right : ℕ → Tree → Tree
+prep_right k g = cond (eqb k (val g)) (cond (is_empty (right g)) g (balance_right g)) (balance_right g)
+
+abbrev pub prep : Tree → ℕ → Tree
+prep h k = cond (ltb k (val h))
+  (cond (red (left h)) h (cond (red (left (left h))) h (mrl h)))
+  (prep_right k (cond (red (left h)) (rot_right h) h))
+
+abbrev pub paint : Bool → Tree → Tree
+paint c empty = empty
+paint c (node v _ l r) = node v c l r
+
+-- what the recursive deletion asks for: the key is there, and the node or its left child is red,
+-- or (after move_red_right) a black node with a red right child
+abbrev pub lean : Tree → Type 0
+lean h = (red h ≡ false) × (red (left h) ≡ false) × (red (right h) ≡ true) × (red (left (right h)) ≡ false)
+  × red_props (left h) × red_props (right h)
+
+abbrev pub delete_pre : Tree → ℕ → Type 0
+delete_pre h k = mem k h × is_bst h × (black_height h ≢ 0)
+  × ((red_props h × (red h ≡ not (red (left h)))) ⊎ (lean h × (val h ≤ k)))
+
+abbrev pub delete_post : Tree → ℕ → Tree → Type 0
+delete_post h k r = is_bst r
+  × ((x : ℕ) → (mem x r → mem x h × (x ≢ k)) × (mem x h × (x ≢ k) → mem x r))
+  × (black_height r ≡ black_height h)
+  × red_props r
+  × (red r ≡ true → (red h ≡ true) × (red (left r) ≡ false))

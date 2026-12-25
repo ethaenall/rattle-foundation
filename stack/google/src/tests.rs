@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use super::*;
+use crate::pubsub;
 use crate::bigquery::{query, Parameter, Rows};
 use crate::firestore::{delete, get, put, Field};
 use std::io::{Read, Write};
@@ -223,4 +224,115 @@ fn a_row_that_does_not_match_the_columns_is_refused() {
     let answer = r#"{"jobComplete":true,"schema":{"fields":[{"name":"n"}]},"rows":[{"f":[]}]}"#;
     let (result, _) = exchange(&[answer], |google| query(google, "SELECT 1", &[], 0));
     assert!(matches!(result, Err(Error::Answer(_))), "{result:?}");
+}
+
+const SUBSCRIPTION: &str = "projects/demo-project/subscriptions/jobs-sub";
+
+#[test]
+fn a_message_is_published_with_its_data_and_attributes() {
+    let (result, requests) = exchange(&[r#"{"messageIds":["42"]}"#], |google| {
+        pubsub::publish(google, "jobs", b"hello", &[("kind", "test")])
+    });
+    assert_eq!(result, Ok("42".to_string()));
+    assert_eq!(line(&requests[0]), "POST /v1/projects/demo-project/topics/jobs:publish HTTP/1.1");
+    assert_eq!(body_of(&requests[0]), r#"{"messages":[{"data":"aGVsbG8=","attributes":{"kind":"test"}}]}"#);
+}
+
+#[test]
+fn an_answer_to_a_publish_without_one_id_is_refused() {
+    for body in ["{}", r#"{"messageIds":[]}"#, r#"{"messageIds":["1","2"]}"#, r#"{"messageIds":[1]}"#] {
+        let (result, _) = exchange(&[body], |google| pubsub::publish(google, "jobs", b"x", &[]));
+        assert_eq!(result, Err(Error::Answer("messageIds")), "{body}");
+    }
+}
+
+#[test]
+fn messages_are_pulled_and_acknowledged() {
+    let pulled = r#"{"receivedMessages":[{"ackId":"a1","message":{"data":"aGVsbG8=","messageId":"1","attributes":{"kind":"test"}}},
+        {"ackId":"a2","message":{"messageId":"2"}}]}"#;
+    let (result, requests) = exchange(&[pulled, "{}", "{}"], |google| {
+        let messages = pubsub::pull(google, "jobs-sub", 5);
+        pubsub::acknowledge(google, "jobs-sub", &["a1", "a2"]).unwrap();
+        (messages, pubsub::pull(google, "jobs-sub", 1))
+    });
+    let message = |id: &str, ack: &str, data: &[u8], attributes: &[(&str, &str)]| pubsub::Message {
+        id: id.into(),
+        ack_id: ack.into(),
+        data: data.to_vec(),
+        attributes: attributes.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+    };
+    assert_eq!(result.0, Ok(vec![message("1", "a1", b"hello", &[("kind", "test")]), message("2", "a2", b"", &[])]));
+    assert_eq!(result.1, Ok(Vec::new()));
+    assert_eq!(line(&requests[0]), format!("POST /v1/{SUBSCRIPTION}:pull HTTP/1.1"));
+    assert_eq!(body_of(&requests[0]), r#"{"maxMessages":5}"#);
+    assert_eq!(line(&requests[1]), format!("POST /v1/{SUBSCRIPTION}:acknowledge HTTP/1.1"));
+    assert_eq!(body_of(&requests[1]), r#"{"ackIds":["a1","a2"]}"#);
+}
+
+#[test]
+fn a_pulled_message_that_is_not_whole_is_refused() {
+    for body in [
+        r#"{"receivedMessages":1}"#,
+        r#"{"receivedMessages":[{"ackId":"a"}]}"#,
+        r#"{"receivedMessages":[{"message":{"messageId":"1"}}]}"#,
+        r#"{"receivedMessages":[{"ackId":"a","message":{}}]}"#,
+        r#"{"receivedMessages":[{"ackId":"a","message":{"messageId":"1","data":"%%%%"}}]}"#,
+        r#"{"receivedMessages":[{"ackId":"a","message":{"messageId":"1","attributes":{"k":1}}}]}"#,
+    ] {
+        let (result, _) = exchange(&[body], |google| pubsub::pull(google, "jobs-sub", 1));
+        assert!(matches!(result, Err(Error::Answer(_))), "{body}: {result:?}");
+    }
+}
+
+#[test]
+fn a_topic_and_a_subscription_are_made_and_deleted() {
+    let (_, requests) = exchange(&["{}", "{}", "{}", "{}"], |google| {
+        pubsub::create_topic(google, "jobs").unwrap();
+        pubsub::create_subscription(google, "jobs-sub", "jobs", 30).unwrap();
+        pubsub::delete_subscription(google, "jobs-sub").unwrap();
+        pubsub::delete_topic(google, "jobs").unwrap();
+    });
+    let lines: Vec<&str> = requests.iter().map(|request| line(request)).collect();
+    let topic = "/v1/projects/demo-project/topics/jobs";
+    assert_eq!(lines, [
+        format!("PUT {topic} HTTP/1.1"),
+        format!("PUT /v1/{SUBSCRIPTION} HTTP/1.1"),
+        format!("DELETE /v1/{SUBSCRIPTION} HTTP/1.1"),
+        format!("DELETE {topic} HTTP/1.1"),
+    ]);
+    let body = r#"{"topic":"projects/demo-project/topics/jobs","ackDeadlineSeconds":30}"#;
+    assert_eq!(body_of(&requests[1]), body);
+}
+
+#[test]
+fn what_pubsub_would_not_take_is_refused_before_anything_is_sent() {
+    // Without a loopback or roots, anything that is sent answers `Error::Client`.
+    let google = google();
+    for bad in ["", "ab", "1jobs", "a/b", "a?b", "a%2e", "a b"] {
+        for refused in [pubsub::create_topic(&google, bad), pubsub::delete_subscription(&google, bad)] {
+            assert!(matches!(refused, Err(Error::BadInput(_))), "{bad:?}: {refused:?}");
+        }
+    }
+    let refused = [
+        pubsub::publish(&google, "jobs", b"", &[]).map(|_| ()),
+        pubsub::publish(&google, "jobs", b"x", &[("", "v")]).map(|_| ()),
+        pubsub::publish(&google, "jobs", b"x", &[("k", "v"), ("k", "w")]).map(|_| ()),
+        pubsub::pull(&google, "jobs-sub", 0).map(|_| ()),
+        pubsub::pull(&google, "jobs-sub", 1001).map(|_| ()),
+        pubsub::acknowledge(&google, "jobs-sub", &[]),
+        pubsub::acknowledge(&google, "jobs-sub", &[""]),
+        pubsub::create_subscription(&google, "jobs-sub", "jobs", 9),
+        pubsub::create_subscription(&google, "jobs-sub", "jobs", 601),
+    ];
+    for (at, refused) in refused.into_iter().enumerate() {
+        assert!(matches!(refused, Err(Error::BadInput(_))), "{at}: {refused:?}");
+    }
+    let large = vec![0; pubsub::MAX_DATA + 1];
+    assert_eq!(pubsub::publish(&google, "jobs", &large, &[]), Err(Error::TooLarge));
+}
+
+#[test]
+fn no_part_of_pubsub_can_panic_by_construction() {
+    let found = no_panic::sites(include_str!("pubsub.rs"));
+    assert!(found.is_empty(), "{found:?}");
 }

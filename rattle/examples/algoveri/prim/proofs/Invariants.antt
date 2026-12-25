@@ -1,0 +1,31 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.prim.crate.given use prim_mst-given
+from Rattle.prim.specs use are_valid_edges
+from Rattle.prim.crate.proofs.Model use Grown, Scan, Zeros
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub prim_mst {𝓁} : prim_mst-given {𝓁, _}
+prim_mst = record {
+  loop-x = λ now. (now.x ≤ now.n) × (now.n ≡ length now.graph.now) × Zeros now.inside now.x;
+  loop-x-measure = λ now. now.n - now.x;
+  loop-edges = λ now. (now.n ≡ length now.graph.now) × Grown now.graph.now now.inside now.edges;
+  loop-edges-measure = λ now. now.n - length now.edges;
+  loop-u = λ now. (now.u ≤ now.n) × Scan now.graph.now now.inside now.found now.bu now.bv now.bw now.u 0;
+  loop-u-measure = λ now. now.n - now.u;
+  loop-i = λ now. (now.u < now.n) × Scan now.graph.now now.inside now.found now.bu now.bv now.bw now.u now.i;
+  loop-i-measure = λ now. length (get_or now.graph now.u []) - now.i;
+}

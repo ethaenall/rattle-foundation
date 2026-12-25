@@ -93,3 +93,40 @@ fn close_waits_for_the_peers_close_and_drops_what_comes_before_it() {
     let mut socket = server_over(Vec::new(), 0);
     assert_eq!(socket.close(CloseCode::NORMAL, "").unwrap_err().kind(), ErrorKind::UnexpectedEof);
 }
+
+/// Takes two bytes of the first write and then times out; later writes are taken whole.
+struct Stalls {
+    output: Vec<u8>,
+    calls: usize,
+}
+
+impl Read for Stalls {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        Ok(0)
+    }
+}
+
+impl Write for Stalls {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.calls += 1;
+        let taken = match self.calls {
+            1 => 2,
+            2 => return Err(ErrorKind::TimedOut.into()),
+            _ => buf.len(),
+        };
+        self.output.extend_from_slice(&buf[..taken]);
+        Ok(taken)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn nothing_is_written_after_a_write_that_failed() {
+    let stream = Stalls { output: Vec::new(), calls: 0 };
+    let mut socket = Socket::new(stream, Connection::server(Limits::new(1 << 20)), Vec::new());
+    assert_eq!(socket.send_text("first").unwrap_err().kind(), ErrorKind::TimedOut);
+    assert_eq!(socket.send_text("second").unwrap_err().kind(), ErrorKind::BrokenPipe);
+    assert_eq!(socket.into_inner().output.len(), 2, "a second frame went into the middle of the first");
+}

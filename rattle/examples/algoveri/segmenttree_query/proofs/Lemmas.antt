@@ -1,0 +1,38 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.seg_common.specs use Seg, leaf, inner, val, low, high, view, is_segment_tree
+from Rattle.seg_common.specs.Lemmas.Tree use attained, side-left, side-right
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub Met : Seg → ℕ → ℕ → ℕ → Type 0
+Met t ql qr res = (k : ℕ) × (ql ≤ k) × (k < qr) × (view t k ≡ Some res)
+
+-- the whole node lies inside the query: its maximum is at one of its places
+pub whole : (t : Seg) → is_segment_tree t → (ql qr res : ℕ) → ql ≤ low t → high t ≤ qr → val t ≡ res
+    → Met t ql qr res
+whole t w ql qr res a b e =
+  let m = attained t w in
+  (m.0, omega (a, m.1), omega (b, m.2), m.3 ∙ ap Some e)
+
+pub from-left : (t : Seg) → is_segment_tree t → (v lo hi : ℕ) (l r : Seg) → t ≡ inner v lo hi l r
+    → (ql qr res to : ℕ) → to ≤ (lo + hi) / 2 → to ≤ qr → Met l ql to res → Met t ql qr res
+from-left t w v lo hi l r e ql qr res to a b m =
+  (m.0, m.1, omega (m.2, b), side-left t w v lo hi l r e m.0 (omega (m.2, a)) ∙ m.3)
+
+pub from-right : (t : Seg) → is_segment_tree t → (v lo hi : ℕ) (l r : Seg) → t ≡ inner v lo hi l r
+    → (ql qr res from : ℕ) → (lo + hi) / 2 ≤ from → ql ≤ from → Met r from qr res → Met t ql qr res
+from-right t w v lo hi l r e ql qr res from a b m =
+  (m.0, omega (b, m.1), m.2, side-right t w v lo hi l r e m.0 (omega (a, m.1)) ∙ m.3)

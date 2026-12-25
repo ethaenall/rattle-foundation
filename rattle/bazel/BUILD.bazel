@@ -129,6 +129,16 @@ checked_logic(
 )
 
 sh_test(
+    name = "overflow_checks_test",
+    size = "small",
+    srcs = ["overflow_checks_test.sh"],
+    data = [
+        "antt.BUILD.bazel",
+        "antt_src.bzl",
+    ],
+)
+
+sh_test(
     name = "step_cache_test",
     size = "small",
     srcs = ["step_cache_test.sh"],

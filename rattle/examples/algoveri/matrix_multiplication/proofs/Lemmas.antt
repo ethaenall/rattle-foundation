@@ -1,0 +1,35 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub mul-le : (a b m n : ℕ) → a ≤ m → b ≤ n → a * b ≤ m * n
+mul-le zero b m n am bn = grind
+mul-le (suc a) b zero n am bn = absurd omega
+mul-le (suc a) b (suc m) n am bn =
+  let ih = mul-le a b m n (omega (am)) bn in
+  let left : suc a * b ≡ a * b + b = grind in
+  let right : suc m * n ≡ m * n + n = grind in
+  omega (ih, bn, left, right)
+
+pub pushed-old : {A : Type 0} (l : List A) (v : A) (i : ℕ) (d : A) → i < length l → get_or (l ++ [ v ]) i d ≡ get_or l i d
+pushed-old [] v i d lt = absurd omega
+pushed-old (x ∷ l) v zero d lt = refl
+pushed-old (x ∷ l) v (suc i) d lt = pushed-old l v i d (omega (lt))
+
+pub pushed-new : {A : Type 0} (l : List A) (v : A) (i : ℕ) (d : A) → i ≡ length l → get_or (l ++ [ v ]) i d ≡ v
+pushed-new [] v i d e = ap (λ k. get_or [ v ] k d) e
+pushed-new (x ∷ l) v zero d e = absurd (grind (e))
+pushed-new (x ∷ l) v (suc i) d e = pushed-new l v i d (grind (e))

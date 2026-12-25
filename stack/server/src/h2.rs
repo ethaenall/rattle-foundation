@@ -56,7 +56,7 @@ use http2::hpack::Header;
 use http2::stream::State;
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, ErrorKind, Read, Write};
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::AssertUnwindSafe;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -374,7 +374,7 @@ impl<S: Read + Write> Session<'_, S> {
             }
         };
         let call = Call { request, params, body, peer: self.life.peer };
-        catch_unwind(AssertUnwindSafe(|| found(&call))).unwrap_or_else(|_| Response::text(500, "internal server error"))
+        crate::caught(AssertUnwindSafe(|| found(&call))).unwrap_or_else(|_| Response::text(500, "internal server error"))
     }
 
     /// Sends `response` on `stream`. A stream that the client has reset on

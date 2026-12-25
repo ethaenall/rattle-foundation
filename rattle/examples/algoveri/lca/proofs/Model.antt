@@ -1,0 +1,292 @@
+from Rattle.lca.specs use Tree, empty, node, contains, tree_distinct, deeper, spec_get_depth, first_node, spec_get_subtree, holds_both, is_common_ancestor, lowest, answer
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+pub dec : (t : Tree) (x : ℕ) → contains t x ⊎ (contains t x → ⊥)
+dec empty x = inr (λ h. h)
+dec (node v l r) x =
+  elim (same_or_not v x) [
+    inl e ↦ inl (inl e)
+  | inr ne ↦ elim (dec l x) [
+      inl a ↦ inl (inr (inl a))
+    | inr na ↦ elim (dec r x) [
+        inl b ↦ inl (inr (inr b))
+      | inr nb ↦ inr (λ h. elim h [ inl e ↦ ne e | inr h2 ↦ elim h2 [ inl a ↦ na a | inr b ↦ nb b ] ]) ] ] ]
+
+abbrev pub IsNode : Tree → Type 0
+IsNode empty = ⊥
+IsNode (node v l r) = ⊤
+
+-- the subtree and the depth of a value, inside and outside the tree
+pub first-is : (a b : Tree) → IsNode a → first_node a b ≡ a
+first-is empty b h = absurd h
+first-is (node v l r) b h = refl
+
+pub step-node : (v : ℕ) (l r : Tree) (x : ℕ) {s : Tree} → v ≢ x → first_node (spec_get_subtree l x) (spec_get_subtree r x) ≡ s
+    → spec_get_subtree (node v l r) x ≡ s
+step-node v l r x ne e = grind (ne, e)
+
+pub absent : (t : Tree) (x : ℕ) → (contains t x → ⊥) → (spec_get_subtree t x ≡ empty) × (spec_get_depth t x ≡ None)
+absent empty x n = (refl, refl)
+absent (node v l r) x n =
+  let ne : v ≢ x = λ e. n (inl e) in
+  let a = absent l x (λ c. n (inr (inl c))) in
+  let b = absent r x (λ c. n (inr (inr c))) in
+  (grind (ne, a.0, b.0), grind (ne, a.1, b.1))
+
+pub present : (t : Tree) (x : ℕ) → contains t x → IsNode (spec_get_subtree t x) × ((d : ℕ) × (spec_get_depth t x ≡ Some d))
+present empty x c = absurd c
+present (node v l r) x c =
+  elim (same_or_not v x) [
+    inl e ↦
+      let s : spec_get_subtree (node v l r) x ≡ node v l r = grind (e) in
+      (subst IsNode (sym s) tt, (0, grind (e)))
+  | inr ne ↦ elim (dec l x) [
+      inl a ↦
+        let p = present l x a in
+        let s : spec_get_subtree (node v l r) x ≡ spec_get_subtree l x = step-node v l r x ne (first-is (spec_get_subtree l x) (spec_get_subtree r x) p.0) in
+        (subst IsNode (sym s) p.0, (p.1.0 + 1, grind (ne, p.1.1)))
+    | inr na ↦
+        let cr : contains r x = elim c [ inl e ↦ absurd (ne e) | inr h ↦ elim h [ inl a ↦ absurd (na a) | inr b ↦ b ] ] in
+        let p = present r x cr in
+        let z = absent l x na in
+        let s : spec_get_subtree (node v l r) x ≡ spec_get_subtree r x = grind (ne, z.0) in
+        (subst IsNode (sym s) p.0, (p.1.0 + 1, grind (ne, z.1, p.1.1))) ] ]
+
+pub in-left : (v : ℕ) (l r : Tree) (x : ℕ) → v ≢ x → contains l x
+    → (spec_get_subtree (node v l r) x ≡ spec_get_subtree l x)
+      × ((d : ℕ) → spec_get_depth l x ≡ Some d → spec_get_depth (node v l r) x ≡ Some (d + 1))
+in-left v l r x ne c =
+  let p = present l x c in
+  (step-node v l r x ne (first-is (spec_get_subtree l x) (spec_get_subtree r x) p.0), λ d e. grind (ne, e))
+
+pub in-right : (v : ℕ) (l r : Tree) (x : ℕ) → v ≢ x → (contains l x → ⊥)
+    → (spec_get_subtree (node v l r) x ≡ spec_get_subtree r x)
+      × ((d : ℕ) → spec_get_depth r x ≡ Some d → spec_get_depth (node v l r) x ≡ Some (d + 1))
+in-right v l r x ne na =
+  let z = absent l x na in
+  (grind (ne, z.0), λ d e. grind (ne, z.1, e))
+
+-- a subtree holds nothing that the tree does not
+pub both-in : (t : Tree) (x p q : ℕ) → is_common_ancestor t x p q → contains t x × contains t p × contains t q
+both-in empty x p q h = absurd h
+both-in (node v l r) x p q h =
+  elim (same_or_not v x) [
+    inl e ↦
+      let s : spec_get_subtree (node v l r) x ≡ node v l r = grind (e) in
+      let h' : holds_both (node v l r) p q = subst (λ s. holds_both s p q) s h in
+      (inl e, h'.0, h'.1)
+  | inr ne ↦ elim (dec l x) [
+      inl a ↦
+        let h' : is_common_ancestor l x p q = subst (λ s. holds_both s p q) (in-left v l r x ne a).0 h in
+        let ih = both-in l x p q h' in
+        (inr (inl ih.0), inr (inl ih.1), inr (inl ih.2))
+    | inr na ↦
+        let h' : is_common_ancestor r x p q = subst (λ s. holds_both s p q) (in-right v l r x ne na).0 h in
+        let ih = both-in r x p q h' in
+        (inr (inr ih.0), inr (inr ih.1), inr (inr ih.2)) ] ]
+
+pub at-root : (v : ℕ) (l r : Tree) (p q : ℕ) → contains (node v l r) p → contains (node v l r) q
+    → is_common_ancestor (node v l r) v p q
+at-root v l r p q cp cq =
+  let s : spec_get_subtree (node v l r) v ≡ node v l r = grind in
+  let h : holds_both (node v l r) p q = (cp, cq) in
+  subst (λ s. holds_both s p q) (sym s) h
+
+pub root-depth : (v : ℕ) (l r : Tree) → spec_get_depth (node v l r) v ≡ Some 0
+root-depth v l r = grind
+
+-- the root answers when no other value is a common ancestor
+pub root-lowest : (v : ℕ) (l r : Tree) (p q : ℕ) → contains (node v l r) p → contains (node v l r) q
+    → ((x : ℕ) → v ≢ x → is_common_ancestor (node v l r) x p q → ⊥) → lowest (node v l r) p q (Some v)
+root-lowest v l r p q cp cq only =
+  (v, refl, at-root v l r p q cp cq, λ x h.
+    elim (same_or_not v x) [
+      inl e ↦ (0, 0, grind (e, root-depth v l r), root-depth v l r, omega)
+    | inr ne ↦ absurd (only x ne h) ])
+
+-- a common ancestor below the root is one of the left or of the right subtree
+pub below : (v : ℕ) (l r : Tree) (p q x : ℕ) → v ≢ x → is_common_ancestor (node v l r) x p q
+    → (contains l x × is_common_ancestor l x p q) ⊎ ((contains l x → ⊥) × is_common_ancestor r x p q)
+below v l r p q x ne h =
+  elim (dec l x) [
+    inl a ↦ inl (a, subst (λ s. holds_both s p q) (in-left v l r x ne a).0 h)
+  | inr na ↦ inr (na, subst (λ s. holds_both s p q) (in-right v l r x ne na).0 h) ]
+
+pub hit : (v : ℕ) (l r : Tree) (p q : ℕ) → tree_distinct (node v l r) → (v ≡ p) ⊎ (v ≡ q) → answer (node v l r) p q (Some v)
+hit v l r p q d h =
+  let t = node v l r in
+  let both : contains t p → contains t q → lowest t p q (Some v) = λ cp cq.
+    root-lowest v l r p q cp cq (λ x ne ca.
+      let outside : (w : ℕ) → (v ≡ w) → contains l w ⊎ contains r w → ⊥ = λ w e c.
+        elim c [ inl a ↦ d.2 (subst (contains l) (sym e) a) | inr b ↦ d.3 (subst (contains r) (sym e) b) ] in
+      elim (below v l r p q x ne ca) [
+        inl a ↦
+          let i = both-in l x p q a.1 in
+          elim h [ inl e ↦ outside p e (inl i.1) | inr e ↦ outside q e (inl i.2) ]
+      | inr b ↦
+          let i = both-in r x p q b.1 in
+          elim h [ inl e ↦ outside p e (inr i.1) | inr e ↦ outside q e (inr i.2) ] ]) in
+  elim (dec t p) [
+    inr np ↦ elim h [
+        inl e ↦ absurd (np (inl e))
+      | inr e ↦ inr (inr (inl (np, inl e, grind (e)))) ]
+  | inl cp ↦ elim (dec t q) [
+        inl cq ↦ inr (inr (inr (cp, cq, both cp cq)))
+      | inr nq ↦ elim h [
+            inl e ↦ inr (inl (cp, nq, grind (e)))
+          | inr e ↦ absurd (nq (inl e)) ] ] ]
+
+-- the answer of one side, moved up to the root, when the other side holds neither target
+pub lift-left : (v : ℕ) (l r : Tree) (p q : ℕ) → tree_distinct (node v l r) → v ≢ p → v ≢ q
+    → (contains r p → ⊥) → (contains r q → ⊥) → (res : Option ℕ) → answer l p q res → answer (node v l r) p q res
+lift-left v l r p q d np nq rp rq res a =
+  let t = node v l r in
+  let down : (w : ℕ) → v ≢ w → (contains r w → ⊥) → contains t w → contains l w = λ w n m c.
+    elim c [ inl e ↦ absurd (n e) | inr h ↦ elim h [ inl a ↦ a | inr b ↦ absurd (m b) ] ] in
+  let up : (w : ℕ) → contains l w → contains t w = λ w c. inr (inl c) in
+  elim a [
+    inl c ↦ inl ((λ h. c.0 (down p np rp h)), (λ h. c.1 (down q nq rq h)), c.2)
+  | inr a2 ↦ elim a2 [
+      inl c ↦ inr (inl (up p c.0, (λ h. c.1 (down q nq rq h)), c.2))
+    | inr a3 ↦ elim a3 [
+        inl c ↦ inr (inr (inl ((λ h. c.0 (down p np rp h)), up q c.1, c.2)))
+      | inr c ↦
+          let low = c.2 in
+          let z = low.0 in
+          let ca = low.2 in
+          let zin : contains l z = (both-in l z p q ca).0 in
+          let vz : v ≢ z = λ e. d.2 (subst (contains l) (sym e) zin) in
+          let il = in-left v l r z vz zin in
+          let ca' : is_common_ancestor t z p q = subst (λ s. holds_both s p q) (sym il.0) ca in
+          let pz = present l z zin in
+          let dz : spec_get_depth t z ≡ Some (pz.1.0 + 1) = il.1 pz.1.0 pz.1.1 in
+          inr (inr (inr (up p c.0, up q c.1, (z, low.1, ca', λ x h.
+            elim (same_or_not v x) [
+              inl e ↦ (0, pz.1.0 + 1, grind (e, root-depth v l r), dz, omega)
+            | inr ne ↦ elim (below v l r p q x ne h) [
+                inl b ↦
+                  let m = low.3 x b.1 in
+                  let same : m.1 ≡ pz.1.0 = grind (m.3, pz.1.1) in
+                  (m.0 + 1, pz.1.0 + 1, (in-left v l r x ne b.0).1 m.0 m.2, dz, grind (m.4, same))
+              | inr b ↦ absurd (rp (both-in r x p q b.1).1) ] ])))) ] ] ]
+
+pub lift-right : (v : ℕ) (l r : Tree) (p q : ℕ) → tree_distinct (node v l r) → v ≢ p → v ≢ q
+    → (contains l p → ⊥) → (contains l q → ⊥) → (res : Option ℕ) → answer r p q res → answer (node v l r) p q res
+lift-right v l r p q d np nq lp lq res a =
+  let t = node v l r in
+  let down : (w : ℕ) → v ≢ w → (contains l w → ⊥) → contains t w → contains r w = λ w n m c.
+    elim c [ inl e ↦ absurd (n e) | inr h ↦ elim h [ inl a ↦ absurd (m a) | inr b ↦ b ] ] in
+  let up : (w : ℕ) → contains r w → contains t w = λ w c. inr (inr c) in
+  elim a [
+    inl c ↦ inl ((λ h. c.0 (down p np lp h)), (λ h. c.1 (down q nq lq h)), c.2)
+  | inr a2 ↦ elim a2 [
+      inl c ↦ inr (inl (up p c.0, (λ h. c.1 (down q nq lq h)), c.2))
+    | inr a3 ↦ elim a3 [
+        inl c ↦ inr (inr (inl ((λ h. c.0 (down p np lp h)), up q c.1, c.2)))
+      | inr c ↦
+          let low = c.2 in
+          let z = low.0 in
+          let ca = low.2 in
+          let zin : contains r z = (both-in r z p q ca).0 in
+          let vz : v ≢ z = λ e. d.3 (subst (contains r) (sym e) zin) in
+          let nl : contains l z → ⊥ = λ h. d.4 z h zin in
+          let ir = in-right v l r z vz nl in
+          let ca' : is_common_ancestor t z p q = subst (λ s. holds_both s p q) (sym ir.0) ca in
+          let pz = present r z zin in
+          let dz : spec_get_depth t z ≡ Some (pz.1.0 + 1) = ir.1 pz.1.0 pz.1.1 in
+          inr (inr (inr (up p c.0, up q c.1, (z, low.1, ca', λ x h.
+            elim (same_or_not v x) [
+              inl e ↦ (0, pz.1.0 + 1, grind (e, root-depth v l r), dz, omega)
+            | inr ne ↦ elim (below v l r p q x ne h) [
+                inl b ↦ absurd (lp (both-in l x p q b.1).1)
+              | inr b ↦
+                  let m = low.3 x b.1 in
+                  let same : m.1 ≡ pz.1.0 = grind (m.3, pz.1.1) in
+                  (m.0 + 1, pz.1.0 + 1, (in-right v l r x ne b.0).1 m.0 m.2, dz, grind (m.4, same)) ] ])))) ] ] ]
+
+-- what a side that answered Some holds, and what a side that answered None lacks
+pub none-side : (t : Tree) (p q : ℕ) → answer t p q None → (contains t p → ⊥) × (contains t q → ⊥)
+none-side t p q a =
+  elim a [
+    inl c ↦ (c.0, c.1)
+  | inr a2 ↦ elim a2 [
+      inl c ↦ absurd (grind (c.2))
+    | inr a3 ↦ elim a3 [
+        inl c ↦ absurd (grind (c.2))
+      | inr c ↦ absurd (grind (c.2.1)) ] ] ]
+
+pub some-side : (t : Tree) (p q z : ℕ) → answer t p q (Some z) → contains t p ⊎ contains t q
+some-side t p q z a =
+  elim a [
+    inl c ↦ absurd (grind (c.2))
+  | inr a2 ↦ elim a2 [
+      inl c ↦ inl c.0
+    | inr a3 ↦ elim a3 [
+        inl c ↦ inr c.1
+      | inr c ↦ inl c.0 ] ] ]
+
+-- both sides answered: each holds one target, and the root is the answer
+pub join : (v : ℕ) (l r : Tree) (p q x y : ℕ) → tree_distinct (node v l r) → v ≢ p → v ≢ q
+    → answer l p q (Some x) → answer r p q (Some y) → answer (node v l r) p q (Some v)
+join v l r p q x y d np nq a b =
+  let t = node v l r in
+  let apart : (w : ℕ) → contains l w → contains r w → ⊥ = d.4 in
+  let split : (contains l p × (contains l q → ⊥) × contains r q × (contains r p → ⊥))
+      ⊎ (contains l q × (contains l p → ⊥) × contains r p × (contains r q → ⊥)) =
+    elim (some-side l p q x a) [
+      inl lp ↦ elim (some-side r p q y b) [
+          inl rp ↦ absurd (apart p lp rp)
+        | inr rq ↦ inl (lp, (λ h. apart q h rq), rq, (λ h. apart p lp h)) ]
+    | inr lq ↦ elim (some-side r p q y b) [
+          inl rp ↦ inr (lq, (λ h. apart p h rp), rp, (λ h. apart q lq h))
+        | inr rq ↦ absurd (apart q lq rq) ] ] in
+  let cp : contains t p = elim split [ inl s ↦ inr (inl s.0) | inr s ↦ inr (inr s.2) ] in
+  let cq : contains t q = elim split [ inl s ↦ inr (inr s.2) | inr s ↦ inr (inl s.0) ] in
+  inr (inr (inr (cp, cq, root-lowest v l r p q cp cq (λ z ne ca.
+    elim (below v l r p q z ne ca) [
+      inl c ↦
+        let i = both-in l z p q c.1 in
+        elim split [ inl s ↦ s.1 i.2 | inr s ↦ s.1 i.1 ]
+    | inr c ↦
+        let i = both-in r z p q c.1 in
+        elim split [ inl s ↦ s.3 i.1 | inr s ↦ s.3 i.2 ] ]))))
+
+pub merge : (v : ℕ) (l r : Tree) (p q : ℕ) → tree_distinct (node v l r) → v ≢ p → v ≢ q
+    → (a b res : Option ℕ) → answer l p q a → answer r p q b
+    → ((x y : ℕ) → a ≡ Some x → b ≡ Some y → res ≡ Some v)
+    → (a ≡ None → res ≡ b) → (b ≡ None → res ≡ a)
+    → answer (node v l r) p q res
+merge v l r p q d np nq None b res al ar both na nb =
+  let n = none-side l p q al in
+  subst (answer (node v l r) p q) (sym (na refl)) (lift-right v l r p q d np nq n.0 n.1 b ar)
+merge v l r p q d np nq (Some x) None res al ar both na nb =
+  let n = none-side r p q ar in
+  subst (answer (node v l r) p q) (sym (nb refl)) (lift-left v l r p q d np nq n.0 n.1 (Some x) al)
+merge v l r p q d np nq (Some x) (Some y) res al ar both na nb =
+  subst (answer (node v l r) p q) (sym (both x y refl refl)) (join v l r p q x y d np nq al ar)
+
+pub empty-answer : (p q : ℕ) → answer empty p q None
+empty-answer p q = inl ((λ h. h), (λ h. h), refl)
+
+pub final : (t : Tree) (p q : ℕ) (res : Option ℕ) → contains t p → contains t q → answer t p q res → lowest t p q res
+final t p q res cp cq a =
+  elim a [
+    inl c ↦ absurd (c.0 cp)
+  | inr a2 ↦ elim a2 [
+      inl c ↦ absurd (c.1 cq)
+    | inr a3 ↦ elim a3 [
+        inl c ↦ absurd (c.0 cp)
+      | inr c ↦ c.2 ] ] ]

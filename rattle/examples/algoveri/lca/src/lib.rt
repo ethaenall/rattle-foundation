@@ -1,0 +1,53 @@
+#![targets("x86_64-linux")]
+
+use core::marker::Model;
+
+// AlgoVeri lca. The tree is the Dafny datatype `Nil | Node(val, left, right)`.
+#[derive(Drop)]
+#[total]
+pub enum Tree {
+    Empty,
+    Node(u64, Box<Tree>, Box<Tree>),
+}
+
+impl Model for Tree {
+    ghost Value = { specs.Tree };
+    ghost Empty = { specs.empty };
+    ghost Node = { λ val left right. specs.node val left right };
+}
+
+// The answer for any subtree, whether it holds both targets, one, or none.
+#[total]
+fn find(tree: &Tree, p: u64, q: u64) -> Option<u64>
+    requires { specs.tree_distinct tree.now }
+    ensures answer { specs.answer tree.now p q result }
+{
+    match tree {
+        Tree::Empty => None,
+        Tree::Node(val, left, right) => {
+            if *val == p || *val == q {
+                Some(*val)
+            } else {
+                let a = find(left, p, q);
+                let b = find(right, p, q);
+                match a {
+                    Some(x) => match b {
+                        Some(_) => Some(*val),
+                        None => Some(x),
+                    },
+                    None => b,
+                }
+            }
+        }
+    }
+}
+
+#[total]
+pub fn lowest_common_ancestor(root: &Tree, p: u64, q: u64) -> Option<u64>
+    requires has_p { specs.contains root.now p }
+    requires has_q { specs.contains root.now q }
+    requires distinct { specs.tree_distinct root.now }
+    ensures lowest { specs.lowest root.now p q result }
+{
+    find(root, p, q)
+}

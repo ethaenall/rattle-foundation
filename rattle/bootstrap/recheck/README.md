@@ -21,8 +21,9 @@ Set `KERNEL=both` for a release too. By default only AnTT's proved kernel runs, 
 bazel build --define checked=off //compiler/cli/verified
 bootstrap/recheck/listing.sh build/listing
 bootstrap/recheck/mir.sh build/listing compiler/cli/verified > build/verified.mir
-MIR=$PWD/build/verified.mir LISTING=$PWD/build/listing RUN_UNDER= \
-  bootstrap/recheck/recheck.sh verified build/verified $(bootstrap/recheck/caches.sh compiler/cli/verified)
+caches=$(bootstrap/recheck/caches.sh compiler/cli/verified) &&
+  MIR=$PWD/build/verified.mir LISTING=$PWD/build/listing RUN_UNDER= \
+  bootstrap/recheck/recheck.sh verified build/verified $caches
 ```
 
 Build `verified` without `--config=small-disk` (see [Less disk](../../README.md#less-disk)): that option drops the caches that `caches.sh` lists, and it refuses to list none.

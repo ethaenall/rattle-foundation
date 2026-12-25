@@ -1,0 +1,69 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as item_at };
+
+// AlgoVeri dijkstra. Dijkstra's algorithm, with the priority queue kept as the plain array `dist`:
+// each round takes the unfinished node of smallest distance by a linear scan.
+#[total]
+pub fn dijkstra_shortest_paths(adj: &[Vec<(usize, i64)>], start: usize) -> Vec<Option<i64>>
+    requires wf { specs.well_formed adj.now }
+    requires start_in { start < length adj.now }
+    requires nonneg { specs.weights_non_negative adj.now }
+    requires bounded { specs.weights_and_size_bounded adj.now }
+    ensures size { length result ≡ length adj.now }
+    ensures reached {
+        (v : ℕ) → v < length adj.now → (d : ℤ) → item_at result v ≡ Some (Some d) → specs.is_shortest_dist adj.now start v d
+    }
+    ensures unreached {
+        (v : ℕ) → v < length adj.now → item_at result v ≡ Some None → (p : List ℕ) → specs.path_from_to adj.now p start v → ⊥
+    }
+{
+    let n = adj.len();
+    let mut dist: Vec<Option<i64>> = Vec::new();
+    let mut done: Vec<bool> = Vec::new();
+    let mut k = 0;
+    while k < n {
+        dist.push(None);
+        done.push(false);
+        k += 1;
+    }
+    dist[start] = Some(0);
+    let mut running = true;
+    while running {
+        let mut found = false;
+        let mut u = 0;
+        let mut du: i64 = 0;
+        let mut j = 0;
+        while j < n {
+            if !done[j] {
+                if let Some(d) = dist[j] {
+                    if !found || d < du {
+                        found = true;
+                        u = j;
+                        du = d;
+                    }
+                }
+            }
+            j += 1;
+        }
+        if found {
+            done[u] = true;
+            let mut i = 0;
+            while i < adj[u].len() {
+                let (v, w) = adj[u][i];
+                let nd = du + w;
+                let better = match dist[v] {
+                    None => true,
+                    Some(dv) => nd < dv,
+                };
+                if better {
+                    dist[v] = Some(nd);
+                }
+                i += 1;
+            }
+        } else {
+            running = false;
+        }
+    }
+    dist
+}

@@ -332,6 +332,31 @@ class BaseChange(unittest.TestCase):
         self.assertLess(job.index("A run against another base"), job.index("gate.py"))
 
 
+class RequiredChecks(unittest.TestCase):
+    """A required check must report for every pull request and every merge group, or a change waits for it for ever."""
+
+    def test_every_required_check_has_a_workflow_that_runs_for_both_events_and_for_every_path(self):
+        import json
+        ruleset = json.loads((ROOT / ".github/rulesets/main.json").read_text(encoding="utf-8"))
+        rule = next(r for r in ruleset["rules"] if r["type"] == "required_status_checks")
+        contexts = [c["context"] for c in rule["parameters"]["required_status_checks"]]
+        self.assertEqual(sorted(contexts), ["ci-ok", "contracts", "description"])
+        for context in contexts:
+            name = "ci" if context == "ci-ok" else context
+            text = (ROOT / ".github/workflows" / f"{name}.yml").read_text(encoding="utf-8")
+            on = text[text.index("\non:\n"):text.index("\npermissions:")]
+            self.assertIn("  pull_request:", on, context)
+            self.assertIn("  merge_group:", on, context)
+            self.assertNotIn("paths", on, context)
+            self.assertNotIn("branches", on, context)
+
+    def test_the_contracts_job_does_nothing_in_the_merge_queue_and_reads_the_change_only_for_a_pull_request(self):
+        text = (ROOT / ".github/workflows/contracts.yml").read_text(encoding="utf-8")
+        steps = text[text.index("    steps:\n"):]
+        self.assertIn("if: ${{ github.event_name == 'merge_group' }}", steps)
+        self.assertEqual(steps.count("if: ${{ github.event_name == 'pull_request' }}"), 4)
+
+
 class CompilerCache(unittest.TestCase):
     """A compiler out of the cache is used only if main published its sum: the cache may hold an entry that a pull request stored."""
 

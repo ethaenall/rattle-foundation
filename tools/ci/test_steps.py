@@ -4,8 +4,10 @@
 import re
 import subprocess
 import sys
+import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -93,6 +95,35 @@ class Steps(unittest.TestCase):
         self.assertIn("more characters", md)
         self.assertIn("earlier lines left out", md)
         self.assertNotIn("line 0\n", md)
+
+    def test_steps_that_build_nothing_run_side_by_side_and_are_reported_in_order(self):
+        started, said = threading.Event(), []
+
+        def runner(step):
+            if step.id == "b":
+                started.set()
+                return 1, "boom\n", 0.1
+            return (0, "", 0.1) if started.wait(60) else (1, "b never started", 60)
+        with mock.patch.object(C.os, "cpu_count", return_value=2):
+            failed, _, results = C.report([S.Step(i, "repo", i, ["x"]) for i in "ab"], runner=runner, say=said.append)
+        self.assertEqual([(s.id, state) for s, state, _, _ in results], [("a", "ok"), ("b", "failed")])
+        self.assertEqual([s.id for s in failed], ["b"])
+        self.assertTrue(said[0].startswith("ok") and said[1].startswith("FAILED"), said)
+
+    def test_a_step_that_builds_starts_after_the_steps_before_it(self):
+        started, early = {i: threading.Event() for i in ("a", "fmt", "clippy")}, []
+        following = {"a": "fmt", "fmt": "clippy"}
+
+        def runner(step):
+            started[step.id].set()
+            if step.id in following and started[following[step.id]].wait(0.5):
+                early.append(following[step.id])
+            return 0, "", 0.1
+        with mock.patch.object(C.os, "cpu_count", return_value=3):
+            C.report([S.Step("a", "repo", "a", ["x"]), S.Step("fmt", "rust", "fmt", ["x"]), S.Step("clippy", "rust", "clippy", ["x"])],
+                     runner=runner, say=lambda *_: None)
+        self.assertEqual(early, [])
+        self.assertTrue(all(e.is_set() for e in started.values()))
 
     def test_a_green_run_has_no_failure_section(self):
         _, _, results = C.report([S.Step("a", "repo", "a", ["x"])], runner=lambda s: (0, "", 0.1), say=lambda *_: None)

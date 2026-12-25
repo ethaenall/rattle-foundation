@@ -1,0 +1,102 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as item_at };
+
+/// The place of weight `w` in `sorted`: after every entry that is not heavier.
+#[total]
+fn position(sorted: &[(usize, usize, i64)], w: i64) -> usize
+    ensures within { result ≤ length sorted.now }
+    ensures before { (t : ℕ) (x : ℕ × ℕ × ℤ) → t < result → item_at sorted.now t ≡ Some x → x.2 ≤ℤ w }
+    ensures after { (x : ℕ × ℕ × ℤ) → item_at sorted.now result ≡ Some x → w ≤ℤ x.2 }
+{
+    let mut p = 0;
+    while p < sorted.len() {
+        if w < sorted[p].2 {
+            return p;
+        }
+        p += 1;
+    }
+    p
+}
+
+/// `sorted` with `e` put in at its place by weight.
+#[total]
+fn insert(sorted: &[(usize, usize, i64)], e: (usize, usize, i64)) -> Vec<(usize, usize, i64)>
+    ensures inserted { (p : ℕ) × specs.inserted sorted.now e p result }
+{
+    let p = position(sorted, e.2);
+    let mut next: Vec<(usize, usize, i64)> = Vec::new();
+    let mut t = 0;
+    'head: while t < p {
+        next.push(sorted[t]);
+        t += 1;
+    }
+    next.push(e);
+    'tail: while t < sorted.len() {
+        next.push(sorted[t]);
+        t += 1;
+    }
+    next
+}
+
+/// The union of the quick-find structure: every label `a` becomes `b`.
+#[total]
+fn relabel(labels: &[usize], a: usize, b: usize) -> Vec<usize>
+    ensures sized { length result ≡ length labels.now }
+    ensures each { (t : ℕ) (x : ℕ) → item_at labels.now t ≡ Some x → item_at result t ≡ Some (specs.sw a b x) }
+{
+    let mut out: Vec<usize> = Vec::new();
+    let mut i = 0;
+    while i < labels.len() {
+        let c = labels[i];
+        if c == a {
+            out.push(b);
+        } else {
+            out.push(c);
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Kruskal's algorithm: the edges by weight, each taken if it joins two components.
+#[total]
+pub fn kruskal_mst(graph: &[Vec<(usize, i64)>]) -> Vec<(usize, usize, i64)>
+    requires wf { specs.well_formed graph.now }
+    requires nonempty { 0 < length graph.now }
+    requires bounded { specs.weights_bounded graph.now }
+    requires connected { specs.graph_is_connected graph.now }
+    ensures mst { specs.is_mst graph.now result }
+{
+    let n = graph.len();
+    let mut sorted: Vec<(usize, usize, i64)> = Vec::new();
+    let mut u = 0;
+    while u < n {
+        let mut i = 0;
+        while i < graph[u].len() {
+            let (v, w) = graph[u][i];
+            sorted = insert(&sorted, (u, v, w));
+            i += 1;
+        }
+        u += 1;
+    }
+    let mut comp: Vec<usize> = Vec::new();
+    let mut x = 0;
+    while x < n {
+        comp.push(x);
+        x += 1;
+    }
+    let mut edges: Vec<(usize, usize, i64)> = Vec::new();
+    let mut k = 0;
+    while k < sorted.len() {
+        let e = sorted[k];
+        let a = comp[e.0];
+        let b = comp[e.1];
+        if a != b {
+            edges.push(e);
+            comp = relabel(&comp, a, b);
+        }
+        k += 1;
+    }
+    edges
+}

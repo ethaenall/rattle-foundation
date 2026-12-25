@@ -1,0 +1,572 @@
+{
+  "name": "algoveri",
+  "version": "0.1.0",
+  "crates": {
+    "ac_automata": {
+      "path": "ac_automata",
+      "deps": [
+        "std"
+      ]
+    },
+    "bellman_ford": {
+      "path": "bellman_ford",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "bfs": {
+      "path": "bfs",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "binary_search": {
+      "path": "binary_search",
+      "deps": [
+        "std"
+      ]
+    },
+    "bipartite_check": {
+      "path": "bipartite_check",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "bracket_matching": {
+      "path": "bracket_matching",
+      "deps": [
+        "std"
+      ]
+    },
+    "bst_delete": {
+      "path": "bst_delete",
+      "deps": [
+        "std"
+      ]
+    },
+    "bst_insert": {
+      "path": "bst_insert",
+      "deps": [
+        "std"
+      ]
+    },
+    "bst_search": {
+      "path": "bst_search",
+      "deps": [
+        "std"
+      ]
+    },
+    "bst_zig": {
+      "path": "bst_zig",
+      "deps": [
+        "std"
+      ]
+    },
+    "bst_zigzag": {
+      "path": "bst_zigzag",
+      "deps": [
+        "std"
+      ]
+    },
+    "bst_zigzig": {
+      "path": "bst_zigzig",
+      "deps": [
+        "std"
+      ]
+    },
+    "bubble_sort": {
+      "path": "bubble_sort",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "coin_change": {
+      "path": "coin_change",
+      "deps": [
+        "std"
+      ]
+    },
+    "common": {
+      "path": "common",
+      "deps": [
+        "std"
+      ]
+    },
+    "cycle_detection": {
+      "path": "cycle_detection",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "dfs": {
+      "path": "dfs",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "dijkstra": {
+      "path": "dijkstra",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "discrete_logarithm": {
+      "path": "discrete_logarithm",
+      "deps": [
+        "std"
+      ]
+    },
+    "edmond_karp": {
+      "path": "edmond_karp",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "fast_exponential": {
+      "path": "fast_exponential",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "gcd": {
+      "path": "gcd",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "house_robber": {
+      "path": "house_robber",
+      "deps": [
+        "std"
+      ]
+    },
+    "insertion_sort": {
+      "path": "insertion_sort",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "integer_exponential": {
+      "path": "integer_exponential",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "jump_game": {
+      "path": "jump_game",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "k_smallest": {
+      "path": "k_smallest",
+      "deps": [
+        "std",
+        "sort_common",
+        "common"
+      ]
+    },
+    "kmp": {
+      "path": "kmp",
+      "deps": [
+        "std"
+      ]
+    },
+    "knapsack_01": {
+      "path": "knapsack_01",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "knapsack_unbounded": {
+      "path": "knapsack_unbounded",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "kruskal": {
+      "path": "kruskal",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "lca": {
+      "path": "lca",
+      "deps": [
+        "std"
+      ]
+    },
+    "linear_search": {
+      "path": "linear_search",
+      "deps": [
+        "std"
+      ]
+    },
+    "linearsys_gf2": {
+      "path": "linearsys_gf2",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "llrbt_common": {
+      "path": "llrbt_common",
+      "deps": [
+        "std"
+      ]
+    },
+    "llrbt_delete": {
+      "path": "llrbt_delete",
+      "deps": [
+        "std",
+        "llrbt_common"
+      ]
+    },
+    "llrbt_flipcolor": {
+      "path": "llrbt_flipcolor",
+      "deps": [
+        "std",
+        "llrbt_common"
+      ]
+    },
+    "llrbt_insert": {
+      "path": "llrbt_insert",
+      "deps": [
+        "std",
+        "llrbt_common"
+      ]
+    },
+    "llrbt_rotateleft": {
+      "path": "llrbt_rotateleft",
+      "deps": [
+        "std",
+        "llrbt_common"
+      ]
+    },
+    "llrbt_rotateright": {
+      "path": "llrbt_rotateright",
+      "deps": [
+        "std",
+        "llrbt_common"
+      ]
+    },
+    "longest_common_subsequence": {
+      "path": "longest_common_subsequence",
+      "deps": [
+        "std"
+      ]
+    },
+    "longest_increasing_subsequence": {
+      "path": "longest_increasing_subsequence",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "longest_palindrome_substring": {
+      "path": "longest_palindrome_substring",
+      "deps": [
+        "std"
+      ]
+    },
+    "matrix_multiplication": {
+      "path": "matrix_multiplication",
+      "deps": [
+        "std"
+      ]
+    },
+    "max_matching": {
+      "path": "max_matching",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "maxheap_popmax": {
+      "path": "maxheap_popmax",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "maxheap_push": {
+      "path": "maxheap_push",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "maximum_subarray_sum": {
+      "path": "maximum_subarray_sum",
+      "deps": [
+        "std"
+      ]
+    },
+    "merge_sort": {
+      "path": "merge_sort",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "polymul_karatsuba": {
+      "path": "polymul_karatsuba",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "polymul_naive": {
+      "path": "polymul_naive",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "prim": {
+      "path": "prim",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "push_relabel": {
+      "path": "push_relabel",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "queue_dequeue": {
+      "path": "queue_dequeue",
+      "deps": [
+        "std"
+      ]
+    },
+    "queue_enqueue": {
+      "path": "queue_enqueue",
+      "deps": [
+        "std"
+      ]
+    },
+    "quick_sort": {
+      "path": "quick_sort",
+      "deps": [
+        "std",
+        "sort_common",
+        "common"
+      ]
+    },
+    "ring_common": {
+      "path": "ring_common",
+      "deps": [
+        "std"
+      ]
+    },
+    "ringbuffer_dequeue": {
+      "path": "ringbuffer_dequeue",
+      "deps": [
+        "std",
+        "ring_common"
+      ]
+    },
+    "ringbuffer_enqueue": {
+      "path": "ringbuffer_enqueue",
+      "deps": [
+        "std",
+        "ring_common"
+      ]
+    },
+    "rod_cutting": {
+      "path": "rod_cutting",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "scc_tarjan": {
+      "path": "scc_tarjan",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "seg_common": {
+      "path": "seg_common",
+      "deps": [
+        "std"
+      ]
+    },
+    "segmenttree_build": {
+      "path": "segmenttree_build",
+      "deps": [
+        "std",
+        "seg_common"
+      ]
+    },
+    "segmenttree_modify": {
+      "path": "segmenttree_modify",
+      "deps": [
+        "std",
+        "seg_common"
+      ]
+    },
+    "segmenttree_query": {
+      "path": "segmenttree_query",
+      "deps": [
+        "std",
+        "seg_common"
+      ]
+    },
+    "sieve_method": {
+      "path": "sieve_method",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "sort_common": {
+      "path": "sort_common",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "splaytree_splay": {
+      "path": "splaytree_splay",
+      "deps": [
+        "std"
+      ]
+    },
+    "stack_pop": {
+      "path": "stack_pop",
+      "deps": [
+        "std"
+      ]
+    },
+    "stack_push": {
+      "path": "stack_push",
+      "deps": [
+        "std"
+      ]
+    },
+    "string_search_naive": {
+      "path": "string_search_naive",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "ternarysearchtree_delete": {
+      "path": "ternarysearchtree_delete",
+      "deps": [
+        "std",
+        "tst_common"
+      ]
+    },
+    "ternarysearchtree_insert": {
+      "path": "ternarysearchtree_insert",
+      "deps": [
+        "std",
+        "tst_common"
+      ]
+    },
+    "ternarysearchtree_search": {
+      "path": "ternarysearchtree_search",
+      "deps": [
+        "std",
+        "tst_common"
+      ]
+    },
+    "topological_sort": {
+      "path": "topological_sort",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "trial_division_naive": {
+      "path": "trial_division_naive",
+      "deps": [
+        "std"
+      ]
+    },
+    "trial_division_optimized": {
+      "path": "trial_division_optimized",
+      "deps": [
+        "std",
+        "common"
+      ]
+    },
+    "trie_common": {
+      "path": "trie_common",
+      "deps": [
+        "std"
+      ]
+    },
+    "trie_delete": {
+      "path": "trie_delete",
+      "deps": [
+        "std",
+        "trie_common"
+      ]
+    },
+    "trie_insert": {
+      "path": "trie_insert",
+      "deps": [
+        "std",
+        "trie_common"
+      ]
+    },
+    "trie_search": {
+      "path": "trie_search",
+      "deps": [
+        "std",
+        "trie_common"
+      ]
+    },
+    "tst_common": {
+      "path": "tst_common",
+      "deps": [
+        "std"
+      ]
+    },
+    "uf_common": {
+      "path": "uf_common",
+      "deps": [
+        "std"
+      ]
+    },
+    "unionfind_find": {
+      "path": "unionfind_find",
+      "deps": [
+        "std",
+        "uf_common"
+      ]
+    },
+    "unionfind_linkroots": {
+      "path": "unionfind_linkroots",
+      "deps": [
+        "std",
+        "uf_common",
+        "common"
+      ]
+    }
+  }
+}

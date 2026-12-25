@@ -1,0 +1,64 @@
+use core::marker::Model;
+
+#[derive(Drop)]
+#[total]
+pub enum Tree {
+    Empty,
+    Node(u64, Box<Tree>, Box<Tree>),
+}
+
+impl Model for Tree {
+    ghost Value = { specs.Tree };
+    ghost Empty = { specs.empty };
+    ghost Node = { λ val left right. specs.node val left right };
+}
+
+/// Helper (not part of the benchmark's claim): takes the smallest value out of a non-empty search tree.
+#[total]
+fn pop_min(tree: Tree) -> (u64, Tree)
+    requires is_node { specs.is_node tree }
+    requires is_bst { specs.is_bst tree }
+    ensures is_bst { specs.is_bst result.1 }
+    ensures view { (x : ℕ) → (specs.mem x tree → (specs.mem x result.1 ⊎ (x ≡ result.0))) × ((specs.mem x result.1 ⊎ (x ≡ result.0)) → specs.mem x tree) }
+    ensures least { (x : ℕ) → specs.mem x result.1 → result.0 < x }
+{
+    match tree {
+        Tree::Node(val, left, right) => {
+            let left_tree = *left;
+            match left_tree {
+                Tree::Empty => (val, *right),
+                other => {
+                    let (least, rest) = pop_min(other);
+                    (least, Tree::Node(val, Box::new(rest), right))
+                }
+            }
+        }
+        Tree::Empty => (0, Tree::Empty),
+    }
+}
+
+#[total]
+pub fn delete(tree: Tree, v: u64) -> Tree
+    requires is_bst { specs.is_bst tree }
+    ensures is_bst { specs.is_bst result }
+    ensures view { (x : ℕ) → (specs.mem x result → (specs.mem x tree × (x ≢ v))) × ((specs.mem x tree × (x ≢ v)) → specs.mem x result) }
+{
+    match tree {
+        Tree::Empty => Tree::Empty,
+        Tree::Node(val, left, right) => {
+            if v < val {
+                Tree::Node(val, Box::new(delete(*left, v)), right)
+            } else if val < v {
+                Tree::Node(val, left, Box::new(delete(*right, v)))
+            } else {
+                match *right {
+                    Tree::Empty => *left,
+                    other => {
+                        let (least, rest) = pop_min(other);
+                        Tree::Node(least, left, Box::new(rest))
+                    }
+                }
+            }
+        }
+    }
+}

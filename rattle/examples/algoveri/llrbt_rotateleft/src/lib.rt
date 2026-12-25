@@ -1,0 +1,22 @@
+#![targets("x86_64-linux")]
+
+//! AlgoVeri llrbt_rotateleft. The tree and its operations are in `llrbt_common`.
+
+use llrbt_common::{Tree, rot_left_tree, left_red};
+
+/// AlgoVeri llrbt_rotateleft: `fixup_rotate_left`.
+#[total]
+pub fn fixup_rotate_left(node: Tree) -> Tree
+    requires is_bst { specs.is_bst node }
+    requires child { specs.is_node (specs.right node) }
+    requires child_red { specs.red (specs.right node) ≡ true }
+    ensures is_node { specs.is_node result }
+    ensures has_left { specs.is_node (specs.left result) }
+    ensures is_bst { specs.is_bst result }
+    ensures view { (x : ℕ) → (specs.mem x result → specs.mem x node) × (specs.mem x node → specs.mem x result) }
+    ensures black_height { specs.black_height result ≡ specs.black_height node }
+    ensures color { specs.red result ≡ specs.red node }
+    ensures left_red { specs.red (specs.left result) ≡ true }
+{
+    rot_left_tree(node)
+}

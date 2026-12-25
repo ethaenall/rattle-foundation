@@ -1,0 +1,65 @@
+from Rattle.common.specs.Lemmas.Shared use some-inj
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.scc_tarjan.specs use has_edge, reachable, Reaches, Table, Grouped, Mutual, Class, contains, are_disjoint, count, is_path, path_from_to
+from Rattle.common.specs.Lemmas.Graph use path-single, reach-trans, reach-self, reach-step, closed-path
+from Rattle.common.specs.Lemmas.Lists use count-le, count-set, fresh-false, set-keeps, set-true-split, push-keeps, push-last, push-split
+from native.List use length-set, length-replicate, length-append
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub table-row : (g : List (List ℕ)) (table : List (List Bool)) (n s : ℕ) (row : List Bool) → Table g table n → s < n
+    → get_elem? table s ≡ Some row → Reaches g s row
+table-row g table n s row t lt at =
+  let r = t.1 s lt in
+  let q : r.0 ≡ row = some-inj r.0 row (sym r.1 ∙ at) in
+  subst (λ x. Reaches g s x) q r.2
+
+pub marked : (g : List (List ℕ)) (s : ℕ) (row : List Bool) (v : ℕ) → Reaches g s row → v < length g
+    → (b : Bool) → get_elem? row v ≡ Some b → reachable g s v → b ≡ true
+marked g s row v r lt b at path = cc (some-inj true b (sym (r.2 v lt path) ∙ at))
+
+pub grow-new : (c : List ℕ) (v : ℕ) → contains (c ++ [ v ]) v
+grow-new c v = (length c, push-last c v)
+
+pub grow-old : (c : List ℕ) (v x : ℕ) → contains c x → contains (c ++ [ v ]) x
+grow-old c v x h = (h.0, push-keeps c v h.0 x h.1)
+
+pub grow-split : (c : List ℕ) (v x : ℕ) → contains (c ++ [ v ]) x → contains c x ⊎ (x ≡ v)
+grow-split c v x h =
+  elim (push-split c v h.0 x h.1) [ inl p ↦ inl (h.0, p.1) | inr q ↦ inr q.1 ]
+
+pub nil-empty : (x : ℕ) → contains [] x → ⊥
+nil-empty x h = absurd (grind (h.1))
+
+pub groups : (g : List (List ℕ)) (sccs : List (List ℕ)) (taken : List Bool) (u : ℕ)
+    → ((i : ℕ) (c : List ℕ) → get_elem? sccs i ≡ Some c → (r : ℕ) × Class g r c) → (i j : ℕ) → i ≢ j
+    → are_disjoint sccs
+    → (a b : List ℕ) → get_elem? sccs i ≡ Some a → get_elem? sccs j ≡ Some b
+    → (x y : ℕ) → contains a x → contains b y → reachable g x y → (x' y' : ℕ) → contains b x' → contains a y'
+    → reachable g x' y' → ⊥
+groups g sccs taken u cls i j ne disj a b ha hb x y cx cy p x' y' cx' cy' p' =
+  let ra = cls i a ha in
+  let rb = cls j b hb in
+  let mx = ra.1.2 x cx in
+  let my = rb.1.2 y cy in
+  let mx' = rb.1.2 x' cx' in
+  let my' = ra.1.2 y' cy' in
+  let there : reachable g ra.0 rb.0 =
+    reach-trans g ra.0 x rb.0 mx.1.0 (reach-trans g x y rb.0 p my.1.1) in
+  let back : reachable g rb.0 ra.0 =
+    reach-trans g rb.0 x' ra.0 mx'.1.0 (reach-trans g x' y' ra.0 p' my'.1.1) in
+  let in-a : contains a rb.0 = ra.1.3 rb.0 rb.1.0 (there, back) in
+  disj i j rb.0 ne a b ha hb in-a rb.1.1

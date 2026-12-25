@@ -26,8 +26,8 @@ Every crate below has a README. The table lists each one with the crates it uses
 | [`foreign`](foreign/README.md) | Calls into other languages that plain Rust cannot make, each kept in its own module: today `ProcessPrng`, the system's random bytes on Windows, and a window with the system's web view on macOS. Empty on other systems | |
 | [`http`](http/README.md) | HTTP/1.1 request parsing, responses and routing, with no I/O | |
 | [`http2`](http2/README.md) | HTTP/2 HPACK header compression (RFC 7541) frames and stream flow control (RFC 9113): header blocks and all ten frame types encoded and decoded, stream states and windows kept, one server connection run from bytes to events, pure with no I/O | |
-| [`http3`](http3/README.md) | HTTP/3 (RFC 9114) without its connection yet: QUIC version 1 packets read, written and protected (RFC 9000, RFC 9001), loss recovery and congestion control (RFC 9002), QPACK with its dynamic table (RFC 9204), frames, settings, and strict rules on requests and responses. Pure with no I/O | `crypto`, `http2` |
-| [`ws`](ws/README.md) | WebSockets (RFC 6455): both sides of the handshake, a client's masked frames, frames in any split, UTF-8 and close checks, the closing handshake, a socket over any blocking stream | `http` |
+| [`http3`](http3/README.md) | HTTP/3 (RFC 9114) without its connection yet: QUIC version 1 packets read, written and protected (RFC 9000, RFC 9001), loss recovery and congestion control (RFC 9002), QPACK with its dynamic table (RFC 9204), frames, settings, and strict rules on requests and responses. Pure with no I/O | `crypto`, `http2`, `http` |
+| [`ws`](ws/README.md) | WebSockets (RFC 6455): both sides of the handshake, a client's masked frames, frames in any split, UTF-8 and close checks, the closing handshake, a socket over any blocking stream | `http`, `compress` |
 | [`json`](json/README.md) | JSON values, strict decode and encode, JSON Schema validation (a 2020-12 subset) | |
 | [`csv`](csv/README.md) | CSV (RFC 4180) reading and writing in plain Rust, pure with no I/O: a reader over bytes that may arrive in any split, quoted fields with commas, quotes and line breaks, CRLF and LF, a configurable delimiter, an optional header row with lookup by name, limits on the field size, the fields per record and the records, and a writer whose formula guard neutralises spreadsheet formula injection | |
 | [`toml`](toml/README.md) | TOML 1.0 reader for configuration files: tables, arrays of tables, inline tables, arrays, all four string forms, integers in four bases with underscores, floats with inf and nan, booleans, and offset and local date-times kept as their text after validation | |
@@ -35,7 +35,7 @@ Every crate below has a README. The table lists each one with the crates it uses
 | [`ui-web`](ui-web/README.md) | Browser renderer for WebAssembly apps, with a counter and a size check | `ui`, `ui-state`, `json` |
 | [`server`](server/README.md) | The socket: many requests per connection, through `http`, handed over after a `101`, and a `Transport` seam for carrying a connection another way than plain TCP, and HTTP/2, with prior knowledge on the same port or on a connection that a transport says speaks it (ALPN `h2` over TLS); `serve_async` keeps thousands of connections on a few threads with `runtime`, HTTP/1.1 only | `http`, `http2`, `runtime` |
 | [`https`](https/README.md) | HTTPS for `server`: a certificate chain and a P-256 key from PEM files, served with TLS 1.3 by `https::serve`, HTTP/2 or HTTP/1.1 by ALPN; tested against `openssl s_client` and `curl`, not proved | `http`, `crypto`, `tls`, `server` |
-| [`ui-desktop`](ui-desktop/README.md) | Desktop windows for `ui-state` apps: each app runs as native code and the system's web view shows it, with no port opened. macOS only for now | `foreign` (macOS), `ui`, `ui-state`, `ui-web` |
+| [`ui-desktop`](ui-desktop/README.md) | Desktop windows for `ui-state` apps: each app runs as native code and the system's web view shows it, with no port opened. macOS only for now | `foreign` (macOS), `ui`, `ui-state`, `json`, `ui-web` |
 | [`metrics`](metrics/README.md) | Counters, gauges and histograms in the Prometheus text format, alive and ready checks, and a wrapper that counts requests by route | `http`, `server` |
 | [`client`](client/README.md) | HTTP/1.1 client: `http://`, and `https://` over TLS 1.3 with the roots the caller names (the certificate is checked: chain, name, time); one request per connection, with limits and a deadline; WebSockets over `ws://` and `wss://` | `http`, `ws`, `server` (tests only), `tls`, `x509` |
 | [`object-store`](object-store/README.md) | S3-compatible object storage: AWS Signature Version 4 (header signing and presigned URLs) on `crypto`, GET/PUT/HEAD/DELETE over `client`, path-style addressing, percent-encoded keys, errors from the status and the XML `Code` | `crypto`, `client` |
@@ -46,15 +46,15 @@ Every crate below has a README. The table lists each one with the crates it uses
 | [`ui-pwa`](ui-pwa/README.md) | Installable app: a manifest and an offline service worker from the list of the site's files, and updates offered, never forced | `json`, `crypto` |
 | [`assets`](assets/README.md) | Static files named by the hash of their content, style sheets rewritten to match, sheets and scripts minified, pictures at several widths with their `srcset`, and an import map for modules, so a browser keeps each for good | `json`, `crypto`, `image` |
 | [`ui-live`](ui-live/README.md) | Server-driven pages: the app runs on the server and drives the browser over a WebSocket, reconnecting with its session | `ui`, `ui-state`, `ui-web`, `json`, `http`, `ws`, `server`, `client` (tests only) |
-| [`log`](log/README.md) | Structured JSON logs, a sink, one line for each request, and W3C traces | `http`, `json`, `server` |
+| [`log`](log/README.md) | Structured JSON logs, a sink, one line for each request, and W3C traces | `http`, `json`, `server`, `datetime` |
 | [`files`](files/README.md) | Static files: `ETag`, conditional requests, `Range`, nothing outside the folder | `http`, `server`, `datetime` |
-| [`app`](app/README.md) | The `app` command: `new` writes a starter app, `serve` serves it on this machine and reloads it hot, `bundle` writes it for a host with hashed assets | `http`, `server`, `files`, `assets` |
+| [`app`](app/README.md) | The `app` command: `new` writes a starter app, `serve` serves it on this machine and reloads it hot, `bundle` writes it for a host with hashed assets | `http`, `json`, `server`, `files`, `assets`, `compress` |
 | [`docs`](docs/README.md) | The `docs` command: API pages made from a crate's doc comments, one per public module, every word escaped | |
 | [`bindgen`](bindgen/README.md) | The `bindgen` command: Rattle's declarations for a C header, with every layout and constant checked by the C compiler | |
 | [`lsp`](lsp/README.md) | The `lsp` command: a language server for `.rt` files. It shows the compiler's errors as you type, and answers hover, go to definition and completion by name | `json` |
 | [`middleware`](middleware/README.md) | Layers around handlers (a function from handler to handler), CORS, gzip and a rate limit with `429` and `Retry-After` | `http`, `server`, `compress` |
 | [`no-panic`](no-panic/README.md) | A scan of a source file for what can panic (`unwrap`, `expect`, panicking macros, indexing), to keep request handlers free of it: a panic aborts a program built with Rattle | |
-| [`notes`](notes/README.md) | Example app with accounts: sign up, sign in and out, notes of each account in a database file, a page and a JSON API, a binary | `ui`, `http`, `json`, `server`, `crypto`, `session`, `db`, `auth`, `middleware` |
+| [`notes`](notes/README.md) | Example app with accounts: sign up, sign in and out, notes of each account in a database file, a page and a JSON API, a binary | `ui`, `http`, `json`, `server`, `crypto`, `session`, `db`, `auth`, `middleware`, `https` |
 | [`cloud`](cloud/README.md) | A container image of `notes`, smoke-tested in CI on x86-64 and arm64 | `notes` |
 | [`guide`](guide/README.md) | The app that [`GUIDE.md`](GUIDE.md) builds, step by step: a page, a JSON API, a form, a login with a session and data in PostgreSQL. `notes` grown up | `ui`, `http`, `json`, `server`, `crypto`, `session`, `auth`, `postgres` |
 | [`deploy`](deploy/README.md) | Deploy files for Fly.io, Cloud Run, Azure Container Apps and Kubernetes from one app description, non-root and read-only | |
@@ -82,9 +82,9 @@ Every crate below has a README. The table lists each one with the crates it uses
 | [`migrate`](migrate/README.md) | Schema migrations for `db` and `postgres`: a list of numbered SQL scripts, applied once each in a transaction of its own, checked by checksum, one process at a time | `crypto`, `postgres`, `db` |
 | [`cargo-rattle`](cargo-rattle/README.md) | The package manager's command half: `pack`, `add`, `lock`, `vendor`, `publish`, `search`, `update`, `test`, `bench`, `install` and more, with [a guide](cargo-rattle/GUIDE.md) (a Python script for now; tests in `tests/`) | |
 | [`monitoring`](monitoring/README.md) | Cloud logs and metrics ingestion for Google Cloud Monitoring, AWS CloudWatch and Azure Monitor | `crypto`, `datetime`, `json`, `client`, `object-store` |
-| [`aws`](aws/README.md) | SQS, DynamoDB, the Redshift Data API and Bedrock: signed calls to the host of the region, one JSON request each | `crypto`, `json`, `client`, `object-store` |
+| [`aws`](aws/README.md) | SQS, DynamoDB, the Redshift Data API and Bedrock: signed calls to the host of the region, one JSON request each | `json`, `client`, `object-store` |
 | [`aws-live`](aws-live/README.md) | One check of each AWS client against a real account | the clients it checks |
-| [`google`](google/README.md) | Cloud Firestore and BigQuery: documents, and statements with named parameters, with a token that the caller gives | `json`, `client` |
+| [`google`](google/README.md) | Cloud Firestore, BigQuery, Cloud Storage and Pub/Sub: documents, statements with named parameters, objects and messages, with a token that the caller gives or the metadata server renews | `json`, `client`, `secrets`, `no-panic` |
 | [`google-live`](google-live/README.md) | One check of each Google Cloud client against a real project | the clients it checks |
 | [`stablehlo`](stablehlo/README.md) | StableHLO v1.0 IR, static verifier, MLIR text emitter, `f64`/`i64` host evaluator, and order-independent error bounds | |
 
@@ -110,7 +110,7 @@ A stack crate that uses no other stack crate can be a package of [the package in
 | `Rattle.json` | The manifest that [`crates.bzl`](../rattle/bazel/crates.bzl) reads: `name`, `version` and `crates` (the one crate, at `path` `.`, with `deps` `["std"]`) |
 | `rattle.toml` | What the index records but no manifest holds: `license`, `description` and `repository` under `[package]`. Only `cargo rattle` reads it |
 
-`json`, `datetime`, `compress` and `http2` have them. From a scratch folder (the archive is written to the folder you run in):
+`json`, `datetime`, `compress`, `http2` and `mail` have them. From a scratch folder (the archive is written to the folder you run in):
 
 ```sh
 cargo-rattle pack /path/to/stack/json                    # json-0.1.0.zip and its sha256

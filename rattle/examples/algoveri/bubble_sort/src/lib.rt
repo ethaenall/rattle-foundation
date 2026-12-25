@@ -1,0 +1,19 @@
+ghost { from native.List use get_elem? as item_at };
+
+#[total]
+pub fn bubble_sort(v: &mut [i32])
+    ensures sorted { specs.is_sorted v.new }
+    ensures permuted { specs.is_permutation v.old v.new }
+{
+    let mut end = v.len();
+    while end > 1 {
+        let mut j = 0;
+        while j + 1 < end {
+            if v[j] > v[j + 1] {
+                v.swap(j, j + 1);
+            }
+            j += 1;
+        }
+        end -= 1;
+    }
+}

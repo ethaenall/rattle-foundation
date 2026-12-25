@@ -300,6 +300,25 @@ fn a_connection_keeps_its_place_until_it_is_drained_and_a_stop_does_not_wait_for
 }
 
 #[test]
+fn a_stop_wakes_the_loops_of_the_async_mode_without_connecting_to_them() {
+    let mut server = Server::new(listen()).unwrap();
+    let address = server.listener.local_addr().unwrap();
+    // Where `stop` would connect to, so that the test sees whether it does.
+    let other = listen();
+    Arc::get_mut(&mut server.shared).unwrap().wake = vec![other.local_addr().unwrap()];
+    let stopper = server.stopper();
+    let serving = std::thread::spawn(move || server.serve_async(plain(), config(10)));
+    let mut client = connect(address);
+    client.write_all(LAST).unwrap();
+    assert_eq!(status(&whole(&mut client, "async")), "200");
+    drop(client);
+    assert!(stopper.stop(LONG).woken);
+    serving.join().unwrap().unwrap();
+    other.set_nonblocking(true).unwrap();
+    assert_eq!(other.accept().map(|_| ()).map_err(|e| e.kind()), Err(ErrorKind::WouldBlock), "`stop` connected");
+}
+
+#[test]
 fn a_client_that_never_closes_loses_its_place_after_the_drain_time() {
     for server in &both(&plain) {
         let mut client = connect(server.address);

@@ -1,0 +1,26 @@
+#![targets("x86_64-linux")]
+
+//! AlgoVeri llrbt_flipcolor. The tree and its operations are in `llrbt_common`.
+
+use llrbt_common::{Tree, flip_tree};
+
+/// AlgoVeri llrbt_flipcolor: `flip_colors`.
+#[total]
+pub fn flip_colors(node: Tree) -> Tree
+    requires is_node { specs.is_node node }
+    requires has_left { specs.is_node (specs.left node) }
+    requires has_right { specs.is_node (specs.right node) }
+    requires differs { specs.red node ≢ specs.red (specs.left node) }
+    requires same { specs.red (specs.left node) ≡ specs.red (specs.right node) }
+    ensures is_node { specs.is_node result }
+    ensures left_some { specs.is_node (specs.left result) }
+    ensures right_some { specs.is_node (specs.right result) }
+    ensures view { (x : ℕ) → (specs.mem x result → specs.mem x node) × (specs.mem x node → specs.mem x result) }
+    ensures bst_same { (specs.is_bst result → specs.is_bst node) × (specs.is_bst node → specs.is_bst result) }
+    ensures black_height { specs.black_height result ≡ specs.black_height node }
+    ensures toggles { specs.red result ≢ specs.red node }
+    ensures toggles_left { specs.red (specs.left result) ≢ specs.red (specs.left node) }
+    ensures toggles_right { specs.red (specs.right result) ≢ specs.red (specs.right node) }
+{
+    flip_tree(node)
+}

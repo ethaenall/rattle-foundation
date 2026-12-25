@@ -1,0 +1,651 @@
+from Rattle.common.specs.Lemmas.Shared use get-gor, gor-get, gor-snoc, ltn, ltn-0, ltn-1
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.linearsys_gf2.crate.needs use solve_linear_system_gf2-loop-j-preserved-goal, solve_linear_system_gf2-loop-i-preserved-goal, solve_linear_system_gf2-loop-col-init-goal, solve_linear_system_gf2-in_bounds-value-6-goal, solve_linear_system_gf2-loop-s-preserved-goal, solve_linear_system_gf2-loop-t-init-goal, solve_linear_system_gf2-in_bounds-value-8-goal, solve_linear_system_gf2-in_bounds-value-10-goal, solve_linear_system_gf2-in_bounds-value-12-goal, solve_linear_system_gf2-loop-q-preserved-goal, solve_linear_system_gf2-loop-t-preserved-goal, solve_linear_system_gf2-loop-col-preserved-goal, solve_linear_system_gf2-in_bounds-value-15-goal, solve_linear_system_gf2-returns-then-deref-eq1-clause-missing-goal, solve_linear_system_gf2-loop-c-preserved-goal, solve_linear_system_gf2-loop-z-preserved-goal, solve_linear_system_gf2-in_bounds-value-17-goal, solve_linear_system_gf2-in_bounds-value-19-goal, solve_linear_system_gf2-loop-k-preserved-goal, solve_linear_system_gf2-returns-clause-found-goal
+from Rattle.linearsys_gf2.specs use dotn, is_solution
+from Rattle.linearsys_gf2.crate.proofs.Model use Mat, E, Bit, Aug, Dim, Eqv, Piv, Zero, State, Sol, Fwd, par, dot, sel, sel-lt, sel-ge, delta, delta-same, delta-ne, xor-bit, par-ext, entry, row-is, swapped, length-set-n, gor-set-same, gor-set-other, gor-set-other-n, app0, gor-default, dotn-par, st-swap, st-xor, st-found, st-none, st-unsat, st-sat
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append, length-set
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub mod Model
+
+pub solve_linear_system_gf2-loop-j-preserved {𝓁} : solve_linear_system_gf2-loop-j-preserved-goal {𝓁}
+solve_linear_system_gf2-loop-j-preserved known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let i = known.loop-i.i in
+  let j = known.loop-j.j in
+  let inv = known.loop-j.invariant in
+  let row = known.element-value-2.value in
+  let val = known.element-value-3.value in
+  let en = entry known.args.matrix i j known.deref-2.result.now row known.deref-3.result.now val
+      known.deref-2.ensures.value known.element-value-2.is known.deref-3.ensures.value known.element-value-3.is in
+  let e : known.borrow-push.new ≡ known.loop-j.row ++ [ val ] = grind (known.push.ensures.value) in
+  ( inv.0, omega only (known.loop-j-test.is, known.j.is), inv.2, inv.3
+  , ap length e ∙ grind (length-append known.loop-j.row [ val ], inv.4, known.j.is)
+  , λ v vl. ap (λ z. get_or z v 0) e ∙ elim (gor-snoc known.loop-j.row val 0 v (grind (vl, known.j.is, inv.4))) [
+        inl old ↦ old.1 ∙ inv.5 v (omega only (old.0, inv.4))
+      | inr new ↦ new.1 ∙ sym en.1 ∙ ap (E known.args.matrix i) (sym (new.0 ∙ inv.4)) ] )
+
+pub solve_linear_system_gf2-loop-i-preserved {𝓁} : solve_linear_system_gf2-loop-i-preserved-goal {𝓁}
+solve_linear_system_gf2-loop-i-preserved known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let g = known.args.matrix in
+  let bv = known.args.b in
+  let F = Aug g bv n in
+  let i = known.loop-i.i in
+  let inv = known.loop-i.invariant in
+  let jv = known.loop-j.invariant in
+  let row = known.loop-j.row in
+  let bi = known.element-value-2.value in
+  let a = known.loop-i.a in
+  let row' = known.borrow-push-2.new in
+  let er : row' ≡ row ++ [ bi ] = grind (known.push-2.ensures.value) in
+  let ea : known.borrow-push-3.new ≡ a ++ [ row' ] = grind (known.push-3.ensures.value) in
+  let jn : known.loop-j.j ≡ n = omega only (jv.1, known.loop-j-test.is) in
+  let lr : length row ≡ n = jv.4 ∙ jn in
+  let lr' : length row' ≡ n + 1 = ap length er ∙ grind (length-append row [ bi ], lr) in
+  let gb : get_or bv i 0 ≡ bi =
+    gor-get bv i bi 0 (subst (λ l. get_elem? l i ≡ Some bi) known.deref-4.ensures.value known.element-value-2.is) in
+  let val : (v : ℕ) → v < n + 1 → get_or row' v 0 ≡ Aug g bv n i v = λ v vn.
+    ap (λ z. get_or z v 0) er ∙ elim (gor-snoc row bi 0 v (grind (vn, lr))) [
+        inl old ↦
+          let v1 : v < n = omega only (old.0, lr) in
+          old.1 ∙ jv.5 v (omega only (v1, jn)) ∙ sym (sel-lt n v (E g i v) (get_or bv i 0) v1)
+      | inr new ↦
+          let vq : n ≡ v = sym (new.0 ∙ lr) in
+          new.1 ∙ sym gb ∙ sym (sel-ge n (E g i n) (get_or bv i 0)) ∙ ap (λ z. Aug g bv n i z) vq ] in
+  let la : length a ≡ i = inv.3 in
+  ( omega only (known.loop-i-test.is, known.i.is), inv.1, inv.2
+  , ap length ea ∙ grind (length-append a [ row' ], la, known.i.is)
+  , (λ u ui. ap (λ z. length (get_or z u [])) ea ∙ elim (gor-snoc a row' [] u (grind (ui, known.i.is, la))) [
+        inl old ↦ ap length old.1 ∙ inv.4 u (omega only (old.0, la))
+      | inr new ↦ ap length new.1 ∙ lr' ])
+  , λ u v ui vn. ap (λ z. get_or (get_or z u []) v 0) ea ∙ elim (gor-snoc a row' [] u (grind (ui, known.i.is, la))) [
+        inl old ↦ ap (λ z. get_or z v 0) old.1 ∙ inv.5 u v (omega only (old.0, la)) vn
+      | inr new ↦ ap (λ z. get_or z v 0) new.1 ∙ val v vn ∙ ap (λ z. Aug g bv n z v) (sym (new.0 ∙ la)) ] )
+
+pub solve_linear_system_gf2-loop-col-init {𝓁} : solve_linear_system_gf2-loop-col-init-goal {𝓁}
+solve_linear_system_gf2-loop-col-init known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let g = known.args.matrix in
+  let bv = known.args.b in
+  let F = Aug g bv n in
+  let inv = known.loop-i.invariant in
+  let a = known.loop-i.a in
+  let rq = known.requires in
+  let im : known.loop-i.i ≡ m = omega only (inv.0, known.loop-i-test.is) in
+  let lg : length g ≡ m = sym inv.1 in
+  let lb : length bv ≡ m = sym rq.same_len ∙ lg in
+  let val : (u v : ℕ) → u < m → v < n + 1 → E a u v ≡ F u v = λ u v um vn. inv.5 u v (omega only (um, im)) vn in
+  let bits : (u v : ℕ) → u < m → v < n + 1 → Bit (F u v) = λ u v um vn.
+    elim (same_or_not (ltn v n) 1) [
+      inl l ↦
+        let v1 : v < n = ltn-1 v n l in
+        let row = get_or g u [] in
+        let hr : get_elem? g u ≡ Some row = get-gor g u [] (omega only (um, lg)) in
+        let lr : length row ≡ n = rq.binary_m.1 u row hr ∙ sym inv.2 in
+        let c : Bit (get_or row v 0) = rq.binary_m.2 u row hr v (get_or row v 0) (get-gor row v 0 (omega only (v1, lr))) in
+        subst Bit (sym (sel-lt n v (E g u v) (get_or bv u 0) v1)) c
+    | inr nl ↦
+        let vq : n ≡ v = omega only (ltn-0 v n nl, vn) in
+        let c : Bit (get_or bv u 0) = rq.binary_b u (get_or bv u 0) (get-gor bv u 0 (omega only (um, lb))) in
+        let d : Bit (F u n) = subst Bit (sym (sel-ge n (E g u n) (get_or bv u 0))) c in
+        subst (λ z. Bit (F u z)) vq d ] in
+  let dim : Dim a m n =
+    ( inv.3 ∙ im
+    , (λ u um. inv.4 u (omega only (um, im)))
+    , λ u v um vn. subst Bit (sym (val u v um vn)) (bits u v um vn) ) in
+  let move : (G H : ℕ → ℕ → ℕ) → ((u v : ℕ) → u < m → v < n + 1 → G u v ≡ H u v) → (x : ℕ → ℕ)
+      → Sol m n G x → Sol m n H x = λ G H same x s u um.
+    par-ext (λ k. (H u k * x k) % 2) (λ k. (G u k * x k) % 2) n (λ k kn. ap (λ z. (z * x k) % 2) (sym (same u k um (omega only kn))))
+      ∙ s u um ∙ same u n um (omega) in
+  let eqv : Eqv m n a F = λ x bx.
+    ( (λ s. move F (E a) (λ u v um vn. sym (val u v um vn)) x s), (λ s. move (E a) F val x s) ) in
+  let lp : length known.new-piv.result ≡ 0 = ap length known.new-piv.ensures.value in
+  ( omega, inv.1, inv.2
+  , (dim, eqv, (lp, omega, λ k kr. absurd (omega only kr)), λ u j ru um jc. absurd (omega only jc)) )
+
+pub solve_linear_system_gf2-in_bounds-value-6 {𝓁} : solve_linear_system_gf2-in_bounds-value-6-goal {𝓁}
+solve_linear_system_gf2-in_bounds-value-6 known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let inv = known.loop-col.invariant in
+  let st : State m n (Aug known.args.matrix known.args.b n) known.loop-col.a known.loop-col.piv known.loop-col.rank known.loop-col.col = inv.3 in
+  let row = known.element-value-2.value in
+  let re : get_or known.loop-col.a known.loop-s.s [] ≡ row =
+    row-is known.loop-col.a known.loop-s.s known.deref-then-not-found.result.now row known.deref-then-not-found.ensures.value known.element-value-2.is in
+  let lr : length row ≡ n + 1 = ap length (sym re) ∙ st.0.1 known.loop-s.s known.loop-s-test.is in
+  grind (known.loop-col-test.is, lr, known.deref-then-not-found-2.ensures.value)
+
+pub solve_linear_system_gf2-loop-s-preserved {𝓁} : solve_linear_system_gf2-loop-s-preserved-goal {𝓁}
+solve_linear_system_gf2-loop-s-preserved known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let inv = known.loop-col.invariant in
+  let sv = known.loop-s.invariant in
+  let a = known.loop-col.a in
+  let col = known.loop-col.col in
+  let rank = known.loop-col.rank in
+  let s = known.loop-s.s in
+  let st : State m n (Aug known.args.matrix known.args.b n) a known.loop-col.piv rank col = inv.3 in
+  let same : (f : Bool) (p : ℕ) → f ≡ known.loop-s.found → p ≡ known.loop-s.p → (known.loop-s.found ≡ false → E a s col ≢ 1)
+      → ((f ≡ true → (rank ≤ p) × (p < m) × (E a p col ≡ 1))
+         × (f ≡ false → (u : ℕ) → rank ≤ u → u < known.s.result → E a u col ≡ 0)) = λ f p ef ep no.
+    ( (λ h. let h0 : known.loop-s.found ≡ true = sym ef ∙ h in
+            let o = sv.3 h0 in
+            (subst (λ p. rank ≤ p) (sym ep) o.0, subst (λ p. p < m) (sym ep) o.1, subst (λ p. E a p col ≡ 1) (sym ep) o.2))
+    , λ h u ru us.
+        let h0 : known.loop-s.found ≡ false = sym ef ∙ h in
+        elim (same_or_not u s) [
+          inl q ↦
+            let b : Bit (E a s col) = st.0.2 s col known.loop-s-test.is (omega only sv.0) in
+            let z : E a s col ≡ 0 = elim b [ inl z ↦ z | inr o ↦ absurd (no h0 o) ] in
+            ap (λ u. E a u col) q ∙ z
+        | inr ne ↦ sv.4 h0 u ru (omega only (us, known.s.is, ne)) ] ) in
+  elim known.after-if-not-found.branch [
+    inl way ↦
+      let row = way.element-value-2.value in
+      let val = way.element-value-3.value in
+      let en = entry a s col way.deref-then-not-found.result.now row way.deref-then-not-found-2.result.now val
+          way.deref-then-not-found.ensures.value way.element-value-2.is way.deref-then-not-found-2.ensures.value way.element-value-3.is in
+      let one : E a s col ≡ 1 = en.1 ∙ way.if-deref-eq1.is in
+      ( sv.0, omega only (sv.1, known.s.is), omega only (known.loop-s-test.is, known.s.is)
+      , (λ h. ( subst (λ p. rank ≤ p) (sym way.p-is) sv.1
+              , subst (λ p. p < m) (sym way.p-is) known.loop-s-test.is
+              , subst (λ p. E a p col ≡ 1) (sym way.p-is) one ))
+      , λ h u ru us. absurd (grind (h, way.found-is)) )
+  | inr way ↦
+      let r = same known.after-if-not-found.found known.after-if-not-found.p way.found-is way.p-is (elim way.not-then-not-found.branch [
+          inl x ↦ λ h o. absurd (grind (h, x.if-not-found.is))
+        | inr y ↦
+            let row = y.element-value-2.value in
+            let val = y.element-value-3.value in
+            let en = entry a s col y.deref-then-not-found.result.now row y.deref-then-not-found-2.result.now val
+                y.deref-then-not-found.ensures.value y.element-value-2.is y.deref-then-not-found-2.ensures.value y.element-value-3.is in
+            λ h o. y.if-deref-eq1.is (sym en.1 ∙ o) ]) in
+      (sv.0, omega only (sv.1, known.s.is), omega only (known.loop-s-test.is, known.s.is), r.0, r.1) ]
+
+pub solve_linear_system_gf2-loop-t-init {𝓁} : solve_linear_system_gf2-loop-t-init-goal {𝓁}
+solve_linear_system_gf2-loop-t-init known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let g = known.args.matrix in
+  let bv = known.args.b in
+  let F = Aug g bv n in
+  let inv = known.loop-col.invariant in
+  let sv = known.loop-s.invariant in
+  let a = known.loop-col.a in
+  let col = known.loop-col.col in
+  let rank = known.loop-col.rank in
+  let p = known.loop-s.p in
+  let a' = known.borrow-deref_mut.new in
+  let st : State m n F a known.loop-col.piv rank col = inv.3 in
+  let o = sv.3 known.if-found.is in
+  let rm : rank < m = omega only (o.0, o.1) in
+  let sw = known.swap.ensures.value in
+  let x = sw.0 in
+  let y = sw.1 in
+  let eo : known.deref_mut.result.old ≡ a = grind (known.deref_mut.ensures.before) in
+  let hx : get_elem? a rank ≡ Some x = subst (λ l. get_elem? l rank ≡ Some x) eo sw.2 in
+  let hy : get_elem? a p ≡ Some y = subst (λ l. get_elem? l p ≡ Some y) eo sw.3 in
+  let en : a' ≡ set (set a rank y) p x =
+    grind (sw.4, known.deref_mut.ensures.after, known.deref_mut.ensures.before) in
+  let w = swapped a m rank p st.0.0 rm o.1 o.0 x y hx hy a' en in
+  let st' : State m n F a' known.loop-col.piv rank col = st-swap m n F a a' known.loop-col.piv rank col st w.0 w.1 w.2 in
+  let one : E a' rank col ≡ 1 =
+    let gy : get_or a p [] ≡ y = gor-get a p y [] hy in
+    let atr : get_or a' rank [] ≡ y =
+      elim (same_or_not rank p) [
+        inl q ↦
+          let gx : get_or a rank [] ≡ x = gor-get a rank x [] hx in
+          ap (λ l. get_or l rank []) en ∙ ap (λ z. get_or (set (set a rank y) p x) z []) q
+            ∙ gor-set-same (set a rank y) p x [] (grind (o.1, length-set-n a rank y, st.0.0))
+            ∙ sym gx ∙ ap (λ z. get_or a z []) q ∙ gy
+      | inr ne ↦ ap (λ l. get_or l rank []) en ∙ gor-set-other (set a rank y) p rank x [] ne
+          ∙ gor-set-same a rank y [] (grind (rm, st.0.0)) ] in
+    ap (λ z. get_or z col 0) (atr ∙ sym gy) ∙ o.2 in
+  ( sv.0, omega, rm, inv.1, inv.2, st', one, λ u ul ne. absurd (omega only ul) )
+
+pub solve_linear_system_gf2-in_bounds-value-8 {𝓁} : solve_linear_system_gf2-in_bounds-value-8-goal {𝓁}
+solve_linear_system_gf2-in_bounds-value-8 known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let tv = known.loop-t.invariant in
+  let row = known.element-value-2.value in
+  let re : get_or known.loop-t.a known.loop-t.t [] ≡ row =
+    row-is known.loop-t.a known.loop-t.t known.deref-then-t-rank.result.now row known.deref-then-t-rank.ensures.value known.element-value-2.is in
+  let st : State m n (Aug known.args.matrix known.args.b n) known.loop-t.a known.loop-col.piv known.loop-col.rank known.loop-col.col = tv.5 in
+  let lr : length row ≡ n + 1 = ap length (sym re) ∙ st.0.1 known.loop-t.t known.loop-t-test.is in
+  grind (tv.0, lr, known.deref-then-t-rank-2.ensures.value)
+
+pub solve_linear_system_gf2-in_bounds-value-10 {𝓁} : solve_linear_system_gf2-in_bounds-value-10-goal {𝓁}
+solve_linear_system_gf2-in_bounds-value-10 known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let tv = known.loop-t.invariant in
+  let row = known.element-value-4.value in
+  let re : get_or known.loop-t.a known.loop-t.t [] ≡ row =
+    row-is known.loop-t.a known.loop-t.t known.deref-then-deref-eq1.result.now row known.deref-then-deref-eq1.ensures.value known.element-value-4.is in
+  let st : State m n (Aug known.args.matrix known.args.b n) known.loop-t.a known.loop-col.piv known.loop-col.rank known.loop-col.col = tv.5 in
+  let lr : length row ≡ n + 1 = ap length (sym re) ∙ st.0.1 known.loop-t.t known.loop-t-test.is in
+  grind (known.loop-q-test.is, lr, known.deref-then-deref-eq1-2.ensures.value)
+
+pub solve_linear_system_gf2-in_bounds-value-12 {𝓁} : solve_linear_system_gf2-in_bounds-value-12-goal {𝓁}
+solve_linear_system_gf2-in_bounds-value-12 known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let tv = known.loop-t.invariant in
+  let row = known.element-value-6.value in
+  let re : get_or known.loop-t.a known.loop-col.rank [] ≡ row =
+    row-is known.loop-t.a known.loop-col.rank known.deref-then-deref-eq1-3.result.now row known.deref-then-deref-eq1-3.ensures.value known.element-value-6.is in
+  let st : State m n (Aug known.args.matrix known.args.b n) known.loop-t.a known.loop-col.piv known.loop-col.rank known.loop-col.col = tv.5 in
+  let lr : length row ≡ n + 1 = ap length (sym re) ∙ st.0.1 known.loop-col.rank tv.2 in
+  grind (known.loop-q-test.is, lr, known.deref-then-deref-eq1-4.ensures.value)
+
+pub solve_linear_system_gf2-loop-q-preserved {𝓁} : solve_linear_system_gf2-loop-q-preserved-goal {𝓁}
+solve_linear_system_gf2-loop-q-preserved known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let tv = known.loop-t.invariant in
+  let qv = known.loop-q.invariant in
+  let a = known.loop-t.a in
+  let t = known.loop-t.t in
+  let rank = known.loop-col.rank in
+  let q = known.loop-q.q in
+  let st : State m n (Aug known.args.matrix known.args.b n) a known.loop-col.piv rank known.loop-col.col = tv.5 in
+  let v1 = known.element-value-5.value in
+  let v2 = known.element-value-7.value in
+  let e1 = entry a t q known.deref-then-deref-eq1.result.now known.element-value-4.value known.deref-then-deref-eq1-2.result.now v1
+      known.deref-then-deref-eq1.ensures.value known.element-value-4.is known.deref-then-deref-eq1-2.ensures.value known.element-value-5.is in
+  let e2 = entry a rank q known.deref-then-deref-eq1-3.result.now known.element-value-6.value known.deref-then-deref-eq1-4.result.now v2
+      known.deref-then-deref-eq1-3.ensures.value known.element-value-6.is known.deref-then-deref-eq1-4.ensures.value known.element-value-7.is in
+  let qn : q < n + 1 = omega only known.loop-q-test.is in
+  let b1 : Bit v1 = subst Bit e1.1 (st.0.2 t q known.loop-t-test.is qn) in
+  let b2 : Bit v2 = subst Bit e2.1 (st.0.2 rank q tv.2 qn) in
+  let val = bit_xor v1 v2 in
+  let ev : val ≡ (E a t q + E a rank q) % 2 =
+    xor-bit v1 v2 b1 b2 ∙ ap (λ z. (z + v2) % 2) (sym e1.1) ∙ ap (λ z. (E a t q + z) % 2) (sym e2.1) in
+  let e : known.borrow-push-then-deref-eq1.new ≡ known.loop-q.next ++ [ val ] = grind (known.push-then-deref-eq1.ensures.value) in
+  ( omega only (known.loop-q-test.is, known.q.is), qv.1
+  , ap length e ∙ grind (length-append known.loop-q.next [ val ], qv.2, known.q.is)
+  , λ v vl. ap (λ z. get_or z v 0) e ∙ elim (gor-snoc known.loop-q.next val 0 v (grind (vl, known.q.is, qv.2))) [
+        inl old ↦ old.1 ∙ qv.3 v (omega only (old.0, qv.2))
+      | inr new ↦ new.1 ∙ ev ∙ ap (λ z. (E a t z + E a rank z) % 2) (sym (new.0 ∙ qv.2)) ] )
+
+pub solve_linear_system_gf2-loop-t-preserved {𝓁} : solve_linear_system_gf2-loop-t-preserved-goal {𝓁}
+solve_linear_system_gf2-loop-t-preserved known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let g = known.args.matrix in
+  let bv = known.args.b in
+  let F = Aug g bv n in
+  let tv = known.loop-t.invariant in
+  let a = known.loop-t.a in
+  let t = known.loop-t.t in
+  let col = known.loop-col.col in
+  let rank = known.loop-col.rank in
+  let piv = known.loop-col.piv in
+  let st : State m n F a piv rank col = tv.5 in
+  let kept : (E a t col ≢ 1 ⊎ (t ≡ rank)) → (u : ℕ) → u < t + 1 → u ≢ rank → E a u col ≡ 0 = λ why u ul ne.
+    elim (same_or_not u t) [
+      inl q ↦
+        let b : Bit (E a t col) = st.0.2 t col known.loop-t-test.is (omega only tv.0) in
+        let z : E a t col ≡ 0 = elim why [
+            inl n1 ↦ elim b [ inl z ↦ z | inr o ↦ absurd (n1 o) ]
+          | inr r ↦ absurd (ne (q ∙ r)) ] in
+        ap (λ u. E a u col) q ∙ z
+    | inr n2 ↦ tv.7 u (omega only (ul, n2)) ne ] in
+  let done : (a2 : Mat) → a2 ≡ a → (E a t col ≢ 1 ⊎ (t ≡ rank))
+      → State m n F a2 piv rank col × (E a2 rank col ≡ 1) × ((u : ℕ) → u < known.t.result → u ≢ rank → E a2 u col ≡ 0) = λ a2 ea why.
+    ( subst (λ z. State m n F z piv rank col) (sym ea) st
+    , ap (λ z. E z rank col) ea ∙ tv.6
+    , λ u ul ne. ap (λ z. E z u col) ea ∙ kept why u (omega only (ul, known.t.is)) ne ) in
+  elim known.after-if-t-rank.branch [
+    inl way ↦
+      let row = way.element-value-2.value in
+      let val = way.element-value-3.value in
+      let en = entry a t col way.deref-then-t-rank.result.now row way.deref-then-t-rank-2.result.now val
+          way.deref-then-t-rank.ensures.value way.element-value-2.is way.deref-then-t-rank-2.ensures.value way.element-value-3.is in
+      let one : E a t col ≡ 1 = en.1 ∙ way.if-deref-eq1-then-t-rank.is in
+      let qv = way.loop-q.invariant in
+      let next = way.loop-q.next in
+      let q : way.loop-q.q ≡ n + 1 = omega only (qv.0, way.loop-q-test.is) in
+      let a' = way.borrow-deref_mut-then-deref-eq1.new in
+      let ea : a' ≡ set a t next =
+        grind (way.deref_mut-then-deref-eq1.ensures.after, way.deref_mut-then-deref-eq1.ensures.before, way.end-value) in
+      let w = st-xor m n F a piv rank col t next a' st tv.2 known.loop-t-test.is way.if-t-rank.is tv.0 tv.6 one (qv.2 ∙ q)
+          (λ v vn. qv.3 v (omega only (vn, q))) ea in
+      let a2 = known.after-if-t-rank.a in
+      let e2 : a2 ≡ a' = way.a-is in
+      ( tv.0, omega only (known.loop-t-test.is, known.t.is), tv.2, tv.3, tv.4
+      , subst (λ z. State m n F z piv rank col) (sym e2) w.0
+      , ap (λ z. E z rank col) e2 ∙ w.1
+      , λ u ul ne. ap (λ z. E z u col) e2 ∙ elim (same_or_not u t) [
+            inl s ↦ ap (λ u. E a' u col) s ∙ w.2
+          | inr n2 ↦ w.3 u n2 ∙ tv.7 u (omega only (ul, known.t.is, n2)) ne ] )
+  | inr way ↦
+      let r = done known.after-if-t-rank.a way.a-is (elim way.not-then-t-rank.branch [
+          inl x ↦ inr x.if-t-rank.is
+        | inr y ↦
+            let row = y.element-value-2.value in
+            let val = y.element-value-3.value in
+            let en = entry a t col y.deref-then-t-rank.result.now row y.deref-then-t-rank-2.result.now val
+                y.deref-then-t-rank.ensures.value y.element-value-2.is y.deref-then-t-rank-2.ensures.value y.element-value-3.is in
+            inl (λ o. y.if-deref-eq1-then-t-rank.is (sym en.1 ∙ o)) ]) in
+      (tv.0, omega only (known.loop-t-test.is, known.t.is), tv.2, tv.3, tv.4, r.0, r.1, r.2) ]
+
+pub solve_linear_system_gf2-loop-col-preserved {𝓁} : solve_linear_system_gf2-loop-col-preserved-goal {𝓁}
+solve_linear_system_gf2-loop-col-preserved known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let g = known.args.matrix in
+  let bv = known.args.b in
+  let F = Aug g bv n in
+  let inv = known.loop-col.invariant in
+  let sv = known.loop-s.invariant in
+  let a = known.loop-col.a in
+  let col = known.loop-col.col in
+  let rank = known.loop-col.rank in
+  let piv = known.loop-col.piv in
+  let st : State m n F a piv rank col = inv.3 in
+  let c1 : known.col.result ≤ n = omega only (known.loop-col-test.is, known.col.is) in
+  let res : State m n F known.if-found.a known.if-found.piv known.if-found.rank (col + 1) = elim known.if-found.branch [
+      inl way ↦
+        let tv = way.loop-t.invariant in
+        let a1 = way.loop-t.a in
+        let tm : way.loop-t.t ≡ m = omega only (tv.1, way.loop-t-test.is) in
+        let st1 : State m n F a1 piv rank col = tv.5 in
+        let e : way.borrow-push-then-found.new ≡ piv ++ [ col ] = grind (way.push-then-found.ensures.value) in
+        let w = st-found m n F a1 piv way.borrow-push-then-found.new rank col st1 tv.2 tv.6
+            (λ u um ne. tv.7 u (omega only (um, tm)) ne) e in
+        let r : known.if-found.rank ≡ rank + 1 = way.rank-is ∙ way.rank.is in
+        let w1 : State m n F known.if-found.a way.borrow-push-then-found.new (rank + 1) (col + 1) =
+          subst (λ z. State m n F z way.borrow-push-then-found.new (rank + 1) (col + 1)) (sym way.a-is) w in
+        let w2 : State m n F known.if-found.a known.if-found.piv (rank + 1) (col + 1) =
+          subst (λ z. State m n F known.if-found.a z (rank + 1) (col + 1)) (sym way.piv-is) w1 in
+        subst (λ z. State m n F known.if-found.a known.if-found.piv z (col + 1)) (sym r) w2
+    | inr way ↦
+        let sm : known.loop-s.s ≡ m = omega only (sv.2, known.loop-s-test.is) in
+        let z = sv.4 way.if-found.is in
+        let w = st-none m n F a piv rank col st (λ u ru um. z u ru (omega only (um, sm))) in
+        let w1 : State m n F known.if-found.a piv rank (col + 1) =
+          subst (λ z. State m n F z piv rank (col + 1)) (sym way.a-is) w in
+        let w2 : State m n F known.if-found.a known.if-found.piv rank (col + 1) =
+          subst (λ z. State m n F known.if-found.a z rank (col + 1)) (sym way.piv-is) w1 in
+        subst (λ z. State m n F known.if-found.a known.if-found.piv z (col + 1)) (sym way.rank-is) w2 ] in
+  let res2 : State m n F known.if-found.a known.if-found.piv known.if-found.rank known.col.result =
+    subst (λ z. State m n F known.if-found.a known.if-found.piv known.if-found.rank z) (sym known.col.is) res in
+  (c1, inv.1, inv.2, res2)
+
+pub solve_linear_system_gf2-in_bounds-value-15 {𝓁} : solve_linear_system_gf2-in_bounds-value-15-goal {𝓁}
+solve_linear_system_gf2-in_bounds-value-15 known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let g = known.args.matrix in
+  let bv = known.args.b in
+  let F = Aug g bv n in
+  let inv = known.loop-col.invariant in
+  let a = known.loop-col.a in
+  let col = known.loop-col.col in
+  let rank = known.loop-col.rank in
+  let piv = known.loop-col.piv in
+  let st : State m n F a piv rank col = inv.3 in
+  let nc : n ≤ col = known.loop-col-test.is in
+  let row = known.element-value-2.value in
+  let re : get_or a known.loop-c.c [] ≡ row =
+    row-is a known.loop-c.c known.deref-5.result.now row known.deref-5.ensures.value known.element-value-2.is in
+  let lr : length row ≡ n + 1 = ap length (sym re) ∙ st.0.1 known.loop-c.c known.loop-c-test.is in
+  grind (lr, known.deref-6.ensures.value)
+
+pub solve_linear_system_gf2-returns-then-deref-eq1-clause-missing {𝓁} : solve_linear_system_gf2-returns-then-deref-eq1-clause-missing-goal {𝓁}
+solve_linear_system_gf2-returns-then-deref-eq1-clause-missing known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let g = known.args.matrix in
+  let bv = known.args.b in
+  let F = Aug g bv n in
+  let inv = known.loop-col.invariant in
+  let a = known.loop-col.a in
+  let col = known.loop-col.col in
+  let rank = known.loop-col.rank in
+  let piv = known.loop-col.piv in
+  let st : State m n F a piv rank col = inv.3 in
+  let nc : n ≤ col = known.loop-col-test.is in
+  let c = known.loop-c.c in
+  let cv = known.loop-c.invariant in
+  let val = known.element-value-3.value in
+  let en = entry a c n known.deref-5.result.now known.element-value-2.value known.deref-6.result.now val
+      known.deref-5.ensures.value known.element-value-2.is known.deref-6.ensures.value known.element-value-3.is in
+  λ isnone x lx bx sol.
+    let x' : ℕ → ℕ = λ k. get_or x k 0 in
+    let bits : (k : ℕ) → Bit (x' k) = λ k.
+      elim (same_or_not (ltn k (length x)) 1) [
+        inl l ↦ bx k (x' k) (get-gor x k 0 (ltn-1 k (length x) l))
+      | inr nl ↦ inl (gor-default x k (ltn-0 k (length x) nl)) ] in
+    let lxn : length x ≡ n = lx ∙ sym inv.2 in
+    let s : Sol m n F x' = λ i im.
+      let row = get_or g i [] in
+      let hr : get_elem? g i ≡ Some row = get-gor g i [] (omega only (im, inv.1)) in
+      let lr : length row ≡ n = known.requires.binary_m.1 i row hr ∙ sym inv.2 in
+      let d : dotn row x (length x) ≡ get_or bv i 0 = sol.4 i (omega only (im, inv.1)) in
+      let d2 : dotn row x n ≡ get_or bv i 0 = subst (λ z. dotn row x z ≡ get_or bv i 0) lxn d in
+      let p : dotn row x n ≡ par (λ k. (get_or row k 0 * x' k) % 2) n =
+        dotn-par row x n (omega only lr) (omega only lxn) in
+      let q : par (λ k. (F i k * x' k) % 2) n ≡ par (λ k. (get_or row k 0 * x' k) % 2) n =
+        par-ext (λ k. (F i k * x' k) % 2) (λ k. (get_or row k 0 * x' k) % 2) n
+          (λ k kn. ap (λ z. (z * x' k) % 2) (sel-lt n k (E g i k) (get_or bv i 0) kn)) in
+      q ∙ sym p ∙ d2 ∙ sym (sel-ge n (E g i n) (get_or bv i 0)) in
+    st-unsat m n F a piv rank col c st nc cv.0 known.loop-c-test.is (en.1 ∙ known.if-deref-eq1-2.is) x' bits s
+
+pub solve_linear_system_gf2-loop-c-preserved {𝓁} : solve_linear_system_gf2-loop-c-preserved-goal {𝓁}
+solve_linear_system_gf2-loop-c-preserved known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let g = known.args.matrix in
+  let bv = known.args.b in
+  let F = Aug g bv n in
+  let inv = known.loop-col.invariant in
+  let a = known.loop-col.a in
+  let col = known.loop-col.col in
+  let rank = known.loop-col.rank in
+  let piv = known.loop-col.piv in
+  let st : State m n F a piv rank col = inv.3 in
+  let nc : n ≤ col = known.loop-col-test.is in
+  let c = known.loop-c.c in
+  let cv = known.loop-c.invariant in
+  let val = known.element-value-3.value in
+  let en = entry a c n known.deref-5.result.now known.element-value-2.value known.deref-6.result.now val
+      known.deref-5.ensures.value known.element-value-2.is known.deref-6.ensures.value known.element-value-3.is in
+  let b : Bit (E a c n) = st.0.2 c n known.loop-c-test.is (omega) in
+  let z : E a c n ≡ 0 = elim b [ inl z ↦ z | inr o ↦ absurd (known.if-deref-eq1-2.is (sym en.1 ∙ o)) ] in
+  ( omega only (cv.0, known.c.is), omega only (known.loop-c-test.is, known.c.is)
+  , λ u ru uc. elim (same_or_not u c) [
+        inl q ↦ ap (λ u. E a u n) q ∙ z
+      | inr ne ↦ cv.2 u ru (omega only (uc, known.c.is, ne)) ] )
+
+pub solve_linear_system_gf2-loop-z-preserved {𝓁} : solve_linear_system_gf2-loop-z-preserved-goal {𝓁}
+solve_linear_system_gf2-loop-z-preserved known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let zv = known.loop-z.invariant in
+  let e : known.borrow-push-4.new ≡ known.loop-z.x ++ [ 0 ] = grind (known.push-4.ensures.value) in
+  ( omega only (known.loop-z-test.is, known.z.is)
+  , ap length e ∙ grind (length-append known.loop-z.x [ 0 ], zv.1, known.z.is)
+  , λ v. ap (λ l. get_or l v 0) e ∙ app0 known.loop-z.x zv.2 v )
+
+pub solve_linear_system_gf2-in_bounds-value-17 {𝓁} : solve_linear_system_gf2-in_bounds-value-17-goal {𝓁}
+solve_linear_system_gf2-in_bounds-value-17 known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let g = known.args.matrix in
+  let bv = known.args.b in
+  let F = Aug g bv n in
+  let inv = known.loop-col.invariant in
+  let a = known.loop-col.a in
+  let col = known.loop-col.col in
+  let rank = known.loop-col.rank in
+  let piv = known.loop-col.piv in
+  let st : State m n F a piv rank col = inv.3 in
+  let nc : n ≤ col = known.loop-col-test.is in
+  let kv = known.loop-k.invariant in
+  let k = known.loop-k.k in
+  let x = known.loop-k.x in
+  let pl : (h : ℕ) → h < rank → get_or piv h 0 < n = λ h hr. omega only ((st.2.2 h hr).0, inv.0) in
+  let row = known.element-value-2.value in
+  let km : k < m = omega only (known.loop-k-test.is, st.2.1) in
+  let re : get_or a k [] ≡ row = row-is a k known.deref-7.result.now row known.deref-7.ensures.value known.element-value-2.is in
+  let lr : length row ≡ n + 1 = ap length (sym re) ∙ st.0.1 k km in
+  grind (lr, known.deref-deref_mut.ensures.value)
+
+pub solve_linear_system_gf2-in_bounds-value-19 {𝓁} : solve_linear_system_gf2-in_bounds-value-19-goal {𝓁}
+solve_linear_system_gf2-in_bounds-value-19 known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let g = known.args.matrix in
+  let bv = known.args.b in
+  let F = Aug g bv n in
+  let inv = known.loop-col.invariant in
+  let a = known.loop-col.a in
+  let col = known.loop-col.col in
+  let rank = known.loop-col.rank in
+  let piv = known.loop-col.piv in
+  let st : State m n F a piv rank col = inv.3 in
+  let nc : n ≤ col = known.loop-col-test.is in
+  let kv = known.loop-k.invariant in
+  let k = known.loop-k.k in
+  let x = known.loop-k.x in
+  let pl : (h : ℕ) → h < rank → get_or piv h 0 < n = λ h hr. omega only ((st.2.2 h hr).0, inv.0) in
+  let pk = known.element-value-4.value in
+  let gp : get_or piv k 0 ≡ pk =
+    gor-get piv k pk 0 (subst (λ l. get_elem? l k ≡ Some pk) known.deref-8.ensures.value known.element-value-4.is) in
+  let lt : pk < n = subst (λ z. z < n) gp (pl k known.loop-k-test.is) in
+  grind (lt, kv.1, known.deref_mut-2.ensures.before)
+
+pub solve_linear_system_gf2-loop-k-preserved {𝓁} : solve_linear_system_gf2-loop-k-preserved-goal {𝓁}
+solve_linear_system_gf2-loop-k-preserved known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let g = known.args.matrix in
+  let bv = known.args.b in
+  let F = Aug g bv n in
+  let inv = known.loop-col.invariant in
+  let a = known.loop-col.a in
+  let col = known.loop-col.col in
+  let rank = known.loop-col.rank in
+  let piv = known.loop-col.piv in
+  let st : State m n F a piv rank col = inv.3 in
+  let nc : n ≤ col = known.loop-col-test.is in
+  let kv = known.loop-k.invariant in
+  let k = known.loop-k.k in
+  let x = known.loop-k.x in
+  let pl : (h : ℕ) → h < rank → get_or piv h 0 < n = λ h hr. omega only ((st.2.2 h hr).0, inv.0) in
+  let val = known.element-value-3.value in
+  let pk = known.element-value-4.value in
+  let km : k < m = omega only (known.loop-k-test.is, st.2.1) in
+  let gp : get_or piv k 0 ≡ pk =
+    gor-get piv k pk 0 (subst (λ l. get_elem? l k ≡ Some pk) known.deref-8.ensures.value known.element-value-4.is) in
+  let lt : pk < n = subst (λ z. z < n) gp (pl k known.loop-k-test.is) in
+  let en = entry a k n known.deref-7.result.now known.element-value-2.value known.deref-deref_mut.result.now val
+      known.deref-7.ensures.value known.element-value-2.is known.deref-deref_mut.ensures.value known.element-value-3.is in
+  let x' = known.borrow-deref_mut-2.new in
+  let e : x' ≡ set x pk val =
+    grind (known.deref_mut-2.ensures.after, known.deref_mut-2.ensures.before, known.end-value) in
+  let at : get_or x' pk 0 ≡ val = ap (λ l. get_or l pk 0) e ∙ gor-set-same x pk val 0 (grind (lt, kv.1)) in
+  let oth : (v : ℕ) → v ≢ pk → get_or x' v 0 ≡ get_or x v 0 = λ v ne.
+    ap (λ l. get_or l v 0) e ∙ gor-set-other-n x pk v val 0 ne in
+  let bv1 : Bit val = subst Bit en.1 (st.0.2 k n km (omega)) in
+  ( omega only (known.loop-k-test.is, known.k.is)
+  , ap length e ∙ length-set x pk val ∙ kv.1
+  , (λ v vn. elim (same_or_not v pk) [
+        inl q ↦ subst Bit (sym (ap (λ z. get_or x' z 0) q ∙ at)) bv1
+      | inr ne ↦ subst Bit (sym (oth v ne)) (kv.2 v vn) ])
+  , (λ h hk. elim (same_or_not h k) [
+        inl q ↦
+          let ph : get_or piv h 0 ≡ pk = ap (λ z. get_or piv z 0) q ∙ gp in
+          ap (λ z. get_or x' z 0) ph ∙ at ∙ sym en.1 ∙ ap (λ z. E a z n) (sym q)
+      | inr ne ↦
+          let h1 : h < k = omega only (hk, known.k.is, ne) in
+          let hr : h < rank = omega only (h1, known.loop-k-test.is) in
+          let hm : h < m = omega only (hr, st.2.1) in
+          let diff : get_or piv h 0 ≢ pk = λ q.
+            let one : E a h (get_or piv h 0) ≡ 1 = (st.2.2 h hr).1 h hm ∙ delta-same h in
+            let zero-v : E a h (get_or piv k 0) ≡ 0 = (st.2.2 k known.loop-k-test.is).1 h hm ∙ delta-ne h k ne in
+            absurd (grind (one, zero-v, ap (λ z. E a h z) (q ∙ sym gp))) in
+          oth (get_or piv h 0) diff ∙ kv.3 h h1 ])
+  , λ v vn nz. elim (same_or_not v pk) [
+        inl q ↦ (k, omega only known.k.is, gp ∙ sym q)
+      | inr ne ↦
+          let old = kv.4 v vn (λ z. nz (oth v ne ∙ z)) in
+          (old.0, omega only (old.1, known.k.is), old.2) ] )
+
+pub solve_linear_system_gf2-returns-clause-found {𝓁} : solve_linear_system_gf2-returns-clause-found-goal {𝓁}
+solve_linear_system_gf2-returns-clause-found known =
+  let m = known.len-m.result in
+  let n = known.len-n.result in
+  let g = known.args.matrix in
+  let bv = known.args.b in
+  let F = Aug g bv n in
+  let inv = known.loop-col.invariant in
+  let a = known.loop-col.a in
+  let col = known.loop-col.col in
+  let rank = known.loop-col.rank in
+  let piv = known.loop-col.piv in
+  let st : State m n F a piv rank col = inv.3 in
+  let nc : n ≤ col = known.loop-col-test.is in
+  let kv = known.loop-k.invariant in
+  let cv = known.loop-c.invariant in
+  let x = known.loop-k.x in
+  λ r isr.
+    let xr : x ≡ r = grind (isr) in
+    let kr : known.loop-k.k ≡ rank = omega only (kv.0, known.loop-k-test.is) in
+    let cm : known.loop-c.c ≡ m = omega only (cv.1, known.loop-c-test.is) in
+    let x' : ℕ → ℕ = λ k. get_or x k 0 in
+    let bits : (k : ℕ) → Bit (x' k) = λ k.
+      elim (same_or_not (ltn k n) 1) [
+        inl l ↦ kv.2 k (ltn-1 k n l)
+      | inr nl ↦ inl (gor-default x k (omega only (ltn-0 k n nl, kv.1))) ] in
+    let pl : (h : ℕ) → h < rank → get_or piv h 0 < n = λ h hr. omega only ((st.2.2 h hr).0, inv.0) in
+    let s : Sol m n F x' = st-sat m n F a piv rank col st (λ u ru um. cv.2 u ru (omega only (um, cm))) x' bits
+        (λ h hr. kv.3 h (omega only (hr, kr)))
+        (λ v vn nz. let w = kv.4 v vn nz in (w.0, omega only (w.1, kr), w.2))
+        pl in
+    let lg : length g ≡ m = sym inv.1 in
+    let sol : is_solution g bv x =
+      ( known.requires.same_len, known.requires.rows_some, kv.1 ∙ inv.2
+      , (λ i v h.
+          let il : i < length x = at_bound x i h in
+          let gv : get_or x i 0 ≡ v = gor-get x i v 0 h in
+          subst (λ z. (z ≡ 0) ⊎ (z ≡ 1)) gv (bits i))
+      , λ i il.
+          let im : i < m = omega only (il, lg) in
+          let row = get_or g i [] in
+          let hr : get_elem? g i ≡ Some row = get-gor g i [] il in
+          let lr : length row ≡ n = known.requires.binary_m.1 i row hr ∙ sym inv.2 in
+          let p : dotn row x n ≡ par (λ k. (get_or row k 0 * x' k) % 2) n =
+            dotn-par row x n (omega only lr) (omega only (kv.1)) in
+          let q : par (λ k. (F i k * x' k) % 2) n ≡ par (λ k. (get_or row k 0 * x' k) % 2) n =
+            par-ext (λ k. (F i k * x' k) % 2) (λ k. (get_or row k 0 * x' k) % 2) n
+              (λ k kn. ap (λ z. (z * x' k) % 2) (sel-lt n k (E g i k) (get_or bv i 0) kn)) in
+          let d : dotn row x n ≡ get_or bv i 0 = p ∙ sym q ∙ s i im ∙ sel-ge n (E g i n) (get_or bv i 0) in
+          subst (λ z. dotn row x z ≡ get_or bv i 0) (sym kv.1) d ) in
+    subst (λ z. is_solution g bv z) xr sol

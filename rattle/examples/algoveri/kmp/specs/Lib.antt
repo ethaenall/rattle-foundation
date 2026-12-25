@@ -1,0 +1,27 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- AlgoVeri kmp. `matches_at` is the preamble of the Dafny and Verus texts; the index is a ℕ,
+-- which is their `0 <= start_index`.
+abbrev pub matches_at : List ℕ → List ℕ → ℕ → Type 0
+matches_at haystack needle i = (i + length needle ≤ length haystack)
+  × ((t : ℕ) → t < length needle → get_elem? haystack (i + t) ≡ get_elem? needle t)
+
+-- the first k symbols of p end at position e of s
+abbrev pub ends : List ℕ → List ℕ → ℕ → ℕ → Type 0
+ends p s e k = (k ≤ e) × ((t : ℕ) → t < k → get_elem? p t ≡ get_elem? s (e - k + t))
+
+-- v is the longest proper border of the first l symbols of p
+abbrev pub longest : List ℕ → ℕ → ℕ → Type 0
+longest p l v = (v < l) × ends p p l v × ((k : ℕ) → k < l → ends p p l k → k ≤ v)

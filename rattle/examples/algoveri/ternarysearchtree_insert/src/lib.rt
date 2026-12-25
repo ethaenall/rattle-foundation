@@ -1,0 +1,53 @@
+#![targets("x86_64-linux")]
+
+//! AlgoVeri ternarysearchtree_insert. The tree and its predicates are in `tst_common`.
+
+use tst_common::Tst;
+
+ghost { from native.List use get_elem? as item_at };
+
+/// Insert the bytes of `key` from position `i` on.
+#[total]
+fn insert_at(tree: Tst, key: &[u8], i: usize) -> Tst
+    requires bound { i < length key.now }
+    ensures is { result ≡ specs.ins (drop i key.now) tree }
+{
+    match tree {
+        Tst::Empty => {
+            let c = key[i];
+            if i + 1 < key.len() {
+                let below = insert_at(Tst::Empty, key, i + 1);
+                Tst::Node(c, false, Box::new(Tst::Empty), Box::new(below), Box::new(Tst::Empty))
+            } else {
+                Tst::Node(c, true, Box::new(Tst::Empty), Box::new(Tst::Empty), Box::new(Tst::Empty))
+            }
+        }
+        Tst::Node(v, e, l, m, r) => {
+            let c = key[i];
+            if c < v {
+                let l2 = insert_at(*l, key, i);
+                Tst::Node(v, e, Box::new(l2), m, r)
+            } else if v < c {
+                let r2 = insert_at(*r, key, i);
+                Tst::Node(v, e, l, m, Box::new(r2))
+            } else if i + 1 < key.len() {
+                let m2 = insert_at(*m, key, i + 1);
+                Tst::Node(v, e, l, Box::new(m2), r)
+            } else {
+                Tst::Node(v, true, l, m, r)
+            }
+        }
+    }
+}
+
+/// AlgoVeri ternarysearchtree_insert: `insert`.
+#[total]
+pub fn insert(tree: Tst, key: &[u8]) -> Tst
+    requires valid { specs.valid tree }
+    requires non_empty { 0 < length key.now }
+    ensures well_formed { specs.wf result }
+    ensures used { specs.useless result ≡ false }
+    ensures view { (k : List ℕ) → (specs.contains result k ≡ true → (specs.contains tree k ≡ true) ⊎ (k ≡ key.now)) × ((specs.contains tree k ≡ true) ⊎ (k ≡ key.now) → specs.contains result k ≡ true) }
+{
+    insert_at(tree, key, 0)
+}

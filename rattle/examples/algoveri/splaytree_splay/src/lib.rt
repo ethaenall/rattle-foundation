@@ -1,0 +1,109 @@
+#![targets("x86_64-linux")]
+
+//! AlgoVeri splaytree_splay.
+
+use core::marker::Model;
+
+/// `Box<Node>` of the benchmark, with `Empty` for an absent child: `Node(val, left, right)`.
+#[derive(Drop)]
+#[total]
+pub enum Tree {
+    Empty,
+    Node(u64, Box<Tree>, Box<Tree>),
+}
+
+impl Model for Tree {
+    ghost Value = { specs.Tree };
+    ghost Empty = { specs.empty };
+    ghost Node = { λ val left right. specs.node val left right };
+}
+
+#[total]
+fn rotate_right(tree: Tree) -> Tree
+    ensures is { result ≡ specs.rr tree }
+{
+    match tree {
+        Tree::Node(x, l, r) => match *l {
+            Tree::Node(y, a, b) => Tree::Node(y, a, Box::new(Tree::Node(x, b, r))),
+            Tree::Empty => Tree::Node(x, Box::new(Tree::Empty), r),
+        },
+        Tree::Empty => Tree::Empty,
+    }
+}
+
+#[total]
+fn rotate_left(tree: Tree) -> Tree
+    ensures is { result ≡ specs.rl tree }
+{
+    match tree {
+        Tree::Node(x, l, r) => match *r {
+            Tree::Node(y, a, b) => Tree::Node(y, Box::new(Tree::Node(x, l, a)), b),
+            Tree::Empty => Tree::Node(x, l, Box::new(Tree::Empty)),
+        },
+        Tree::Empty => Tree::Empty,
+    }
+}
+
+/// Splaying: the two levels below the root are handled together (zig-zig, zig-zag), one level is
+/// a zig.
+#[total]
+fn splay_at(tree: Tree, v: u64) -> Tree
+    ensures is { result ≡ specs.sp v tree }
+{
+    match tree {
+        Tree::Empty => Tree::Empty,
+        Tree::Node(x, l, r) => {
+            if v < x {
+                match *l {
+                    Tree::Empty => Tree::Node(x, Box::new(Tree::Empty), r),
+                    Tree::Node(y, a, b) => {
+                        if v < y {
+                            let a2 = splay_at(*a, v);
+                            let top = Tree::Node(x, Box::new(Tree::Node(y, Box::new(a2), b)), r);
+                            rotate_right(rotate_right(top))
+                        } else if y < v {
+                            let b2 = splay_at(*b, v);
+                            let child = rotate_left(Tree::Node(y, a, Box::new(b2)));
+                            rotate_right(Tree::Node(x, Box::new(child), r))
+                        } else {
+                            rotate_right(Tree::Node(x, Box::new(Tree::Node(y, a, b)), r))
+                        }
+                    }
+                }
+            } else if x < v {
+                match *r {
+                    Tree::Empty => Tree::Node(x, l, Box::new(Tree::Empty)),
+                    Tree::Node(y, a, b) => {
+                        if y < v {
+                            let b2 = splay_at(*b, v);
+                            let top = Tree::Node(x, l, Box::new(Tree::Node(y, a, Box::new(b2))));
+                            rotate_left(rotate_left(top))
+                        } else if v < y {
+                            let a2 = splay_at(*a, v);
+                            let child = rotate_right(Tree::Node(y, Box::new(a2), b));
+                            rotate_left(Tree::Node(x, l, Box::new(child)))
+                        } else {
+                            rotate_left(Tree::Node(x, l, Box::new(Tree::Node(y, a, b))))
+                        }
+                    }
+                }
+            } else {
+                Tree::Node(x, l, r)
+            }
+        }
+    }
+}
+
+/// AlgoVeri splaytree_splay: `splay`.
+#[total]
+pub fn splay(tree: Tree, v: u64) -> Tree
+    requires is_node { specs.is_node tree }
+    requires is_bst { specs.is_bst tree }
+    ensures node { specs.is_node result }
+    ensures bst { specs.is_bst result }
+    ensures view { (x : ℕ) → (specs.mem x result → specs.mem x tree) × (specs.mem x tree → specs.mem x result) }
+    ensures found { specs.mem v tree → specs.val result ≡ v }
+    ensures absent { (specs.mem v tree → ⊥) → specs.mem (specs.val result) result }
+{
+    splay_at(tree, v)
+}

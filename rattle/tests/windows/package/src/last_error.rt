@@ -1,0 +1,64 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+#![dialect(Rust)]
+
+//! `last_os_error` right behind the call that failed. Between the two the program may not call Windows, whatever the
+//! compiler puts there, since that could change the error.
+
+use std::io::Error;
+use std::net::TcpListener;
+
+unsafe extern "system" {
+    fn GetFileAttributesW(name: *const u16) -> u32;
+    fn SetLastError(code: u32);
+    fn closesocket(socket: usize) -> i32;
+}
+
+fn say(what: &str, error: Error) {
+    println!("{what}: {:?}, {:?}", error.kind(), error.raw_os_error());
+}
+
+// Codes where the table of `std`'s own calls has another kind than Rust: its timeouts (`WAIT_TIMEOUT` is not in it, and
+// `ERROR_OPERATION_ABORTED` is a cancellation there), `ERROR_INVALID_NAME`, a deadlock, and two that Rust leaves
+// `Uncategorized` and the table does not. Rust gives these kinds. The numbers differ, so only the kinds are printed.
+const CODES: [(u32, &str); 8] = [
+    (258, "WAIT_TIMEOUT"),
+    (995, "ERROR_OPERATION_ABORTED"),
+    (123, "ERROR_INVALID_NAME"),
+    (1131, "ERROR_POSSIBLE_DEADLOCK"),
+    (32, "ERROR_SHARING_VIOLATION"),
+    (1314, "ERROR_PRIVILEGE_NOT_HELD"),
+    (10042, "WSAENOPROTOOPT"),
+    (5, "ERROR_ACCESS_DENIED"),
+];
+
+fn main() {
+    let names = ["C:\\no such file\0", "C:\\no such folder\\file\0"].map(|name| name.encode_utf16().collect::<Vec<u16>>());
+    let mut failed = 0u32;
+    for i in 0..names.len() {
+        // (the index and the sum are checked)
+        failed += unsafe { GetFileAttributesW(names[i].as_ptr()) } / u32::MAX;
+        let error = Error::last_os_error();
+        say("the attributes of a file that isn't there", error);
+    }
+    println!("{failed} failed");
+
+    // std starts Winsock for its first socket
+    let _listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let closed = unsafe { closesocket(usize::MAX) };
+    let error = Error::last_os_error();
+    say("close what is no socket", error);
+    assert_ne!(closed, 0);
+
+    // ERROR_SUCCESS is no error, and there is no number of Linux for it: it comes out as EIO, 5. Rust says 0 here.
+    unsafe { SetLastError(0) };
+    let error = Error::last_os_error();
+    say("nothing has failed", error);
+
+    for i in 0..CODES.len() {
+        unsafe { SetLastError(CODES[i].0) };
+        let error = Error::last_os_error();
+        println!("{}: {:?}", CODES[i].1, error.kind());
+    }
+}

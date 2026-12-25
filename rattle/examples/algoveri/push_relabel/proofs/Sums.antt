@@ -1,0 +1,67 @@
+from Rattle.common.specs.Lemmas.Shared use only
+from Rattle.push_relabel.specs use CG, well_formed, has_capacity, capacities_bounded, FlowMap, respects_capacity, sum_targets, sum_below, total_flow_out, total_flow_in, is_conserved, is_valid_flow, flow_val, is_max_flow, has_max_flow_of_value
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+-- generic: finite sums of integers
+
+pub sum-ext : (n : ℕ) (f h : ℕ → ℤ) → ((i : ℕ) → i < n → f i ≡ h i) → sum_below n f ≡ sum_below n h
+sum-ext zero f h e = refl
+sum-ext (suc n) f h e = grind (sum-ext n f h (λ i l. e i (grind (l))), e n (omega))
+
+pub sum-zero : (n : ℕ) (f : ℕ → ℤ) → ((i : ℕ) → i < n → f i ≡ pos 0) → sum_below n f ≡ pos 0
+sum-zero zero f e = refl
+sum-zero (suc n) f e = grind (sum-zero n f (λ i l. e i (grind (l))), e n (omega))
+
+pub sum-add : (n : ℕ) (f h : ℕ → ℤ) → sum_below n (λ i. f i +ℤ h i) ≡ sum_below n f +ℤ sum_below n h
+sum-add zero f h = grind
+sum-add (suc n) f h = grind (sum-add n f h)
+
+pub sum-sub : (n : ℕ) (f h : ℕ → ℤ) → sum_below n (λ i. f i -ℤ h i) ≡ sum_below n f -ℤ sum_below n h
+sum-sub zero f h = grind
+sum-sub (suc n) f h = grind (sum-sub n f h)
+
+pub sum-le : (n : ℕ) (f h : ℕ → ℤ) → ((i : ℕ) → i < n → f i ≤ℤ h i) → sum_below n f ≤ℤ sum_below n h
+sum-le zero f h e = grind
+sum-le (suc n) f h e = grind (sum-le n f h (λ i l. e i (grind (l))), e n (omega))
+
+pub sum-nonneg : (n : ℕ) (f : ℕ → ℤ) → ((i : ℕ) → i < n → pos 0 ≤ℤ f i) → pos 0 ≤ℤ sum_below n f
+sum-nonneg zero f e = grind
+sum-nonneg (suc n) f e = grind (sum-nonneg n f (λ i l. e i (grind (l))), e n (omega))
+
+pub sum-bound : (n : ℕ) (f : ℕ → ℤ) (b : ℕ) → ((i : ℕ) → i < n → f i ≤ℤ pos b) → sum_below n f ≤ℤ pos (n * b)
+sum-bound zero f b e = grind
+sum-bound (suc n) f b e = grind (sum-bound n f b (λ i l. e i (grind (l))), e n (omega))
+
+pub sum-swap : (n m : ℕ) (h : ℕ → ℕ → ℤ) → sum_below n (λ u. sum_below m (λ v. h u v)) ≡ sum_below m (λ v. sum_below n (λ u. h u v))
+sum-swap zero m h = sym (sum-zero m (λ v. sum_below zero (λ u. h u v)) (λ i l. refl))
+sum-swap (suc n) m h =
+  let a = sum-swap n m h in
+  let b = sum-add m (λ v. sum_below n (λ u. h u v)) (λ v. h n v) in
+  ap (λ x. x +ℤ sum_below m (λ v. h n v)) a ∙ sym b
+
+-- two functions that differ only at k
+pub sum-point : (n : ℕ) (f h : ℕ → ℤ) (k : ℕ) → k < n → ((i : ℕ) → i < n → i ≢ k → f i ≡ h i)
+    → sum_below n h ≡ (sum_below n f -ℤ f k) +ℤ h k
+sum-point zero f h k l e = absurd omega
+sum-point (suc n) f h k l e =
+  elim (same_or_not k n) [
+    inl q ↦
+      let rest : sum_below n f ≡ sum_below n h = sum-ext n f h (λ i li. e i (grind (li)) (grind (li, q))) in
+      grind (rest, q)
+  | inr ne ↦
+      let ih = sum-point n f h k (grind (l, ne)) (λ i li ne'. e i (grind (li)) ne') in
+      let at : f n ≡ h n = e n (omega) (λ q. absurd (ne (sym q))) in
+      grind (ih, at) ]

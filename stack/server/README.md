@@ -13,7 +13,7 @@ let router = Router::new().route("GET", "/hello/:name", Box::new(|call: &Call| m
 serve(std::net::TcpListener::bind("127.0.0.1:8080")?, router)?;
 ```
 
-A handler gets a `Call`: the parsed `request`, the route's decoded `params`, the whole `body`, and `peer`, the client's address (`None` through `handle` on a stream that is not a socket). Behind a proxy `peer` is the proxy; read the client from a header the proxy sets only when you trust it.
+A handler gets a `Call`: the parsed `request`, the route's decoded `params`, the whole `body`, and `peer`, the client's address (`None` through `handle` on a stream that is not a socket). `handle` returns `Err` when an answer stopped short, so that its caller does not end the stream as it ends one with a whole answer. Behind a proxy `peer` is the proxy; read the client from a header the proxy sets only when you trust it.
 
 **A handler must return an error, not panic.** Where this page says what happens when a handler or a streamed piece panics, it holds for a program built with `rustc` only. Rattle does not unwind: [a panic aborts](../../rattle/docs/REFERENCE.md#a-panic-aborts), so one request whose handler panics ends the whole server. Answer with a status such as 500 instead, let a streamed piece return its error, and use no `unwrap`, `expect`, `assert!` or indexing on what a request sent. How a server should outlive a panic under Rattle is not decided.
 
@@ -59,7 +59,7 @@ Limits of this first slice: no `Upgrade: h2c` (RFC 9113 removed it), no server p
 
 ## Many connections on a few threads
 
-`serve` starts a thread for each connection. That is simple and gives each handler a thread of its own, but a thread costs memory and time to switch, so a server that holds thousands of mostly idle keep-alive connections is better served by waiting for all of them in one place. `Server::serve_async` does that with the [`runtime`](../runtime/README.md) crate: a few event-loop threads, each running an executor that waits for the sockets of its share of the connections with one `poll(2)` (`WSAPoll` on Windows), so an idle connection is a small task and a socket, not a thread.
+`serve` starts a thread for each connection. That is simple and gives each handler a thread of its own, but a thread costs memory and time to switch, so a server that holds thousands of mostly idle keep-alive connections is better served by waiting for all of them in one place. `Server::serve_async` does that with the [`runtime`](../runtime/README.md) crate: a few event-loop threads, each running an executor that waits for the sockets of its share of the connections with one wait (`epoll` on Linux, `WSAPoll` on Windows, `poll(2)` elsewhere), so an idle connection is a small task and a socket, not a thread.
 
 ```rust
 use server::{AsyncConfig, Server};
@@ -69,7 +69,7 @@ let stopper = server.stopper();          // `stop` works as for `serve`
 server.serve_async(router, AsyncConfig { loops: 2, workers: 8, ..AsyncConfig::default() })?;
 ```
 
-`serve_async(listener, router)` is the same with the defaults and no way to stop it. `serve` stays what it is and is still the default: handlers are ordinary blocking code, and with a thread each, one that waits for a database or for another request cannot hold up the rest. Use `serve_async` for a server with many connections and handlers that are quick.
+`serve_async(listener, router)` is the same with the defaults and no way to stop it. `serve` stays what it is and is still the default: handlers are ordinary blocking code, and with a thread each, one that waits for a database or for another request cannot hold up the rest. A thread whose connection has ended waits up to a second for the next one, and serves it; a thread that caught a panic, or that a `101` gave to the program, ends instead. What a handler keeps in thread locals therefore stays for the next connection, as it does in `serve_async`, whose workers live long: never rely on the end of a thread to forget something. Use `serve_async` for a server with many connections and handlers that are quick.
 
 | Case | What happens |
 |---|---|
@@ -111,7 +111,7 @@ server.serve(router)?;                   // returns once the stop is done
 | Answered, and waiting for the client to close | Closed within 50 ms, or at once at the deadline |
 | Still open at the deadline | Cut off, and counted in `Report::cut_off`. A handler may keep running; exit the program after `serve` returns |
 
-`accept` is woken by a connection to the listener's own address, so there is no busy waiting. For a listener on `0.0.0.0` or `::` that is loopback; if nothing can connect there, `Report::woken` is false and the loop ends at the next connection from anyone. A full connection limit does not block it. A request still in transit at the very moment of the stop may be dropped.
+`accept` is woken by a connection to the listener's own address, so there is no busy waiting (the loops of `serve_async` are woken directly, with no connection). For a listener on `0.0.0.0` or `::` that is loopback; if nothing can connect there, `Report::woken` is false and the loop ends at the next connection from anyone. A full connection limit does not block it. A request still in transit at the very moment of the stop may be dropped.
 
 SIGTERM doesn't stop it yet: std can't catch a signal, and `stack/` allows neither `unsafe` nor crates. So your program decides when to call `stop`, and one that can catch signals calls it from there.
 

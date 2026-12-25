@@ -1,0 +1,22 @@
+from Rattle.uf_common.specs use valid, spec_find
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub Dest : List ℕ → ℕ → ℕ → ℕ → ℕ
+Dest par ri rj m = cond (eqb (spec_find par m) rj) ri (spec_find par m)
+
+abbrev pub Built : List ℕ → ℕ → ℕ → List ℕ → List ℕ → ℕ → Type 0
+Built par ri rj parent rank k = (length parent ≡ k) × (length rank ≡ k)
+    × ((m : ℕ) → m < k → (get_or parent m 0 ≡ Dest par ri rj m)
+         × (get_or rank m 0 ≡ cond (eqb (get_or parent m 0) m) 1 0))

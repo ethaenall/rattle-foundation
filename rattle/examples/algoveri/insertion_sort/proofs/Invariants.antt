@@ -1,0 +1,29 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.insertion_sort.crate.given use insertion_sort-given
+from Rattle.common.specs use is_permutation
+from Rattle.insertion_sort.crate.proofs.Defs use Sorted, Insert
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub insertion_sort {𝓁} : insertion_sort-given {𝓁, _}
+insertion_sort = record {
+  loop-i = λ now. (1 ≤ now.i) × (length now.v.old ≡ length now.args.v.old)
+    × is_permutation now.args.v.old now.v.old × Sorted now.v.old now.i;
+  loop-i-measure = λ now. length now.v - now.i;
+  loop-j = λ now. (now.j ≤ now.i) × (now.i < length now.v.old) × (length now.v.old ≡ length now.args.v.old)
+    × is_permutation now.args.v.old now.v.old × Insert now.v.old now.i now.j;
+  loop-j-measure = λ now. now.j;
+}

@@ -1,0 +1,27 @@
+#![targets("x86_64-linux")]
+
+use uf_common::UnionFind;
+
+ghost { from Rattle.uf_common.specs use valid, spec_find };
+ghost { from native.List use get_or };
+
+// Path halving: every node passed on the way is hung under its grandparent.
+#[total]
+pub fn find(uf: &mut UnionFind, i: usize) -> usize
+    requires wf { valid uf.old.parent uf.old.rank }
+    requires node { i < length uf.old.parent }
+    ensures kept { valid uf.new.parent uf.new.rank }
+    ensures root { result ≡ spec_find uf.new.parent i }
+    ensures stable { (j : ℕ) → j < length uf.new.parent → spec_find uf.new.parent j ≡ spec_find uf.old.parent j }
+    ensures size { length uf.new.parent ≡ length uf.old.parent }
+    ensures ranks { uf.new.rank ≡ uf.old.rank }
+{
+    let mut x = i;
+    while uf.parent[x] != x {
+        let p = uf.parent[x];
+        let above = uf.parent[p];
+        uf.parent[x] = above;
+        x = above;
+    }
+    x
+}

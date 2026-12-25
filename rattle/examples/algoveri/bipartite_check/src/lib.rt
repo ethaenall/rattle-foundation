@@ -1,0 +1,48 @@
+use std::cell::Seen;
+ghost { from native.List use get_elem? as item_at };
+
+#[total]
+pub fn check_bipartite(adj: &[Vec<usize>]) -> Option<Vec<bool>>
+    requires wf { specs.well_formed adj.now }
+    ensures found { (colors : List Bool) → result ≡ Some colors → specs.is_valid_coloring adj.now colors }
+    ensures none { result ≡ None → ¬ (specs.is_bipartite adj.now) }
+{
+    let n = adj.len();
+    // label[v] names the node that v's color is measured from, mark[v] is the color relative to it
+    let mut label: Vec<usize> = Vec::new();
+    let mut k = 0;
+    while k < n {
+        label.push(k);
+        k += 1;
+    }
+    let mut mark: Vec<bool> = vec![true; n];
+    let mut changed = true;
+    while changed {
+        // What the labels were at the start of the round, for the proof that the rounds end.
+        let before = Seen::of(&label);
+        changed = false;
+        let mut u = 0;
+        while u < n {
+            let mut i = 0;
+            while i < adj[u].len() {
+                let v = adj[u][i];
+                if label[u] == label[v] {
+                    if mark[u] == mark[v] {
+                        return None;
+                    }
+                } else if label[u] < label[v] {
+                    label[v] = label[u];
+                    mark[v] = !mark[u];
+                    changed = true;
+                } else {
+                    label[u] = label[v];
+                    mark[u] = !mark[v];
+                    changed = true;
+                }
+                i += 1;
+            }
+            u += 1;
+        }
+    }
+    Some(mark)
+}

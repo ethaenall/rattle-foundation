@@ -267,6 +267,25 @@ fn a_connection_that_another_thread_takes_does_not_block_the_runtime() {
     }
 }
 
+/// What the program says when it ends within a minute. One that does not (a wait that never ends) is killed, so that
+/// the test that runs it fails and does not hang.
+#[cfg(unix)]
+fn within(command: &mut std::process::Command) -> std::process::Output {
+    use std::process::Stdio;
+    let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let until = std::time::Instant::now() + Duration::from_secs(60);
+    while child.try_wait().unwrap().is_none() {
+        if std::time::Instant::now() > until {
+            child.kill().unwrap();
+            let mut output = child.wait_with_output().unwrap();
+            output.stderr.extend_from_slice(b"\nthe program did not end within a minute\n");
+            return output;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    child.wait_with_output().unwrap()
+}
+
 /// `poll(2)` refuses more entries than the process may have files open. The
 /// limit is the whole process's, so the test runs itself again with a low one.
 #[cfg(unix)]
@@ -277,7 +296,7 @@ fn more_waits_than_files_the_process_may_open_do_not_spin() {
         let program = std::env::current_exe().unwrap();
         let mut shell = std::process::Command::new("sh");
         shell.args(["-c", "ulimit -n 64 && exec \"$0\" \"$@\""]).arg(program).args([NAME, "--exact", "--nocapture"]);
-        let output = shell.env("RUNTIME_TEST_FEW_FILES", "1").output().unwrap();
+        let output = within(shell.env("RUNTIME_TEST_FEW_FILES", "1"));
         let said = String::from_utf8_lossy(&output.stdout);
         assert!(output.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&output.stderr));
         return;
@@ -311,5 +330,104 @@ fn more_waits_than_files_the_process_may_open_do_not_spin() {
         assert!(polls < 80, "{polls} polls for 50 reads");
         assert_eq!(net::pending(), 50, "the writes still wait");
         assert!(writes.iter().all(|write| !write.is_finished()));
+    });
+}
+
+/// The epoll set holds a descriptor only while it is open: connections made and closed one after another give
+/// their numbers out again and leave nothing behind. The test runs itself again alone, since the other tests
+/// of the process open and close files too.
+#[cfg(target_os = "linux")]
+#[test]
+fn ten_thousand_connections_one_after_another_leave_no_descriptor_open_and_each_wait_works() {
+    const NAME: &str = "tests::net::ten_thousand_connections_one_after_another_leave_no_descriptor_open_and_each_wait_works";
+    if std::env::var_os("RUNTIME_TEST_ALONE").is_none() {
+        let program = std::env::current_exe().unwrap();
+        let output = within(
+            std::process::Command::new(program).args([NAME, "--exact", "--nocapture", "--test-threads=1"]).env("RUNTIME_TEST_ALONE", "1"),
+        );
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&output.stderr));
+        return;
+    }
+    fn open_files() -> usize {
+        std::fs::read_dir("/proc/self/fd").unwrap().count()
+    }
+    block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let listener = &listener;
+        let round = |byte: u8| async move {
+            let client = connect(address).await.unwrap();
+            let (server, _) = listener.accept().await.unwrap();
+            // The read waits first (nothing to read yet), the write comes from the other end.
+            let reading = spawn(async move {
+                let mut buffer = [0; 1];
+                let n = server.read(&mut buffer).await.unwrap();
+                (n, buffer[0])
+            });
+            crate::yield_now().await;
+            client.write_all(&[byte]).await.unwrap();
+            assert_eq!(reading.await.unwrap(), (1, byte));
+        };
+        round(0).await;
+        let before = open_files();
+        for index in 0..10_000u32 {
+            round(index as u8).await;
+        }
+        let after = open_files();
+        assert_eq!(net::pending(), 0);
+        assert_eq!(before, after, "{} descriptors left open", after.saturating_sub(before));
+    });
+}
+
+#[cfg(target_os = "linux")]
+/// Runs `body` on a thread of its own and fails if it does not end within a minute (a wait that never ends), where the
+/// test would hang.
+fn bounded(body: impl FnOnce() + Send + 'static) {
+    let (done, ended) = std::sync::mpsc::channel();
+    let thread = std::thread::spawn(move || {
+        body();
+        let _ = done.send(());
+    });
+    match ended.recv_timeout(Duration::from_secs(60)) {
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => panic!("the test did not end within a minute"),
+        _ => thread.join().unwrap(),
+    }
+}
+
+/// A wait on a socket that is dropped while it waits, and a new socket that gets the same descriptor number: the
+/// new one is waited on as if the number had never been used.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_descriptor_number_given_out_again_is_waited_on_afresh() {
+    bounded(|| {
+        block_on(async {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = listener.local_addr().unwrap();
+            for round in 0..200u32 {
+                let client = Rc::new(connect(address).await.unwrap());
+                let (server, _) = listener.accept().await.unwrap();
+                let waiting = Rc::clone(&client);
+                let dropped = spawn(async move { waiting.read(&mut [0; 1]).await });
+                crate::yield_now().await;
+                assert_eq!(net::pending(), 1);
+                // Aborted while it waits: the wait goes, then the socket closes and its number is free.
+                dropped.abort();
+                let _ = dropped.await;
+                assert_eq!(net::pending(), 0, "round {round}");
+                drop(client);
+                drop(server);
+            }
+            // The last numbers are free: a new pair gets them and works.
+            let client = connect(address).await.unwrap();
+            let (server, _) = listener.accept().await.unwrap();
+            let reading = spawn(async move {
+                let mut buffer = [0; 3];
+                server.read(&mut buffer).await.unwrap()
+            });
+            crate::yield_now().await;
+            client.write_all(b"abc").await.unwrap();
+            assert_eq!(reading.await.unwrap(), 3);
+        });
     });
 }

@@ -1,0 +1,394 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Defs
+pub mod Lemmas
+from Rattle.uf_common.specs use valid, spec_find
+from Rattle.uf_common.specs.Lemmas.Forest use read, spec_find-root, spec_find-step, set-same, set-other
+from Rattle.unionfind_linkroots.crate.proofs.Lemmas use Post, attach, flat, push-built, roots
+from Rattle.unionfind_linkroots.crate.proofs.Defs use Dest, Built
+from native.List use length-set
+from Rattle.unionfind_linkroots.crate.needs use root_of-loop-uf-preserved-goal, root_of-loop-uf-smaller-goal, root_of-returns-clause-found-goal, root_of-returns-clause-is_root-goal, flatten-loop-k-preserved-goal, flatten-returns-clause-kept-goal, flatten-returns-clause-size-goal, flatten-returns-clause-joined-goal, flatten-returns-clause-frame-goal, link_roots-overflow_add-a-goal, link_roots-returns-clause-kept-goal, link_roots-returns-clause-joined-goal, link_roots-returns-clause-frame-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub root_of-loop-uf-preserved {𝓁} : root_of-loop-uf-preserved-goal {𝓁}
+root_of-loop-uf-preserved known =
+  let inv = known.loop-uf.invariant in
+  let par = known.args.uf.now.parent in
+  let rank = known.args.uf.now.rank in
+  let x = known.loop-uf.x in
+  let p = known.element-value-2.value in
+  let v = known.requires.wf in
+  let s0 : known.deref.result.now ≡ par = grind (known.deref.ensures.value) in
+  let s1 : known.deref-x.result.now ≡ par = grind (known.deref-x.ensures.value) in
+  let t = read known.deref.result.now par x known.element-value.value s0 known.element-value.is in
+  let pe = read known.deref-x.result.now par x p s1 known.element-value-2.is in
+  let up : get_or par x 0 ≢ x = λ e. known.loop-uf-test.is (sym t ∙ e) in
+  ( grind (pe, (v.1 x inv.0).0)
+  , sym (ap (λ k. spec_find par k) pe) ∙ sym (spec_find-step par rank x v inv.0 up) ∙ inv.1 )
+
+pub root_of-loop-uf-smaller {𝓁} : root_of-loop-uf-smaller-goal {𝓁}
+root_of-loop-uf-smaller known =
+  let inv = known.loop-uf.invariant in
+  let par = known.args.uf.now.parent in
+  let rank = known.args.uf.now.rank in
+  let x = known.loop-uf.x in
+  let p = known.element-value-2.value in
+  let v = known.requires.wf in
+  let s0 : known.deref.result.now ≡ par = grind (known.deref.ensures.value) in
+  let s1 : known.deref-x.result.now ≡ par = grind (known.deref-x.ensures.value) in
+  let t = read known.deref.result.now par x known.element-value.value s0 known.element-value.is in
+  let pe = read known.deref-x.result.now par x p s1 known.element-value-2.is in
+  let up : get_or par x 0 ≢ x = λ e. known.loop-uf-test.is (sym t ∙ e) in
+  let at = v.1 x inv.0 in
+  let higher = at.2 up in
+  let below = (v.1 (get_or par x 0) at.0).1 in
+  let e : get_or rank p 0 ≡ get_or rank (get_or par x 0) 0 = sym (ap (λ k. get_or rank k 0) pe) in
+  grind (e, higher, below)
+
+pub root_of-returns-clause-found {𝓁} : root_of-returns-clause-found-goal {𝓁}
+root_of-returns-clause-found known =
+  let inv = known.loop-uf.invariant in
+  let par = known.args.uf.now.parent in
+  let x = known.loop-uf.x in
+  let s0 : known.deref.result.now ≡ par = grind (known.deref.ensures.value) in
+  let t = read known.deref.result.now par x known.element-value.value s0 known.element-value.is in
+  let root : get_or par x 0 ≡ x = t ∙ known.loop-uf-test.is in
+  sym (spec_find-root par x root) ∙ inv.1
+
+pub root_of-returns-clause-is_root {𝓁} : root_of-returns-clause-is_root-goal {𝓁}
+root_of-returns-clause-is_root known =
+  let par = known.args.uf.now.parent in
+  let x = known.loop-uf.x in
+  let s0 : known.deref.result.now ≡ par = grind (known.deref.ensures.value) in
+  let t = read known.deref.result.now par x known.element-value.value s0 known.element-value.is in
+  t ∙ known.loop-uf-test.is
+
+pub flatten-loop-k-preserved {𝓁} : flatten-loop-k-preserved-goal {𝓁}
+flatten-loop-k-preserved known =
+  let inv = known.loop-k.invariant in
+  let par = known.args.uf.old.parent in
+  let ri = known.args.root_i in
+  let rj = known.args.root_j in
+  let k = known.loop-k.k in
+  let top = known.if-top-root_j.top in
+  let found = known.root_of-top.ensures.found in
+  let et : top ≡ Dest par ri rj k =
+    elim known.if-top-root_j.branch [
+      inl way ↦
+        let t : eqb (spec_find par k) rj ≡ true = grind (found, way.if-top-root_j.is) in
+        way.top-is ∙ sym (ap (λ x. cond x ri (spec_find par k)) t)
+    | inr way ↦
+        let f : eqb (spec_find par k) rj ≡ false = grind (found, way.if-top-root_j.is) in
+        way.top-is ∙ found ∙ sym (ap (λ x. cond x ri (spec_find par k)) f) ] in
+  let ef : known.if-top-k.value ≡ cond (eqb top k) 1 0 =
+    elim known.if-top-k.branch [
+      inl way ↦
+        let t : eqb top k ≡ true = grind (way.if-top-k.is) in
+        way.value-is ∙ sym (ap (λ x. cond x 1 0) t)
+    | inr way ↦
+        let f : eqb top k ≡ false = grind (way.if-top-k.is) in
+        way.value-is ∙ sym (ap (λ x. cond x 1 0) f) ] in
+  let b = push-built par known.loop-k.parent known.loop-k.rank known.borrow-push.new known.borrow-push-2.new
+            ri rj k top known.if-top-k.value inv.1 et ef known.push.ensures.value known.push-2.ensures.value in
+  let ke : known.k.result ≡ k + 1 = known.k.is in
+  ( grind (ke, known.loop-k-test.is)
+  , subst (λ m. Built par ri rj known.borrow-push.new known.borrow-push-2.new m) (sym ke) b )
+
+abbrev pub Flat : List ℕ → List ℕ → ℕ → ℕ → Type 0
+Flat par new ri rj = (length new ≡ length par) × (spec_find new ri ≡ spec_find new rj)
+
+pub flatten-post : (par rank np nr : List ℕ) (ri rj n : ℕ) → valid par rank → n ≡ length par → ri < n → rj < n
+    → ri ≢ rj → get_or par ri 0 ≡ ri → get_or par rj 0 ≡ rj → Built par ri rj np nr n → Post par np nr ri rj
+flatten-post par rank np nr ri rj n v ln il jl ne iroot jroot b =
+  flat par rank np nr ri rj n v ln il jl ne iroot jroot b
+    (λ m ml.
+      let mp : m < length par = grind (ml, ln) in
+      let r = roots par rank v (length par) m mp omega in
+      (grind (r.0, ln), r.1))
+
+pub flatten-whole : (par rank np nr : List ℕ) (ri rj n k : ℕ) → valid par rank → n ≡ length par → k ≤ n → n ≤ k
+    → ri < n → rj < n → ri ≢ rj → get_or par ri 0 ≡ ri → get_or par rj 0 ≡ rj → Built par ri rj np nr k
+    → Post par np nr ri rj
+flatten-whole par rank np nr ri rj n k v ln a c il jl ne iroot jroot b =
+  let e : k ≡ n = omega (a, c) in
+  flatten-post par rank np nr ri rj n v ln il jl ne iroot jroot (subst (λ m. Built par ri rj np nr m) e b)
+
+pub flatten-returns-clause-kept {𝓁} : flatten-returns-clause-kept-goal {𝓁}
+flatten-returns-clause-kept known =
+  let post = flatten-whole known.args.uf.old.parent known.args.uf.old.rank known.loop-k.parent known.loop-k.rank
+    known.args.root_i known.args.root_j known.len-n.result known.loop-k.k known.requires.wf
+    known.len-n.ensures.value known.loop-k.invariant.0 known.loop-k-test.is
+    (grind (known.len-n.ensures.value, known.requires.node_i)) (grind (known.len-n.ensures.value, known.requires.node_j))
+    known.requires.differ known.requires.is_root_i known.requires.is_root_j known.loop-k.invariant.1 in
+  subst (λ u. valid u.parent u.rank) (sym known.end-uf) post.0
+
+pub flatten-returns-clause-size {𝓁} : flatten-returns-clause-size-goal {𝓁}
+flatten-returns-clause-size known =
+  let post = flatten-whole known.args.uf.old.parent known.args.uf.old.rank known.loop-k.parent known.loop-k.rank
+    known.args.root_i known.args.root_j known.len-n.result known.loop-k.k known.requires.wf
+    known.len-n.ensures.value known.loop-k.invariant.0 known.loop-k-test.is
+    (grind (known.len-n.ensures.value, known.requires.node_i)) (grind (known.len-n.ensures.value, known.requires.node_j))
+    known.requires.differ known.requires.is_root_i known.requires.is_root_j known.loop-k.invariant.1 in
+  ap (λ u. length u.parent) known.end-uf ∙ post.1
+
+pub flatten-returns-clause-joined {𝓁} : flatten-returns-clause-joined-goal {𝓁}
+flatten-returns-clause-joined known =
+  let post = flatten-whole known.args.uf.old.parent known.args.uf.old.rank known.loop-k.parent known.loop-k.rank
+    known.args.root_i known.args.root_j known.len-n.result known.loop-k.k known.requires.wf
+    known.len-n.ensures.value known.loop-k.invariant.0 known.loop-k-test.is
+    (grind (known.len-n.ensures.value, known.requires.node_i)) (grind (known.len-n.ensures.value, known.requires.node_j))
+    known.requires.differ known.requires.is_root_i known.requires.is_root_j known.loop-k.invariant.1 in
+  ap (λ u. spec_find u.parent known.args.root_i) known.end-uf ∙ post.2
+  ∙ sym (ap (λ u. spec_find u.parent known.args.root_j) known.end-uf)
+
+pub flatten-returns-clause-frame {𝓁} : flatten-returns-clause-frame-goal {𝓁}
+flatten-returns-clause-frame known k ki kj kl kroot =
+  let post = flatten-whole known.args.uf.old.parent known.args.uf.old.rank known.loop-k.parent known.loop-k.rank
+    known.args.root_i known.args.root_j known.len-n.result known.loop-k.k known.requires.wf
+    known.len-n.ensures.value known.loop-k.invariant.0 known.loop-k-test.is
+    (grind (known.len-n.ensures.value, known.requires.node_i)) (grind (known.len-n.ensures.value, known.requires.node_j))
+    known.requires.differ known.requires.is_root_i known.requires.is_root_j known.loop-k.invariant.1 in
+  let e : known.args.uf.new.parent ≡ known.loop-k.parent = ap (λ u. u.parent) known.end-uf in
+  ap (λ l. get_or l k 0) e ∙ post.3 k ki kj (grind (kl, e)) kroot
+
+pub link_roots-overflow_add-a {𝓁} : link_roots-overflow_add-a-goal {𝓁}
+link_roots-overflow_add-a known =
+  let par = known.args.uf.old.parent in
+  let rank = known.args.uf.old.rank in
+  let ri = known.args.root_i in
+  let a = known.element-value.value in
+  let sa : known.deref-a.result.now ≡ rank = grind (known.deref-a.ensures.value) in
+  let ga = read known.deref-a.result.now rank ri a sa known.element-value.is in
+  let lt : a < length par = grind (ga, (known.requires.wf.1 ri known.requires.node_i).1) in
+  grind (lt, known.ranges.uf-parent-facts)
+
+pub le-self : (x : ℕ) → x ≤ x
+le-self x = omega
+
+-- the three clauses of `link_roots`, one case per branch
+pub linked : (par rank new high : List ℕ) (ri rj c r : ℕ) → valid par rank → c < length par → r < length par
+    → c ≢ r → get_or par c 0 ≡ c → get_or par r 0 ≡ r → new ≡ set par c r → length high ≡ length rank
+    → ((j : ℕ) → j ≢ r → get_or high j 0 ≡ get_or rank j 0) → get_or rank r 0 ≤ get_or high r 0
+    → get_or high r 0 < length par → get_or high c 0 < get_or high r 0
+    → (c ≡ ri) × (r ≡ rj) ⊎ (c ≡ rj) × (r ≡ ri) → Post par new high ri rj
+linked par rank new high ri rj c r v cl rl ne croot rroot en lh keep grow top lower which =
+  let h = attach par rank new high c r v cl rl ne croot rroot en lh keep grow top lower in
+  ( h.0, h.1
+  , elim which [
+      inl a ↦ sym (ap (λ k. spec_find new k) a.0) ∙ h.2 ∙ ap (λ k. spec_find new k) a.1
+    | inr b ↦ sym (ap (λ k. spec_find new k) b.1) ∙ sym h.2 ∙ ap (λ k. spec_find new k) b.0 ]
+  , (λ k ki kj _ kroot.
+      let kc : k ≢ c =
+        λ e. elim which [ inl a ↦ ki (e ∙ a.0) | inr b ↦ kj (e ∙ b.0) ] in
+      h.3 k kc ∙ kroot) )
+
+pub link_roots-returns-clause-kept {𝓁} : link_roots-returns-clause-kept-goal {𝓁}
+link_roots-returns-clause-kept known =
+  let par = known.args.uf.old.parent in
+  let rank = known.args.uf.old.rank in
+  let ri = known.args.root_i in
+  let rj = known.args.root_j in
+  let n = length par in
+  let a = known.element-value.value in
+  let b = known.element-value-2.value in
+  let v = known.requires.wf in
+  let il = known.requires.node_i in
+  let jl = known.requires.node_j in
+  let iroot = known.requires.is_root_i in
+  let jroot = known.requires.is_root_j in
+  let ne : ri ≢ rj = known.if-root_i-root_j.is in
+  let nj : rj ≢ ri = λ q. ne (sym q) in
+  let sa : known.deref-a.result.now ≡ rank = grind (known.deref-a.ensures.value) in
+  let sb : known.deref-b.result.now ≡ rank = grind (known.deref-b.ensures.value) in
+  let ga = read known.deref-a.result.now rank ri a sa known.element-value.is in
+  let gb = read known.deref-b.result.now rank rj b sb known.element-value-2.is in
+  let ri-small : get_or rank ri 0 < n = (v.1 ri il).1 in
+  let rj-small : get_or rank rj 0 < n = (v.1 rj jl).1 in
+  let post : Post par known.args.uf.new.parent known.args.uf.new.rank ri rj =
+    elim known.if-a-b.branch [
+      inl way ↦
+        let new : way.borrow-deref_mut.new ≡ set par ri rj =
+          grind (way.deref_mut.ensures.before, way.deref_mut.ensures.after, way.end-value) in
+        let lower : get_or rank ri 0 < get_or rank rj 0 = grind (ga, gb, way.if-a-b.is) in
+        subst (λ u. Post par u.parent u.rank ri rj) (sym way.end-uf)
+          (linked par rank way.borrow-deref_mut.new rank ri rj ri rj v il jl ne iroot jroot new refl
+             (λ _ _. refl) (le-self (get_or rank rj 0)) rj-small lower (inl (refl, refl)))
+    | inr way ↦
+        elim way.if-b-a.branch [
+          inl w ↦
+            let new : w.borrow-deref_mut-then-b-a.new ≡ set par rj ri =
+              grind (w.deref_mut-then-b-a.ensures.before, w.deref_mut-then-b-a.ensures.after, w.end-value) in
+            let lower : get_or rank rj 0 < get_or rank ri 0 = grind (ga, gb, w.if-b-a.is) in
+            subst (λ u. Post par u.parent u.rank ri rj) (sym w.end-uf)
+              (linked par rank w.borrow-deref_mut-then-b-a.new rank ri rj rj ri v jl il nj jroot iroot new refl
+                 (λ _ _. refl) (le-self (get_or rank ri 0)) ri-small lower (inr (refl, refl)))
+        | inr w ↦
+            let same : a ≡ b = grind (way.if-a-b.is, w.if-b-a.is) in
+            elim w.if-a-n.branch [
+              inl x ↦
+                let new : x.borrow-deref_mut-then-a-n.new ≡ set par rj ri =
+                  grind (x.deref_mut-then-a-n.ensures.before, x.deref_mut-then-a-n.ensures.after, x.end-value) in
+                let high : x.borrow-deref_mut-then-a-n-2.new ≡ set rank ri (a + 1) =
+                  grind (x.deref_mut-then-a-n-2.ensures.before, x.deref_mut-then-a-n-2.ensures.after, x.end-value-2) in
+                let lr : ri < length rank = grind (il, v.0) in
+                let at-r : get_or x.borrow-deref_mut-then-a-n-2.new ri 0 ≡ a + 1 =
+                  ap (λ l. get_or l ri 0) high ∙ set-same rank ri (a + 1) lr in
+                let keep : (j : ℕ) → j ≢ ri → get_or x.borrow-deref_mut-then-a-n-2.new j 0 ≡ get_or rank j 0 =
+                  λ j o. ap (λ l. get_or l j 0) high ∙ set-other rank ri j (a + 1) o in
+                subst (λ u. Post par u.parent u.rank ri rj) (sym x.end-uf)
+                  (linked par rank x.borrow-deref_mut-then-a-n.new x.borrow-deref_mut-then-a-n-2.new ri rj rj ri v
+                     jl il nj jroot iroot new (ap length high ∙ length-set rank ri (a + 1)) keep
+                     (grind (at-r, ga))
+                     (grind (at-r, x.if-a-n.is, known.len-n.ensures.value))
+                     (grind (keep rj nj, at-r, gb, same))
+                     (inr (refl, refl)))
+            | inr x ↦
+                ( x.flatten.ensures.kept, x.flatten.ensures.size, x.flatten.ensures.joined
+                , x.flatten.ensures.frame ) ] ] ] in
+  post.0
+
+pub link_roots-returns-clause-joined {𝓁} : link_roots-returns-clause-joined-goal {𝓁}
+link_roots-returns-clause-joined known =
+  let par = known.args.uf.old.parent in
+  let rank = known.args.uf.old.rank in
+  let ri = known.args.root_i in
+  let rj = known.args.root_j in
+  let n = length par in
+  let a = known.element-value.value in
+  let b = known.element-value-2.value in
+  let v = known.requires.wf in
+  let il = known.requires.node_i in
+  let jl = known.requires.node_j in
+  let iroot = known.requires.is_root_i in
+  let jroot = known.requires.is_root_j in
+  let ne : ri ≢ rj = known.if-root_i-root_j.is in
+  let nj : rj ≢ ri = λ q. ne (sym q) in
+  let sa : known.deref-a.result.now ≡ rank = grind (known.deref-a.ensures.value) in
+  let sb : known.deref-b.result.now ≡ rank = grind (known.deref-b.ensures.value) in
+  let ga = read known.deref-a.result.now rank ri a sa known.element-value.is in
+  let gb = read known.deref-b.result.now rank rj b sb known.element-value-2.is in
+  let ri-small : get_or rank ri 0 < n = (v.1 ri il).1 in
+  let rj-small : get_or rank rj 0 < n = (v.1 rj jl).1 in
+  let post : Post par known.args.uf.new.parent known.args.uf.new.rank ri rj =
+    elim known.if-a-b.branch [
+      inl way ↦
+        let new : way.borrow-deref_mut.new ≡ set par ri rj =
+          grind (way.deref_mut.ensures.before, way.deref_mut.ensures.after, way.end-value) in
+        let lower : get_or rank ri 0 < get_or rank rj 0 = grind (ga, gb, way.if-a-b.is) in
+        subst (λ u. Post par u.parent u.rank ri rj) (sym way.end-uf)
+          (linked par rank way.borrow-deref_mut.new rank ri rj ri rj v il jl ne iroot jroot new refl
+             (λ _ _. refl) (le-self (get_or rank rj 0)) rj-small lower (inl (refl, refl)))
+    | inr way ↦
+        elim way.if-b-a.branch [
+          inl w ↦
+            let new : w.borrow-deref_mut-then-b-a.new ≡ set par rj ri =
+              grind (w.deref_mut-then-b-a.ensures.before, w.deref_mut-then-b-a.ensures.after, w.end-value) in
+            let lower : get_or rank rj 0 < get_or rank ri 0 = grind (ga, gb, w.if-b-a.is) in
+            subst (λ u. Post par u.parent u.rank ri rj) (sym w.end-uf)
+              (linked par rank w.borrow-deref_mut-then-b-a.new rank ri rj rj ri v jl il nj jroot iroot new refl
+                 (λ _ _. refl) (le-self (get_or rank ri 0)) ri-small lower (inr (refl, refl)))
+        | inr w ↦
+            let same : a ≡ b = grind (way.if-a-b.is, w.if-b-a.is) in
+            elim w.if-a-n.branch [
+              inl x ↦
+                let new : x.borrow-deref_mut-then-a-n.new ≡ set par rj ri =
+                  grind (x.deref_mut-then-a-n.ensures.before, x.deref_mut-then-a-n.ensures.after, x.end-value) in
+                let high : x.borrow-deref_mut-then-a-n-2.new ≡ set rank ri (a + 1) =
+                  grind (x.deref_mut-then-a-n-2.ensures.before, x.deref_mut-then-a-n-2.ensures.after, x.end-value-2) in
+                let lr : ri < length rank = grind (il, v.0) in
+                let at-r : get_or x.borrow-deref_mut-then-a-n-2.new ri 0 ≡ a + 1 =
+                  ap (λ l. get_or l ri 0) high ∙ set-same rank ri (a + 1) lr in
+                let keep : (j : ℕ) → j ≢ ri → get_or x.borrow-deref_mut-then-a-n-2.new j 0 ≡ get_or rank j 0 =
+                  λ j o. ap (λ l. get_or l j 0) high ∙ set-other rank ri j (a + 1) o in
+                subst (λ u. Post par u.parent u.rank ri rj) (sym x.end-uf)
+                  (linked par rank x.borrow-deref_mut-then-a-n.new x.borrow-deref_mut-then-a-n-2.new ri rj rj ri v
+                     jl il nj jroot iroot new (ap length high ∙ length-set rank ri (a + 1)) keep
+                     (grind (at-r, ga))
+                     (grind (at-r, x.if-a-n.is, known.len-n.ensures.value))
+                     (grind (keep rj nj, at-r, gb, same))
+                     (inr (refl, refl)))
+            | inr x ↦
+                ( x.flatten.ensures.kept, x.flatten.ensures.size, x.flatten.ensures.joined
+                , x.flatten.ensures.frame ) ] ] ] in
+  post.2
+
+pub link_roots-returns-clause-frame {𝓁} : link_roots-returns-clause-frame-goal {𝓁}
+link_roots-returns-clause-frame known k ki kj kl kroot =
+  let par = known.args.uf.old.parent in
+  let rank = known.args.uf.old.rank in
+  let ri = known.args.root_i in
+  let rj = known.args.root_j in
+  let n = length par in
+  let a = known.element-value.value in
+  let b = known.element-value-2.value in
+  let v = known.requires.wf in
+  let il = known.requires.node_i in
+  let jl = known.requires.node_j in
+  let iroot = known.requires.is_root_i in
+  let jroot = known.requires.is_root_j in
+  let ne : ri ≢ rj = known.if-root_i-root_j.is in
+  let nj : rj ≢ ri = λ q. ne (sym q) in
+  let sa : known.deref-a.result.now ≡ rank = grind (known.deref-a.ensures.value) in
+  let sb : known.deref-b.result.now ≡ rank = grind (known.deref-b.ensures.value) in
+  let ga = read known.deref-a.result.now rank ri a sa known.element-value.is in
+  let gb = read known.deref-b.result.now rank rj b sb known.element-value-2.is in
+  let ri-small : get_or rank ri 0 < n = (v.1 ri il).1 in
+  let rj-small : get_or rank rj 0 < n = (v.1 rj jl).1 in
+  let post : Post par known.args.uf.new.parent known.args.uf.new.rank ri rj =
+    elim known.if-a-b.branch [
+      inl way ↦
+        let new : way.borrow-deref_mut.new ≡ set par ri rj =
+          grind (way.deref_mut.ensures.before, way.deref_mut.ensures.after, way.end-value) in
+        let lower : get_or rank ri 0 < get_or rank rj 0 = grind (ga, gb, way.if-a-b.is) in
+        subst (λ u. Post par u.parent u.rank ri rj) (sym way.end-uf)
+          (linked par rank way.borrow-deref_mut.new rank ri rj ri rj v il jl ne iroot jroot new refl
+             (λ _ _. refl) (le-self (get_or rank rj 0)) rj-small lower (inl (refl, refl)))
+    | inr way ↦
+        elim way.if-b-a.branch [
+          inl w ↦
+            let new : w.borrow-deref_mut-then-b-a.new ≡ set par rj ri =
+              grind (w.deref_mut-then-b-a.ensures.before, w.deref_mut-then-b-a.ensures.after, w.end-value) in
+            let lower : get_or rank rj 0 < get_or rank ri 0 = grind (ga, gb, w.if-b-a.is) in
+            subst (λ u. Post par u.parent u.rank ri rj) (sym w.end-uf)
+              (linked par rank w.borrow-deref_mut-then-b-a.new rank ri rj rj ri v jl il nj jroot iroot new refl
+                 (λ _ _. refl) (le-self (get_or rank ri 0)) ri-small lower (inr (refl, refl)))
+        | inr w ↦
+            let same : a ≡ b = grind (way.if-a-b.is, w.if-b-a.is) in
+            elim w.if-a-n.branch [
+              inl x ↦
+                let new : x.borrow-deref_mut-then-a-n.new ≡ set par rj ri =
+                  grind (x.deref_mut-then-a-n.ensures.before, x.deref_mut-then-a-n.ensures.after, x.end-value) in
+                let high : x.borrow-deref_mut-then-a-n-2.new ≡ set rank ri (a + 1) =
+                  grind (x.deref_mut-then-a-n-2.ensures.before, x.deref_mut-then-a-n-2.ensures.after, x.end-value-2) in
+                let lr : ri < length rank = grind (il, v.0) in
+                let at-r : get_or x.borrow-deref_mut-then-a-n-2.new ri 0 ≡ a + 1 =
+                  ap (λ l. get_or l ri 0) high ∙ set-same rank ri (a + 1) lr in
+                let keep : (j : ℕ) → j ≢ ri → get_or x.borrow-deref_mut-then-a-n-2.new j 0 ≡ get_or rank j 0 =
+                  λ j o. ap (λ l. get_or l j 0) high ∙ set-other rank ri j (a + 1) o in
+                subst (λ u. Post par u.parent u.rank ri rj) (sym x.end-uf)
+                  (linked par rank x.borrow-deref_mut-then-a-n.new x.borrow-deref_mut-then-a-n-2.new ri rj rj ri v
+                     jl il nj jroot iroot new (ap length high ∙ length-set rank ri (a + 1)) keep
+                     (grind (at-r, ga))
+                     (grind (at-r, x.if-a-n.is, known.len-n.ensures.value))
+                     (grind (keep rj nj, at-r, gb, same))
+                     (inr (refl, refl)))
+            | inr x ↦
+                ( x.flatten.ensures.kept, x.flatten.ensures.size, x.flatten.ensures.joined
+                , x.flatten.ensures.frame ) ] ] ] in
+  post.3 k ki kj kl kroot

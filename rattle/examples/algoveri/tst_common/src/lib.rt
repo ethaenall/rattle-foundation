@@ -1,0 +1,19 @@
+#![targets("x86_64-linux")]
+
+//! The ternary search tree that the three AlgoVeri ternarysearchtree tasks share.
+
+use core::marker::Model;
+
+/// `Option<Box<Node>>` of the benchmark: `Empty` is `None`, `Node(val, is_end, left, mid, right)` a node.
+#[derive(Drop)]
+#[total]
+pub enum Tst {
+    Empty,
+    Node(u8, bool, Box<Tst>, Box<Tst>, Box<Tst>),
+}
+
+impl Model for Tst {
+    ghost Value = { specs.Tst };
+    ghost Empty = { specs.empty };
+    ghost Node = { λ val is_end left mid right. specs.node val is_end left mid right };
+}

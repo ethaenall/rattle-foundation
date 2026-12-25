@@ -1,0 +1,47 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.kmp.crate.given use kmp_search-given, lps_table-given
+from Rattle.kmp.specs use ends, longest, matches_at
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+abbrev pub lps_table {𝓁} : lps_table-given {𝓁, _}
+lps_table = record {
+  loop-i = λ now. (1 ≤ now.i) × (now.i ≤ now.m) × (now.m ≡ length now.needle.now) × (now.len < now.i)
+    × (length now.lps ≡ now.m)
+    × ((t : ℕ) (v : ℕ) → t < now.i → get_elem? now.lps t ≡ Some v → longest now.needle.now (t + 1) v)
+    × ends now.needle.now now.needle.now now.i now.len
+    × ((k : ℕ) → k < now.i → ends now.needle.now now.needle.now now.i k
+        → get_elem? now.needle.now k ≡ get_elem? now.needle.now now.i → k ≤ now.len);
+  loop-i-measure = λ now. (now.m - now.i) * 2 + now.len;
+}
+
+abbrev pub kmp_search {𝓁} : kmp_search-given {𝓁, _}
+kmp_search = record {
+  loop-d = λ now. (now.d ≤ now.n + 1) × (now.n ≡ length now.haystack.now) × (length now.needle.now ≡ 0)
+    × ((t : ℕ) (x : ℕ) → get_elem? now.indices t ≡ Some x → matches_at now.haystack.now now.needle.now x)
+    × ((x : ℕ) → x < now.d → (t : ℕ) × (get_elem? now.indices t ≡ Some x));
+  loop-d-measure = λ now. now.n + 1 - now.d;
+  loop-i = λ now. (now.i ≤ now.n) × (now.n ≡ length now.haystack.now) × (now.m ≡ length now.needle.now) × (now.j < now.m)
+    × (length now.lps ≡ now.m)
+    × ((t : ℕ) (v : ℕ) → get_elem? now.lps t ≡ Some v → longest now.needle.now (t + 1) v)
+    × ends now.needle.now now.haystack.now now.i now.j
+    × ((k : ℕ) → k < now.m → ends now.needle.now now.haystack.now now.i k
+        → get_elem? now.needle.now k ≡ get_elem? now.haystack.now now.i → k ≤ now.j)
+    × ((t : ℕ) (x : ℕ) → get_elem? now.indices t ≡ Some x → matches_at now.haystack.now now.needle.now x)
+    × ((x : ℕ) → matches_at now.haystack.now now.needle.now x → x + now.m ≤ now.i → (t : ℕ) × (get_elem? now.indices t ≡ Some x));
+  loop-i-measure = λ now. (now.n - now.i) * 2 + now.j;
+}

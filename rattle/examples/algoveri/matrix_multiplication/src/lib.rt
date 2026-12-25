@@ -1,0 +1,45 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as item_at, get_or };
+
+#[total]
+pub fn matrix_multiply(a: &[Vec<u64>], b: &[Vec<u64>]) -> Vec<Vec<u64>>
+    requires rows_a { 0 < length a.now }
+    requires rows_b { 0 < length b.now }
+    requires fits { length (get_or a.now 0 []) ≡ length b.now }
+    requires few_a { length a.now ≤ 10 }
+    requires few_b { length b.now ≤ 10 }
+    requires few_cols { length (get_or b.now 0 []) ≤ 10 }
+    requires square_a { (i : ℕ) → i < length a.now → length (get_or a.now i []) ≡ length b.now }
+    requires square_b { (i : ℕ) → i < length b.now → length (get_or b.now i []) ≡ length (get_or b.now 0 []) }
+    requires small_a { specs.all_small a.now }
+    requires small_b { specs.all_small b.now }
+    ensures rows { length result ≡ length a.now }
+    ensures first { 0 < length result → length (get_or result 0 []) ≡ length (get_or b.now 0 []) }
+    ensures valid { specs.is_valid_matrix result (length a.now) (length (get_or b.now 0 [])) }
+    ensures entries {
+        (i j : ℕ) → i < length result → j < length (get_or result 0 []) →
+          get_or (get_or result i []) j 0 ≡ specs.dot_product (get_or a.now i []) b.now j (length b.now)
+    }
+{
+    let cols = b[0].len();
+    let mut c: Vec<Vec<u64>> = Vec::new();
+    let mut i = 0;
+    while i < a.len() {
+        let mut row: Vec<u64> = Vec::new();
+        let mut j = 0;
+        while j < cols {
+            let mut acc = 0u64;
+            let mut k = 0;
+            while k < b.len() {
+                acc = acc + a[i][k] * b[k][j];
+                k += 1;
+            }
+            row.push(acc);
+            j += 1;
+        }
+        c.push(row);
+        i += 1;
+    }
+    c
+}

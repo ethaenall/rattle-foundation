@@ -1,0 +1,62 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.kruskal.crate.given use insert-given, kruskal_mst-given, position-given, relabel-given
+from Rattle.kruskal.specs use are_valid_edges, sw
+from Rattle.kruskal.crate.proofs.Lemmas use Done, Inv, Ord
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub position {𝓁} : position-given {𝓁, _}
+position = record {
+  loop-p = λ now. (now.p ≤ length now.sorted.now)
+    × ((t : ℕ) (x : ℕ × ℕ × ℤ) → t < now.p → get_elem? now.sorted.now t ≡ Some x → x.2 ≤ℤ now.w);
+  loop-p-measure = λ now. length now.sorted - now.p;
+}
+
+abbrev pub insert {𝓁} : insert-given {𝓁, _}
+insert = record {
+  head = λ now. (now.t ≤ now.p) × (now.p ≤ length now.sorted.now) × (length now.next ≡ now.t)
+    × ((i : ℕ) → i < now.t → get_elem? now.next i ≡ get_elem? now.sorted.now i);
+  head-measure = λ now. now.p - now.t;
+  tail = λ now. (now.p ≤ now.t) × (now.t ≤ length now.sorted.now) × (length now.next ≡ now.t + 1)
+    × (get_elem? now.next now.p ≡ Some now.e)
+    × ((i : ℕ) → i < now.p → get_elem? now.next i ≡ get_elem? now.sorted.now i)
+    × ((i : ℕ) → now.p ≤ i → i < now.t → get_elem? now.next (i + 1) ≡ get_elem? now.sorted.now i);
+  tail-measure = λ now. length now.sorted - now.t;
+}
+
+abbrev pub relabel {𝓁} : relabel-given {𝓁, _}
+relabel = record {
+  loop-i = λ now. (now.i ≤ length now.labels.now) × (length now.out ≡ now.i)
+    × ((t : ℕ) (x : ℕ) → t < now.i → get_elem? now.labels.now t ≡ Some x → get_elem? now.out t ≡ Some (sw now.a now.b x));
+  loop-i-measure = λ now. length now.labels - now.i;
+}
+
+abbrev pub kruskal_mst {𝓁} : kruskal_mst-given {𝓁, _}
+kruskal_mst = record {
+  loop-u = λ now. (now.u ≤ now.n) × (now.n ≡ length now.graph.now) × Ord now.sorted
+    × are_valid_edges now.graph.now now.sorted × Done now.graph.now now.sorted now.u 0;
+  loop-u-measure = λ now. now.n - now.u;
+  loop-i = λ now. (now.u < now.n) × (now.n ≡ length now.graph.now) × Ord now.sorted
+    × are_valid_edges now.graph.now now.sorted × Done now.graph.now now.sorted now.u now.i;
+  loop-i-measure = λ now. length (get_or now.graph now.u []) - now.i;
+  loop-x = λ now. (now.x ≤ now.n) × (now.n ≡ length now.graph.now) × (length now.comp ≡ now.x)
+    × ((i : ℕ) → i < now.x → get_elem? now.comp i ≡ Some i);
+  loop-x-measure = λ now. now.n - now.x;
+  loop-k = λ now. (now.k ≤ length now.sorted) × (now.n ≡ length now.graph.now) × Ord now.sorted
+    × are_valid_edges now.graph.now now.sorted × Done now.graph.now now.sorted (length now.graph.now) 0
+    × Inv now.graph.now now.sorted now.edges now.comp now.k;
+  loop-k-measure = λ now. length now.sorted - now.k;
+}

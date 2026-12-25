@@ -1,0 +1,19 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as item_at, take, drop };
+
+pub struct Stack<T> {
+    pub data: Vec<T>,
+}
+
+impl<T> Stack<T> {
+    #[total]
+    pub fn pop(&mut self) -> T
+        requires nonempty { 0 < length self.old.data }
+        ensures top { item_at self.old.data (length self.old.data - 1) ≡ Some result }
+        ensures view { self.new.data ≡ take (length self.old.data - 1) self.old.data }
+    {
+        let last = self.data.len() - 1;
+        self.data.remove(last)
+    }
+}

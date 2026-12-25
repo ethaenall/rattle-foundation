@@ -19,3 +19,9 @@ of volunteers, the contributors of this repository. It is not affiliated with or
 Anthropic PBC or by the Open Rattle contributors. The original files it changes are listed,
 with the reasons, in FORK-CHANGES.yaml; the details are in this repository's Git history.
 All of it is licensed under the Apache License 2.0 (LICENSE).
+
+Cloud Storage client
+stack/google/src/checksum.rs, storage.rs, storage_tests.rs and token.rs are adapted from
+stack/google-storage of Open Rattle (https://github.com/openrattleorg/rattle) at commit
+85039c6ca956e3b4fa5d3ab92443ca5730f3dad2, written by noler-projects, under the Apache
+License 2.0.

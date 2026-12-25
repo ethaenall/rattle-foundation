@@ -9,7 +9,7 @@
 Nothing here explains why a number is what it is. The page says what was measured and what the ratios are; a reason (the
 allocator, a hash function, machine code) is written by hand next to the numbers that carry it, for the run that is published.
 """
-import argparse, html, json, math, statistics, sys
+import argparse, html, json, math, re, statistics, sys
 
 PROGRAMS = ["sha256", "sieve", "matmul", "nbody", "sort", "wordcount", "binary_trees", "numbers"]
 NO_DIFFERENCE = 0.10   # a ratio within 10 percent of 1 is not a difference: the one limit, for the counts and for every sentence
@@ -177,6 +177,15 @@ def as_fast(x):
 
 
 QUIET = "The processors were shared with other work when the numbers were taken, so I give CPU time beside the wall clock."
+
+
+def release_label(r):
+    """The name of the release that was measured, from the VERSION file of its package."""
+    m = re.match(r"version (\S+)", r["environment"].get("rattle_package_VERSION", ""))
+    if not m:
+        raise SystemExit("results.json names no version of the Rattle package; say what was measured with --label")
+    preview = re.fullmatch(r"\d+\.\d+\.\d+-preview\.(\d+)", m.group(1))
+    return f"Rattle preview {preview.group(1)}" if preview else f"Rattle {m.group(1)}"
 
 
 def render(r, label, raw=None, quiet=QUIET):
@@ -472,7 +481,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("results")
     ap.add_argument("--page")
-    ap.add_argument("--label", default="Rattle preview 2")
+    ap.add_argument("--label", help="what the page calls the compiler; by default the release that the results file names")
     ap.add_argument("--quiet-run", action="store_true", help="the run was made on processors that nothing else used")
     ap.add_argument("--raw-results", help="path of the results file inside rattle/benchmarks/rust/, for the sentence that says where the raw samples are; leave out if they are not there")
     a = ap.parse_args()
@@ -480,7 +489,7 @@ if __name__ == "__main__":
     quiet = ("Nothing else ran on those processors during the measurement; the load average at the start and the end is in the results file."
              if a.quiet_run else QUIET)
     if a.page:
-        open(a.page, "w", encoding="utf-8", newline="\n").write(render(r, a.label, a.raw_results, quiet))
+        open(a.page, "w", encoding="utf-8", newline="\n").write(render(r, a.label or release_label(r), a.raw_results, quiet))
         print("wrote", a.page)
     else:
         need(r, ("run",))

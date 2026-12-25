@@ -1,0 +1,30 @@
+#![targets("x86_64-linux")]
+
+#[total]
+pub fn longest_palindromic_substring(s: &[u8]) -> (usize, usize)
+    requires short { length s.now ≤ 1000000 }
+    ensures range { result.0 + result.1 ≤ length s.now }
+    ensures palindrome { specs.is_palindrome s.now result.0 result.1 }
+    ensures longest {
+        (i len : ℕ) → i + len ≤ length s.now → specs.is_palindrome s.now i len → len ≤ result.1
+    }
+{
+    let n = s.len();
+    let mut best_start = 0;
+    let mut best_len = 0;
+    let mut c = 0;
+    while c <= 2 * n {
+        let mut lo = c / 2;
+        let mut hi = c - lo;
+        while lo > 0 && hi < n && s[lo - 1] == s[hi] {
+            lo -= 1;
+            hi += 1;
+        }
+        if hi - lo > best_len {
+            best_start = lo;
+            best_len = hi - lo;
+        }
+        c += 1;
+    }
+    (best_start, best_len)
+}

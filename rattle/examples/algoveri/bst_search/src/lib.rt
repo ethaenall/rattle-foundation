@@ -1,0 +1,33 @@
+use core::marker::Model;
+
+#[derive(Drop)]
+#[total]
+pub enum Tree {
+    Empty,
+    Node(u64, Box<Tree>, Box<Tree>),
+}
+
+impl Model for Tree {
+    ghost Value = { specs.Tree };
+    ghost Empty = { specs.empty };
+    ghost Node = { λ val left right. specs.node val left right };
+}
+
+#[total]
+pub fn search(tree: &Tree, v: u64) -> bool
+    requires { specs.is_bst tree.now }
+    ensures { (result ≡ true) ↔ specs.mem v tree.now }
+{
+    match tree {
+        Tree::Empty => false,
+        Tree::Node(val, left, right) => {
+            if v < *val {
+                search(left, v)
+            } else if *val < v {
+                search(right, v)
+            } else {
+                true
+            }
+        }
+    }
+}

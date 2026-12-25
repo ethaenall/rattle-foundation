@@ -1,0 +1,112 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.ring_common.specs.Lemmas.Ring use view-snoc, view-same, view-mod, apart, above, below
+from native.List use length-set, drop
+from Rattle.ring_common.specs use view
+from Rattle.ringbuffer_enqueue.crate.needs use impl-RingBuffer-T-enqueue-returns-clause-room-goal, impl-RingBuffer-T-enqueue-returns-clause-full-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub impl-RingBuffer-T-enqueue-returns-clause-room {𝓁} : impl-RingBuffer-T-enqueue-returns-clause-room-goal {𝓁}
+impl-RingBuffer-T-enqueue-returns-clause-room generics known room =
+  let d = known.args.self.old.data in
+  let h = known.args.self.old.head in
+  let n = known.args.self.old.len in
+  let c = known.args.self.old.capacity in
+  let v = known.args.value in
+  let t = known.tail.result in
+  let new = known.borrow-deref_mut.new in
+  let te : t ≡ (h + n) % c = known.tail.is in
+  let written : new ≡ set d t v =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let len : length new ≡ c = ap length written ∙ length-set d t v ∙ known.requires.sized in
+  let got : (known.if-len-capacity.self-head ≡ h) × (known.if-len-capacity.self-len ≡ suc n) =
+    elim known.if-len-capacity.branch [
+      inl way ↦ (way.self-head-is, grind (way.self-len-is))
+    | inr way ↦ absurd (grind (way.if-len-capacity.is, room)) ] in
+  let tc : t < c = grind (te, known.requires.positive) in
+  let last : get_elem? new ((h + n) % length new) ≡ Some v =
+    let e : (h + n) % length new ≡ t = ap (λ m. (h + n) % m) len ∙ sym te in
+    ap (λ j. get_elem? new j) e ∙ ap (λ l. get_elem? l t) written
+    ∙ at_set_same d t v (grind (tc, known.requires.sized)) in
+  let rest : view new h n ≡ view d h n =
+    view-same new d h h n (λ k lt.
+      let ne : (h + k) % c ≢ t = λ e. apart h k n c known.requires.head lt room (e ∙ te) in
+      let a : (h + k) % length new ≡ (h + k) % c = ap (λ m. (h + k) % m) len in
+      let b : (h + k) % length d ≡ (h + k) % c = ap (λ m. (h + k) % m) known.requires.sized in
+      ap (λ j. get_elem? new j) a ∙ ap (λ l. get_elem? l ((h + k) % c)) written
+      ∙ at_set_other d t ((h + k) % c) v ne ∙ sym (ap (λ j. get_elem? d j) b)) in
+  let goal : view new h (suc n) ≡ view d h n ++ [ Some v ] =
+    view-snoc new h n ∙ ap (λ x. view new h n ++ [ x ]) last ∙ ap (λ l. l ++ [ Some v ]) rest in
+  ap (λ s. view s.data s.head s.len) known.end-self ∙ ap (λ k. view new k known.if-len-capacity.self-len) got.0
+  ∙ ap (λ k. view new h k) got.1 ∙ goal
+
+pub impl-RingBuffer-T-enqueue-returns-clause-full {𝓁} : impl-RingBuffer-T-enqueue-returns-clause-full-goal {𝓁}
+impl-RingBuffer-T-enqueue-returns-clause-full generics known full =
+  let d = known.args.self.old.data in
+  let h = known.args.self.old.head in
+  let n = known.args.self.old.len in
+  let c = known.args.self.old.capacity in
+  let v = known.args.value in
+  let t = known.tail.result in
+  let new = known.borrow-deref_mut.new in
+  let m = c - 1 in
+  let cm : c ≡ suc m = grind (known.requires.positive) in
+  let nm : n ≡ suc m = full ∙ cm in
+  let te : t ≡ h =
+    let e : (h + n) % c ≡ h =
+      let lo : c ≤ h + n = grind (full) in
+      let hi : h + n < c + c = grind (full, known.requires.head) in
+      above (h + n) c lo hi ∙ grind (full) in
+    known.tail.is ∙ e in
+  let written : new ≡ set d t v =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let len : length new ≡ c = ap length written ∙ length-set d t v ∙ known.requires.sized in
+  let got : (known.if-len-capacity.self-head ≡ (h + 1) % c) × (known.if-len-capacity.self-len ≡ suc m) =
+    elim known.if-len-capacity.branch [
+      inl way ↦ absurd (grind (way.if-len-capacity.is, full))
+    | inr way ↦ (way.self-head-is, way.self-len-is ∙ nm) ] in
+  let last : get_elem? new ((h + 1 + m) % length new) ≡ Some v =
+    let e : (h + 1 + m) % length new ≡ t =
+      let a : (h + 1 + m) % c ≡ h =
+        let lo : c ≤ h + 1 + m = grind (cm) in
+        let hi : h + 1 + m < c + c = grind (cm, known.requires.head) in
+        above (h + 1 + m) c lo hi ∙ grind (cm) in
+      ap (λ k. (h + 1 + m) % k) len ∙ a ∙ sym te in
+    ap (λ j. get_elem? new j) e ∙ ap (λ l. get_elem? l t) written
+    ∙ at_set_same d t v (grind (te, known.requires.head, known.requires.sized)) in
+  let rest : view new (h + 1) m ≡ view d (h + 1) m =
+    view-same new d (h + 1) (h + 1) m (λ k lt.
+      let ne : (h + 1 + k) % c ≢ t =
+        λ e.
+          let k1 : h + (1 + k) ≡ h + 1 + k = omega in
+          let z : h + zero ≡ h = omega in
+          let at0 : (h + zero) % c ≡ h = ap (λ x. x % c) z ∙ below h c known.requires.head in
+          apart h zero (1 + k) c known.requires.head omega (grind (lt, cm))
+            (at0 ∙ sym te ∙ sym e ∙ sym (ap (λ x. x % c) k1)) in
+      let a : (h + 1 + k) % length new ≡ (h + 1 + k) % c = ap (λ x. (h + 1 + k) % x) len in
+      let b : (h + 1 + k) % length d ≡ (h + 1 + k) % c = ap (λ x. (h + 1 + k) % x) known.requires.sized in
+      ap (λ j. get_elem? new j) a ∙ ap (λ l. get_elem? l ((h + 1 + k) % c)) written
+      ∙ at_set_other d t ((h + 1 + k) % c) v ne ∙ sym (ap (λ j. get_elem? d j) b)) in
+  let goal : view new (h + 1) (suc m) ≡ view d (h + 1) m ++ [ Some v ] =
+    view-snoc new (h + 1) m ∙ ap (λ x. view new (h + 1) m ++ [ x ]) last ∙ ap (λ l. l ++ [ Some v ]) rest in
+  let old : drop 1 (view d h n) ≡ view d (h + 1) m =
+    ap (λ k. drop 1 (view d h k)) nm in
+  ap (λ s. view s.data s.head s.len) known.end-self ∙ ap (λ k. view new k known.if-len-capacity.self-len) got.0
+  ∙ ap (λ k. view new ((h + 1) % c) k) got.1 ∙ view-mod new (h + 1) (suc m) c len ∙ goal
+  ∙ sym (ap (λ l. l ++ [ Some v ]) old)

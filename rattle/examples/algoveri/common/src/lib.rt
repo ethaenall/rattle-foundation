@@ -1,0 +1,3 @@
+#![targets("x86_64-linux")]
+
+//! Nothing to run: the definitions and lemmas that several examples share.

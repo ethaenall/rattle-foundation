@@ -1,0 +1,72 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use take-length
+
+-- AlgoVeri edmond_karp, preamble. G is the list of adjacency lists of (neighbor, capacity).
+abbrev pub CG : Type 0
+CG = List (List (ℕ × ℤ))
+
+abbrev pub well_formed : CG → Type 0
+well_formed g =
+    ((u : ℕ) (row : List (ℕ × ℤ)) → get_elem? g u ≡ Some row → (i : ℕ) (e : ℕ × ℤ) → get_elem? row i ≡ Some e → e.0 < length g)
+  × ((u : ℕ) (row : List (ℕ × ℤ)) → get_elem? g u ≡ Some row → (i j : ℕ) (e f : ℕ × ℤ)
+        → get_elem? row i ≡ Some e → get_elem? row j ≡ Some f → i ≢ j → e.0 ≢ f.0)
+
+abbrev pub has_capacity : CG → ℕ → ℕ → ℤ → Type 0
+has_capacity g u v c = (row : List (ℕ × ℤ)) × (get_elem? g u ≡ Some row) × (i : ℕ) × (get_elem? row i ≡ Some (v, c))
+
+abbrev pub capacities_bounded : CG → Type 0
+capacities_bounded g = (length g ≤ 1000)
+  × ((u v : ℕ) (c : ℤ) → has_capacity g u v c → (pos 0 ≤ℤ c) × (c ≤ℤ pos 100000))
+
+-- The benchmark's FlowMap is a finite map with default 0 (`get_flow`). Here a flow is the function itself.
+abbrev pub FlowMap : Type 0
+FlowMap = ℕ → ℕ → ℤ
+
+abbrev pub respects_capacity : CG → FlowMap → Type 0
+respects_capacity g f = (u v : ℕ) → pos 0 <ℤ f u v → (c : ℤ) × has_capacity g u v c × (f u v ≤ℤ c)
+
+-- f summed over the targets of one adjacency list (sum_flow_out_recursive)
+abbrev pub sum_targets : List (ℕ × ℤ) → (ℕ → ℤ) → ℤ
+sum_targets [] h = pos 0
+sum_targets (e ∷ rest) h = h e.0 +ℤ sum_targets rest h
+
+-- h 0 + .. + h (n - 1) (sum_flow_in_recursive)
+abbrev pub sum_below : ℕ → (ℕ → ℤ) → ℤ
+sum_below zero h = pos 0
+sum_below (suc n) h = sum_below n h +ℤ h n
+
+abbrev pub total_flow_out : CG → FlowMap → ℕ → ℤ
+total_flow_out g f u = sum_targets (get_or g u []) (f u)
+
+abbrev pub total_flow_in : CG → FlowMap → ℕ → ℤ
+total_flow_in g f u = sum_below (length g) (λ v. f v u)
+
+abbrev pub is_conserved : CG → FlowMap → ℕ → ℕ → Type 0
+is_conserved g f s t = (u : ℕ) → u < length g → u ≢ s → u ≢ t → total_flow_in g f u ≡ total_flow_out g f u
+
+abbrev pub is_valid_flow : CG → FlowMap → ℕ → ℕ → Type 0
+is_valid_flow g f s t = respects_capacity g f × is_conserved g f s t × ((u v : ℕ) → pos 0 ≤ℤ f u v)
+
+abbrev pub flow_val : CG → FlowMap → ℕ → ℤ
+flow_val g f s = total_flow_out g f s -ℤ total_flow_in g f s
+
+abbrev pub is_max_flow : CG → FlowMap → ℕ → ℕ → Type 0
+is_max_flow g f s t = is_valid_flow g f s t
+  × ((other : FlowMap) → is_valid_flow g other s t → flow_val g other s ≤ℤ flow_val g f s)
+
+-- the postcondition: some maximum flow (zero outside the nodes, so a finite map) has this value
+abbrev pub has_max_flow_of_value : CG → ℕ → ℕ → ℤ → Type 0
+has_max_flow_of_value g s t val = (f : FlowMap) × is_max_flow g f s t × (flow_val g f s ≡ val)
+  × ((u v : ℕ) → f u v ≢ pos 0 → (u < length g) × (v < length g))

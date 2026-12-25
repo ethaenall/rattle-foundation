@@ -16,8 +16,12 @@ use crate::{App, DeployError};
 const AZURE_MAX_STEPS: u32 = 16;
 const AZURE_MAX_REPLICAS: u32 = 1000;
 
-/// Google Cloud OpenTofu/Terraform HCL: Artifact Registry repository and
-/// Cloud Run v2 service with scaling limits, port and health probe.
+/// Google Cloud OpenTofu/Terraform HCL: the two APIs, an Artifact Registry
+/// repository called like the app, and a Cloud Run v2 service with scaling
+/// limits, port and health probe, whose address is the output `url`. The image
+/// has to be there before the service: apply the repository first
+/// (`-target`), push, then apply the rest. The service can be called only with
+/// an account of the project.
 pub fn gcp_hcl(app: &App) -> String {
     format!(
         "terraform {{\n\
@@ -39,14 +43,23 @@ pub fn gcp_hcl(app: &App) -> String {
          \x20 project = var.project_id\n\
          \x20 region  = var.region\n\
          }}\n\n\
+         resource \"google_project_service\" \"needed\" {{\n\
+         \x20 for_each           = toset([\"artifactregistry.googleapis.com\", \"run.googleapis.com\"])\n\
+         \x20 service            = each.value\n\
+         \x20 disable_on_destroy = false\n\
+         }}\n\n\
          resource \"google_artifact_registry_repository\" \"{name}\" {{\n\
          \x20 location      = var.region\n\
          \x20 repository_id = \"{name}\"\n\
          \x20 format        = \"DOCKER\"\n\
+         \x20 depends_on    = [google_project_service.needed]\n\
          }}\n\n\
          resource \"google_cloud_run_v2_service\" \"{name}\" {{\n\
          \x20 name     = \"{name}\"\n\
-         \x20 location = var.region\n\n\
+         \x20 location = var.region\n\
+         \x20 # Without this the provider refuses `destroy`. The service holds no data.\n\
+         \x20 deletion_protection = false\n\
+         \x20 depends_on          = [google_project_service.needed]\n\n\
          \x20 template {{\n\
          \x20   scaling {{\n\
          \x20     min_instance_count = {min}\n\
@@ -62,6 +75,9 @@ pub fn gcp_hcl(app: &App) -> String {
          \x20         memory = \"{mem}Mi\"\n\
          \x20         cpu    = \"1\"\n\
          \x20       }}\n\
+         \x20       # CPU during requests only. With `resources` the provider's default is\n\
+         \x20       # always, which Cloud Run refuses below 512 MiB.\n\
+         \x20       cpu_idle = true\n\
          \x20     }}\n\
          \x20     liveness_probe {{\n\
          \x20       http_get {{\n\
@@ -70,6 +86,9 @@ pub fn gcp_hcl(app: &App) -> String {
          \x20     }}\n\
          \x20   }}\n\
          \x20 }}\n\
+         }}\n\n\
+         output \"url\" {{\n\
+         \x20 value = google_cloud_run_v2_service.{name}.uri\n\
          }}\n",
         name = app.name,
         min = app.min,

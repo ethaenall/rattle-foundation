@@ -1,0 +1,1779 @@
+from Rattle.common.specs.Lemmas.Shared use M, Mat, Sq, dec-lt, get-gor, gor-front, gor-get, gor-last, gor-past, lt-le, only, row-len, rweight, take-full, upd, upd-other, upd-same, upd-sq
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.push_relabel.crate.needs use max_flow_value-loop-b-preserved-goal, max_flow_value-loop-a-preserved-goal, max_flow_value-loop-i-init-goal, max_flow_value-in_bounds-value-3-goal, max_flow_value-loop-i-preserved-goal, max_flow_value-loop-i-smaller-goal, max_flow_value-loop-z-preserved-goal, max_flow_value-loop-k-preserved-goal, max_flow_value-loop-v-init-goal, max_flow_value-in_bounds-value-6-goal, max_flow_value-in_bounds-value-8-goal, max_flow_value-in_bounds-value-10-goal, max_flow_value-in_bounds-value-12-goal, max_flow_value-overflow_add-deref_mut-goal, max_flow_value-in_bounds-value-14-goal, max_flow_value-overflow_add-deref_mut-then-d-gt0-goal, max_flow_value-loop-v-preserved-goal, max_flow_value-loop-running-init-goal, max_flow_value-loop-x-preserved-goal, max_flow_value-in_bounds-value-19-goal, max_flow_value-overflow_add-deref-goal, max_flow_value-loop-y-preserved-goal, max_flow_value-overflow_add-deref_mut-then-to-n-goal, max_flow_value-in_bounds-value-26-goal, max_flow_value-in_bounds-value-28-goal, max_flow_value-in_bounds-value-30-goal, max_flow_value-overflow_sub-deref_mut-else-to-n-goal, max_flow_value-in_bounds-value-32-goal, max_flow_value-in_bounds-value-34-goal, max_flow_value-overflow_add-deref_mut-else-to-n-goal, max_flow_value-in_bounds-value-36-goal, max_flow_value-overflow_sub-deref_mut-else-to-n-2-goal, max_flow_value-overflow_add-deref_mut-else-to-n-2-goal, max_flow_value-loop-running-preserved-goal, max_flow_value-loop-running-smaller-goal, max_flow_value-returns-clause-max-goal
+from Rattle.push_relabel.specs use CG, has_capacity, sum_below, has_max_flow_of_value
+from Rattle.push_relabel.crate.invariants use max_flow_value
+from Rattle.push_relabel.crate.proofs.Theory use cap, cap-bounds
+from Rattle.push_relabel.crate.proofs.Model use rs, cs, St, rweight-take, H, X, I, Sat, Idle, msr, ne-lt, zero-of, excess-le, get-set, only-other, step-push, step-relabel, finish, push-zero, at-row, pair-le, excess-res, sat-start, sat-push, sat-skip, sat-done, bit, bit-false, bit-true
+from Rattle.core.specs.Lemmas.Numbers.Integers.Ring use +ℤ-zero
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append, length-set
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub mod Sums
+pub mod Theory
+pub mod Model
+
+pub max_flow_value-loop-b-preserved {𝓁} : max_flow_value-loop-b-preserved-goal {𝓁}
+max_flow_value-loop-b-preserved known =
+  let inv = known.loop-b.invariant in
+  let row : List ℤ = known.loop-b.row in
+  let e : known.borrow-push.new ≡ row ++ [ pos 0 ] = grind (known.push.ensures.value) in
+  let z : (v : ℕ) → get_or (row ++ [ pos 0 ]) v (pos 0) ≡ pos 0 = λ v.
+    elim (dec-lt v (length row)) [
+      inl lt ↦ gor-front row [ pos 0 ] v (pos 0) lt ∙ inv.7 v
+    | inr ge ↦ elim (same_or_not v (length row)) [
+        inl q ↦ grind (q, gor-last row (pos 0) (pos 0))
+      | inr ne ↦ gor-past (row ++ [ pos 0 ]) v (pos 0) (grind (ge, ne, length-append row [ pos 0 ])) ] ] in
+  ( inv.0, grind (known.b.is, known.loop-b-test.is), inv.2, inv.3, inv.4, inv.5
+  , grind (e, known.b.is, inv.6, length-append row [ pos 0 ]), rw e z )
+
+pub max_flow_value-loop-a-preserved {𝓁} : max_flow_value-loop-a-preserved-goal {𝓁}
+max_flow_value-loop-a-preserved known =
+  let inv = known.loop-b.invariant in
+  let r : Mat = known.loop-a.r in
+  let row : List ℤ = known.loop-b.row in
+  let e : known.borrow-push-2.new ≡ r ++ [ row ] = grind (known.push-2.ensures.value) in
+  let lr : length row ≡ known.len-n.result = grind (inv.1, inv.6, known.loop-b-test.is) in
+  let lens : (u : ℕ) → u < known.a.result → length (get_or (r ++ [ row ]) u []) ≡ known.len-n.result = λ u lt.
+    elim (dec-lt u (length r)) [
+      inl a ↦ grind (gor-front r [ row ] u [] a, inv.4 u (grind (a, inv.3)))
+    | inr ge ↦
+        let q : u ≡ length r = grind (ge, lt, inv.3, known.a.is) in
+        grind (q, gor-last r row [], lr) ] in
+  let zero : (u v : ℕ) → M (r ++ [ row ]) u v ≡ pos 0 = λ u v.
+    elim (dec-lt u (length r)) [
+      inl a ↦ grind (gor-front r [ row ] u [] a, inv.5 u v)
+    | inr ge ↦ elim (same_or_not u (length r)) [
+        inl q ↦ grind (q, gor-last r row [], inv.7 v)
+      | inr ne ↦
+          let p : get_or (r ++ [ row ]) u [] ≡ [] = gor-past (r ++ [ row ]) u [] (grind (ge, ne, length-append r [ row ])) in
+          grind (p) ] ] in
+  ( grind (known.a.is, known.loop-a-test.is), inv.2
+  , grind (e, known.a.is, inv.3, length-append r [ row ])
+  , rw e lens, rw e zero )
+
+pub max_flow_value-loop-i-init {𝓁} : max_flow_value-loop-i-init-goal {𝓁}
+max_flow_value-loop-i-init known =
+  let inv = known.loop-z.invariant in
+  let zl : known.loop-z.z < length known.args.adj.now = grind (known.loop-z-test.is, inv.1) in
+  let row = get_or known.args.adj.now known.loop-z.z [] in
+  let hr : get_elem? known.args.adj.now known.loop-z.z ≡ Some row = get-gor known.args.adj.now known.loop-z.z [] zl in
+  ( known.loop-z-test.is, inv.1, inv.2
+  , (row, hr, omega, λ a b al bl. elim (same_or_not a known.loop-z.z) [
+        inl q ↦ grind (q, inv.3 a b al bl)
+      | inr ne ↦ grind (ne, inv.3 a b al bl) ]) )
+
+pub max_flow_value-in_bounds-value-3 {𝓁} : max_flow_value-in_bounds-value-3-goal {𝓁}
+max_flow_value-in_bounds-value-3 known =
+  let inv = known.loop-i.invariant in
+  let row = inv.3 in
+  let hrow2 : known.element-adj.value ≡ row.0 = grind (known.element-adj.is, row.1) in
+  let v = known.element-value.value.0 in
+  let c = known.element-value.value.1 in
+  let hel : get_elem? row.0 known.loop-i.i ≡ Some (v, c) = grind (known.deref-v.ensures.value, known.element-value.is, hrow2) in
+  let vn : v < known.len-n.result = grind (known.requires.wf.0 known.loop-z.z row.0 row.1 known.loop-i.i (v, c) hel, inv.1) in
+  let hz : get_elem? known.loop-i.r known.loop-z.z ≡ Some known.element-value-2.value =
+    grind (known.deref_mut.ensures.before, known.element-value-2.is) in
+  let lr : length known.element-value-2.value ≡ known.len-n.result = row-len known.loop-i.r known.len-n.result inv.2 known.loop-z.z known.element-value-2.value inv.0 hz in
+  grind (vn, lr, known.deref_mut-2.ensures.before)
+
+pub max_flow_value-loop-i-preserved {𝓁} : max_flow_value-loop-i-preserved-goal {𝓁}
+max_flow_value-loop-i-preserved known =
+  let inv = known.loop-i.invariant in
+  let row = inv.3 in
+  let hrow2 : known.element-adj.value ≡ row.0 = grind (known.element-adj.is, row.1) in
+  let v = known.element-value.value.0 in
+  let c = known.element-value.value.1 in
+  let hel : get_elem? row.0 known.loop-i.i ≡ Some (v, c) = grind (known.deref-v.ensures.value, known.element-value.is, hrow2) in
+  let vn : v < known.len-n.result = grind (known.requires.wf.0 known.loop-z.z row.0 row.1 known.loop-i.i (v, c) hel, inv.1) in
+  let hz : get_elem? known.loop-i.r known.loop-z.z ≡ Some known.element-value-2.value =
+    grind (known.deref_mut.ensures.before, known.element-value-2.is) in
+  let lr : length known.element-value-2.value ≡ known.len-n.result = row-len known.loop-i.r known.len-n.result inv.2 known.loop-z.z known.element-value-2.value inv.0 hz in
+  let r = known.loop-i.r in
+  let z = known.loop-z.z in
+  let go : get_or r z [] ≡ known.element-value-2.value = gor-get r z known.element-value-2.value [] hz in
+  let e1 : known.borrow-deref_mut-2.new ≡ set known.element-value-2.value v c =
+    grind (known.deref_mut-2.ensures.after, known.deref_mut-2.ensures.before, known.end-value) in
+  let e2 : known.borrow-deref_mut.new ≡ set r z known.borrow-deref_mut-2.new =
+    grind (known.deref_mut.ensures.after, known.deref_mut.ensures.before, known.end-value-2) in
+  let er : known.borrow-deref_mut.new ≡ upd r z v c = grind (e1, e2, go) in
+  let sq' : Sq (upd r z v c) known.len-n.result = upd-sq r known.len-n.result inv.2 z v c inv.0 in
+  let ents : (a b : ℕ) → a < known.len-n.result → b < known.len-n.result →
+      M (upd r z v c) a b ≡ cond (ltb a z) (cap known.args.adj.now a b) (cond (eqb a z) (rweight (take known.i.result row.0) b) (pos 0)) =
+    λ a b al bl.
+      let old = row.3 a b al bl in
+      let ni : known.i.result ≡ known.loop-i.i + 1 = known.i.is in
+      let tk = rweight-take row.0 (known.requires.wf.1 z row.0 row.1) known.loop-i.i v c hel b in
+      elim (same_or_not a z) [
+        inl q ↦
+          elim (same_or_not b v) [
+            inl bv ↦
+              let s = upd-same r known.len-n.result inv.2 z v c inv.0 vn in
+              let lhs : M (upd r z v c) a b ≡ c = grind (q, bv, s) in
+              grind (lhs, q, bv, ni, tk)
+          | inr nb ↦
+              let o = upd-other r known.len-n.result inv.2 z v c inv.0 vn a b (λ _ e. nb e) in
+              grind (o, old, q, nb, ni, tk) ]
+      | inr na ↦
+          let o = upd-other r known.len-n.result inv.2 z v c inv.0 vn a b (λ e _. na e) in
+          grind (o, old, na) ] in
+  ( inv.0, inv.1, rw er sq'
+  , (row.0, row.1, grind (known.i.is, known.loop-i-test.is, hrow2, known.len.ensures.value), rw er ents) )
+
+pub max_flow_value-loop-i-smaller {𝓁} : max_flow_value-loop-i-smaller-goal {𝓁}
+max_flow_value-loop-i-smaller known =
+  let inv = known.loop-i.invariant in
+  let row = inv.3 in
+  let hrow2 : known.element-adj.value ≡ row.0 = grind (known.element-adj.is, row.1) in
+  let lt : known.loop-i.i < length row.0 = grind (known.loop-i-test.is, hrow2, known.len.ensures.value) in
+  let go : get_or known.args.adj.now known.loop-z.z [] ≡ row.0 = gor-get known.args.adj.now known.loop-z.z row.0 [] row.1 in
+  grind (go, lt, known.i.is)
+
+pub max_flow_value-loop-z-preserved {𝓁} : max_flow_value-loop-z-preserved-goal {𝓁}
+max_flow_value-loop-z-preserved known =
+  let inv = known.loop-i.invariant in
+  let row = inv.3 in
+  let z = known.loop-z.z in
+  let hrow2 : known.element-adj.value ≡ row.0 = grind (known.element-adj.is, row.1) in
+  let full : take known.loop-i.i row.0 ≡ row.0 = take-full row.0 known.loop-i.i (grind (known.loop-i-test.is, hrow2, known.len.ensures.value)) in
+  let go : get_or known.args.adj.now z [] ≡ row.0 = gor-get known.args.adj.now z row.0 [] row.1 in
+  ( grind (known.z.is, inv.0), inv.1, inv.2
+  , λ a b al bl.
+      let old = row.3 a b al bl in
+      elim (same_or_not a z) [
+        inl q ↦
+          let c : cap known.args.adj.now a b ≡ rweight row.0 b = grind (q, go) in
+          grind (old, q, full, c, known.z.is)
+      | inr na ↦ grind (old, na, known.z.is) ] )
+
+pub max_flow_value-loop-k-preserved {𝓁} : max_flow_value-loop-k-preserved-goal {𝓁}
+max_flow_value-loop-k-preserved known =
+  let inv = known.loop-k.invariant in
+  let h = known.loop-k.height in
+  let e = known.loop-k.excess in
+  let eh : known.borrow-push-3.new ≡ h ++ [ 0 ] = grind (known.push-3.ensures.value) in
+  let ee : known.borrow-push-4.new ≡ e ++ [ pos 0 ] = grind (known.push-4.ensures.value) in
+  ( grind (known.k.is, known.loop-k-test.is), inv.1
+  , grind (eh, known.k.is, inv.2, length-append h [ 0 ])
+  , grind (ee, known.k.is, inv.3, length-append e [ pos 0 ])
+  , λ x. ap (λ l. get_or l x 0) eh ∙ push-zero h 0 inv.4 x
+  , λ x. ap (λ l. get_or l x (pos 0)) ee ∙ push-zero e (pos 0) inv.5 x )
+
+pub max_flow_value-loop-v-init {𝓁} : max_flow_value-loop-v-init-goal {𝓁}
+max_flow_value-loop-v-init known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-z.invariant in
+  let r = known.loop-z.r in
+  let full : (a b : ℕ) → a < n → b < n → M r a b ≡ cap g a b = λ a b al bl.
+    grind (inv.3 a b al bl, al, known.loop-z-test.is) in
+  let st : St g n r =
+    ( inv.2
+    , (λ a b al bl. grind (full a b al bl, (cap-bounds g bd a b).0))
+    , (λ a b al bl. grind (full a b al bl, full b a bl al)) ) in
+  let k = known.loop-k.invariant in
+  let kn : known.loop-k.k ≡ n = omega only (k.0, known.loop-k-test.is) in
+  let h0 = known.loop-k.height in
+  let h = known.borrow-deref_mut-3.new in
+  let eh : h ≡ set h0 s n = grind (known.end-value, known.deref_mut-3.ensures.before, known.deref_mut-3.ensures.after) in
+  ( omega, inv.1, sat-start g n s t r h0 h known.loop-k.excess bd st full sl tl known.requires.distinct (k.2 ∙ kn) (k.3 ∙ kn) k.4 k.5 eh )
+
+pub max_flow_value-in_bounds-value-6 {𝓁} : max_flow_value-in_bounds-value-6-goal {𝓁}
+max_flow_value-in_bounds-value-6 known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-v.invariant in
+  let sat = inv.2 in
+  let st = sat.0 in
+  let sq : Sq (known.loop-v.r) n = st.0 in
+  let r = known.loop-v.r in
+  let e = known.loop-v.excess in
+  let v = known.loop-v.v in
+  let vl : v < n = grind (known.loop-v-test.is) in
+  let hs : get_elem? r s ≡ Some known.element-value-2.value = grind (known.deref.ensures.value, known.element-value-2.is) in
+  let ls : length known.element-value-2.value ≡ n = row-len r n sq s known.element-value-2.value sl hs in
+  grind (vl, ls, known.deref-d.ensures.value)
+
+pub max_flow_value-in_bounds-value-8 {𝓁} : max_flow_value-in_bounds-value-8-goal {𝓁}
+max_flow_value-in_bounds-value-8 known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-v.invariant in
+  let sat = inv.2 in
+  let st = sat.0 in
+  let sq : Sq (known.loop-v.r) n = st.0 in
+  let r = known.loop-v.r in
+  let e = known.loop-v.excess in
+  let v = known.loop-v.v in
+  let vl : v < n = grind (known.loop-v-test.is) in
+  let hs : get_elem? r s ≡ Some known.element-value-2.value = grind (known.deref.ensures.value, known.element-value-2.is) in
+  let ls : length known.element-value-2.value ≡ n = row-len r n sq s known.element-value-2.value sl hs in
+  let d = known.element-value-3.value in
+  let hd : get_elem? known.element-value-2.value v ≡ Some d = grind (known.deref-d.ensures.value, known.element-value-3.is) in
+  let dm : M r s v ≡ d = at-row r s v known.element-value-2.value d hs hd in
+  let dp : pos 0 <ℤ d = known.if-d-gt0.is in
+  let ne : v ≡ s → ⊥ = known.if-v-s.is in
+  let h4 : get_elem? r s ≡ Some known.element-value-4.value = grind (known.deref-then-d-gt0.ensures.value, known.element-value-4.is) in
+  let l4 : length known.element-value-4.value ≡ n = row-len r n sq s known.element-value-4.value sl h4 in
+  grind (vl, l4, known.deref-then-d-gt0-2.ensures.value)
+
+pub max_flow_value-in_bounds-value-10 {𝓁} : max_flow_value-in_bounds-value-10-goal {𝓁}
+max_flow_value-in_bounds-value-10 known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-v.invariant in
+  let sat = inv.2 in
+  let st = sat.0 in
+  let sq : Sq (known.loop-v.r) n = st.0 in
+  let r = known.loop-v.r in
+  let e = known.loop-v.excess in
+  let v = known.loop-v.v in
+  let vl : v < n = grind (known.loop-v-test.is) in
+  let hs : get_elem? r s ≡ Some known.element-value-2.value = grind (known.deref.ensures.value, known.element-value-2.is) in
+  let ls : length known.element-value-2.value ≡ n = row-len r n sq s known.element-value-2.value sl hs in
+  let d = known.element-value-3.value in
+  let hd : get_elem? known.element-value-2.value v ≡ Some d = grind (known.deref-d.ensures.value, known.element-value-3.is) in
+  let dm : M r s v ≡ d = at-row r s v known.element-value-2.value d hs hd in
+  let dp : pos 0 <ℤ d = known.if-d-gt0.is in
+  let ne : v ≡ s → ⊥ = known.if-v-s.is in
+  let h4 : get_elem? r s ≡ Some known.element-value-4.value = grind (known.deref-then-d-gt0.ensures.value, known.element-value-4.is) in
+  let l4 : length known.element-value-4.value ≡ n = row-len r n sq s known.element-value-4.value sl h4 in
+  let h5 : get_elem? known.element-value-4.value v ≡ Some known.element-value-5.value =
+    grind (known.deref-then-d-gt0-2.ensures.value, known.element-value-5.is) in
+  let m5 : M r s v ≡ known.element-value-5.value = at-row r s v known.element-value-4.value known.element-value-5.value h4 h5 in
+  let same5 : known.element-value-5.value ≡ d = sym m5 ∙ dm in
+  let h6 : get_elem? r s ≡ Some known.element-value-6.value = grind (known.deref_mut-then-d-gt0.ensures.before, known.element-value-6.is) in
+  let l6 : length known.element-value-6.value ≡ n = row-len r n sq s known.element-value-6.value sl h6 in
+  grind (vl, l6, known.deref_mut-then-d-gt0-2.ensures.before)
+
+pub max_flow_value-in_bounds-value-12 {𝓁} : max_flow_value-in_bounds-value-12-goal {𝓁}
+max_flow_value-in_bounds-value-12 known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-v.invariant in
+  let sat = inv.2 in
+  let st = sat.0 in
+  let sq : Sq (known.loop-v.r) n = st.0 in
+  let r = known.loop-v.r in
+  let e = known.loop-v.excess in
+  let v = known.loop-v.v in
+  let vl : v < n = grind (known.loop-v-test.is) in
+  let hs : get_elem? r s ≡ Some known.element-value-2.value = grind (known.deref.ensures.value, known.element-value-2.is) in
+  let ls : length known.element-value-2.value ≡ n = row-len r n sq s known.element-value-2.value sl hs in
+  let d = known.element-value-3.value in
+  let hd : get_elem? known.element-value-2.value v ≡ Some d = grind (known.deref-d.ensures.value, known.element-value-3.is) in
+  let dm : M r s v ≡ d = at-row r s v known.element-value-2.value d hs hd in
+  let dp : pos 0 <ℤ d = known.if-d-gt0.is in
+  let ne : v ≡ s → ⊥ = known.if-v-s.is in
+  let h4 : get_elem? r s ≡ Some known.element-value-4.value = grind (known.deref-then-d-gt0.ensures.value, known.element-value-4.is) in
+  let l4 : length known.element-value-4.value ≡ n = row-len r n sq s known.element-value-4.value sl h4 in
+  let h5 : get_elem? known.element-value-4.value v ≡ Some known.element-value-5.value =
+    grind (known.deref-then-d-gt0-2.ensures.value, known.element-value-5.is) in
+  let m5 : M r s v ≡ known.element-value-5.value = at-row r s v known.element-value-4.value known.element-value-5.value h4 h5 in
+  let same5 : known.element-value-5.value ≡ d = sym m5 ∙ dm in
+  let h6 : get_elem? r s ≡ Some known.element-value-6.value = grind (known.deref_mut-then-d-gt0.ensures.before, known.element-value-6.is) in
+  let l6 : length known.element-value-6.value ≡ n = row-len r n sq s known.element-value-6.value sl h6 in
+  let g6 : get_or r s [] ≡ known.element-value-6.value = gor-get r s known.element-value-6.value [] h6 in
+  let a1 : known.borrow-deref_mut-then-d-gt0-2.new ≡ set known.element-value-6.value v (known.element-value-5.value -ℤ d) =
+    grind (known.deref_mut-then-d-gt0-2.ensures.after, known.deref_mut-then-d-gt0-2.ensures.before, known.end-value-2) in
+  let a2 : known.borrow-deref_mut-then-d-gt0.new ≡ set r s known.borrow-deref_mut-then-d-gt0-2.new =
+    grind (known.deref_mut-then-d-gt0.ensures.after, known.deref_mut-then-d-gt0.ensures.before, known.end-value-3) in
+  let r1 : Mat = upd r s v (M r s v -ℤ d) in
+  let e1 : known.borrow-deref_mut-then-d-gt0.new ≡ r1 =
+    a2 ∙ ap (set r s) (a1 ∙ ap (λ l. set l v (known.element-value-5.value -ℤ d)) (sym g6) ∙ ap (λ z. set (get_or r s []) v (z -ℤ d)) (sym m5)) in
+  let sq1 : Sq r1 n = upd-sq r n sq s v (M r s v -ℤ d) sl in
+  let h8 : get_elem? r1 v ≡ Some known.element-value-8.value =
+    grind (e1, known.deref-then-d-gt0-3.ensures.value, known.element-value-8.is) in
+  let l8 : length known.element-value-8.value ≡ n = row-len r1 n sq1 v known.element-value-8.value vl h8 in
+  grind (sl, l8, known.deref-then-d-gt0-4.ensures.value)
+
+pub max_flow_value-overflow_add-deref_mut {𝓁} : max_flow_value-overflow_add-deref_mut-goal {𝓁}
+max_flow_value-overflow_add-deref_mut known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-v.invariant in
+  let sat = inv.2 in
+  let st = sat.0 in
+  let sq : Sq (known.loop-v.r) n = st.0 in
+  let r = known.loop-v.r in
+  let e = known.loop-v.excess in
+  let v = known.loop-v.v in
+  let vl : v < n = grind (known.loop-v-test.is) in
+  let hs : get_elem? r s ≡ Some known.element-value-2.value = grind (known.deref.ensures.value, known.element-value-2.is) in
+  let ls : length known.element-value-2.value ≡ n = row-len r n sq s known.element-value-2.value sl hs in
+  let d = known.element-value-3.value in
+  let hd : get_elem? known.element-value-2.value v ≡ Some d = grind (known.deref-d.ensures.value, known.element-value-3.is) in
+  let dm : M r s v ≡ d = at-row r s v known.element-value-2.value d hs hd in
+  let dp : pos 0 <ℤ d = known.if-d-gt0.is in
+  let ne : v ≡ s → ⊥ = known.if-v-s.is in
+  let h4 : get_elem? r s ≡ Some known.element-value-4.value = grind (known.deref-then-d-gt0.ensures.value, known.element-value-4.is) in
+  let l4 : length known.element-value-4.value ≡ n = row-len r n sq s known.element-value-4.value sl h4 in
+  let h5 : get_elem? known.element-value-4.value v ≡ Some known.element-value-5.value =
+    grind (known.deref-then-d-gt0-2.ensures.value, known.element-value-5.is) in
+  let m5 : M r s v ≡ known.element-value-5.value = at-row r s v known.element-value-4.value known.element-value-5.value h4 h5 in
+  let same5 : known.element-value-5.value ≡ d = sym m5 ∙ dm in
+  let h6 : get_elem? r s ≡ Some known.element-value-6.value = grind (known.deref_mut-then-d-gt0.ensures.before, known.element-value-6.is) in
+  let l6 : length known.element-value-6.value ≡ n = row-len r n sq s known.element-value-6.value sl h6 in
+  let g6 : get_or r s [] ≡ known.element-value-6.value = gor-get r s known.element-value-6.value [] h6 in
+  let a1 : known.borrow-deref_mut-then-d-gt0-2.new ≡ set known.element-value-6.value v (known.element-value-5.value -ℤ d) =
+    grind (known.deref_mut-then-d-gt0-2.ensures.after, known.deref_mut-then-d-gt0-2.ensures.before, known.end-value-2) in
+  let a2 : known.borrow-deref_mut-then-d-gt0.new ≡ set r s known.borrow-deref_mut-then-d-gt0-2.new =
+    grind (known.deref_mut-then-d-gt0.ensures.after, known.deref_mut-then-d-gt0.ensures.before, known.end-value-3) in
+  let r1 : Mat = upd r s v (M r s v -ℤ d) in
+  let e1 : known.borrow-deref_mut-then-d-gt0.new ≡ r1 =
+    a2 ∙ ap (set r s) (a1 ∙ ap (λ l. set l v (known.element-value-5.value -ℤ d)) (sym g6) ∙ ap (λ z. set (get_or r s []) v (z -ℤ d)) (sym m5)) in
+  let sq1 : Sq r1 n = upd-sq r n sq s v (M r s v -ℤ d) sl in
+  let h8 : get_elem? r1 v ≡ Some known.element-value-8.value =
+    grind (e1, known.deref-then-d-gt0-3.ensures.value, known.element-value-8.is) in
+  let l8 : length known.element-value-8.value ≡ n = row-len r1 n sq1 v known.element-value-8.value vl h8 in
+  let h9 : get_elem? known.element-value-8.value s ≡ Some known.element-value-9.value =
+    grind (known.deref-then-d-gt0-4.ensures.value, known.element-value-9.is) in
+  let m9 : M r1 v s ≡ known.element-value-9.value = at-row r1 v s known.element-value-8.value known.element-value-9.value h8 h9 in
+  let sn : v ≡ s → ⊥ = ne in
+  let same : M r1 v s ≡ M r v s = upd-other r n sq s v (M r s v -ℤ d) sl vl v s (λ p _. ne p) in
+  let v9 : known.element-value-9.value ≡ M r v s = sym m9 ∙ same in
+  let pl = pair-le g r n bd st s v sl vl in
+  let n9 = st.1 v s vl sl in
+  let lo : pos 0 ≤ℤ known.element-value-9.value +ℤ d = grind (v9, n9, dp) in
+  let up : known.element-value-9.value +ℤ d ≤ℤ pos 200000 = grind (v9, pl, dm) in
+  grind (lo, up)
+
+pub max_flow_value-in_bounds-value-14 {𝓁} : max_flow_value-in_bounds-value-14-goal {𝓁}
+max_flow_value-in_bounds-value-14 known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-v.invariant in
+  let sat = inv.2 in
+  let st = sat.0 in
+  let sq : Sq (known.loop-v.r) n = st.0 in
+  let r = known.loop-v.r in
+  let e = known.loop-v.excess in
+  let v = known.loop-v.v in
+  let vl : v < n = grind (known.loop-v-test.is) in
+  let hs : get_elem? r s ≡ Some known.element-value-2.value = grind (known.deref.ensures.value, known.element-value-2.is) in
+  let ls : length known.element-value-2.value ≡ n = row-len r n sq s known.element-value-2.value sl hs in
+  let d = known.element-value-3.value in
+  let hd : get_elem? known.element-value-2.value v ≡ Some d = grind (known.deref-d.ensures.value, known.element-value-3.is) in
+  let dm : M r s v ≡ d = at-row r s v known.element-value-2.value d hs hd in
+  let dp : pos 0 <ℤ d = known.if-d-gt0.is in
+  let ne : v ≡ s → ⊥ = known.if-v-s.is in
+  let h4 : get_elem? r s ≡ Some known.element-value-4.value = grind (known.deref-then-d-gt0.ensures.value, known.element-value-4.is) in
+  let l4 : length known.element-value-4.value ≡ n = row-len r n sq s known.element-value-4.value sl h4 in
+  let h5 : get_elem? known.element-value-4.value v ≡ Some known.element-value-5.value =
+    grind (known.deref-then-d-gt0-2.ensures.value, known.element-value-5.is) in
+  let m5 : M r s v ≡ known.element-value-5.value = at-row r s v known.element-value-4.value known.element-value-5.value h4 h5 in
+  let same5 : known.element-value-5.value ≡ d = sym m5 ∙ dm in
+  let h6 : get_elem? r s ≡ Some known.element-value-6.value = grind (known.deref_mut-then-d-gt0.ensures.before, known.element-value-6.is) in
+  let l6 : length known.element-value-6.value ≡ n = row-len r n sq s known.element-value-6.value sl h6 in
+  let g6 : get_or r s [] ≡ known.element-value-6.value = gor-get r s known.element-value-6.value [] h6 in
+  let a1 : known.borrow-deref_mut-then-d-gt0-2.new ≡ set known.element-value-6.value v (known.element-value-5.value -ℤ d) =
+    grind (known.deref_mut-then-d-gt0-2.ensures.after, known.deref_mut-then-d-gt0-2.ensures.before, known.end-value-2) in
+  let a2 : known.borrow-deref_mut-then-d-gt0.new ≡ set r s known.borrow-deref_mut-then-d-gt0-2.new =
+    grind (known.deref_mut-then-d-gt0.ensures.after, known.deref_mut-then-d-gt0.ensures.before, known.end-value-3) in
+  let r1 : Mat = upd r s v (M r s v -ℤ d) in
+  let e1 : known.borrow-deref_mut-then-d-gt0.new ≡ r1 =
+    a2 ∙ ap (set r s) (a1 ∙ ap (λ l. set l v (known.element-value-5.value -ℤ d)) (sym g6) ∙ ap (λ z. set (get_or r s []) v (z -ℤ d)) (sym m5)) in
+  let sq1 : Sq r1 n = upd-sq r n sq s v (M r s v -ℤ d) sl in
+  let h8 : get_elem? r1 v ≡ Some known.element-value-8.value =
+    grind (e1, known.deref-then-d-gt0-3.ensures.value, known.element-value-8.is) in
+  let l8 : length known.element-value-8.value ≡ n = row-len r1 n sq1 v known.element-value-8.value vl h8 in
+  let h10 : get_elem? r1 v ≡ Some known.element-value-10.value =
+    grind (e1, known.deref_mut-then-d-gt0-3.ensures.before, known.element-value-10.is) in
+  let l10 : length known.element-value-10.value ≡ n = row-len r1 n sq1 v known.element-value-10.value vl h10 in
+  grind (sl, l10, known.deref_mut-then-d-gt0-4.ensures.before)
+
+pub max_flow_value-overflow_add-deref_mut-then-d-gt0 {𝓁} : max_flow_value-overflow_add-deref_mut-then-d-gt0-goal {𝓁}
+max_flow_value-overflow_add-deref_mut-then-d-gt0 known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-v.invariant in
+  let sat = inv.2 in
+  let st = sat.0 in
+  let sq : Sq (known.loop-v.r) n = st.0 in
+  let r = known.loop-v.r in
+  let e = known.loop-v.excess in
+  let v = known.loop-v.v in
+  let vl : v < n = grind (known.loop-v-test.is) in
+  let hs : get_elem? r s ≡ Some known.element-value-2.value = grind (known.deref.ensures.value, known.element-value-2.is) in
+  let ls : length known.element-value-2.value ≡ n = row-len r n sq s known.element-value-2.value sl hs in
+  let d = known.element-value-3.value in
+  let hd : get_elem? known.element-value-2.value v ≡ Some d = grind (known.deref-d.ensures.value, known.element-value-3.is) in
+  let dm : M r s v ≡ d = at-row r s v known.element-value-2.value d hs hd in
+  let dp : pos 0 <ℤ d = known.if-d-gt0.is in
+  let ne : v ≡ s → ⊥ = known.if-v-s.is in
+  let h4 : get_elem? r s ≡ Some known.element-value-4.value = grind (known.deref-then-d-gt0.ensures.value, known.element-value-4.is) in
+  let l4 : length known.element-value-4.value ≡ n = row-len r n sq s known.element-value-4.value sl h4 in
+  let h5 : get_elem? known.element-value-4.value v ≡ Some known.element-value-5.value =
+    grind (known.deref-then-d-gt0-2.ensures.value, known.element-value-5.is) in
+  let m5 : M r s v ≡ known.element-value-5.value = at-row r s v known.element-value-4.value known.element-value-5.value h4 h5 in
+  let same5 : known.element-value-5.value ≡ d = sym m5 ∙ dm in
+  let h6 : get_elem? r s ≡ Some known.element-value-6.value = grind (known.deref_mut-then-d-gt0.ensures.before, known.element-value-6.is) in
+  let l6 : length known.element-value-6.value ≡ n = row-len r n sq s known.element-value-6.value sl h6 in
+  let g6 : get_or r s [] ≡ known.element-value-6.value = gor-get r s known.element-value-6.value [] h6 in
+  let a1 : known.borrow-deref_mut-then-d-gt0-2.new ≡ set known.element-value-6.value v (known.element-value-5.value -ℤ d) =
+    grind (known.deref_mut-then-d-gt0-2.ensures.after, known.deref_mut-then-d-gt0-2.ensures.before, known.end-value-2) in
+  let a2 : known.borrow-deref_mut-then-d-gt0.new ≡ set r s known.borrow-deref_mut-then-d-gt0-2.new =
+    grind (known.deref_mut-then-d-gt0.ensures.after, known.deref_mut-then-d-gt0.ensures.before, known.end-value-3) in
+  let r1 : Mat = upd r s v (M r s v -ℤ d) in
+  let e1 : known.borrow-deref_mut-then-d-gt0.new ≡ r1 =
+    a2 ∙ ap (set r s) (a1 ∙ ap (λ l. set l v (known.element-value-5.value -ℤ d)) (sym g6) ∙ ap (λ z. set (get_or r s []) v (z -ℤ d)) (sym m5)) in
+  let sq1 : Sq r1 n = upd-sq r n sq s v (M r s v -ℤ d) sl in
+  let h8 : get_elem? r1 v ≡ Some known.element-value-8.value =
+    grind (e1, known.deref-then-d-gt0-3.ensures.value, known.element-value-8.is) in
+  let l8 : length known.element-value-8.value ≡ n = row-len r1 n sq1 v known.element-value-8.value vl h8 in
+  let h9 : get_elem? known.element-value-8.value s ≡ Some known.element-value-9.value =
+    grind (known.deref-then-d-gt0-4.ensures.value, known.element-value-9.is) in
+  let m9 : M r1 v s ≡ known.element-value-9.value = at-row r1 v s known.element-value-8.value known.element-value-9.value h8 h9 in
+  let sn : v ≡ s → ⊥ = ne in
+  let same : M r1 v s ≡ M r v s = upd-other r n sq s v (M r s v -ℤ d) sl vl v s (λ p _. ne p) in
+  let v9 : known.element-value-9.value ≡ M r v s = sym m9 ∙ same in
+  let pl = pair-le g r n bd st s v sl vl in
+  let n9 = st.1 v s vl sl in
+  let h10 : get_elem? r1 v ≡ Some known.element-value-10.value =
+    grind (e1, known.deref_mut-then-d-gt0-3.ensures.before, known.element-value-10.is) in
+  let g10 : get_or r1 v [] ≡ known.element-value-10.value = gor-get r1 v known.element-value-10.value [] h10 in
+  let a4 : known.borrow-deref_mut-then-d-gt0-4.new ≡ set known.element-value-10.value s (known.element-value-9.value +ℤ d) =
+    grind (known.deref_mut-then-d-gt0-4.ensures.after, known.deref_mut-then-d-gt0-4.ensures.before, known.end-value-4) in
+  let a5 : known.borrow-deref_mut-then-d-gt0-3.new ≡ set r1 v known.borrow-deref_mut-then-d-gt0-4.new =
+    grind (e1, known.deref_mut-then-d-gt0-3.ensures.after, known.deref_mut-then-d-gt0-3.ensures.before, known.end-value-5) in
+  let r2eq : known.borrow-deref_mut-then-d-gt0-3.new ≡ upd r1 v s (M r v s +ℤ d) =
+    a5 ∙ ap (set r1 v) (a4 ∙ ap (λ l. set l s (known.element-value-9.value +ℤ d)) (sym g10) ∙ ap (λ z. set (get_or r1 v []) s (z +ℤ d)) v9) in
+  let ve : length e ≡ n = sat.2 in
+  let h12 : get_elem? e v ≡ Some known.element-value-12.value =
+    grind (known.deref-then-d-gt0-5.ensures.value, known.element-value-12.is) in
+  let x12 : X e v ≡ known.element-value-12.value = gor-get e v known.element-value-12.value (pos 0) h12 in
+  let c = (sat.6 v vl) in
+  let k : rs r n v ≡ cs g n v +ℤ X e v =
+    sym (+ℤ-zero (rs r n v)) ∙ ap (λ z. rs r n v +ℤ z) (sym (only-other v s (cs g n s -ℤ rs r n s) ne)) ∙ c.0 in
+  let xb = excess-res g r n v (X e v) inv.1 bd st vl k in
+  let lo : pos 0 ≤ℤ known.element-value-12.value +ℤ d = grind (x12, c.1, dp) in
+  let up : known.element-value-12.value +ℤ d ≤ℤ pos 200200000 = grind (x12, xb, dm, pl, n9) in
+  grind (lo, up)
+
+pub max_flow_value-loop-v-preserved {𝓁} : max_flow_value-loop-v-preserved-goal {𝓁}
+max_flow_value-loop-v-preserved known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-v.invariant in
+  let sat = inv.2 in
+  let st = sat.0 in
+  let r = known.loop-v.r in
+  let e = known.loop-v.excess in
+  let h = known.borrow-deref_mut-3.new in
+  let v = known.loop-v.v in
+  let vl : v < n = grind (known.loop-v-test.is) in
+  let res = known.after-if-v-s in
+  let out : Sat g n s t res.r h res.excess (v + 1) = elim res.branch [
+      inl way ↦
+        let sq : Sq r n = st.0 in
+        let d = known.element-value-3.value in
+        let hs : get_elem? r s ≡ Some known.element-value-2.value = grind (known.deref.ensures.value, known.element-value-2.is) in
+        let hd : get_elem? known.element-value-2.value v ≡ Some d = grind (known.deref-d.ensures.value, known.element-value-3.is) in
+        let dm : M r s v ≡ d = at-row r s v known.element-value-2.value d hs hd in
+        let dp : pos 0 <ℤ d = way.if-d-gt0.is in
+        let ne : v ≡ s → ⊥ = way.if-v-s.is in
+        let h4 : get_elem? r s ≡ Some way.element-value-4.value = grind (way.deref-then-d-gt0.ensures.value, way.element-value-4.is) in
+        let l4 : length way.element-value-4.value ≡ n = row-len r n sq s way.element-value-4.value sl h4 in
+        let h5 : get_elem? way.element-value-4.value v ≡ Some way.element-value-5.value =
+          grind (way.deref-then-d-gt0-2.ensures.value, way.element-value-5.is) in
+        let m5 : M r s v ≡ way.element-value-5.value = at-row r s v way.element-value-4.value way.element-value-5.value h4 h5 in
+        let same5 : way.element-value-5.value ≡ d = sym m5 ∙ dm in
+        let h6 : get_elem? r s ≡ Some way.element-value-6.value = grind (way.deref_mut-then-d-gt0.ensures.before, way.element-value-6.is) in
+        let l6 : length way.element-value-6.value ≡ n = row-len r n sq s way.element-value-6.value sl h6 in
+        let g6 : get_or r s [] ≡ way.element-value-6.value = gor-get r s way.element-value-6.value [] h6 in
+        let a1 : way.borrow-deref_mut-then-d-gt0-2.new ≡ set way.element-value-6.value v (way.element-value-5.value -ℤ d) =
+          grind (way.deref_mut-then-d-gt0-2.ensures.after, way.deref_mut-then-d-gt0-2.ensures.before, way.end-value-2) in
+        let a2 : way.borrow-deref_mut-then-d-gt0.new ≡ set r s way.borrow-deref_mut-then-d-gt0-2.new =
+          grind (way.deref_mut-then-d-gt0.ensures.after, way.deref_mut-then-d-gt0.ensures.before, way.end-value-3) in
+        let r1 : Mat = upd r s v (M r s v -ℤ d) in
+        let e1 : way.borrow-deref_mut-then-d-gt0.new ≡ r1 =
+          a2 ∙ ap (set r s) (a1 ∙ ap (λ l. set l v (way.element-value-5.value -ℤ d)) (sym g6) ∙ ap (λ z. set (get_or r s []) v (z -ℤ d)) (sym m5)) in
+        let sq1 : Sq r1 n = upd-sq r n sq s v (M r s v -ℤ d) sl in
+        let h8 : get_elem? r1 v ≡ Some way.element-value-8.value =
+          grind (e1, way.deref-then-d-gt0-3.ensures.value, way.element-value-8.is) in
+        let l8 : length way.element-value-8.value ≡ n = row-len r1 n sq1 v way.element-value-8.value vl h8 in
+        let h9 : get_elem? way.element-value-8.value s ≡ Some way.element-value-9.value =
+          grind (way.deref-then-d-gt0-4.ensures.value, way.element-value-9.is) in
+        let m9 : M r1 v s ≡ way.element-value-9.value = at-row r1 v s way.element-value-8.value way.element-value-9.value h8 h9 in
+        let sn : v ≡ s → ⊥ = ne in
+        let same : M r1 v s ≡ M r v s = upd-other r n sq s v (M r s v -ℤ d) sl vl v s (λ p _. ne p) in
+        let v9 : way.element-value-9.value ≡ M r v s = sym m9 ∙ same in
+        let pl = pair-le g r n bd st s v sl vl in
+        let n9 = st.1 v s vl sl in
+        let h10 : get_elem? r1 v ≡ Some way.element-value-10.value =
+          grind (e1, way.deref_mut-then-d-gt0-3.ensures.before, way.element-value-10.is) in
+        let g10 : get_or r1 v [] ≡ way.element-value-10.value = gor-get r1 v way.element-value-10.value [] h10 in
+        let a4 : way.borrow-deref_mut-then-d-gt0-4.new ≡ set way.element-value-10.value s (way.element-value-9.value +ℤ d) =
+          grind (way.deref_mut-then-d-gt0-4.ensures.after, way.deref_mut-then-d-gt0-4.ensures.before, way.end-value-4) in
+        let a5 : way.borrow-deref_mut-then-d-gt0-3.new ≡ set r1 v way.borrow-deref_mut-then-d-gt0-4.new =
+          grind (e1, way.deref_mut-then-d-gt0-3.ensures.after, way.deref_mut-then-d-gt0-3.ensures.before, way.end-value-5) in
+        let r2eq : way.borrow-deref_mut-then-d-gt0-3.new ≡ upd r1 v s (M r v s +ℤ d) =
+          a5 ∙ ap (set r1 v) (a4 ∙ ap (λ l. set l s (way.element-value-9.value +ℤ d)) (sym g10) ∙ ap (λ z. set (get_or r1 v []) s (z +ℤ d)) v9) in
+        let ve : length e ≡ n = sat.2 in
+        let h12 : get_elem? e v ≡ Some way.element-value-12.value =
+          grind (way.deref-then-d-gt0-5.ensures.value, way.element-value-12.is) in
+        let x12 : X e v ≡ way.element-value-12.value = gor-get e v way.element-value-12.value (pos 0) h12 in
+        let h13 : get_elem? e v ≡ Some way.element-value-13.value =
+          grind (way.deref_mut-then-d-gt0-5.ensures.before, way.element-value-13.is) in
+        let x13 : X e v ≡ way.element-value-13.value = gor-get e v way.element-value-13.value (pos 0) h13 in
+        let ee : way.borrow-deref_mut-then-d-gt0-5.new ≡ set e v (way.element-value-12.value +ℤ d) =
+          grind (way.deref_mut-then-d-gt0-5.ensures.after, way.deref_mut-then-d-gt0-5.ensures.before, way.end-value-6) in
+        let ee2 : way.borrow-deref_mut-then-d-gt0-5.new ≡ set e v (X e v +ℤ d) =
+          ee ∙ ap (λ z. set e v (z +ℤ d)) (sym x12) in
+        let out = sat-push g n s t r h e v d sat sl vl ne (sym dm) (lt-le (pos 0) d dp)
+            way.borrow-deref_mut-then-d-gt0-3.new r2eq way.borrow-deref_mut-then-d-gt0-5.new ee2 in
+        subst (λ z. Sat g n s t res.r h z (v + 1)) (sym way.excess-is) (subst (λ z. Sat g n s t z h way.borrow-deref_mut-then-d-gt0-5.new (v + 1)) (sym way.r-is) out)
+    | inr way ↦
+        let zero : (v ≡ s → ⊥) → M r s v ≡ pos 0 = λ ne. elim way.not-then-v-s.branch [
+            inl a ↦ absurd (ne a.if-v-s.is)
+          | inr b ↦
+              let hs : get_elem? r s ≡ Some known.element-value-2.value = grind (known.deref.ensures.value, known.element-value-2.is) in
+              let hd : get_elem? known.element-value-2.value v ≡ Some known.element-value-3.value =
+                grind (known.deref-d.ensures.value, known.element-value-3.is) in
+              let dm : M r s v ≡ known.element-value-3.value = at-row r s v known.element-value-2.value known.element-value-3.value hs hd in
+              let le = b.if-d-gt0.is in
+              let nn = st.1 s v sl vl in
+              grind (dm, le, nn) ] in
+        let out = sat-skip g n s t r h e v sat sl vl zero in
+        subst (λ z. Sat g n s t res.r h z (v + 1)) (sym way.excess-is) (subst (λ z. Sat g n s t z h e (v + 1)) (sym way.r-is) out) ] in
+  (grind (known.v.is, known.loop-v-test.is), inv.1, subst (λ z. Sat g n s t res.r h res.excess z) (sym known.v.is) out)
+
+pub max_flow_value-loop-running-init {𝓁} : max_flow_value-loop-running-init-goal {𝓁}
+max_flow_value-loop-running-init known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-v.invariant in
+  let i = sat-done g n s t known.loop-v.r known.borrow-deref_mut-3.new known.loop-v.excess known.loop-v.v inv.2 sl tl known.requires.distinct
+      (grind (known.loop-v-test.is)) in
+  (inv.1, i, λ q. absurd (grind (q)))
+
+pub max_flow_value-loop-x-preserved {𝓁} : max_flow_value-loop-x-preserved-goal {𝓁}
+max_flow_value-loop-x-preserved known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-x.invariant in
+  let e = known.loop-running.excess in
+  let x = known.loop-x.x in
+  let xl : x < n = grind (known.loop-x-test.is) in
+  let res = known.after-if-x-s in
+  let F = res.found in
+  let out : (F ≢ n → (F < n) × (F ≢ s) × (F ≢ t) × (pos 0 <ℤ X e F))
+      × ((y : ℕ) → y < x + 1 → y ≢ s → y ≢ t → pos 0 <ℤ X e y → F ≢ n) = elim res.branch [
+      inl way ↦
+        let q : F ≡ x = way.found-is in
+        let hx : get_elem? e x ≡ Some way.element-value-2.value = grind (way.deref-then-x-t.ensures.value, way.element-value-2.is) in
+        let xv : X e x ≡ way.element-value-2.value = gor-get e x way.element-value-2.value (pos 0) hx in
+        let act : pos 0 <ℤ X e x = subst (λ z. pos 0 <ℤ z) (sym xv) way.if-deref-gt0.is in
+        let notn : x ≢ n = λ p. absurd (omega only (p, xl)) in
+        ( (λ _. subst (λ z. (z < n) × (z ≢ s) × (z ≢ t) × (pos 0 <ℤ X e z)) (sym q) (xl, way.if-x-s.is, way.if-x-t.is, act))
+        , λ y yl ys yt yp. subst (λ z. z ≢ n) (sym q) notn )
+    | inr way ↦
+        let q : F ≡ known.loop-x.found = way.found-is in
+        let idle_x : x ≢ s → x ≢ t → pos 0 <ℤ X e x → ⊥ = λ xs xt xp. elim way.not-then-x-s.branch [
+            inl a ↦ xs a.if-x-s.is
+          | inr (inl a) ↦ xt a.if-x-t.is
+          | inr (inr a) ↦
+              let hx : get_elem? e x ≡ Some a.element-value-2.value = grind (a.deref-then-x-t.ensures.value, a.element-value-2.is) in
+              let xv : X e x ≡ a.element-value-2.value = gor-get e x a.element-value-2.value (pos 0) hx in
+              let le = a.if-deref-gt0.is in
+              absurd (grind (le, xv, xp)) ] in
+        ( (λ ne. subst (λ z. (z < n) × (z ≢ s) × (z ≢ t) × (pos 0 <ℤ X e z)) (sym q) (inv.1 (λ p. ne (q ∙ p))))
+        , λ y yl ys yt yp. elim (same_or_not y x) [
+            inl p ↦ absurd (idle_x (λ a. ys (p ∙ a)) (λ a. yt (p ∙ a)) (subst (λ z. pos 0 <ℤ X e z) p yp))
+          | inr np ↦ subst (λ z. z ≢ n) (sym q) (inv.2 y (omega only (yl, ne-lt y x np)) ys yt yp) ] ) ] in
+  ( grind (known.x.is, known.loop-x-test.is), out.0, subst (λ z. (y : ℕ) → y < z → y ≢ s → y ≢ t → pos 0 <ℤ X e y → F ≢ n) (sym known.x.is) out.1 )
+
+pub max_flow_value-in_bounds-value-19 {𝓁} : max_flow_value-in_bounds-value-19-goal {𝓁}
+max_flow_value-in_bounds-value-19 known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let I0 = inv.1 in
+  let st = I0.0 in
+  let r = known.loop-running.r in
+  let h = known.loop-running.height in
+  let e = known.loop-running.excess in
+  let sq : Sq r n = st.0 in
+  let xinv = known.loop-x.invariant in
+  let u = known.loop-x.found in
+  let fo = xinv.1 known.if-found-n.is in
+  let ul : u < n = fo.0 in
+  let hu : get_elem? r u ≡ Some known.element-value-2.value = grind (known.deref-else-found-n.ensures.value, known.element-value-2.is) in
+  let lu : length known.element-value-2.value ≡ n = row-len r n sq u known.element-value-2.value ul hu in
+  let yl : known.loop-y.y < n = grind (known.loop-y-test.is) in
+  grind (yl, lu, known.deref-else-found-n-2.ensures.value)
+
+pub max_flow_value-overflow_add-deref {𝓁} : max_flow_value-overflow_add-deref-goal {𝓁}
+max_flow_value-overflow_add-deref known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let I0 = inv.1 in
+  let h = known.loop-running.height in
+  let y = known.loop-y.y in
+  let hy : get_elem? h y ≡ Some known.element-value-5.value = grind (known.deref-then-deref-gt0-2.ensures.value, known.element-value-5.is) in
+  let yv : H h y ≡ known.element-value-5.value = gor-get h y known.element-value-5.value 0 hy in
+  let top = I0.7 y in
+  grind (yv, top, bd.0, inv.0)
+
+pub max_flow_value-loop-y-preserved {𝓁} : max_flow_value-loop-y-preserved-goal {𝓁}
+max_flow_value-loop-y-preserved known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let I0 = inv.1 in
+  let st = I0.0 in
+  let r = known.loop-running.r in
+  let h = known.loop-running.height in
+  let e = known.loop-running.excess in
+  let sq : Sq r n = st.0 in
+  let xinv = known.loop-x.invariant in
+  let u = known.loop-x.found in
+  let fo = xinv.1 known.if-found-n.is in
+  let ul : u < n = fo.0 in
+  let hu : get_elem? r u ≡ Some known.element-value-2.value = grind (known.deref-else-found-n.ensures.value, known.element-value-2.is) in
+  let lu : length known.element-value-2.value ≡ n = row-len r n sq u known.element-value-2.value ul hu in
+  let yinv = known.loop-y.invariant in
+  let y = known.loop-y.y in
+  let yl : y < n = grind (known.loop-y-test.is) in
+  let v3 = known.element-value-3.value in
+  let h3 : get_elem? known.element-value-2.value y ≡ Some v3 = grind (known.deref-else-found-n-2.ensures.value, known.element-value-3.is) in
+  let m3 : M r u y ≡ v3 = at-row r u y known.element-value-2.value v3 hu h3 in
+  let res = known.after-if-deref-gt0 in
+  let T = res.to in
+  let out : (T ≢ n → (T < n) × (pos 0 <ℤ M r u T) × (H h u ≡ H h T + 1))
+      × ((w : ℕ) → w < y + 1 → pos 0 <ℤ M r u w → H h u ≡ H h w + 1 → T ≢ n) = elim res.branch [
+      inl way ↦
+        let q : T ≡ y = way.to-is in
+        let h4 : get_elem? h u ≡ Some way.element-value-4.value = grind (way.deref-then-deref-gt0.ensures.value, way.element-value-4.is) in
+        let h5 : get_elem? h y ≡ Some way.element-value-5.value = grind (way.deref-then-deref-gt0-2.ensures.value, way.element-value-5.is) in
+        let v4 : H h u ≡ way.element-value-4.value = gor-get h u way.element-value-4.value 0 h4 in
+        let v5 : H h y ≡ way.element-value-5.value = gor-get h y way.element-value-5.value 0 h5 in
+        let down : H h u ≡ H h y + 1 = v4 ∙ way.if-deref-deref.is ∙ ap (λ z. z + 1) (sym v5) in
+        let pos_ : pos 0 <ℤ M r u y = subst (λ z. pos 0 <ℤ z) (sym m3) way.if-deref-gt0-else-found-n.is in
+        let notn : y ≢ n = λ p. absurd (omega only (p, yl)) in
+        ( (λ _. subst (λ z. (z < n) × (pos 0 <ℤ M r u z) × (H h u ≡ H h z + 1)) (sym q) (yl, pos_, down))
+        , λ w wl wp wd. subst (λ z. z ≢ n) (sym q) notn )
+    | inr way ↦
+        let q : T ≡ known.loop-y.to = way.to-is in
+        let none : pos 0 <ℤ M r u y → H h u ≡ H h y + 1 → ⊥ = λ p d. elim way.not-then-deref-gt0.branch [
+            inl a ↦
+              let le = a.if-deref-gt0-else-found-n.is in
+              absurd (grind (le, m3, p))
+          | inr b ↦
+              let h4 : get_elem? h u ≡ Some b.element-value-4.value = grind (b.deref-then-deref-gt0.ensures.value, b.element-value-4.is) in
+              let h5 : get_elem? h y ≡ Some b.element-value-5.value = grind (b.deref-then-deref-gt0-2.ensures.value, b.element-value-5.is) in
+              let v4 : H h u ≡ b.element-value-4.value = gor-get h u b.element-value-4.value 0 h4 in
+              let v5 : H h y ≡ b.element-value-5.value = gor-get h y b.element-value-5.value 0 h5 in
+              b.if-deref-deref.is (sym v4 ∙ d ∙ ap (λ z. z + 1) v5) ] in
+        ( (λ ne. subst (λ z. (z < n) × (pos 0 <ℤ M r u z) × (H h u ≡ H h z + 1)) (sym q) (yinv.1 (λ p. ne (q ∙ p))))
+        , λ w wl wp wd. elim (same_or_not w y) [
+            inl p ↦ absurd (none (subst (λ z. pos 0 <ℤ M r u z) p wp) (subst (λ z. H h u ≡ H h z + 1) p wd))
+          | inr np ↦ subst (λ z. z ≢ n) (sym q) (yinv.2 w (omega only (wl, ne-lt w y np)) wp wd) ] ) ] in
+  ( grind (known.y.is, known.loop-y-test.is), out.0
+  , subst (λ z. (w : ℕ) → w < z → pos 0 <ℤ M r u w → H h u ≡ H h w + 1 → T ≢ n) (sym known.y.is) out.1 )
+
+pub max_flow_value-overflow_add-deref_mut-then-to-n {𝓁} : max_flow_value-overflow_add-deref_mut-then-to-n-goal {𝓁}
+max_flow_value-overflow_add-deref_mut-then-to-n known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let I0 = inv.1 in
+  let st = I0.0 in
+  let r = known.loop-running.r in
+  let h = known.loop-running.height in
+  let e = known.loop-running.excess in
+  let sq : Sq r n = st.0 in
+  let xinv = known.loop-x.invariant in
+  let u = known.loop-x.found in
+  let fo = xinv.1 known.if-found-n.is in
+  let ul : u < n = fo.0 in
+  let hy : get_elem? h u ≡ Some known.element-value-2.value = grind (known.deref-then-to-n.ensures.value, known.element-value-2.is) in
+  let yv : H h u ≡ known.element-value-2.value = gor-get h u known.element-value-2.value 0 hy in
+  let top = I0.7 u in
+  grind (yv, top, bd.0, inv.0)
+
+pub max_flow_value-in_bounds-value-26 {𝓁} : max_flow_value-in_bounds-value-26-goal {𝓁}
+max_flow_value-in_bounds-value-26 known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let I0 = inv.1 in
+  let st = I0.0 in
+  let r = known.loop-running.r in
+  let h = known.loop-running.height in
+  let e = known.loop-running.excess in
+  let sq : Sq r n = st.0 in
+  let xinv = known.loop-x.invariant in
+  let u = known.loop-x.found in
+  let fo = xinv.1 known.if-found-n.is in
+  let ul : u < n = fo.0 in
+  let yinv = known.loop-y.invariant in
+  let w = known.loop-y.to in
+  let tf = yinv.1 known.if-to-n.is in
+  let wl : w < n = tf.0 in
+  let h3 : get_elem? r u ≡ Some known.element-value-3.value = grind (known.deref-else-to-n.ensures.value, known.element-value-3.is) in
+  let l3 : length known.element-value-3.value ≡ n = row-len r n sq u known.element-value-3.value ul h3 in
+  grind (wl, l3, known.deref-else-to-n-2.ensures.value)
+
+pub max_flow_value-in_bounds-value-28 {𝓁} : max_flow_value-in_bounds-value-28-goal {𝓁}
+max_flow_value-in_bounds-value-28 known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let I0 = inv.1 in
+  let st = I0.0 in
+  let r = known.loop-running.r in
+  let h = known.loop-running.height in
+  let e = known.loop-running.excess in
+  let sq : Sq r n = st.0 in
+  let xinv = known.loop-x.invariant in
+  let u = known.loop-x.found in
+  let fo = xinv.1 known.if-found-n.is in
+  let ul : u < n = fo.0 in
+  let yinv = known.loop-y.invariant in
+  let w = known.loop-y.to in
+  let tf = yinv.1 known.if-to-n.is in
+  let wl : w < n = tf.0 in
+  let h3 : get_elem? r u ≡ Some known.element-value-3.value = grind (known.deref-else-to-n.ensures.value, known.element-value-3.is) in
+  let l3 : length known.element-value-3.value ≡ n = row-len r n sq u known.element-value-3.value ul h3 in
+  let h5 : get_elem? r u ≡ Some known.element-value-5.value = grind (known.deref-then-deref-d.ensures.value, known.element-value-5.is) in
+  let l5 : length known.element-value-5.value ≡ n = row-len r n sq u known.element-value-5.value ul h5 in
+  grind (wl, l5, known.deref-d-then-deref-d.ensures.value)
+
+pub max_flow_value-in_bounds-value-30 {𝓁} : max_flow_value-in_bounds-value-30-goal {𝓁}
+max_flow_value-in_bounds-value-30 known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let I0 = inv.1 in
+  let st = I0.0 in
+  let r = known.loop-running.r in
+  let h = known.loop-running.height in
+  let e = known.loop-running.excess in
+  let sq : Sq r n = st.0 in
+  let xinv = known.loop-x.invariant in
+  let u = known.loop-x.found in
+  let fo = xinv.1 known.if-found-n.is in
+  let ul : u < n = fo.0 in
+  let yinv = known.loop-y.invariant in
+  let w = known.loop-y.to in
+  let tf = yinv.1 known.if-to-n.is in
+  let wl : w < n = tf.0 in
+  let h3 : get_elem? r u ≡ Some known.element-value-3.value = grind (known.deref-else-to-n.ensures.value, known.element-value-3.is) in
+  let l3 : length known.element-value-3.value ≡ n = row-len r n sq u known.element-value-3.value ul h3 in
+  let x2 : get_elem? e u ≡ Some known.element-value-2.value = grind (known.deref-d-else-to-n.ensures.value, known.element-value-2.is) in
+  let ex2 : X e u ≡ known.element-value-2.value = gor-get e u known.element-value-2.value (pos 0) x2 in
+  let h4 : get_elem? known.element-value-3.value w ≡ Some known.element-value-4.value =
+    grind (known.deref-else-to-n-2.ensures.value, known.element-value-4.is) in
+  let m4 : M r u w ≡ known.element-value-4.value = at-row r u w known.element-value-3.value known.element-value-4.value h3 h4 in
+  let d = known.if-deref-d.d in
+  let dd : (d ≤ℤ X e u) × (d ≤ℤ M r u w) × (pos 1 ≤ℤ d) =
+    let e2pos = fo.3 in
+    let mpos = tf.1 in
+    elim known.if-deref-d.branch [
+      inl way ↦
+        let h5 : get_elem? r u ≡ Some way.element-value-5.value = grind (way.deref-then-deref-d.ensures.value, way.element-value-5.is) in
+        let h6 : get_elem? way.element-value-5.value w ≡ Some way.element-value-6.value =
+          grind (way.deref-d-then-deref-d.ensures.value, way.element-value-6.is) in
+        let m6 : M r u w ≡ way.element-value-6.value = at-row r u w way.element-value-5.value way.element-value-6.value h5 h6 in
+        let dv : d ≡ M r u w = way.d-is ∙ sym m6 in
+        let lt = way.if-deref-d.is in
+        (grind (dv, m4, ex2, lt), grind (dv), grind (dv, mpos))
+    | inr way ↦
+        let dv : d ≡ X e u = way.d-is ∙ sym ex2 in
+        let le = way.if-deref-d.is in
+        (grind (dv), grind (dv, m4, ex2, le), grind (dv, e2pos)) ] in
+  let h5' : get_elem? r u ≡ Some known.element-value-5.value = grind (known.deref-else-to-n-3.ensures.value, known.element-value-5.is) in
+  let l5' : length known.element-value-5.value ≡ n = row-len r n sq u known.element-value-5.value ul h5' in
+  grind (wl, l5', known.deref-else-to-n-4.ensures.value)
+
+pub max_flow_value-overflow_sub-deref_mut-else-to-n {𝓁} : max_flow_value-overflow_sub-deref_mut-else-to-n-goal {𝓁}
+max_flow_value-overflow_sub-deref_mut-else-to-n known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let I0 = inv.1 in
+  let st = I0.0 in
+  let r = known.loop-running.r in
+  let h = known.loop-running.height in
+  let e = known.loop-running.excess in
+  let sq : Sq r n = st.0 in
+  let xinv = known.loop-x.invariant in
+  let u = known.loop-x.found in
+  let fo = xinv.1 known.if-found-n.is in
+  let ul : u < n = fo.0 in
+  let yinv = known.loop-y.invariant in
+  let w = known.loop-y.to in
+  let tf = yinv.1 known.if-to-n.is in
+  let wl : w < n = tf.0 in
+  let h3 : get_elem? r u ≡ Some known.element-value-3.value = grind (known.deref-else-to-n.ensures.value, known.element-value-3.is) in
+  let l3 : length known.element-value-3.value ≡ n = row-len r n sq u known.element-value-3.value ul h3 in
+  let x2 : get_elem? e u ≡ Some known.element-value-2.value = grind (known.deref-d-else-to-n.ensures.value, known.element-value-2.is) in
+  let ex2 : X e u ≡ known.element-value-2.value = gor-get e u known.element-value-2.value (pos 0) x2 in
+  let h4 : get_elem? known.element-value-3.value w ≡ Some known.element-value-4.value =
+    grind (known.deref-else-to-n-2.ensures.value, known.element-value-4.is) in
+  let m4 : M r u w ≡ known.element-value-4.value = at-row r u w known.element-value-3.value known.element-value-4.value h3 h4 in
+  let d = known.if-deref-d.d in
+  let dd : (d ≤ℤ X e u) × (d ≤ℤ M r u w) × (pos 1 ≤ℤ d) =
+    let e2pos = fo.3 in
+    let mpos = tf.1 in
+    elim known.if-deref-d.branch [
+      inl way ↦
+        let h5 : get_elem? r u ≡ Some way.element-value-5.value = grind (way.deref-then-deref-d.ensures.value, way.element-value-5.is) in
+        let h6 : get_elem? way.element-value-5.value w ≡ Some way.element-value-6.value =
+          grind (way.deref-d-then-deref-d.ensures.value, way.element-value-6.is) in
+        let m6 : M r u w ≡ way.element-value-6.value = at-row r u w way.element-value-5.value way.element-value-6.value h5 h6 in
+        let dv : d ≡ M r u w = way.d-is ∙ sym m6 in
+        let lt = way.if-deref-d.is in
+        (grind (dv, m4, ex2, lt), grind (dv), grind (dv, mpos))
+    | inr way ↦
+        let dv : d ≡ X e u = way.d-is ∙ sym ex2 in
+        let le = way.if-deref-d.is in
+        (grind (dv), grind (dv, m4, ex2, le), grind (dv, e2pos)) ] in
+  let h5' : get_elem? r u ≡ Some known.element-value-5.value = grind (known.deref-else-to-n-3.ensures.value, known.element-value-5.is) in
+  let l5' : length known.element-value-5.value ≡ n = row-len r n sq u known.element-value-5.value ul h5' in
+  let h6 : get_elem? known.element-value-5.value w ≡ Some known.element-value-6.value =
+    grind (known.deref-else-to-n-4.ensures.value, known.element-value-6.is) in
+  let m6 : M r u w ≡ known.element-value-6.value = at-row r u w known.element-value-5.value known.element-value-6.value h5' h6 in
+  let pl = pair-le g r n bd st u w ul wl in
+  let muw = st.1 u w ul wl in
+  let mwu = st.1 w u wl ul in
+  let lo : pos 0 ≤ℤ known.element-value-6.value -ℤ d = grind (m6, dd.1) in
+  let up : known.element-value-6.value -ℤ d ≤ℤ pos 200000 = grind (m6, pl, mwu, dd.2) in
+  grind (lo, up)
+
+pub max_flow_value-in_bounds-value-32 {𝓁} : max_flow_value-in_bounds-value-32-goal {𝓁}
+max_flow_value-in_bounds-value-32 known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let I0 = inv.1 in
+  let st = I0.0 in
+  let r = known.loop-running.r in
+  let h = known.loop-running.height in
+  let e = known.loop-running.excess in
+  let sq : Sq r n = st.0 in
+  let xinv = known.loop-x.invariant in
+  let u = known.loop-x.found in
+  let fo = xinv.1 known.if-found-n.is in
+  let ul : u < n = fo.0 in
+  let yinv = known.loop-y.invariant in
+  let w = known.loop-y.to in
+  let tf = yinv.1 known.if-to-n.is in
+  let wl : w < n = tf.0 in
+  let h3 : get_elem? r u ≡ Some known.element-value-3.value = grind (known.deref-else-to-n.ensures.value, known.element-value-3.is) in
+  let l3 : length known.element-value-3.value ≡ n = row-len r n sq u known.element-value-3.value ul h3 in
+  let x2 : get_elem? e u ≡ Some known.element-value-2.value = grind (known.deref-d-else-to-n.ensures.value, known.element-value-2.is) in
+  let ex2 : X e u ≡ known.element-value-2.value = gor-get e u known.element-value-2.value (pos 0) x2 in
+  let h4 : get_elem? known.element-value-3.value w ≡ Some known.element-value-4.value =
+    grind (known.deref-else-to-n-2.ensures.value, known.element-value-4.is) in
+  let m4 : M r u w ≡ known.element-value-4.value = at-row r u w known.element-value-3.value known.element-value-4.value h3 h4 in
+  let d = known.if-deref-d.d in
+  let dd : (d ≤ℤ X e u) × (d ≤ℤ M r u w) × (pos 1 ≤ℤ d) =
+    let e2pos = fo.3 in
+    let mpos = tf.1 in
+    elim known.if-deref-d.branch [
+      inl way ↦
+        let h5 : get_elem? r u ≡ Some way.element-value-5.value = grind (way.deref-then-deref-d.ensures.value, way.element-value-5.is) in
+        let h6 : get_elem? way.element-value-5.value w ≡ Some way.element-value-6.value =
+          grind (way.deref-d-then-deref-d.ensures.value, way.element-value-6.is) in
+        let m6 : M r u w ≡ way.element-value-6.value = at-row r u w way.element-value-5.value way.element-value-6.value h5 h6 in
+        let dv : d ≡ M r u w = way.d-is ∙ sym m6 in
+        let lt = way.if-deref-d.is in
+        (grind (dv, m4, ex2, lt), grind (dv), grind (dv, mpos))
+    | inr way ↦
+        let dv : d ≡ X e u = way.d-is ∙ sym ex2 in
+        let le = way.if-deref-d.is in
+        (grind (dv), grind (dv, m4, ex2, le), grind (dv, e2pos)) ] in
+  let h5' : get_elem? r u ≡ Some known.element-value-5.value = grind (known.deref-else-to-n-3.ensures.value, known.element-value-5.is) in
+  let l5' : length known.element-value-5.value ≡ n = row-len r n sq u known.element-value-5.value ul h5' in
+  let h6 : get_elem? known.element-value-5.value w ≡ Some known.element-value-6.value =
+    grind (known.deref-else-to-n-4.ensures.value, known.element-value-6.is) in
+  let m6 : M r u w ≡ known.element-value-6.value = at-row r u w known.element-value-5.value known.element-value-6.value h5' h6 in
+  let pl = pair-le g r n bd st u w ul wl in
+  let muw = st.1 u w ul wl in
+  let mwu = st.1 w u wl ul in
+  let h7 : get_elem? r u ≡ Some known.element-value-7.value = grind (known.deref_mut-else-to-n.ensures.before, known.element-value-7.is) in
+  let l7 : length known.element-value-7.value ≡ n = row-len r n sq u known.element-value-7.value ul h7 in
+  grind (wl, l7, known.deref_mut-else-to-n-2.ensures.before)
+
+pub max_flow_value-in_bounds-value-34 {𝓁} : max_flow_value-in_bounds-value-34-goal {𝓁}
+max_flow_value-in_bounds-value-34 known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let I0 = inv.1 in
+  let st = I0.0 in
+  let r = known.loop-running.r in
+  let h = known.loop-running.height in
+  let e = known.loop-running.excess in
+  let sq : Sq r n = st.0 in
+  let xinv = known.loop-x.invariant in
+  let u = known.loop-x.found in
+  let fo = xinv.1 known.if-found-n.is in
+  let ul : u < n = fo.0 in
+  let yinv = known.loop-y.invariant in
+  let w = known.loop-y.to in
+  let tf = yinv.1 known.if-to-n.is in
+  let wl : w < n = tf.0 in
+  let h3 : get_elem? r u ≡ Some known.element-value-3.value = grind (known.deref-else-to-n.ensures.value, known.element-value-3.is) in
+  let l3 : length known.element-value-3.value ≡ n = row-len r n sq u known.element-value-3.value ul h3 in
+  let x2 : get_elem? e u ≡ Some known.element-value-2.value = grind (known.deref-d-else-to-n.ensures.value, known.element-value-2.is) in
+  let ex2 : X e u ≡ known.element-value-2.value = gor-get e u known.element-value-2.value (pos 0) x2 in
+  let h4 : get_elem? known.element-value-3.value w ≡ Some known.element-value-4.value =
+    grind (known.deref-else-to-n-2.ensures.value, known.element-value-4.is) in
+  let m4 : M r u w ≡ known.element-value-4.value = at-row r u w known.element-value-3.value known.element-value-4.value h3 h4 in
+  let d = known.if-deref-d.d in
+  let dd : (d ≤ℤ X e u) × (d ≤ℤ M r u w) × (pos 1 ≤ℤ d) =
+    let e2pos = fo.3 in
+    let mpos = tf.1 in
+    elim known.if-deref-d.branch [
+      inl way ↦
+        let h5 : get_elem? r u ≡ Some way.element-value-5.value = grind (way.deref-then-deref-d.ensures.value, way.element-value-5.is) in
+        let h6 : get_elem? way.element-value-5.value w ≡ Some way.element-value-6.value =
+          grind (way.deref-d-then-deref-d.ensures.value, way.element-value-6.is) in
+        let m6 : M r u w ≡ way.element-value-6.value = at-row r u w way.element-value-5.value way.element-value-6.value h5 h6 in
+        let dv : d ≡ M r u w = way.d-is ∙ sym m6 in
+        let lt = way.if-deref-d.is in
+        (grind (dv, m4, ex2, lt), grind (dv), grind (dv, mpos))
+    | inr way ↦
+        let dv : d ≡ X e u = way.d-is ∙ sym ex2 in
+        let le = way.if-deref-d.is in
+        (grind (dv), grind (dv, m4, ex2, le), grind (dv, e2pos)) ] in
+  let h5' : get_elem? r u ≡ Some known.element-value-5.value = grind (known.deref-else-to-n-3.ensures.value, known.element-value-5.is) in
+  let l5' : length known.element-value-5.value ≡ n = row-len r n sq u known.element-value-5.value ul h5' in
+  let h6 : get_elem? known.element-value-5.value w ≡ Some known.element-value-6.value =
+    grind (known.deref-else-to-n-4.ensures.value, known.element-value-6.is) in
+  let m6 : M r u w ≡ known.element-value-6.value = at-row r u w known.element-value-5.value known.element-value-6.value h5' h6 in
+  let pl = pair-le g r n bd st u w ul wl in
+  let muw = st.1 u w ul wl in
+  let mwu = st.1 w u wl ul in
+  let h7 : get_elem? r u ≡ Some known.element-value-7.value = grind (known.deref_mut-else-to-n.ensures.before, known.element-value-7.is) in
+  let l7 : length known.element-value-7.value ≡ n = row-len r n sq u known.element-value-7.value ul h7 in
+  let g7 : get_or r u [] ≡ known.element-value-7.value = gor-get r u known.element-value-7.value [] h7 in
+  let a1 : known.borrow-deref_mut-else-to-n-2.new ≡ set known.element-value-7.value w (known.element-value-6.value -ℤ d) =
+    grind (known.deref_mut-else-to-n-2.ensures.after, known.deref_mut-else-to-n-2.ensures.before, known.end-value-2) in
+  let a2 : known.borrow-deref_mut-else-to-n.new ≡ set r u known.borrow-deref_mut-else-to-n-2.new =
+    grind (known.deref_mut-else-to-n.ensures.after, known.deref_mut-else-to-n.ensures.before, known.end-value-3) in
+  let r1 : Mat = upd r u w (M r u w -ℤ d) in
+  let e1 : known.borrow-deref_mut-else-to-n.new ≡ r1 =
+    a2 ∙ ap (set r u) (a1 ∙ ap (λ l. set l w (known.element-value-6.value -ℤ d)) (sym g7) ∙ ap (λ z. set (get_or r u []) w (z -ℤ d)) (sym m6)) in
+  let sq1 : Sq r1 n = upd-sq r n sq u w (M r u w -ℤ d) ul in
+  let h9 : get_elem? r1 w ≡ Some known.element-value-9.value = grind (e1, known.deref-else-to-n-5.ensures.value, known.element-value-9.is) in
+  let l9 : length known.element-value-9.value ≡ n = row-len r1 n sq1 w known.element-value-9.value wl h9 in
+  grind (ul, l9, known.deref-else-to-n-6.ensures.value)
+
+pub max_flow_value-overflow_add-deref_mut-else-to-n {𝓁} : max_flow_value-overflow_add-deref_mut-else-to-n-goal {𝓁}
+max_flow_value-overflow_add-deref_mut-else-to-n known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let I0 = inv.1 in
+  let st = I0.0 in
+  let r = known.loop-running.r in
+  let h = known.loop-running.height in
+  let e = known.loop-running.excess in
+  let sq : Sq r n = st.0 in
+  let xinv = known.loop-x.invariant in
+  let u = known.loop-x.found in
+  let fo = xinv.1 known.if-found-n.is in
+  let ul : u < n = fo.0 in
+  let yinv = known.loop-y.invariant in
+  let w = known.loop-y.to in
+  let tf = yinv.1 known.if-to-n.is in
+  let wl : w < n = tf.0 in
+  let h3 : get_elem? r u ≡ Some known.element-value-3.value = grind (known.deref-else-to-n.ensures.value, known.element-value-3.is) in
+  let l3 : length known.element-value-3.value ≡ n = row-len r n sq u known.element-value-3.value ul h3 in
+  let x2 : get_elem? e u ≡ Some known.element-value-2.value = grind (known.deref-d-else-to-n.ensures.value, known.element-value-2.is) in
+  let ex2 : X e u ≡ known.element-value-2.value = gor-get e u known.element-value-2.value (pos 0) x2 in
+  let h4 : get_elem? known.element-value-3.value w ≡ Some known.element-value-4.value =
+    grind (known.deref-else-to-n-2.ensures.value, known.element-value-4.is) in
+  let m4 : M r u w ≡ known.element-value-4.value = at-row r u w known.element-value-3.value known.element-value-4.value h3 h4 in
+  let d = known.if-deref-d.d in
+  let dd : (d ≤ℤ X e u) × (d ≤ℤ M r u w) × (pos 1 ≤ℤ d) =
+    let e2pos = fo.3 in
+    let mpos = tf.1 in
+    elim known.if-deref-d.branch [
+      inl way ↦
+        let h5 : get_elem? r u ≡ Some way.element-value-5.value = grind (way.deref-then-deref-d.ensures.value, way.element-value-5.is) in
+        let h6 : get_elem? way.element-value-5.value w ≡ Some way.element-value-6.value =
+          grind (way.deref-d-then-deref-d.ensures.value, way.element-value-6.is) in
+        let m6 : M r u w ≡ way.element-value-6.value = at-row r u w way.element-value-5.value way.element-value-6.value h5 h6 in
+        let dv : d ≡ M r u w = way.d-is ∙ sym m6 in
+        let lt = way.if-deref-d.is in
+        (grind (dv, m4, ex2, lt), grind (dv), grind (dv, mpos))
+    | inr way ↦
+        let dv : d ≡ X e u = way.d-is ∙ sym ex2 in
+        let le = way.if-deref-d.is in
+        (grind (dv), grind (dv, m4, ex2, le), grind (dv, e2pos)) ] in
+  let h5' : get_elem? r u ≡ Some known.element-value-5.value = grind (known.deref-else-to-n-3.ensures.value, known.element-value-5.is) in
+  let l5' : length known.element-value-5.value ≡ n = row-len r n sq u known.element-value-5.value ul h5' in
+  let h6 : get_elem? known.element-value-5.value w ≡ Some known.element-value-6.value =
+    grind (known.deref-else-to-n-4.ensures.value, known.element-value-6.is) in
+  let m6 : M r u w ≡ known.element-value-6.value = at-row r u w known.element-value-5.value known.element-value-6.value h5' h6 in
+  let pl = pair-le g r n bd st u w ul wl in
+  let muw = st.1 u w ul wl in
+  let mwu = st.1 w u wl ul in
+  let h7 : get_elem? r u ≡ Some known.element-value-7.value = grind (known.deref_mut-else-to-n.ensures.before, known.element-value-7.is) in
+  let l7 : length known.element-value-7.value ≡ n = row-len r n sq u known.element-value-7.value ul h7 in
+  let g7 : get_or r u [] ≡ known.element-value-7.value = gor-get r u known.element-value-7.value [] h7 in
+  let a1 : known.borrow-deref_mut-else-to-n-2.new ≡ set known.element-value-7.value w (known.element-value-6.value -ℤ d) =
+    grind (known.deref_mut-else-to-n-2.ensures.after, known.deref_mut-else-to-n-2.ensures.before, known.end-value-2) in
+  let a2 : known.borrow-deref_mut-else-to-n.new ≡ set r u known.borrow-deref_mut-else-to-n-2.new =
+    grind (known.deref_mut-else-to-n.ensures.after, known.deref_mut-else-to-n.ensures.before, known.end-value-3) in
+  let r1 : Mat = upd r u w (M r u w -ℤ d) in
+  let e1 : known.borrow-deref_mut-else-to-n.new ≡ r1 =
+    a2 ∙ ap (set r u) (a1 ∙ ap (λ l. set l w (known.element-value-6.value -ℤ d)) (sym g7) ∙ ap (λ z. set (get_or r u []) w (z -ℤ d)) (sym m6)) in
+  let sq1 : Sq r1 n = upd-sq r n sq u w (M r u w -ℤ d) ul in
+  let h9 : get_elem? r1 w ≡ Some known.element-value-9.value = grind (e1, known.deref-else-to-n-5.ensures.value, known.element-value-9.is) in
+  let l9 : length known.element-value-9.value ≡ n = row-len r1 n sq1 w known.element-value-9.value wl h9 in
+  let h10 : get_elem? known.element-value-9.value u ≡ Some known.element-value-10.value =
+    grind (known.deref-else-to-n-6.ensures.value, known.element-value-10.is) in
+  let m10 : M r1 w u ≡ known.element-value-10.value = at-row r1 w u known.element-value-9.value known.element-value-10.value h9 h10 in
+  let uw : u ≡ w → ⊥ = λ q. absurd (omega only (tf.2, ap (H h) q)) in
+  let same : M r1 w u ≡ M r w u = upd-other r n sq u w (M r u w -ℤ d) ul wl w u (λ p _. uw (sym p)) in
+  let v10 : known.element-value-10.value ≡ M r w u = sym m10 ∙ same in
+  let lo : pos 0 ≤ℤ known.element-value-10.value +ℤ d = grind (v10, mwu, dd.2) in
+  let up : known.element-value-10.value +ℤ d ≤ℤ pos 200000 = grind (v10, pl, dd.1) in
+  grind (lo, up)
+
+pub max_flow_value-in_bounds-value-36 {𝓁} : max_flow_value-in_bounds-value-36-goal {𝓁}
+max_flow_value-in_bounds-value-36 known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let I0 = inv.1 in
+  let st = I0.0 in
+  let r = known.loop-running.r in
+  let h = known.loop-running.height in
+  let e = known.loop-running.excess in
+  let sq : Sq r n = st.0 in
+  let xinv = known.loop-x.invariant in
+  let u = known.loop-x.found in
+  let fo = xinv.1 known.if-found-n.is in
+  let ul : u < n = fo.0 in
+  let yinv = known.loop-y.invariant in
+  let w = known.loop-y.to in
+  let tf = yinv.1 known.if-to-n.is in
+  let wl : w < n = tf.0 in
+  let h3 : get_elem? r u ≡ Some known.element-value-3.value = grind (known.deref-else-to-n.ensures.value, known.element-value-3.is) in
+  let l3 : length known.element-value-3.value ≡ n = row-len r n sq u known.element-value-3.value ul h3 in
+  let x2 : get_elem? e u ≡ Some known.element-value-2.value = grind (known.deref-d-else-to-n.ensures.value, known.element-value-2.is) in
+  let ex2 : X e u ≡ known.element-value-2.value = gor-get e u known.element-value-2.value (pos 0) x2 in
+  let h4 : get_elem? known.element-value-3.value w ≡ Some known.element-value-4.value =
+    grind (known.deref-else-to-n-2.ensures.value, known.element-value-4.is) in
+  let m4 : M r u w ≡ known.element-value-4.value = at-row r u w known.element-value-3.value known.element-value-4.value h3 h4 in
+  let d = known.if-deref-d.d in
+  let dd : (d ≤ℤ X e u) × (d ≤ℤ M r u w) × (pos 1 ≤ℤ d) =
+    let e2pos = fo.3 in
+    let mpos = tf.1 in
+    elim known.if-deref-d.branch [
+      inl way ↦
+        let h5 : get_elem? r u ≡ Some way.element-value-5.value = grind (way.deref-then-deref-d.ensures.value, way.element-value-5.is) in
+        let h6 : get_elem? way.element-value-5.value w ≡ Some way.element-value-6.value =
+          grind (way.deref-d-then-deref-d.ensures.value, way.element-value-6.is) in
+        let m6 : M r u w ≡ way.element-value-6.value = at-row r u w way.element-value-5.value way.element-value-6.value h5 h6 in
+        let dv : d ≡ M r u w = way.d-is ∙ sym m6 in
+        let lt = way.if-deref-d.is in
+        (grind (dv, m4, ex2, lt), grind (dv), grind (dv, mpos))
+    | inr way ↦
+        let dv : d ≡ X e u = way.d-is ∙ sym ex2 in
+        let le = way.if-deref-d.is in
+        (grind (dv), grind (dv, m4, ex2, le), grind (dv, e2pos)) ] in
+  let h5' : get_elem? r u ≡ Some known.element-value-5.value = grind (known.deref-else-to-n-3.ensures.value, known.element-value-5.is) in
+  let l5' : length known.element-value-5.value ≡ n = row-len r n sq u known.element-value-5.value ul h5' in
+  let h6 : get_elem? known.element-value-5.value w ≡ Some known.element-value-6.value =
+    grind (known.deref-else-to-n-4.ensures.value, known.element-value-6.is) in
+  let m6 : M r u w ≡ known.element-value-6.value = at-row r u w known.element-value-5.value known.element-value-6.value h5' h6 in
+  let pl = pair-le g r n bd st u w ul wl in
+  let muw = st.1 u w ul wl in
+  let mwu = st.1 w u wl ul in
+  let h7 : get_elem? r u ≡ Some known.element-value-7.value = grind (known.deref_mut-else-to-n.ensures.before, known.element-value-7.is) in
+  let l7 : length known.element-value-7.value ≡ n = row-len r n sq u known.element-value-7.value ul h7 in
+  let g7 : get_or r u [] ≡ known.element-value-7.value = gor-get r u known.element-value-7.value [] h7 in
+  let a1 : known.borrow-deref_mut-else-to-n-2.new ≡ set known.element-value-7.value w (known.element-value-6.value -ℤ d) =
+    grind (known.deref_mut-else-to-n-2.ensures.after, known.deref_mut-else-to-n-2.ensures.before, known.end-value-2) in
+  let a2 : known.borrow-deref_mut-else-to-n.new ≡ set r u known.borrow-deref_mut-else-to-n-2.new =
+    grind (known.deref_mut-else-to-n.ensures.after, known.deref_mut-else-to-n.ensures.before, known.end-value-3) in
+  let r1 : Mat = upd r u w (M r u w -ℤ d) in
+  let e1 : known.borrow-deref_mut-else-to-n.new ≡ r1 =
+    a2 ∙ ap (set r u) (a1 ∙ ap (λ l. set l w (known.element-value-6.value -ℤ d)) (sym g7) ∙ ap (λ z. set (get_or r u []) w (z -ℤ d)) (sym m6)) in
+  let sq1 : Sq r1 n = upd-sq r n sq u w (M r u w -ℤ d) ul in
+  let h9 : get_elem? r1 w ≡ Some known.element-value-9.value = grind (e1, known.deref-else-to-n-5.ensures.value, known.element-value-9.is) in
+  let l9 : length known.element-value-9.value ≡ n = row-len r1 n sq1 w known.element-value-9.value wl h9 in
+  let h11 : get_elem? r1 w ≡ Some known.element-value-11.value =
+    grind (e1, known.deref_mut-else-to-n-3.ensures.before, known.element-value-11.is) in
+  let l11 : length known.element-value-11.value ≡ n = row-len r1 n sq1 w known.element-value-11.value wl h11 in
+  grind (ul, l11, known.deref_mut-else-to-n-4.ensures.before)
+
+pub max_flow_value-overflow_sub-deref_mut-else-to-n-2 {𝓁} : max_flow_value-overflow_sub-deref_mut-else-to-n-2-goal {𝓁}
+max_flow_value-overflow_sub-deref_mut-else-to-n-2 known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let I0 = inv.1 in
+  let st = I0.0 in
+  let r = known.loop-running.r in
+  let h = known.loop-running.height in
+  let e = known.loop-running.excess in
+  let sq : Sq r n = st.0 in
+  let xinv = known.loop-x.invariant in
+  let u = known.loop-x.found in
+  let fo = xinv.1 known.if-found-n.is in
+  let ul : u < n = fo.0 in
+  let yinv = known.loop-y.invariant in
+  let w = known.loop-y.to in
+  let tf = yinv.1 known.if-to-n.is in
+  let wl : w < n = tf.0 in
+  let h3 : get_elem? r u ≡ Some known.element-value-3.value = grind (known.deref-else-to-n.ensures.value, known.element-value-3.is) in
+  let l3 : length known.element-value-3.value ≡ n = row-len r n sq u known.element-value-3.value ul h3 in
+  let x2 : get_elem? e u ≡ Some known.element-value-2.value = grind (known.deref-d-else-to-n.ensures.value, known.element-value-2.is) in
+  let ex2 : X e u ≡ known.element-value-2.value = gor-get e u known.element-value-2.value (pos 0) x2 in
+  let h4 : get_elem? known.element-value-3.value w ≡ Some known.element-value-4.value =
+    grind (known.deref-else-to-n-2.ensures.value, known.element-value-4.is) in
+  let m4 : M r u w ≡ known.element-value-4.value = at-row r u w known.element-value-3.value known.element-value-4.value h3 h4 in
+  let d = known.if-deref-d.d in
+  let dd : (d ≤ℤ X e u) × (d ≤ℤ M r u w) × (pos 1 ≤ℤ d) =
+    let e2pos = fo.3 in
+    let mpos = tf.1 in
+    elim known.if-deref-d.branch [
+      inl way ↦
+        let h5 : get_elem? r u ≡ Some way.element-value-5.value = grind (way.deref-then-deref-d.ensures.value, way.element-value-5.is) in
+        let h6 : get_elem? way.element-value-5.value w ≡ Some way.element-value-6.value =
+          grind (way.deref-d-then-deref-d.ensures.value, way.element-value-6.is) in
+        let m6 : M r u w ≡ way.element-value-6.value = at-row r u w way.element-value-5.value way.element-value-6.value h5 h6 in
+        let dv : d ≡ M r u w = way.d-is ∙ sym m6 in
+        let lt = way.if-deref-d.is in
+        (grind (dv, m4, ex2, lt), grind (dv), grind (dv, mpos))
+    | inr way ↦
+        let dv : d ≡ X e u = way.d-is ∙ sym ex2 in
+        let le = way.if-deref-d.is in
+        (grind (dv), grind (dv, m4, ex2, le), grind (dv, e2pos)) ] in
+  let h5' : get_elem? r u ≡ Some known.element-value-5.value = grind (known.deref-else-to-n-3.ensures.value, known.element-value-5.is) in
+  let l5' : length known.element-value-5.value ≡ n = row-len r n sq u known.element-value-5.value ul h5' in
+  let h6 : get_elem? known.element-value-5.value w ≡ Some known.element-value-6.value =
+    grind (known.deref-else-to-n-4.ensures.value, known.element-value-6.is) in
+  let m6 : M r u w ≡ known.element-value-6.value = at-row r u w known.element-value-5.value known.element-value-6.value h5' h6 in
+  let pl = pair-le g r n bd st u w ul wl in
+  let muw = st.1 u w ul wl in
+  let mwu = st.1 w u wl ul in
+  let h7 : get_elem? r u ≡ Some known.element-value-7.value = grind (known.deref_mut-else-to-n.ensures.before, known.element-value-7.is) in
+  let l7 : length known.element-value-7.value ≡ n = row-len r n sq u known.element-value-7.value ul h7 in
+  let g7 : get_or r u [] ≡ known.element-value-7.value = gor-get r u known.element-value-7.value [] h7 in
+  let a1 : known.borrow-deref_mut-else-to-n-2.new ≡ set known.element-value-7.value w (known.element-value-6.value -ℤ d) =
+    grind (known.deref_mut-else-to-n-2.ensures.after, known.deref_mut-else-to-n-2.ensures.before, known.end-value-2) in
+  let a2 : known.borrow-deref_mut-else-to-n.new ≡ set r u known.borrow-deref_mut-else-to-n-2.new =
+    grind (known.deref_mut-else-to-n.ensures.after, known.deref_mut-else-to-n.ensures.before, known.end-value-3) in
+  let r1 : Mat = upd r u w (M r u w -ℤ d) in
+  let e1 : known.borrow-deref_mut-else-to-n.new ≡ r1 =
+    a2 ∙ ap (set r u) (a1 ∙ ap (λ l. set l w (known.element-value-6.value -ℤ d)) (sym g7) ∙ ap (λ z. set (get_or r u []) w (z -ℤ d)) (sym m6)) in
+  let sq1 : Sq r1 n = upd-sq r n sq u w (M r u w -ℤ d) ul in
+  let h9 : get_elem? r1 w ≡ Some known.element-value-9.value = grind (e1, known.deref-else-to-n-5.ensures.value, known.element-value-9.is) in
+  let l9 : length known.element-value-9.value ≡ n = row-len r1 n sq1 w known.element-value-9.value wl h9 in
+  let h10 : get_elem? known.element-value-9.value u ≡ Some known.element-value-10.value =
+    grind (known.deref-else-to-n-6.ensures.value, known.element-value-10.is) in
+  let m10 : M r1 w u ≡ known.element-value-10.value = at-row r1 w u known.element-value-9.value known.element-value-10.value h9 h10 in
+  let uw : u ≡ w → ⊥ = λ q. absurd (omega only (tf.2, ap (H h) q)) in
+  let same : M r1 w u ≡ M r w u = upd-other r n sq u w (M r u w -ℤ d) ul wl w u (λ p _. uw (sym p)) in
+  let v10 : known.element-value-10.value ≡ M r w u = sym m10 ∙ same in
+  let h11 : get_elem? r1 w ≡ Some known.element-value-11.value =
+    grind (e1, known.deref_mut-else-to-n-3.ensures.before, known.element-value-11.is) in
+  let g11 : get_or r1 w [] ≡ known.element-value-11.value = gor-get r1 w known.element-value-11.value [] h11 in
+  let a4 : known.borrow-deref_mut-else-to-n-4.new ≡ set known.element-value-11.value u (known.element-value-10.value +ℤ d) =
+    grind (known.deref_mut-else-to-n-4.ensures.after, known.deref_mut-else-to-n-4.ensures.before, known.end-value-4) in
+  let a5 : known.borrow-deref_mut-else-to-n-3.new ≡ set r1 w known.borrow-deref_mut-else-to-n-4.new =
+    grind (e1, known.deref_mut-else-to-n-3.ensures.after, known.deref_mut-else-to-n-3.ensures.before, known.end-value-5) in
+  let r2eq : known.borrow-deref_mut-else-to-n-3.new ≡ upd r1 w u (M r w u +ℤ d) =
+    a5 ∙ ap (set r1 w) (a4 ∙ ap (λ l. set l u (known.element-value-10.value +ℤ d)) (sym g11) ∙ ap (λ z. set (get_or r1 w []) u (z +ℤ d)) v10) in
+  let h13 : get_elem? e u ≡ Some known.element-value-13.value = grind (known.deref-else-to-n-7.ensures.value, known.element-value-13.is) in
+  let x13 : X e u ≡ known.element-value-13.value = gor-get e u known.element-value-13.value (pos 0) h13 in
+  let fl = I0.6 in
+  let xb = excess-le g r n s e inv.0 bd st fl sl u ul in
+  let lo : pos 0 ≤ℤ known.element-value-13.value -ℤ d = grind (x13, dd.0) in
+  let up : known.element-value-13.value -ℤ d ≤ℤ pos 300000000 = grind (x13, xb, dd.2) in
+  grind (lo, up)
+
+pub max_flow_value-overflow_add-deref_mut-else-to-n-2 {𝓁} : max_flow_value-overflow_add-deref_mut-else-to-n-2-goal {𝓁}
+max_flow_value-overflow_add-deref_mut-else-to-n-2 known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let I0 = inv.1 in
+  let st = I0.0 in
+  let r = known.loop-running.r in
+  let h = known.loop-running.height in
+  let e = known.loop-running.excess in
+  let sq : Sq r n = st.0 in
+  let xinv = known.loop-x.invariant in
+  let u = known.loop-x.found in
+  let fo = xinv.1 known.if-found-n.is in
+  let ul : u < n = fo.0 in
+  let yinv = known.loop-y.invariant in
+  let w = known.loop-y.to in
+  let tf = yinv.1 known.if-to-n.is in
+  let wl : w < n = tf.0 in
+  let h3 : get_elem? r u ≡ Some known.element-value-3.value = grind (known.deref-else-to-n.ensures.value, known.element-value-3.is) in
+  let l3 : length known.element-value-3.value ≡ n = row-len r n sq u known.element-value-3.value ul h3 in
+  let x2 : get_elem? e u ≡ Some known.element-value-2.value = grind (known.deref-d-else-to-n.ensures.value, known.element-value-2.is) in
+  let ex2 : X e u ≡ known.element-value-2.value = gor-get e u known.element-value-2.value (pos 0) x2 in
+  let h4 : get_elem? known.element-value-3.value w ≡ Some known.element-value-4.value =
+    grind (known.deref-else-to-n-2.ensures.value, known.element-value-4.is) in
+  let m4 : M r u w ≡ known.element-value-4.value = at-row r u w known.element-value-3.value known.element-value-4.value h3 h4 in
+  let d = known.if-deref-d.d in
+  let dd : (d ≤ℤ X e u) × (d ≤ℤ M r u w) × (pos 1 ≤ℤ d) =
+    let e2pos = fo.3 in
+    let mpos = tf.1 in
+    elim known.if-deref-d.branch [
+      inl way ↦
+        let h5 : get_elem? r u ≡ Some way.element-value-5.value = grind (way.deref-then-deref-d.ensures.value, way.element-value-5.is) in
+        let h6 : get_elem? way.element-value-5.value w ≡ Some way.element-value-6.value =
+          grind (way.deref-d-then-deref-d.ensures.value, way.element-value-6.is) in
+        let m6 : M r u w ≡ way.element-value-6.value = at-row r u w way.element-value-5.value way.element-value-6.value h5 h6 in
+        let dv : d ≡ M r u w = way.d-is ∙ sym m6 in
+        let lt = way.if-deref-d.is in
+        (grind (dv, m4, ex2, lt), grind (dv), grind (dv, mpos))
+    | inr way ↦
+        let dv : d ≡ X e u = way.d-is ∙ sym ex2 in
+        let le = way.if-deref-d.is in
+        (grind (dv), grind (dv, m4, ex2, le), grind (dv, e2pos)) ] in
+  let h5' : get_elem? r u ≡ Some known.element-value-5.value = grind (known.deref-else-to-n-3.ensures.value, known.element-value-5.is) in
+  let l5' : length known.element-value-5.value ≡ n = row-len r n sq u known.element-value-5.value ul h5' in
+  let h6 : get_elem? known.element-value-5.value w ≡ Some known.element-value-6.value =
+    grind (known.deref-else-to-n-4.ensures.value, known.element-value-6.is) in
+  let m6 : M r u w ≡ known.element-value-6.value = at-row r u w known.element-value-5.value known.element-value-6.value h5' h6 in
+  let pl = pair-le g r n bd st u w ul wl in
+  let muw = st.1 u w ul wl in
+  let mwu = st.1 w u wl ul in
+  let h7 : get_elem? r u ≡ Some known.element-value-7.value = grind (known.deref_mut-else-to-n.ensures.before, known.element-value-7.is) in
+  let l7 : length known.element-value-7.value ≡ n = row-len r n sq u known.element-value-7.value ul h7 in
+  let g7 : get_or r u [] ≡ known.element-value-7.value = gor-get r u known.element-value-7.value [] h7 in
+  let a1 : known.borrow-deref_mut-else-to-n-2.new ≡ set known.element-value-7.value w (known.element-value-6.value -ℤ d) =
+    grind (known.deref_mut-else-to-n-2.ensures.after, known.deref_mut-else-to-n-2.ensures.before, known.end-value-2) in
+  let a2 : known.borrow-deref_mut-else-to-n.new ≡ set r u known.borrow-deref_mut-else-to-n-2.new =
+    grind (known.deref_mut-else-to-n.ensures.after, known.deref_mut-else-to-n.ensures.before, known.end-value-3) in
+  let r1 : Mat = upd r u w (M r u w -ℤ d) in
+  let e1 : known.borrow-deref_mut-else-to-n.new ≡ r1 =
+    a2 ∙ ap (set r u) (a1 ∙ ap (λ l. set l w (known.element-value-6.value -ℤ d)) (sym g7) ∙ ap (λ z. set (get_or r u []) w (z -ℤ d)) (sym m6)) in
+  let sq1 : Sq r1 n = upd-sq r n sq u w (M r u w -ℤ d) ul in
+  let h9 : get_elem? r1 w ≡ Some known.element-value-9.value = grind (e1, known.deref-else-to-n-5.ensures.value, known.element-value-9.is) in
+  let l9 : length known.element-value-9.value ≡ n = row-len r1 n sq1 w known.element-value-9.value wl h9 in
+  let h10 : get_elem? known.element-value-9.value u ≡ Some known.element-value-10.value =
+    grind (known.deref-else-to-n-6.ensures.value, known.element-value-10.is) in
+  let m10 : M r1 w u ≡ known.element-value-10.value = at-row r1 w u known.element-value-9.value known.element-value-10.value h9 h10 in
+  let uw : u ≡ w → ⊥ = λ q. absurd (omega only (tf.2, ap (H h) q)) in
+  let same : M r1 w u ≡ M r w u = upd-other r n sq u w (M r u w -ℤ d) ul wl w u (λ p _. uw (sym p)) in
+  let v10 : known.element-value-10.value ≡ M r w u = sym m10 ∙ same in
+  let h11 : get_elem? r1 w ≡ Some known.element-value-11.value =
+    grind (e1, known.deref_mut-else-to-n-3.ensures.before, known.element-value-11.is) in
+  let g11 : get_or r1 w [] ≡ known.element-value-11.value = gor-get r1 w known.element-value-11.value [] h11 in
+  let a4 : known.borrow-deref_mut-else-to-n-4.new ≡ set known.element-value-11.value u (known.element-value-10.value +ℤ d) =
+    grind (known.deref_mut-else-to-n-4.ensures.after, known.deref_mut-else-to-n-4.ensures.before, known.end-value-4) in
+  let a5 : known.borrow-deref_mut-else-to-n-3.new ≡ set r1 w known.borrow-deref_mut-else-to-n-4.new =
+    grind (e1, known.deref_mut-else-to-n-3.ensures.after, known.deref_mut-else-to-n-3.ensures.before, known.end-value-5) in
+  let r2eq : known.borrow-deref_mut-else-to-n-3.new ≡ upd r1 w u (M r w u +ℤ d) =
+    a5 ∙ ap (set r1 w) (a4 ∙ ap (λ l. set l u (known.element-value-10.value +ℤ d)) (sym g11) ∙ ap (λ z. set (get_or r1 w []) u (z +ℤ d)) v10) in
+  let h13 : get_elem? e u ≡ Some known.element-value-13.value = grind (known.deref-else-to-n-7.ensures.value, known.element-value-13.is) in
+  let x13 : X e u ≡ known.element-value-13.value = gor-get e u known.element-value-13.value (pos 0) h13 in
+  let fl = I0.6 in
+  let xb = excess-le g r n s e inv.0 bd st fl sl u ul in
+  let ee1 : known.borrow-deref_mut-else-to-n-5.new ≡ set e u (known.element-value-13.value -ℤ d) =
+    grind (known.deref_mut-else-to-n-5.ensures.after, known.deref_mut-else-to-n-5.ensures.before, known.end-value-6) in
+  let e1v : known.borrow-deref_mut-else-to-n-5.new ≡ set e u (X e u -ℤ d) = ee1 ∙ ap (λ z. set e u (z -ℤ d)) (sym x13) in
+  let h15 : get_elem? known.borrow-deref_mut-else-to-n-5.new w ≡ Some known.element-value-15.value =
+    grind (known.deref-else-to-n-8.ensures.value, known.element-value-15.is) in
+  let x15 : X (set e u (X e u -ℤ d)) w ≡ known.element-value-15.value =
+    sym (ap (λ l. X l w) e1v) ∙ gor-get known.borrow-deref_mut-else-to-n-5.new w known.element-value-15.value (pos 0) h15 in
+  let ue : u < length e = omega only (ul, I0.2) in
+  let kw : X (set e u (X e u -ℤ d)) w ≡ X e w = get-set e u w (X e u -ℤ d) (pos 0) ue (λ p. uw (sym p)) in
+  let v15 : known.element-value-15.value ≡ X e w = sym x15 ∙ kw in
+  let xbw = excess-le g r n s e inv.0 bd st fl sl w wl in
+  let nnw = (fl.3 w wl).1 in
+  let lo : pos 0 ≤ℤ known.element-value-15.value +ℤ d = grind (v15, nnw, dd.2) in
+  let up : known.element-value-15.value +ℤ d ≤ℤ pos 300200000 = grind (v15, xbw, dd.1, pl, mwu) in
+  grind (lo, up)
+
+pub max_flow_value-loop-running-preserved {𝓁} : max_flow_value-loop-running-preserved-goal {𝓁}
+max_flow_value-loop-running-preserved known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let I0 = inv.1 in
+  let st = I0.0 in
+  let r = known.loop-running.r in
+  let h = known.loop-running.height in
+  let e = known.loop-running.excess in
+  let sq : Sq r n = st.0 in
+  let res = known.if-found-n in
+  let xinv = known.loop-x.invariant in
+  let ge : n ≤ known.loop-x.x = grind (known.loop-x-test.is) in
+  let ev : known.loop-x.x ≡ n = omega only (xinv.0, ge) in
+  let out : I g n s t res.r res.height res.excess × (res.running ≡ false → Idle n s t res.excess)
+      × (msr n res.height res.excess + bit res.running + 1 ≤ msr n h e + 1) = elim res.branch [
+      inl way ↦
+        let idle : Idle n s t e = λ x xl xs xt. zero-of (X e x) (I0.6.3 x xl).1
+            (λ p. xinv.2 x (omega only (xl, ev)) xs xt p way.if-found-n.is) in
+        let same : I g n s t res.r res.height res.excess =
+          subst (λ z. I g n s t z res.height res.excess) (sym way.r-is)
+            (subst (λ z. I g n s t r z res.excess) (sym way.height-is) (subst (λ z. I g n s t r h z) (sym way.excess-is) I0)) in
+        let m : msr n res.height res.excess + bit res.running + 1 ≤ msr n h e + 1 =
+          let a : msr n res.height res.excess ≡ msr n h e =
+            ap (λ z. msr n z res.excess) way.height-is ∙ ap (λ z. msr n h z) way.excess-is in
+          let c : bit res.running ≡ 0 = bit-false res.running way.running-is in
+          omega only (a, c) in
+        (same, (λ _. subst (Idle n s t) (sym way.excess-is) idle), m)
+    | inr way ↦
+        let u = known.loop-x.found in
+        let fo = xinv.1 way.if-found-n.is in
+        let ul : u < n = fo.0 in
+        let yinv = way.loop-y.invariant in
+        let w = way.loop-y.to in
+        let rt : res.running ≡ true = way.running-is ∙ known.loop-running-test.is in
+        let step : I g n s t way.if-to-n.r way.if-to-n.height way.if-to-n.excess
+            × (msr n way.if-to-n.height way.if-to-n.excess + 1 ≤ msr n h e) = elim way.if-to-n.branch [
+            inl way2 ↦
+              let h2 = way2.borrow-deref_mut-then-to-n.new in
+              let h4 : get_elem? h u ≡ Some way2.element-value-2.value = grind (way2.deref-then-to-n.ensures.value, way2.element-value-2.is) in
+              let v4 : H h u ≡ way2.element-value-2.value = gor-get h u way2.element-value-2.value 0 h4 in
+              let e4 : h2 ≡ set h u (way2.element-value-2.value + 1) =
+                grind (way2.deref_mut-then-to-n.ensures.after, way2.deref_mut-then-to-n.ensures.before, way2.end-value-2) in
+              let eh : h2 ≡ set h u (H h u + 1) = e4 ∙ ap (λ z. set h u (z + 1)) (sym v4) in
+              let ny : n ≤ way.loop-y.y = grind (way.loop-y-test.is) in
+              let stuck : (v : ℕ) → v < n → pos 0 <ℤ M r u v → H h u ≡ H h v + 1 → ⊥ = λ v vl p d.
+                yinv.2 v (omega only (vl, ny)) p d way2.if-to-n.is in
+              let done = step-relabel g n s t r h e u inv.0 bd sl tl known.requires.distinct I0 ul fo.1 fo.2 fo.3 stuck h2 eh in
+              ( subst (λ z. I g n s t z way.if-to-n.height way.if-to-n.excess) (sym way2.r-is)
+                  (subst (λ z. I g n s t r z way.if-to-n.excess) (sym way2.height-is)
+                    (subst (λ z. I g n s t r h2 z) (sym way2.excess-is) done.0))
+              , subst (λ z. z + 1 ≤ msr n h e)
+                  (sym (ap (λ z. msr n z way.if-to-n.excess) way2.height-is ∙ ap (λ z. msr n h2 z) way2.excess-is)) done.1 )
+          | inr way2 ↦
+              let tf = yinv.1 way2.if-to-n.is in
+              let wl : w < n = tf.0 in
+              let h3 : get_elem? r u ≡ Some way2.element-value-3.value = grind (way2.deref-else-to-n.ensures.value, way2.element-value-3.is) in
+              let l3 : length way2.element-value-3.value ≡ n = row-len r n sq u way2.element-value-3.value ul h3 in
+              let x2 : get_elem? e u ≡ Some way2.element-value-2.value = grind (way2.deref-d-else-to-n.ensures.value, way2.element-value-2.is) in
+              let ex2 : X e u ≡ way2.element-value-2.value = gor-get e u way2.element-value-2.value (pos 0) x2 in
+              let h4 : get_elem? way2.element-value-3.value w ≡ Some way2.element-value-4.value =
+                grind (way2.deref-else-to-n-2.ensures.value, way2.element-value-4.is) in
+              let m4 : M r u w ≡ way2.element-value-4.value = at-row r u w way2.element-value-3.value way2.element-value-4.value h3 h4 in
+              let d = way2.if-deref-d.d in
+              let dd : (d ≤ℤ X e u) × (d ≤ℤ M r u w) × (pos 1 ≤ℤ d) =
+                let e2pos = fo.3 in
+                let mpos = tf.1 in
+                elim way2.if-deref-d.branch [
+                  inl way ↦
+                    let h5 : get_elem? r u ≡ Some way.element-value-5.value = grind (way.deref-then-deref-d.ensures.value, way.element-value-5.is) in
+                    let h6 : get_elem? way.element-value-5.value w ≡ Some way.element-value-6.value =
+                      grind (way.deref-d-then-deref-d.ensures.value, way.element-value-6.is) in
+                    let m6 : M r u w ≡ way.element-value-6.value = at-row r u w way.element-value-5.value way.element-value-6.value h5 h6 in
+                    let dv : d ≡ M r u w = way.d-is ∙ sym m6 in
+                    let lt = way.if-deref-d.is in
+                    (grind (dv, m4, ex2, lt), grind (dv), grind (dv, mpos))
+                | inr way ↦
+                    let dv : d ≡ X e u = way.d-is ∙ sym ex2 in
+                    let le = way.if-deref-d.is in
+                    (grind (dv), grind (dv, m4, ex2, le), grind (dv, e2pos)) ] in
+              let h5' : get_elem? r u ≡ Some way2.element-value-5.value = grind (way2.deref-else-to-n-3.ensures.value, way2.element-value-5.is) in
+              let l5' : length way2.element-value-5.value ≡ n = row-len r n sq u way2.element-value-5.value ul h5' in
+              let h6 : get_elem? way2.element-value-5.value w ≡ Some way2.element-value-6.value =
+                grind (way2.deref-else-to-n-4.ensures.value, way2.element-value-6.is) in
+              let m6 : M r u w ≡ way2.element-value-6.value = at-row r u w way2.element-value-5.value way2.element-value-6.value h5' h6 in
+              let pl = pair-le g r n bd st u w ul wl in
+              let muw = st.1 u w ul wl in
+              let mwu = st.1 w u wl ul in
+              let h7 : get_elem? r u ≡ Some way2.element-value-7.value = grind (way2.deref_mut-else-to-n.ensures.before, way2.element-value-7.is) in
+              let l7 : length way2.element-value-7.value ≡ n = row-len r n sq u way2.element-value-7.value ul h7 in
+              let g7 : get_or r u [] ≡ way2.element-value-7.value = gor-get r u way2.element-value-7.value [] h7 in
+              let a1 : way2.borrow-deref_mut-else-to-n-2.new ≡ set way2.element-value-7.value w (way2.element-value-6.value -ℤ d) =
+                grind (way2.deref_mut-else-to-n-2.ensures.after, way2.deref_mut-else-to-n-2.ensures.before, way2.end-value-2) in
+              let a2 : way2.borrow-deref_mut-else-to-n.new ≡ set r u way2.borrow-deref_mut-else-to-n-2.new =
+                grind (way2.deref_mut-else-to-n.ensures.after, way2.deref_mut-else-to-n.ensures.before, way2.end-value-3) in
+              let r1 : Mat = upd r u w (M r u w -ℤ d) in
+              let e1 : way2.borrow-deref_mut-else-to-n.new ≡ r1 =
+                a2 ∙ ap (set r u) (a1 ∙ ap (λ l. set l w (way2.element-value-6.value -ℤ d)) (sym g7) ∙ ap (λ z. set (get_or r u []) w (z -ℤ d)) (sym m6)) in
+              let sq1 : Sq r1 n = upd-sq r n sq u w (M r u w -ℤ d) ul in
+              let h9 : get_elem? r1 w ≡ Some way2.element-value-9.value = grind (e1, way2.deref-else-to-n-5.ensures.value, way2.element-value-9.is) in
+              let l9 : length way2.element-value-9.value ≡ n = row-len r1 n sq1 w way2.element-value-9.value wl h9 in
+              let h10 : get_elem? way2.element-value-9.value u ≡ Some way2.element-value-10.value =
+                grind (way2.deref-else-to-n-6.ensures.value, way2.element-value-10.is) in
+              let m10 : M r1 w u ≡ way2.element-value-10.value = at-row r1 w u way2.element-value-9.value way2.element-value-10.value h9 h10 in
+              let uw : u ≡ w → ⊥ = λ q. absurd (omega only (tf.2, ap (H h) q)) in
+              let same : M r1 w u ≡ M r w u = upd-other r n sq u w (M r u w -ℤ d) ul wl w u (λ p _. uw (sym p)) in
+              let v10 : way2.element-value-10.value ≡ M r w u = sym m10 ∙ same in
+              let h11 : get_elem? r1 w ≡ Some way2.element-value-11.value =
+                grind (e1, way2.deref_mut-else-to-n-3.ensures.before, way2.element-value-11.is) in
+              let g11 : get_or r1 w [] ≡ way2.element-value-11.value = gor-get r1 w way2.element-value-11.value [] h11 in
+              let a4 : way2.borrow-deref_mut-else-to-n-4.new ≡ set way2.element-value-11.value u (way2.element-value-10.value +ℤ d) =
+                grind (way2.deref_mut-else-to-n-4.ensures.after, way2.deref_mut-else-to-n-4.ensures.before, way2.end-value-4) in
+              let a5 : way2.borrow-deref_mut-else-to-n-3.new ≡ set r1 w way2.borrow-deref_mut-else-to-n-4.new =
+                grind (e1, way2.deref_mut-else-to-n-3.ensures.after, way2.deref_mut-else-to-n-3.ensures.before, way2.end-value-5) in
+              let r2eq : way2.borrow-deref_mut-else-to-n-3.new ≡ upd r1 w u (M r w u +ℤ d) =
+                a5 ∙ ap (set r1 w) (a4 ∙ ap (λ l. set l u (way2.element-value-10.value +ℤ d)) (sym g11) ∙ ap (λ z. set (get_or r1 w []) u (z +ℤ d)) v10) in
+              let h13 : get_elem? e u ≡ Some way2.element-value-13.value = grind (way2.deref-else-to-n-7.ensures.value, way2.element-value-13.is) in
+              let x13 : X e u ≡ way2.element-value-13.value = gor-get e u way2.element-value-13.value (pos 0) h13 in
+              let fl = I0.6 in
+              let xb = excess-le g r n s e inv.0 bd st fl sl u ul in
+              let ee1 : way2.borrow-deref_mut-else-to-n-5.new ≡ set e u (way2.element-value-13.value -ℤ d) =
+                grind (way2.deref_mut-else-to-n-5.ensures.after, way2.deref_mut-else-to-n-5.ensures.before, way2.end-value-6) in
+              let e1v : way2.borrow-deref_mut-else-to-n-5.new ≡ set e u (X e u -ℤ d) = ee1 ∙ ap (λ z. set e u (z -ℤ d)) (sym x13) in
+              let h15 : get_elem? way2.borrow-deref_mut-else-to-n-5.new w ≡ Some way2.element-value-15.value =
+                grind (way2.deref-else-to-n-8.ensures.value, way2.element-value-15.is) in
+              let x15 : X (set e u (X e u -ℤ d)) w ≡ way2.element-value-15.value =
+                sym (ap (λ l. X l w) e1v) ∙ gor-get way2.borrow-deref_mut-else-to-n-5.new w way2.element-value-15.value (pos 0) h15 in
+              let ue : u < length e = omega only (ul, I0.2) in
+              let kw : X (set e u (X e u -ℤ d)) w ≡ X e w = get-set e u w (X e u -ℤ d) (pos 0) ue (λ p. uw (sym p)) in
+              let v15 : way2.element-value-15.value ≡ X e w = sym x15 ∙ kw in
+              let e2v : way2.borrow-deref_mut-else-to-n-6.new
+                  ≡ set (set e u (X e u -ℤ d)) w (X (set e u (X e u -ℤ d)) w +ℤ d) =
+                let a6 : way2.borrow-deref_mut-else-to-n-6.new ≡ set way2.borrow-deref_mut-else-to-n-5.new w (way2.element-value-15.value +ℤ d) =
+                  grind (way2.deref_mut-else-to-n-6.ensures.after, way2.deref_mut-else-to-n-6.ensures.before, way2.end-value-7) in
+                a6 ∙ ap (λ l. set l w (way2.element-value-15.value +ℤ d)) e1v ∙ ap (λ z. set (set e u (X e u -ℤ d)) w (z +ℤ d)) (sym x15) in
+              let done = step-push g n s t r h e u w d I0 ul wl tf.2 dd.2 dd.0 dd.1 fo.1 way2.borrow-deref_mut-else-to-n-3.new r2eq
+                  way2.borrow-deref_mut-else-to-n-6.new e2v in
+              let r2 = way2.borrow-deref_mut-else-to-n-3.new in
+              let e2 = way2.borrow-deref_mut-else-to-n-6.new in
+              ( subst (λ z. I g n s t z way.if-to-n.height way.if-to-n.excess) (sym way2.r-is)
+                  (subst (λ z. I g n s t r2 z way.if-to-n.excess) (sym way2.height-is)
+                    (subst (λ z. I g n s t r2 h z) (sym way2.excess-is) done.0))
+              , subst (λ z. z + 1 ≤ msr n h e)
+                  (sym (ap (λ z. msr n z way.if-to-n.excess) way2.height-is ∙ ap (λ z. msr n h z) way2.excess-is)) done.1 ) ] in
+        let same : I g n s t res.r res.height res.excess =
+          subst (λ z. I g n s t z res.height res.excess) (sym way.r-is)
+            (subst (λ z. I g n s t way.if-to-n.r z res.excess) (sym way.height-is)
+              (subst (λ z. I g n s t way.if-to-n.r way.if-to-n.height z) (sym way.excess-is) step.0)) in
+        let m : msr n res.height res.excess + bit res.running + 1 ≤ msr n h e + 1 =
+          let a : msr n res.height res.excess ≡ msr n way.if-to-n.height way.if-to-n.excess =
+            ap (λ z. msr n z res.excess) way.height-is ∙ ap (λ z. msr n way.if-to-n.height z) way.excess-is in
+          let c : bit res.running ≡ 1 = bit-true res.running rt in
+          omega only (a, c, step.1) in
+        (same, (λ q. absurd (grind (sym rt ∙ q))), m) ] in
+  (inv.0, out.0, out.1)
+
+pub max_flow_value-loop-running-smaller {𝓁} : max_flow_value-loop-running-smaller-goal {𝓁}
+max_flow_value-loop-running-smaller known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let I0 = inv.1 in
+  let st = I0.0 in
+  let r = known.loop-running.r in
+  let h = known.loop-running.height in
+  let e = known.loop-running.excess in
+  let sq : Sq r n = st.0 in
+  let res = known.if-found-n in
+  let xinv = known.loop-x.invariant in
+  let ge : n ≤ known.loop-x.x = grind (known.loop-x-test.is) in
+  let ev : known.loop-x.x ≡ n = omega only (xinv.0, ge) in
+  let out : I g n s t res.r res.height res.excess × (res.running ≡ false → Idle n s t res.excess)
+      × (msr n res.height res.excess + bit res.running + 1 ≤ msr n h e + 1) = elim res.branch [
+      inl way ↦
+        let idle : Idle n s t e = λ x xl xs xt. zero-of (X e x) (I0.6.3 x xl).1
+            (λ p. xinv.2 x (omega only (xl, ev)) xs xt p way.if-found-n.is) in
+        let same : I g n s t res.r res.height res.excess =
+          subst (λ z. I g n s t z res.height res.excess) (sym way.r-is)
+            (subst (λ z. I g n s t r z res.excess) (sym way.height-is) (subst (λ z. I g n s t r h z) (sym way.excess-is) I0)) in
+        let m : msr n res.height res.excess + bit res.running + 1 ≤ msr n h e + 1 =
+          let a : msr n res.height res.excess ≡ msr n h e =
+            ap (λ z. msr n z res.excess) way.height-is ∙ ap (λ z. msr n h z) way.excess-is in
+          let c : bit res.running ≡ 0 = bit-false res.running way.running-is in
+          omega only (a, c) in
+        (same, (λ _. subst (Idle n s t) (sym way.excess-is) idle), m)
+    | inr way ↦
+        let u = known.loop-x.found in
+        let fo = xinv.1 way.if-found-n.is in
+        let ul : u < n = fo.0 in
+        let yinv = way.loop-y.invariant in
+        let w = way.loop-y.to in
+        let rt : res.running ≡ true = way.running-is ∙ known.loop-running-test.is in
+        let step : I g n s t way.if-to-n.r way.if-to-n.height way.if-to-n.excess
+            × (msr n way.if-to-n.height way.if-to-n.excess + 1 ≤ msr n h e) = elim way.if-to-n.branch [
+            inl way2 ↦
+              let h2 = way2.borrow-deref_mut-then-to-n.new in
+              let h4 : get_elem? h u ≡ Some way2.element-value-2.value = grind (way2.deref-then-to-n.ensures.value, way2.element-value-2.is) in
+              let v4 : H h u ≡ way2.element-value-2.value = gor-get h u way2.element-value-2.value 0 h4 in
+              let e4 : h2 ≡ set h u (way2.element-value-2.value + 1) =
+                grind (way2.deref_mut-then-to-n.ensures.after, way2.deref_mut-then-to-n.ensures.before, way2.end-value-2) in
+              let eh : h2 ≡ set h u (H h u + 1) = e4 ∙ ap (λ z. set h u (z + 1)) (sym v4) in
+              let ny : n ≤ way.loop-y.y = grind (way.loop-y-test.is) in
+              let stuck : (v : ℕ) → v < n → pos 0 <ℤ M r u v → H h u ≡ H h v + 1 → ⊥ = λ v vl p d.
+                yinv.2 v (omega only (vl, ny)) p d way2.if-to-n.is in
+              let done = step-relabel g n s t r h e u inv.0 bd sl tl known.requires.distinct I0 ul fo.1 fo.2 fo.3 stuck h2 eh in
+              ( subst (λ z. I g n s t z way.if-to-n.height way.if-to-n.excess) (sym way2.r-is)
+                  (subst (λ z. I g n s t r z way.if-to-n.excess) (sym way2.height-is)
+                    (subst (λ z. I g n s t r h2 z) (sym way2.excess-is) done.0))
+              , subst (λ z. z + 1 ≤ msr n h e)
+                  (sym (ap (λ z. msr n z way.if-to-n.excess) way2.height-is ∙ ap (λ z. msr n h2 z) way2.excess-is)) done.1 )
+          | inr way2 ↦
+              let tf = yinv.1 way2.if-to-n.is in
+              let wl : w < n = tf.0 in
+              let h3 : get_elem? r u ≡ Some way2.element-value-3.value = grind (way2.deref-else-to-n.ensures.value, way2.element-value-3.is) in
+              let l3 : length way2.element-value-3.value ≡ n = row-len r n sq u way2.element-value-3.value ul h3 in
+              let x2 : get_elem? e u ≡ Some way2.element-value-2.value = grind (way2.deref-d-else-to-n.ensures.value, way2.element-value-2.is) in
+              let ex2 : X e u ≡ way2.element-value-2.value = gor-get e u way2.element-value-2.value (pos 0) x2 in
+              let h4 : get_elem? way2.element-value-3.value w ≡ Some way2.element-value-4.value =
+                grind (way2.deref-else-to-n-2.ensures.value, way2.element-value-4.is) in
+              let m4 : M r u w ≡ way2.element-value-4.value = at-row r u w way2.element-value-3.value way2.element-value-4.value h3 h4 in
+              let d = way2.if-deref-d.d in
+              let dd : (d ≤ℤ X e u) × (d ≤ℤ M r u w) × (pos 1 ≤ℤ d) =
+                let e2pos = fo.3 in
+                let mpos = tf.1 in
+                elim way2.if-deref-d.branch [
+                  inl way ↦
+                    let h5 : get_elem? r u ≡ Some way.element-value-5.value = grind (way.deref-then-deref-d.ensures.value, way.element-value-5.is) in
+                    let h6 : get_elem? way.element-value-5.value w ≡ Some way.element-value-6.value =
+                      grind (way.deref-d-then-deref-d.ensures.value, way.element-value-6.is) in
+                    let m6 : M r u w ≡ way.element-value-6.value = at-row r u w way.element-value-5.value way.element-value-6.value h5 h6 in
+                    let dv : d ≡ M r u w = way.d-is ∙ sym m6 in
+                    let lt = way.if-deref-d.is in
+                    (grind (dv, m4, ex2, lt), grind (dv), grind (dv, mpos))
+                | inr way ↦
+                    let dv : d ≡ X e u = way.d-is ∙ sym ex2 in
+                    let le = way.if-deref-d.is in
+                    (grind (dv), grind (dv, m4, ex2, le), grind (dv, e2pos)) ] in
+              let h5' : get_elem? r u ≡ Some way2.element-value-5.value = grind (way2.deref-else-to-n-3.ensures.value, way2.element-value-5.is) in
+              let l5' : length way2.element-value-5.value ≡ n = row-len r n sq u way2.element-value-5.value ul h5' in
+              let h6 : get_elem? way2.element-value-5.value w ≡ Some way2.element-value-6.value =
+                grind (way2.deref-else-to-n-4.ensures.value, way2.element-value-6.is) in
+              let m6 : M r u w ≡ way2.element-value-6.value = at-row r u w way2.element-value-5.value way2.element-value-6.value h5' h6 in
+              let pl = pair-le g r n bd st u w ul wl in
+              let muw = st.1 u w ul wl in
+              let mwu = st.1 w u wl ul in
+              let h7 : get_elem? r u ≡ Some way2.element-value-7.value = grind (way2.deref_mut-else-to-n.ensures.before, way2.element-value-7.is) in
+              let l7 : length way2.element-value-7.value ≡ n = row-len r n sq u way2.element-value-7.value ul h7 in
+              let g7 : get_or r u [] ≡ way2.element-value-7.value = gor-get r u way2.element-value-7.value [] h7 in
+              let a1 : way2.borrow-deref_mut-else-to-n-2.new ≡ set way2.element-value-7.value w (way2.element-value-6.value -ℤ d) =
+                grind (way2.deref_mut-else-to-n-2.ensures.after, way2.deref_mut-else-to-n-2.ensures.before, way2.end-value-2) in
+              let a2 : way2.borrow-deref_mut-else-to-n.new ≡ set r u way2.borrow-deref_mut-else-to-n-2.new =
+                grind (way2.deref_mut-else-to-n.ensures.after, way2.deref_mut-else-to-n.ensures.before, way2.end-value-3) in
+              let r1 : Mat = upd r u w (M r u w -ℤ d) in
+              let e1 : way2.borrow-deref_mut-else-to-n.new ≡ r1 =
+                a2 ∙ ap (set r u) (a1 ∙ ap (λ l. set l w (way2.element-value-6.value -ℤ d)) (sym g7) ∙ ap (λ z. set (get_or r u []) w (z -ℤ d)) (sym m6)) in
+              let sq1 : Sq r1 n = upd-sq r n sq u w (M r u w -ℤ d) ul in
+              let h9 : get_elem? r1 w ≡ Some way2.element-value-9.value = grind (e1, way2.deref-else-to-n-5.ensures.value, way2.element-value-9.is) in
+              let l9 : length way2.element-value-9.value ≡ n = row-len r1 n sq1 w way2.element-value-9.value wl h9 in
+              let h10 : get_elem? way2.element-value-9.value u ≡ Some way2.element-value-10.value =
+                grind (way2.deref-else-to-n-6.ensures.value, way2.element-value-10.is) in
+              let m10 : M r1 w u ≡ way2.element-value-10.value = at-row r1 w u way2.element-value-9.value way2.element-value-10.value h9 h10 in
+              let uw : u ≡ w → ⊥ = λ q. absurd (omega only (tf.2, ap (H h) q)) in
+              let same : M r1 w u ≡ M r w u = upd-other r n sq u w (M r u w -ℤ d) ul wl w u (λ p _. uw (sym p)) in
+              let v10 : way2.element-value-10.value ≡ M r w u = sym m10 ∙ same in
+              let h11 : get_elem? r1 w ≡ Some way2.element-value-11.value =
+                grind (e1, way2.deref_mut-else-to-n-3.ensures.before, way2.element-value-11.is) in
+              let g11 : get_or r1 w [] ≡ way2.element-value-11.value = gor-get r1 w way2.element-value-11.value [] h11 in
+              let a4 : way2.borrow-deref_mut-else-to-n-4.new ≡ set way2.element-value-11.value u (way2.element-value-10.value +ℤ d) =
+                grind (way2.deref_mut-else-to-n-4.ensures.after, way2.deref_mut-else-to-n-4.ensures.before, way2.end-value-4) in
+              let a5 : way2.borrow-deref_mut-else-to-n-3.new ≡ set r1 w way2.borrow-deref_mut-else-to-n-4.new =
+                grind (e1, way2.deref_mut-else-to-n-3.ensures.after, way2.deref_mut-else-to-n-3.ensures.before, way2.end-value-5) in
+              let r2eq : way2.borrow-deref_mut-else-to-n-3.new ≡ upd r1 w u (M r w u +ℤ d) =
+                a5 ∙ ap (set r1 w) (a4 ∙ ap (λ l. set l u (way2.element-value-10.value +ℤ d)) (sym g11) ∙ ap (λ z. set (get_or r1 w []) u (z +ℤ d)) v10) in
+              let h13 : get_elem? e u ≡ Some way2.element-value-13.value = grind (way2.deref-else-to-n-7.ensures.value, way2.element-value-13.is) in
+              let x13 : X e u ≡ way2.element-value-13.value = gor-get e u way2.element-value-13.value (pos 0) h13 in
+              let fl = I0.6 in
+              let xb = excess-le g r n s e inv.0 bd st fl sl u ul in
+              let ee1 : way2.borrow-deref_mut-else-to-n-5.new ≡ set e u (way2.element-value-13.value -ℤ d) =
+                grind (way2.deref_mut-else-to-n-5.ensures.after, way2.deref_mut-else-to-n-5.ensures.before, way2.end-value-6) in
+              let e1v : way2.borrow-deref_mut-else-to-n-5.new ≡ set e u (X e u -ℤ d) = ee1 ∙ ap (λ z. set e u (z -ℤ d)) (sym x13) in
+              let h15 : get_elem? way2.borrow-deref_mut-else-to-n-5.new w ≡ Some way2.element-value-15.value =
+                grind (way2.deref-else-to-n-8.ensures.value, way2.element-value-15.is) in
+              let x15 : X (set e u (X e u -ℤ d)) w ≡ way2.element-value-15.value =
+                sym (ap (λ l. X l w) e1v) ∙ gor-get way2.borrow-deref_mut-else-to-n-5.new w way2.element-value-15.value (pos 0) h15 in
+              let ue : u < length e = omega only (ul, I0.2) in
+              let kw : X (set e u (X e u -ℤ d)) w ≡ X e w = get-set e u w (X e u -ℤ d) (pos 0) ue (λ p. uw (sym p)) in
+              let v15 : way2.element-value-15.value ≡ X e w = sym x15 ∙ kw in
+              let e2v : way2.borrow-deref_mut-else-to-n-6.new
+                  ≡ set (set e u (X e u -ℤ d)) w (X (set e u (X e u -ℤ d)) w +ℤ d) =
+                let a6 : way2.borrow-deref_mut-else-to-n-6.new ≡ set way2.borrow-deref_mut-else-to-n-5.new w (way2.element-value-15.value +ℤ d) =
+                  grind (way2.deref_mut-else-to-n-6.ensures.after, way2.deref_mut-else-to-n-6.ensures.before, way2.end-value-7) in
+                a6 ∙ ap (λ l. set l w (way2.element-value-15.value +ℤ d)) e1v ∙ ap (λ z. set (set e u (X e u -ℤ d)) w (z +ℤ d)) (sym x15) in
+              let done = step-push g n s t r h e u w d I0 ul wl tf.2 dd.2 dd.0 dd.1 fo.1 way2.borrow-deref_mut-else-to-n-3.new r2eq
+                  way2.borrow-deref_mut-else-to-n-6.new e2v in
+              let r2 = way2.borrow-deref_mut-else-to-n-3.new in
+              let e2 = way2.borrow-deref_mut-else-to-n-6.new in
+              ( subst (λ z. I g n s t z way.if-to-n.height way.if-to-n.excess) (sym way2.r-is)
+                  (subst (λ z. I g n s t r2 z way.if-to-n.excess) (sym way2.height-is)
+                    (subst (λ z. I g n s t r2 h z) (sym way2.excess-is) done.0))
+              , subst (λ z. z + 1 ≤ msr n h e)
+                  (sym (ap (λ z. msr n z way.if-to-n.excess) way2.height-is ∙ ap (λ z. msr n h z) way2.excess-is)) done.1 ) ] in
+        let same : I g n s t res.r res.height res.excess =
+          subst (λ z. I g n s t z res.height res.excess) (sym way.r-is)
+            (subst (λ z. I g n s t way.if-to-n.r z res.excess) (sym way.height-is)
+              (subst (λ z. I g n s t way.if-to-n.r way.if-to-n.height z) (sym way.excess-is) step.0)) in
+        let m : msr n res.height res.excess + bit res.running + 1 ≤ msr n h e + 1 =
+          let a : msr n res.height res.excess ≡ msr n way.if-to-n.height way.if-to-n.excess =
+            ap (λ z. msr n z res.excess) way.height-is ∙ ap (λ z. msr n way.if-to-n.height z) way.excess-is in
+          let c : bit res.running ≡ 1 = bit-true res.running rt in
+          omega only (a, c, step.1) in
+        (same, (λ q. absurd (grind (sym rt ∙ q))), m) ] in
+  let c : bit known.loop-running.running ≡ 1 = bit-true known.loop-running.running known.loop-running-test.is in
+  omega only (out.2, c)
+
+pub max_flow_value-returns-clause-max {𝓁} : max_flow_value-returns-clause-max-goal {𝓁}
+max_flow_value-returns-clause-max known =
+  let n = known.len-n.result in
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let t = known.args.t in
+  let sl : s < n = grind (known.requires.s_in, known.len-n.ensures.value) in
+  let tl : t < n = grind (known.requires.t_in, known.len-n.ensures.value) in
+  let bd = known.requires.bounded in
+  let inv = known.loop-running.invariant in
+  let e = known.loop-running.excess in
+  let off : known.loop-running.running ≡ false = grind (known.loop-running-test.is) in
+  let res = finish g known.requires.wf bd s t n inv.0 sl tl known.requires.distinct known.loop-running.r known.loop-running.height e inv.1 (inv.2 off) in
+  let ht : get_elem? e t ≡ Some known.element-value-2.value = grind (known.deref-2.ensures.value, known.element-value-2.is) in
+  let v : X e t ≡ known.element-value-2.value = gor-get e t known.element-value-2.value (pos 0) ht in
+  subst (has_max_flow_of_value g s t) v res

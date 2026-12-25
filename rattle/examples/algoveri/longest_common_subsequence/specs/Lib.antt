@@ -1,0 +1,22 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- AlgoVeri longest_common_subsequence, preamble: lcs_spec of the first i elements of s1 and the first j of
+-- s2 (the benchmark slices off the last element, here the two counts go down). `get_or` reads inside.
+abbrev pub lcs_spec : List ℕ → List ℕ → ℕ → ℕ → ℕ
+lcs_spec s1 s2 zero j = 0
+lcs_spec s1 s2 (suc i) zero = 0
+lcs_spec s1 s2 (suc i) (suc j) =
+  cond (eqb (get_or s1 i 0) (get_or s2 j 0)) (1 + lcs_spec s1 s2 i j)
+    (max (lcs_spec s1 s2 i (suc j)) (lcs_spec s1 s2 (suc i) j))

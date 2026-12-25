@@ -1,0 +1,84 @@
+from Rattle.common.specs.Lemmas.Shared use gor-get, other
+from Rattle.core.specs.Sequences.Slice use Swaps
+from native.List use length-set
+from Rattle.maxheap_push.specs use occurs, one, is_heap
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+pub one-same : (x : ℕ) → one x x ≡ 1
+one-same zero = refl
+one-same (suc x) = one-same x
+
+pub one-pos : (x a : ℕ) → 0 < one x a → x ≡ a
+one-pos zero zero h = refl
+one-pos zero (suc a) h = absurd (omega only h)
+one-pos (suc x) zero h = absurd (omega only h)
+one-pos (suc x) (suc a) h = ap suc (one-pos x a h)
+
+pub occ-set : (x : ℕ) (l : List ℕ) (i v n : ℕ) → i < n → i < length l
+    → occurs x (set l i v) n + one x (get_or l i 0) ≡ occurs x l n + one x v
+occ-set x [] i v n a b = absurd (grind (b))
+occ-set x (h ∷ t) i v zero a b = absurd (omega only a)
+occ-set x (h ∷ t) zero v (suc n) a b =
+  let e : get_or (h ∷ t) 0 0 ≡ h = grind in
+  grind (e)
+occ-set x (h ∷ t) (suc i) v (suc n) a b =
+  let ih = occ-set x t i v n (omega only a) (grind (b)) in
+  let e : get_or (h ∷ t) (suc i) 0 ≡ get_or t i 0 = grind in
+  grind (ih, e)
+
+pub occ-out : (x : ℕ) (l : List ℕ) (i v n : ℕ) → n ≤ i → occurs x (set l i v) n ≡ occurs x l n
+occ-out x [] i v n h = grind
+occ-out x (a ∷ t) i v zero h = refl
+occ-out x (a ∷ t) zero v (suc n) h = absurd (omega only h)
+occ-out x (a ∷ t) (suc i) v (suc n) h = grind (occ-out x t i v n (omega only h))
+
+pub occ-succ : (x : ℕ) (l : List ℕ) (n : ℕ) → n < length l → occurs x l (n + 1) ≡ occurs x l n + one x (get_or l n 0)
+occ-succ x [] n h = absurd (grind (h))
+occ-succ x (a ∷ t) zero h =
+  let e : get_or (a ∷ t) 0 0 ≡ a = grind in
+  grind (e)
+occ-succ x (a ∷ t) (suc n) h =
+  let ih = occ-succ x t n (grind (h)) in
+  let e : get_or (a ∷ t) (suc n) 0 ≡ get_or t n 0 = grind in
+  grind (ih, e)
+
+pub occ-pos : (x : ℕ) (l : List ℕ) (n : ℕ) → 0 < occurs x l n → (j : ℕ) × (j < n) × (get_or l j 0 ≡ x)
+occ-pos x l zero h = absurd (omega only h)
+occ-pos x [] (suc n) h = absurd (omega only h)
+occ-pos x (a ∷ t) (suc n) h =
+  elim (same_or_not (one x a) 0) [
+    inl z ↦
+      let w = occ-pos x t n (grind (h, z)) in
+      let e : get_or (a ∷ t) (suc w.0) 0 ≡ get_or t w.0 0 = grind in
+      (suc w.0, omega only w.1, e ∙ w.2)
+  | inr nz ↦
+      let q : x ≡ a = one-pos x a (omega only nz) in
+      let e : get_or (a ∷ t) 0 0 ≡ a = grind in
+      (0, omega, e ∙ sym q) ]
+
+pub gor-set-same : (l : List ℕ) (i v : ℕ) → i < length l → get_or (set l i v) i 0 ≡ v
+gor-set-same l i v h = gor-get (set l i v) i v 0 (at_set_same l i v h)
+
+pub occ-swap : (x : ℕ) (l : List ℕ) (a b n : ℕ) → a < n → b < n → a < length l → b < length l → a ≢ b
+    → occurs x (set (set l a (get_or l b 0)) b (get_or l a 0)) n ≡ occurs x l n
+occ-swap x l a b n an bn al bl ne =
+  let l1 = set l a (get_or l b 0) in
+  let one1 = occ-set x l a (get_or l b 0) n an al in
+  let two = occ-set x l1 b (get_or l a 0) n bn (grind (bl, length-set l a (get_or l b 0))) in
+  let at-b : get_or l1 b 0 ≡ get_or l b 0 = other l a (get_or l b 0) b (λ e. ne (sym e)) in
+  let two' : occurs x (set l1 b (get_or l a 0)) n + one x (get_or l b 0) ≡ occurs x l1 n + one x (get_or l a 0) =
+    subst (λ z. occurs x (set l1 b (get_or l a 0)) n + one x z ≡ occurs x l1 n + one x (get_or l a 0)) at-b two in
+  omega only (one1, two')

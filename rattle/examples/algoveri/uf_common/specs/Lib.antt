@@ -1,0 +1,32 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub mod Lemmas
+
+-- AlgoVeri unionfind, preamble. `get_or` reads inside the lists wherever `valid` holds.
+abbrev pub valid : List ℕ → List ℕ → Type 0
+valid parent rank = (length parent ≡ length rank)
+    × ((i : ℕ) → i < length parent →
+         (get_or parent i 0 < length parent) × (get_or rank i 0 < length parent)
+         × (get_or parent i 0 ≢ i → get_or rank i 0 < get_or rank (get_or parent i 0) 0))
+
+-- follow parents, at most `fuel` steps
+abbrev pub walk : List ℕ → ℕ → ℕ → ℕ
+walk parent zero i = i
+walk parent (suc fuel) i = cond (eqb (get_or parent i 0) i) i (walk parent fuel (get_or parent i 0))
+
+-- The benchmark recurses while the rank grows, which under `valid` is until a root. Ranks are below the
+-- length, so as many steps as the length are enough (`spec_find-step` in the lemmas is the recurrence).
+abbrev pub spec_find : List ℕ → ℕ → ℕ
+spec_find parent i = walk parent (length parent) i

@@ -1,0 +1,151 @@
+-- Permutations: the identity, and a swap of two neighbors.
+from Rattle.common.specs use is_permutation, is_valid_index_permutation
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-set
+
+-- the list s, s+1, .., s+k-1
+abbrev pub iota : ℕ → ℕ → List ℕ
+iota s zero = []
+iota s (suc k) = s ∷ iota (s + 1) k
+
+pub length-iota : (s k : ℕ) → length (iota s k) ≡ k
+length-iota s zero = grind
+length-iota s (suc k) = grind (length-iota (s + 1) k)
+
+pub at-iota : (s k i : ℕ) → i < k → get_elem? (iota s k) i ≡ Some (s + i)
+at-iota s zero i lt = absurd omega
+at-iota s (suc k) zero lt = grind
+at-iota s (suc k) (suc i) lt = grind (at-iota (s + 1) k i omega)
+
+pub iota-bound : (k i a : ℕ) → get_elem? (iota 0 k) i ≡ Some a → a < k
+iota-bound k i a h =
+  let lt : i < k = grind (at_bound (iota 0 k) i h, length-iota 0 k) in
+  grind (h, at-iota 0 k i lt)
+
+pub identity-permutation : (old : List ℤ) → is_permutation old old
+identity-permutation old =
+  ( iota 0 (length old)
+  , ( length-iota 0 (length old)
+    , (λ i lt a h. iota-bound (length old) i a h)
+    , (λ i j ij jn a b ha hb. grind (ha, hb, at-iota 0 (length old) i omega, at-iota 0 (length old) j omega)) )
+  , refl
+  , (λ i lt a h x hx. grind (h, hx, at-iota 0 (length old) i lt)) )
+
+
+-- where an element of the list after a swap came from: sk is the place that k took it from
+abbrev pub Sig : ℕ → ℕ → ℕ → Type 0
+Sig j k sk = ((k ≡ j) × (sk ≡ j + 1)) ⊎ (((k ≡ j + 1) × (sk ≡ j)) ⊎ ((k ≢ j) × (k ≢ j + 1) × (sk ≡ k)))
+
+pub swap-view : {A : Type 0} (cur : List A) (j : ℕ) (x y : A) → get_elem? cur j ≡ Some x
+    → get_elem? cur (j + 1) ≡ Some y → (k : ℕ) (a : A) → get_elem? (set (set cur j y) (j + 1) x) k ≡ Some a
+    → (sk : ℕ) × (get_elem? cur sk ≡ Some a) × Sig j k sk
+swap-view cur j x y hx hy k a h =
+  elim (at_set (set cur j y) (j + 1) k x h) [
+    inl top ↦ (j, grind (hx, top.0, top.1), inr (inl (top.0, refl)))
+  | inr rest ↦
+      elim (at_set cur j k y rest.1) [
+        inl low ↦ (j + 1, grind (hy, low.1, low.0), inl (low.0, refl))
+      | inr deep ↦ (k, deep.1, inr (inr (deep.0, rest.0, refl))) ] ]
+
+pub sig-unique : (j k a b : ℕ) → Sig j k a → Sig j k b → a ≡ b
+sig-unique j k a b sa sb = grind (sa, sb)
+
+pub sig-inj : (j k m a b : ℕ) → k ≢ m → Sig j k a → Sig j m b → a ≢ b
+sig-inj j k m a b ne sa sb = grind (sa, sb, ne)
+
+pub sig-out : (j e k sk : ℕ) → j + 1 < e → Sig j k sk → ((e ≤ k) → sk ≡ k) × ((k < e) → sk < e)
+sig-out j e k sk lt sg = (λ h. grind (sg, h, lt), λ h. grind (sg, h, lt))
+
+pub perm-swap : (old cur : List ℤ) (j : ℕ) (x y : ℤ) → j + 1 < length cur → get_elem? cur j ≡ Some x
+    → get_elem? cur (j + 1) ≡ Some y → is_permutation old cur → is_permutation old (set (set cur j y) (j + 1) x)
+perm-swap old cur j x y lt hx hy perm =
+  let p = perm.0 in
+  let valid = perm.1 in
+  let same = perm.2 in
+  let rel = perm.3 in
+  let lenp : length p ≡ length old = valid.0 in
+  let q0 = has_some p j (grind (lenp, same, lt)) in
+  let q1 = has_some p (j + 1) (grind (lenp, same, lt)) in
+  ( set (set p j q1.0) (j + 1) q0.0
+  , ( grind (lenp, length-set)
+    , (λ i ilt a h.
+        let v = swap-view p j q0.0 q1.0 q0.1 q1.1 i a h in
+        valid.1 v.0 (grind (at_bound p v.0 v.1, lenp)) a v.1)
+    , (λ i m im mlt a b ha hb.
+        let va = swap-view p j q0.0 q1.0 q0.1 q1.1 i a ha in
+        let vb = swap-view p j q0.0 q1.0 q0.1 q1.1 m b hb in
+        let ne : va.0 ≢ vb.0 = sig-inj j i m va.0 vb.0 (grind (im)) va.2 vb.2 in
+        let cs : (va.0 < vb.0) ⊎ (vb.0 < va.0) = grind (ne) in
+        elim cs [
+          inl lo ↦ valid.2 va.0 vb.0 lo (grind (at_bound p vb.0 vb.1, lenp)) a b va.1 vb.1
+        | inr hi ↦ λ eq. valid.2 vb.0 va.0 hi (grind (at_bound p va.0 va.1, lenp)) b a vb.1 va.1 (sym eq) ]) )
+  , grind (same, length-set)
+  , (λ i ilt a h x' hx'.
+      let va = swap-view p j q0.0 q1.0 q0.1 q1.1 i a h in
+      let vc = swap-view cur j x y hx hy i x' hx' in
+      let eq : va.0 ≡ vc.0 = sig-unique j i va.0 vc.0 va.2 vc.2 in
+      rel va.0 (grind (at_bound p va.0 va.1, lenp)) a va.1 x' (grind (vc.1, eq))) )
+
+-- the same for any two places: sk is the place that k took its element from
+abbrev pub Trans : ℕ → ℕ → ℕ → ℕ → Type 0
+Trans i j k sk = ((k ≡ j) × (sk ≡ i)) ⊎ (((k ≢ j) × (k ≡ i) × (sk ≡ j)) ⊎ ((k ≢ j) × (k ≢ i) × (sk ≡ k)))
+
+pub trans-view : {A : Type 0} (cur : List A) (i j : ℕ) (x y : A) → get_elem? cur i ≡ Some x
+    → get_elem? cur j ≡ Some y → (k : ℕ) (a : A) → get_elem? (set (set cur i y) j x) k ≡ Some a
+    → (sk : ℕ) × (get_elem? cur sk ≡ Some a) × Trans i j k sk
+trans-view cur i j x y hx hy k a h =
+  elim (at_set (set cur i y) j k x h) [
+    inl top ↦ (i, grind (hx, top.0, top.1), inl (top.0, refl))
+  | inr rest ↦
+      elim (at_set cur i k y rest.1) [
+        inl low ↦ (j, grind (hy, low.1, low.0), inr (inl (rest.0, low.0, refl)))
+      | inr deep ↦ (k, deep.1, inr (inr (rest.0, deep.0, refl))) ] ]
+
+pub trans-unique : (i j k a b : ℕ) → Trans i j k a → Trans i j k b → a ≡ b
+trans-unique i j k a b sa sb = grind (sa, sb)
+
+pub trans-inj : (i j k m a b : ℕ) → k ≢ m → Trans i j k a → Trans i j m b → a ≢ b
+trans-inj i j k m a b ne sa sb = grind (sa, sb, ne)
+
+pub perm-trans : (old cur : List ℤ) (i j : ℕ) (x y : ℤ) → i < length cur → j < length cur
+    → get_elem? cur i ≡ Some x → get_elem? cur j ≡ Some y → is_permutation old cur
+    → is_permutation old (set (set cur i y) j x)
+perm-trans old cur i j x y il jl hx hy perm =
+  let p = perm.0 in
+  let valid = perm.1 in
+  let same = perm.2 in
+  let rel = perm.3 in
+  let lenp : length p ≡ length old = valid.0 in
+  let q0 = has_some p i (grind (lenp, same, il)) in
+  let q1 = has_some p j (grind (lenp, same, jl)) in
+  ( set (set p i q1.0) j q0.0
+  , ( grind (lenp, length-set)
+    , (λ k klt a h.
+        let v = trans-view p i j q0.0 q1.0 q0.1 q1.1 k a h in
+        valid.1 v.0 (grind (at_bound p v.0 v.1, lenp)) a v.1)
+    , (λ k m km mlt a b ha hb.
+        let va = trans-view p i j q0.0 q1.0 q0.1 q1.1 k a ha in
+        let vb = trans-view p i j q0.0 q1.0 q0.1 q1.1 m b hb in
+        let ne : va.0 ≢ vb.0 = trans-inj i j k m va.0 vb.0 (grind (km)) va.2 vb.2 in
+        let cs : (va.0 < vb.0) ⊎ (vb.0 < va.0) = grind (ne) in
+        elim cs [
+          inl lo ↦ valid.2 va.0 vb.0 lo (grind (at_bound p vb.0 vb.1, lenp)) a b va.1 vb.1
+        | inr hi ↦ λ eq. valid.2 vb.0 va.0 hi (grind (at_bound p va.0 va.1, lenp)) b a vb.1 va.1 (sym eq) ]) )
+  , grind (same, length-set)
+  , (λ k klt a h x' hx'.
+      let va = trans-view p i j q0.0 q1.0 q0.1 q1.1 k a h in
+      let vc = trans-view cur i j x y hx hy k x' hx' in
+      let eq : va.0 ≡ vc.0 = trans-unique i j k va.0 vc.0 va.2 vc.2 in
+      rel va.0 (grind (at_bound p va.0 va.1, lenp)) a va.1 x' (grind (vc.1, eq))) )

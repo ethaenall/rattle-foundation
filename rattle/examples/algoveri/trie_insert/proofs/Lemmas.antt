@@ -1,0 +1,125 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.trie_insert.specs use
+    Forest, Trie, all_empty, at, blank, blanks, contains, empty, fcons, flen, fnil, forest, is_empty, node, prune, size, sizes, upd, useless, valid, wf, wfs, eql, ins
+from Rattle.trie_common.specs.Lemmas.Trie use
+    cond-true, cond-false, split, contains-empty, flen-forest, at-forest, forest-set, flen-upd, at-upd-same, at-upd-other, wfs-at, wfs-upd, wfs-blanks, flen-blanks, at-blanks, holds, eql-refl, eql-eq, eql-head, eql-same, Bytes
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff, ltb-eq-false_iff, ltb-eq-true_iff
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+
+abbrev pub Added : List ℕ → Trie → Type 0
+Added key t = (k : List ℕ) → contains k (ins key t) ≡ cond (eql k key) true (contains k t)
+
+pub or-false : (a b : Bool) → b ≡ false → a ≡ cond b true a
+or-false a b e = sym (cond-false b true a e)
+
+pub or-true : (a b : Bool) → b ≡ true → true ≡ cond b true a
+or-true a b e = sym (cond-true b true a e)
+
+pub empty-at-blank : (d : ℕ) → at blank d ≡ empty
+empty-at-blank d = at-blanks 256 d
+
+pub blank-width : flen blank ≡ 256
+blank-width = flen-blanks 256
+
+-- one child of a node with 256 slots is replaced
+pub step : (e : Bool) (f : Forest) (c : ℕ) (y : Trie) (s x : List ℕ) (d : ℕ) → flen f ≡ 256 → c < 256
+    → contains x y ≡ cond (eql x s) true (contains x (at f c))
+    → contains (d ∷ x) (node e (upd f c y)) ≡ cond (eql (d ∷ x) (c ∷ s)) true (contains (d ∷ x) (node e f))
+step e f c y s x d w cb ih = elim (split (eqb d c)) [
+    inl q ↦
+      let dc : d ≡ c = (eqb-eq-true_iff d c).0 q in
+      let here : at (upd f c y) d ≡ y = ap (at (upd f c y)) dc ∙ at-upd-same f c y (omega (w, cb)) in
+      ap (contains x) here ∙ ih ∙ ap (λ z. cond (eql x s) true (contains x (at f z))) (sym dc)
+        ∙ ap (λ z. cond z true (contains x (at f d))) (sym (eql-same d c x s dc))
+  | inr q ↦
+      let ne : d ≡ c → ⊥ = λ z. absurd (cc (sym q ∙ (eqb-eq-true_iff d c).1 z)) in
+      ap (contains x) (at-upd-other f c d y (λ z. ne (sym z)))
+        ∙ or-false (contains x (at f d)) (eql (d ∷ x) (c ∷ s)) (eql-head d c x s ne) ]
+
+pub ins-contains : (key : List ℕ) (t : Trie) → Bytes key → wf t → Added key t
+ins-contains [] empty b w [] = refl
+ins-contains [] empty b w (d ∷ x) =
+  ap (contains x) (empty-at-blank d) ∙ contains-empty x
+    ∙ or-false false (eql (d ∷ x) []) refl
+ins-contains [] (node e f) b w [] = refl
+ins-contains [] (node e f) b w (d ∷ x) = or-false (contains x (at f d)) (eql (d ∷ x) []) refl
+ins-contains (c ∷ s) empty b w [] = refl
+ins-contains (c ∷ s) empty b w (d ∷ x) =
+  let y = ins s empty in
+  let ih : contains x y ≡ cond (eql x s) true (contains x (at blank c)) =
+    ins-contains s empty b.1 tt x ∙ ap (λ u. cond (eql x s) true (contains x u)) (sym (empty-at-blank c)) in
+  step false blank c y s x d blank-width b.0 ih
+    ∙ ap (cond (eql (d ∷ x) (c ∷ s)) true) (ap (contains x) (empty-at-blank d) ∙ contains-empty x)
+ins-contains (c ∷ s) (node e f) b w [] = refl
+ins-contains (c ∷ s) (node e f) b w (d ∷ x) =
+  step e f c (ins s (at f c)) s x d w.0 b.0 (ins-contains s (at f c) b.1 (wfs-at f c w.1).0 x)
+
+-- a key of the new trie is an old one or the inserted one
+pub ins-member : (key : List ℕ) (t : Trie) (k : List ℕ) → Bytes key → wf t → contains k (ins key t) ≡ true
+    → (contains k t ≡ true) ⊎ (k ≡ key)
+ins-member key t k b w h = elim (split (eql k key)) [
+    inl q ↦ inr (eql-eq k key q)
+  | inr q ↦ inl (sym (cond-false (eql k key) true (contains k t) q) ∙ sym (ins-contains key t b w k) ∙ h) ]
+
+pub ins-has : (key : List ℕ) (t : Trie) (k : List ℕ) → Bytes key → wf t → (contains k t ≡ true) ⊎ (k ≡ key)
+    → contains k (ins key t) ≡ true
+ins-has key t k b w way = ins-contains key t b w k ∙ elim way [
+    inl old ↦ elim (split (eql k key)) [
+        inl q ↦ cond-true (eql k key) true (contains k t) q
+      | inr q ↦ cond-false (eql k key) true (contains k t) q ∙ old ]
+  | inr same ↦ cond-true (eql k key) true (contains k t) (ap (eql k) (sym same) ∙ eql-refl k) ]
+
+pub ins-useful : (key : List ℕ) (t : Trie) → Bytes key → wf t → useless (ins key t) ≡ false
+ins-useful key t b w = holds (ins key t) key (ins-has key t key b w (inr refl))
+
+pub ins-node : (key : List ℕ) (t : Trie) → is_empty (ins key t) ≡ false
+ins-node [] empty = refl
+ins-node [] (node e f) = refl
+ins-node (c ∷ s) empty = refl
+ins-node (c ∷ s) (node e f) = refl
+
+pub ins-wf : (key : List ℕ) (t : Trie) → Bytes key → wf t → wf (ins key t)
+ins-wf [] empty b w = (blank-width, wfs-blanks 256)
+ins-wf [] (node e f) b w = w
+ins-wf (c ∷ s) empty b w =
+  let y = ins s empty in
+  ( flen-upd blank c y ∙ blank-width
+  , wfs-upd blank c y (wfs-blanks 256) (ins-wf s empty b.1 tt) (ins-useful s empty b.1 tt) )
+ins-wf (c ∷ s) (node e f) b w =
+  let child = wfs-at f c w.1 in
+  let y = ins s (at f c) in
+  ( flen-upd f c y ∙ w.0
+  , wfs-upd f c y w.1 (ins-wf s (at f c) b.1 child.0) (ins-useful s (at f c) b.1 child.0) )
+
+pub child-wf : (e : Bool) (cs : List Trie) (c : ℕ) (x : Trie) → wf (node e (forest cs)) → get_elem? cs c ≡ Some x → wf x
+child-wf e cs c x w h = subst wf (at-forest cs c x h) (wfs-at (forest cs) c w.1).0
+
+pub width : (e : Bool) (cs : List Trie) → wf (node e (forest cs)) → length cs ≡ 256
+width e cs w = sym (flen-forest cs) ∙ w.0
+
+pub upd-upd : (f : Forest) (i : ℕ) (a y : Trie) → upd (upd f i a) i y ≡ upd f i y
+upd-upd fnil i a y = refl
+upd-upd (fcons x xs) zero a y = refl
+upd-upd (fcons x xs) (suc i) a y = ap (fcons x) (upd-upd xs i a y)
+pub blanks-snoc : (n : ℕ) → blanks n ++ [ empty ] ≡ blanks (suc n)
+blanks-snoc zero = refl
+blanks-snoc (suc n) = ap (λ l. empty ∷ l) (blanks-snoc n)
+
+pub set-back : (cs : List Trie) (c : ℕ) (a y : Trie) → forest (set (set cs c a) c y) ≡ upd (forest cs) c y
+set-back cs c a y = forest-set (set cs c a) c y ∙ ap (λ f. upd f c y) (forest-set cs c a) ∙ upd-upd (forest cs) c a y

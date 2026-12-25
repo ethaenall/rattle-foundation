@@ -86,13 +86,18 @@ impl V {
     }
 }
 
+/// How many keys a table has before it keeps an index of them.
+const KEYS_BEFORE_INDEX: usize = 16;
+
 struct Node {
     form: Form,
     /// The keys in the order they were written.
     entries: Vec<(String, V)>,
-    /// Where each key is in `entries`, so that a table of many keys is read
-    /// without a scan of all the earlier ones for each. Ordered and not
-    /// hashed, so that no choice of keys makes it slow.
+    /// Where each key is in `entries`, once there are more than
+    /// `KEYS_BEFORE_INDEX`, so that a table of many keys is read without a
+    /// scan of all the earlier ones for each. A few keys are looked through
+    /// faster than looked up. Ordered and not hashed, so that no choice of
+    /// keys makes it slow.
     index: BTreeMap<String, usize>,
 }
 
@@ -102,12 +107,23 @@ impl Node {
     }
 
     fn find(&self, key: &str) -> Option<usize> {
+        if self.entries.len() <= KEYS_BEFORE_INDEX {
+            return self.entries.iter().position(|(k, _)| k == key);
+        }
         self.index.get(key).copied()
     }
 
     fn push(&mut self, key: String, value: V) {
-        self.index.insert(key.clone(), self.entries.len());
         self.entries.push((key, value));
+        let from = match self.entries.len() {
+            0..=KEYS_BEFORE_INDEX => return,
+            // The first key past the few brings those before it along.
+            n if n == KEYS_BEFORE_INDEX + 1 => 0,
+            n => n - 1,
+        };
+        for (i, (key, _)) in self.entries.iter().enumerate().skip(from) {
+            self.index.insert(key.clone(), i);
+        }
     }
 
     fn into_entries(self) -> Vec<(String, Value)> {

@@ -1,0 +1,120 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Defs
+pub mod Lemmas
+from Rattle.rod_cutting.crate.proofs.Lemmas use most-zero, upto-start, upto-step, full, table-push, read
+from Rattle.rod_cutting.crate.proofs.Defs use Most, Table, Upto
+from Rattle.rod_cutting.specs use sum_lengths, calculate_revenue, all_cuts, is_valid_strategy
+from Rattle.rod_cutting.crate.needs use rod_cutting-overflow_add-value-goal, rod_cutting-loop-cut-preserved-goal, rod_cutting-loop-len-preserved-goal, rod_cutting-returns-clause-upper-goal, rod_cutting-returns-clause-attained-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub rod_cutting-overflow_add-value {𝓁} : rod_cutting-overflow_add-value-goal {𝓁}
+rod_cutting-overflow_add-value known =
+  let best = known.loop-len.best in
+  let len = known.loop-len.len in
+  let cut = known.loop-cut.cut in
+  let bc = known.element-value.value in
+  let same : known.deref.result.now ≡ best = grind (known.deref.ensures.value) in
+  let got = read known.deref.result.now best (len - cut) bc same known.element-value.is in
+  let table = known.loop-len.invariant.2 in
+  let lt : len - cut < len = grind (known.loop-cut.invariant.0, known.loop-cut-test.is) in
+  let small = table.2 (len - cut) lt in
+  let pc = known.requires.small (cut - 1) known.element-prices.value known.element-prices.is in
+  grind (got, small, pc, known.loop-len.invariant.1, known.requires.short)
+
+pub rod_cutting-loop-cut-preserved {𝓁} : rod_cutting-loop-cut-preserved-goal {𝓁}
+rod_cutting-loop-cut-preserved known =
+  let inv = known.loop-cut.invariant in
+  let prices = known.args.prices.now in
+  let best = known.loop-len.best in
+  let len = known.loop-len.len in
+  let cut = known.loop-cut.cut in
+  let top = known.loop-cut.top in
+  let next = known.if-value-top.top in
+  let pc = known.element-prices.value in
+  let bc = known.element-value.value in
+  let value = known.value.result in
+  let le : cut ≤ len = known.loop-cut-test.is in
+  let inside : cut ≤ length prices =
+    grind (le, known.loop-len-test.is, known.requires.enough) in
+  let lti : cut - 1 < length prices = grind (inv.0, inside) in
+  let hp : get_or prices (cut - 1) 0 ≡ pc =
+    cc (get_elem?-eq-get_or prices 0 {n = cut - 1} lti, known.element-prices.is) in
+  let same : known.deref.result.now ≡ best = grind (known.deref.ensures.value) in
+  let got = read known.deref.result.now best (len - cut) bc same known.element-value.is in
+  let table = known.loop-len.invariant.2 in
+  let lt : len - cut < len = grind (inv.0, le) in
+  let m : Most prices (len - cut) bc = subst (λ v. Most prices (len - cut) v) got (table.1 (len - cut) lt) in
+  let ve : value ≡ pc + bc = known.value.is in
+  let c : (top ≤ next) × (value ≤ next) × ((next ≡ top) ⊎ (next ≡ value)) =
+    elim known.if-value-top.branch [
+      inl way ↦ (grind (way.top-is, way.if-value-top.is), grind (way.top-is), inr (way.top-is))
+    | inr way ↦ (grind (way.top-is), grind (way.top-is, way.if-value-top.is), inl (way.top-is)) ] in
+  let step = upto-step prices len cut top next pc bc inv.3 inv.0 le inside hp m c.0 (grind (ve, c.1))
+               (elim c.2 [ inl a ↦ inl a | inr b ↦ inr (b ∙ ve) ]) in
+  let cn : known.cut.result ≡ cut + 1 = known.cut.is in
+  let pcs = known.requires.small (cut - 1) pc known.element-prices.is in
+  let bcs : bc ≤ (len - cut) * 10000 = grind (got, table.2 (len - cut) lt) in
+  ( grind (cn)
+  , grind (cn, le)
+  , elim c.2 [ inl a ↦ grind (a, inv.2) | inr b ↦ grind (b, ve, pcs, bcs, inv.0, le) ]
+  , subst (λ k. Upto prices len k next) (sym cn) step )
+
+pub rod_cutting-loop-len-preserved {𝓁} : rod_cutting-loop-len-preserved-goal {𝓁}
+rod_cutting-loop-len-preserved known =
+  let inv = known.loop-len.invariant in
+  let lin = known.loop-cut.invariant in
+  let prices = known.args.prices.now in
+  let len = known.loop-len.len in
+  let top = known.loop-cut.top in
+  let cut : known.loop-cut.cut ≡ len + 1 = grind (lin.1, known.loop-cut-test.is) in
+  let u : Upto prices len (len + 1) top = subst (λ k. Upto prices len k top) cut lin.3 in
+  let inside : len ≤ length prices = grind (known.loop-len-test.is, known.requires.enough) in
+  let m = full prices len top inv.0 u inside in
+  let t = table-push prices known.loop-len.best known.borrow-push-2.new len top inv.2 m lin.2
+            known.push-2.ensures.value in
+  let ln : known.len.result ≡ len + 1 = known.len.is in
+  ( grind (ln)
+  , grind (ln, known.loop-len-test.is)
+  , subst (λ k. Table prices known.borrow-push-2.new k) (sym ln) t )
+
+pub rod_cutting-returns-clause-upper {𝓁} : rod_cutting-returns-clause-upper-goal {𝓁}
+rod_cutting-returns-clause-upper known cuts valid =
+  let inv = known.loop-len.invariant in
+  let prices = known.args.prices.now in
+  let best = known.loop-len.best in
+  let n = known.args.n in
+  let v = known.element-value.value in
+  let same : known.deref-2.result.now ≡ best = grind (known.deref-2.ensures.value) in
+  let got = read known.deref-2.result.now best n v same known.element-value.is in
+  let lt : n < known.loop-len.len = known.loop-len-test.is in
+  grind (got, (inv.2.1 n lt).0 cuts valid)
+
+pub rod_cutting-returns-clause-attained {𝓁} : rod_cutting-returns-clause-attained-goal {𝓁}
+rod_cutting-returns-clause-attained known =
+  let inv = known.loop-len.invariant in
+  let prices = known.args.prices.now in
+  let best = known.loop-len.best in
+  let n = known.args.n in
+  let v = known.element-value.value in
+  let same : known.deref-2.result.now ≡ best = grind (known.deref-2.ensures.value) in
+  let got = read known.deref-2.result.now best n v same known.element-value.is in
+  let lt : n < known.loop-len.len = known.loop-len-test.is in
+  let w = (inv.2.1 n lt).1 in
+  (w.0, w.1, w.2 ∙ got)

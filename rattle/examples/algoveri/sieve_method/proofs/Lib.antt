@@ -1,0 +1,93 @@
+from Rattle.common.specs.Lemmas.Shared use multiple
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Defs
+pub mod Lemmas
+from Rattle.sieve_method.crate.proofs.Lemmas use init, strike-start, strike-step, strike-done, skip
+from Rattle.sieve_method.crate.proofs.Defs use Good, Upto, Strike
+from Rattle.common.specs.Lemmas.Lists use snoc-cases, snoc-old, snoc-new
+from native.List use length-append, length-set
+from Rattle.sieve_method.crate.needs use sieve_of_eratosthenes-loop-k-preserved-goal, sieve_of_eratosthenes-loop-j-preserved-goal, sieve_of_eratosthenes-loop-i-preserved-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub sieve_of_eratosthenes-loop-k-preserved {𝓁} : sieve_of_eratosthenes-loop-k-preserved-goal {𝓁}
+sieve_of_eratosthenes-loop-k-preserved known =
+  let inv = known.loop-k.invariant in
+  let p = known.loop-k.primes in
+  let k = known.loop-k.k in
+  let new : known.borrow-push.new ≡ p ++ [ leb 2 k ] = known.push.ensures.value in
+  let kn : known.k.result ≡ k + 1 = known.k.is in
+  let len : length (p ++ [ leb 2 k ]) ≡ length p + 1 = length-append p [ leb 2 k ] in
+  ( grind (kn, known.loop-k-test.is)
+  , grind (new, len, inv.1, kn)
+  , (λ x lt.
+      let cs : (x < k) ⊎ (x ≡ k) = grind (lt, kn) in
+      ap (λ l. get_elem? l x) new ∙ elim cs [
+        inl lo ↦ grind (at_front p [ leb 2 k ] x (grind (lo, inv.1)), inv.2 x lo)
+      | inr eq ↦
+          let at : x ≡ length p = grind (eq, inv.1) in
+          let last : get_elem? (p ++ [ leb 2 k ]) (length p) ≡ Some (leb 2 k) =
+            grind (at_back p [ leb 2 k ] (length p) 0 omega) in
+          ap (λ t. get_elem? (p ++ [ leb 2 k ]) t) at ∙ last ∙ ap (λ t. Some (leb 2 t)) (sym eq) ]) )
+
+pub sieve_of_eratosthenes-loop-j-preserved {𝓁} : sieve_of_eratosthenes-loop-j-preserved-goal {𝓁}
+sieve_of_eratosthenes-loop-j-preserved known =
+  let inv = known.loop-j.invariant in
+  let p = known.loop-j.primes in
+  let i = known.loop-i.i in
+  let j = known.loop-j.j in
+  let n = known.args.n in
+  let new : known.borrow-deref_mut.new ≡ set p j false =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let jn : known.j-2.result ≡ j + i = known.j-2.is in
+  let lt : j < n = known.loop-j-test.is in
+  let m : known.j-2.result % i ≡ 0 =
+    let e : j + i ≡ (j / i + 1) * i = grind (inv.3) in
+    ap (λ v. v % i) (jn ∙ e) ∙ multiple (j / i + 1) i in
+  ( inv.0
+  , inv.1
+  , grind (jn, inv.2)
+  , m
+  , strike-step p known.borrow-deref_mut.new n i j known.j-2.result inv.4 inv.0 inv.2 lt inv.3 jn new )
+
+pub sieve_of_eratosthenes-loop-i-preserved {𝓁} : sieve_of_eratosthenes-loop-i-preserved-goal {𝓁}
+sieve_of_eratosthenes-loop-i-preserved known =
+  let inv = known.loop-i.invariant in
+  let p = known.loop-i.primes in
+  let i = known.loop-i.i in
+  let n = known.args.n in
+  let out = known.if-deref.primes in
+  let ni : known.i.result ≡ i + 1 = known.i.is in
+  let lt : i < n = known.loop-i-test.is in
+  let next : Upto out n known.i.result =
+    elim known.if-deref.branch [
+      inl way ↦
+        let jj = way.loop-j.j in
+        let done = strike-done way.loop-j.primes n i jj known.i.result way.loop-j.invariant.4 inv.0
+                     (grind (way.loop-j-test.is)) ni in
+        subst (λ l. Upto l n known.i.result) (sym way.primes-is) done
+    | inr way ↦
+        let same : known.deref.result.now ≡ p = grind (known.deref.ensures.value) in
+        let off : get_elem? p i ≡ Some false =
+          sym (ap (λ l. get_elem? l i) same) ∙ known.element-value.is
+          ∙ ap (λ b. Some b) way.if-deref.is in
+        let done = skip p n i known.i.result inv.1 inv.0 lt off ni in
+        subst (λ l. Upto l n known.i.result) (sym way.primes-is) done ] in
+  ( grind (ni, inv.0)
+  , next )

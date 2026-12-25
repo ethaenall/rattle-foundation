@@ -26,7 +26,7 @@
 //! a time. Control frames are never compressed and never carry RSV1.
 
 use crate::close::CloseCode;
-use crate::frame::{Opcode, MAX_CONTROL};
+use crate::frame::{mask, Opcode, MAX_CONTROL};
 
 /// Why a frame was not written. The encoder is left as it was.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -235,7 +235,7 @@ fn frame(opcode: Opcode, fin: bool, rsv1: bool, payload: &[u8], key: Option<[u8;
         None => out.extend_from_slice(payload),
         Some(key) => {
             out.extend_from_slice(&key);
-            out.extend(payload.iter().enumerate().map(|(i, b)| b ^ key[i % 4]));
+            mask(payload, key, 0, &mut out);
         }
     }
     out

@@ -1,0 +1,105 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lemmas
+from Rattle.sort_common.specs use Keeps, Sorted
+from Rattle.sort_common.crate.proofs.Lemmas use keeps-refl, step-swap, step-keep, finish, State, Parted
+from Rattle.core.crate.declarations use slice-MutSlice-Value
+from Rattle.sort_common.specs.Lemmas.After use elem-or
+from Rattle.sort_common.crate.needs use partition-loop-i-init-goal, partition-loop-i-preserved-goal, partition-returns-clause-kept-goal, partition-returns-clause-below-goal, partition-returns-clause-above-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub partition-loop-i-init {𝓁} : partition-loop-i-init-goal {𝓁}
+partition-loop-i-init known =
+  let lo = known.args.lo in
+  let hi = known.args.hi in
+  let v = known.args.v.old in
+  let r = known.requires.range in
+  ( omega, omega, omega (r), known.requires.inside, keeps-refl v lo hi
+  , elem-or v (hi - 1) known.element-v.value known.element-v.is
+  , (λ m ml mh. absurd (omega (ml, mh)))
+  , (λ m ml mh. absurd (omega (ml, mh))) )
+
+pub partition-loop-i-preserved {𝓁} : partition-loop-i-preserved-goal {𝓁}
+partition-loop-i-preserved known =
+  let lo = known.args.lo in
+  let hi = known.args.hi in
+  let old = known.args.v.old in
+  let v = known.loop-i.v in
+  let pivot = known.element-v.value in
+  let store = known.loop-i.store in
+  let i = known.loop-i.i in
+  let x = known.element-v-2.value in
+  let s : State old v lo hi store i pivot = known.loop-i.invariant in
+  let lt : i < hi - 1 = known.loop-i-test.is in
+  let ie : known.i.result ≡ i + 1 = known.i.is in
+  let next : State old known.if-v-pivot.v lo hi known.if-v-pivot.store (i + 1) pivot =
+    elim known.if-v-pivot.branch [
+      inl way ↦
+        let sw = way.swap.ensures.value in
+        let new : way.borrow-swap.new ≡ set (set v i sw.1) store sw.0 = sw.4 in
+        let xe : sw.0 ≡ x = grind (sw.2, known.element-v-2.is) in
+        let t = step-swap old v way.borrow-swap.new lo hi store i pivot sw.0 sw.1 s lt
+                  (grind (xe, way.if-v-pivot.is)) sw.2 sw.3 new in
+        let se : way.store.result ≡ store + 1 = way.store.is in
+        subst (λ u. State old u lo hi known.if-v-pivot.store (i + 1) pivot) (sym way.v-is)
+          (subst (λ n. State old way.borrow-swap.new lo hi n (i + 1) pivot) (sym (way.store-is ∙ se)) t)
+    | inr way ↦
+        let t = step-keep old v lo hi store i pivot x s lt way.if-v-pivot.is known.element-v-2.is in
+        subst (λ u. State old u lo hi known.if-v-pivot.store (i + 1) pivot) (sym way.v-is)
+          (subst (λ n. State old v lo hi n (i + 1) pivot) (sym way.store-is) t) ] in
+  subst (λ n. State old known.if-v-pivot.v lo hi known.if-v-pivot.store n pivot) (sym ie) next
+
+pub partition-returns-clause-kept {𝓁} : partition-returns-clause-kept-goal {𝓁}
+partition-returns-clause-kept known =
+  let lo = known.args.lo in
+  let hi = known.args.hi in
+  let v = known.loop-i.v in
+  let sw = known.swap-2.ensures.value in
+  let p : Parted known.args.v.old known.args.v.new lo hi known.loop-i.store =
+    subst (λ u. Parted known.args.v.old u lo hi known.loop-i.store) (sym known.end-v)
+      (finish known.args.v.old v known.borrow-swap-2.new lo hi known.loop-i.store known.loop-i.i
+         known.element-v.value sw.0 sw.1 known.loop-i.invariant known.requires.range known.loop-i-test.is
+         sw.2 sw.3 sw.4) in
+  p.0
+
+pub partition-returns-clause-below {𝓁} : partition-returns-clause-below-goal {𝓁}
+partition-returns-clause-below known m ml mh =
+  let lo = known.args.lo in
+  let hi = known.args.hi in
+  let v = known.loop-i.v in
+  let sw = known.swap-2.ensures.value in
+  let p : Parted known.args.v.old known.args.v.new lo hi known.loop-i.store =
+    subst (λ u. Parted known.args.v.old u lo hi known.loop-i.store) (sym known.end-v)
+      (finish known.args.v.old v known.borrow-swap-2.new lo hi known.loop-i.store known.loop-i.i
+         known.element-v.value sw.0 sw.1 known.loop-i.invariant known.requires.range known.loop-i-test.is
+         sw.2 sw.3 sw.4) in
+  p.1 m ml mh
+
+pub partition-returns-clause-above {𝓁} : partition-returns-clause-above-goal {𝓁}
+partition-returns-clause-above known m ml mh =
+  let lo = known.args.lo in
+  let hi = known.args.hi in
+  let v = known.loop-i.v in
+  let sw = known.swap-2.ensures.value in
+  let p : Parted known.args.v.old known.args.v.new lo hi known.loop-i.store =
+    subst (λ u. Parted known.args.v.old u lo hi known.loop-i.store) (sym known.end-v)
+      (finish known.args.v.old v known.borrow-swap-2.new lo hi known.loop-i.store known.loop-i.i
+         known.element-v.value sw.0 sw.1 known.loop-i.invariant known.requires.range known.loop-i-test.is
+         sw.2 sw.3 sw.4) in
+  p.2 m ml mh

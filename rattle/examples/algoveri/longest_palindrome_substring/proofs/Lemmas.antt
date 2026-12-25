@@ -1,0 +1,53 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.longest_palindrome_substring.specs use is_palindrome
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- the empty word and a single letter
+pub tiny : (s : List ℕ) (start len : ℕ) → len ≤ 1 → is_palindrome s start len
+tiny s start len le a b lo hi sum =
+  let same : a ≡ b = omega (le, lo, hi, sum) in
+  ap (λ k. get_or s k 0) same
+
+-- one letter more at each end
+pub grow : (s : List ℕ) (lo len lo1 len1 : ℕ) → is_palindrome s lo len → lo1 + 1 ≡ lo → len1 ≡ len + 2
+    → get_or s lo1 0 ≡ get_or s (lo + len) 0 → is_palindrome s lo1 len1
+grow s lo len lo1 len1 p back more ends a b ge lt sum =
+  let cs : (a ≡ lo1) ⊎ ((a ≡ lo + len) ⊎ ((lo ≤ a) × (a < lo + len))) = omega (ge, lt, back, more) in
+  elim cs [
+    inl first ↦
+      let other : b ≡ lo + len = omega (first, sum, back, more) in
+      ap (λ k. get_or s k 0) first ∙ ends ∙ sym (ap (λ k. get_or s k 0) other)
+  | inr rest ↦
+      elim rest [
+        inl last ↦
+          let other : b ≡ lo1 = omega (last, sum, back, more) in
+          ap (λ k. get_or s k 0) last ∙ sym ends ∙ sym (ap (λ k. get_or s k 0) other)
+      | inr mid ↦ p a b mid.0 mid.1 (omega (sum, back, more)) ] ]
+
+-- A palindrome with the same center as [lo, hi) is no longer, when [lo, hi) cannot grow.
+pub bounded : (s : List ℕ) (n lo hi c i len : ℕ) → lo + hi ≡ c → lo ≤ hi
+    → ((0 < lo) → hi < n → get_or s (lo - 1) 0 ≢ get_or s hi 0) → i + len ≤ n → 2 * i + len ≡ c
+    → is_palindrome s i len → len ≤ hi - lo
+bounded s n lo hi c i len sum le stuck fits center p =
+  let cs : (lo ≤ i) ⊎ (i < lo) = omega in
+  elim cs [
+    inl inside ↦ omega (inside, sum, center, le)
+  | inr wider ↦
+      let pos-lo : 0 < lo = omega (wider) in
+      let top : hi < n = omega (wider, sum, center, fits, le) in
+      let eq = p (lo - 1) hi (omega (wider)) (omega (wider, sum, center, le)) (omega (sum, center, pos-lo)) in
+      absurd (stuck pos-lo top eq) ]

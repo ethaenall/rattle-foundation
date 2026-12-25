@@ -7,8 +7,9 @@
 /// branching on the contents of either.
 ///
 /// The accumulator is a `u8` that ORs the per-byte difference; a single
-/// differing byte makes it non-zero, and the final comparison is against
-/// zero — one branch, on data the attacker does not control.
+/// differing byte makes it non-zero. It goes through `core::hint::black_box`
+/// before it is compared with zero. `black_box` is documented as best effort
+/// and promises nothing.
 pub fn eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         // Length is public (it is not the secret), so early-exit here is fine.
@@ -18,7 +19,7 @@ pub fn eq(a: &[u8], b: &[u8]) -> bool {
     for i in 0..a.len() {
         diff |= a[i] ^ b[i];
     }
-    diff == 0
+    core::hint::black_box(diff) == 0
 }
 // END aead/src/ct.rt
 

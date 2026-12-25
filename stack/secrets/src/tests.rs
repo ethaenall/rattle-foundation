@@ -342,6 +342,95 @@ fn gcp_http_error_returns_status() {
     assert_eq!(client.access_secret_version("missing", "1"), Err(Error::Http(404)));
 }
 
+/// One answer of Secret Manager to `access`, with the checksum as given.
+fn gcp_answer(status: &str, data: &str, crc: &str) -> Vec<u8> {
+    http_json(status, &format!(r#"{{"name":"n","payload":{{"data":"{data}","dataCrc32c":{crc}}}}}"#))
+}
+
+fn gcp_at(address: SocketAddr) -> GcpClient {
+    GcpClient::new(GcpConfig::new(&format!("http://127.0.0.1:{}", address.port()), "proj", "not-a-secret-tok"))
+}
+
+#[test]
+fn gcp_checks_the_checksum_of_the_secret() {
+    // CRC32C of "123456789" is 0xe3069283, the check value of RFC 3720's polynomial.
+    let data = base64::encode(b"123456789");
+    let (address, handle) = fake_server(gcp_answer("200 OK", &data, r#""3808858755""#));
+    assert_eq!(gcp_at(address).access_secret_version("ok", "1").unwrap().as_str(), Some("123456789"));
+    handle.join().unwrap();
+    for wrong in [r#""3808858754""#, r#""""#, r#""x""#, "3808858755"] {
+        let (address, handle) = fake_server(gcp_answer("200 OK", &data, wrong));
+        assert_eq!(gcp_at(address).access_secret_version("ok", "1"), Err(Error::Checksum), "{wrong}");
+        handle.join().unwrap();
+    }
+}
+
+#[test]
+fn gcp_asks_the_source_for_a_token_before_each_request() {
+    let data = base64::encode(b"v");
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = Arc::clone(&asked);
+    let source = move || {
+        let n = count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Some(format!("Bearer not-a-secret-renewed-{n}"))
+    };
+    let body = format!(r#"{{"payload":{{"data":"{data}"}}}}"#);
+    let (listener, address) = bind();
+    let handle = std::thread::spawn(move || {
+        let mut requests = Vec::new();
+        for _ in 0..2 {
+            let (mut stream, _) = listener.accept().unwrap();
+            let (mut request, mut byte) = (Vec::new(), [0u8; 1]);
+            while !request.ends_with(b"\r\n\r\n") && stream.read_exact(&mut byte).is_ok() {
+                request.push(byte[0]);
+            }
+            stream.write_all(&http_json("200 OK", &body)).unwrap();
+            requests.push(String::from_utf8(request).unwrap());
+        }
+        requests
+    });
+    let endpoint = format!("http://127.0.0.1:{}", address.port());
+    let client = GcpClient::new(GcpConfig::renewed(&endpoint, "proj", source));
+    let printed = format!("{client:?}");
+    assert!(!printed.contains("not-a-secret"), "{printed}");
+    client.access_secret_version("ok", "1").unwrap();
+    client.access_secret_version("ok", "1").unwrap();
+    for (n, request) in handle.join().unwrap().iter().enumerate() {
+        assert!(request.contains(&format!("Authorization: Bearer not-a-secret-renewed-{n}\r\n")), "{request}");
+    }
+}
+
+#[test]
+fn gcp_sends_nothing_without_a_token_that_can_be_a_header() {
+    let refused = |source: Option<&'static str>| {
+        let config = GcpConfig::renewed("http://127.0.0.1:1", "proj", move || source.map(str::to_string));
+        GcpClient::new(config).access_secret_version("ok", "1")
+    };
+    assert_eq!(refused(None), Err(Error::Client("no access token")));
+    let added = Err(Error::BadInput("authorization token contains control characters"));
+    assert_eq!(refused(Some("Bearer a\r\nx-added: 1")), added);
+}
+
+#[test]
+fn gcp_errors_never_hold_the_secret() {
+    let secret = "not-a-secret-but-must-stay-out";
+    let data = base64::encode(secret.as_bytes());
+    let answers = [
+        gcp_answer("200 OK", &data, r#""1""#),
+        gcp_answer("500 Internal Server Error", &data, r#""1""#),
+        gcp_answer("200 OK", &format!("{data}!"), r#""1""#),
+        gcp_answer("200 OK", &data, "}"),
+        http_json("200 OK", &format!(r#"{{"payload":{{"other":"{secret}"}}}}"#)),
+    ];
+    for answer in answers {
+        let (address, handle) = fake_server(answer);
+        let error = gcp_at(address).access_secret_version("ok", "1").unwrap_err();
+        handle.join().unwrap();
+        let text = format!("{error} {error:?}");
+        assert!(!text.contains(secret) && !text.contains(&data), "{text}");
+    }
+}
+
 // ---- AWS Secrets Manager ----
 
 #[test]

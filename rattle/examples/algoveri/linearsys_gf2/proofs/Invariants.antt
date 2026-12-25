@@ -1,0 +1,53 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.linearsys_gf2.crate.given use solve_linear_system_gf2-given
+from Rattle.linearsys_gf2.crate.proofs.Model use E, Bit, Aug, Dim, Eqv, Piv, Zero, State
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub solve_linear_system_gf2 {𝓁} : solve_linear_system_gf2-given {𝓁, _}
+solve_linear_system_gf2 = record {
+  loop-i = λ now. (now.i ≤ now.m) × (now.m ≡ length now.matrix) × (now.n ≡ length (get_or now.matrix 0 [])) × (length now.a ≡ now.i)
+    × ((u : ℕ) → u < now.i → length (get_or now.a u []) ≡ now.n + 1)
+    × ((u v : ℕ) → u < now.i → v < now.n + 1 → E now.a u v ≡ Aug now.matrix now.b now.n u v);
+  loop-i-measure = λ now. now.m - now.i;
+  loop-j = λ now. (now.i < now.m) × (now.j ≤ now.n) × (now.m ≡ length now.matrix) × (now.n ≡ length (get_or now.matrix 0 []))
+    × (length now.row ≡ now.j) × ((v : ℕ) → v < now.j → get_or now.row v 0 ≡ E now.matrix now.i v);
+  loop-j-measure = λ now. now.n - now.j;
+  loop-col = λ now. (now.col ≤ now.n) × (now.m ≡ length now.matrix) × (now.n ≡ length (get_or now.matrix 0 []))
+    × State now.m now.n (Aug now.matrix now.b now.n) now.a now.piv now.rank now.col;
+  loop-col-measure = λ now. length (get_or now.matrix 0 []) - now.col;
+  loop-s = λ now. (now.col < now.n) × (now.rank ≤ now.s) × (now.s ≤ now.m)
+    × (now.found ≡ true → (now.rank ≤ now.p) × (now.p < now.m) × (E now.a now.p now.col ≡ 1))
+    × (now.found ≡ false → (u : ℕ) → now.rank ≤ u → u < now.s → E now.a u now.col ≡ 0);
+  loop-s-measure = λ now. now.m - now.s;
+  loop-t = λ now. (now.col < now.n) × (now.t ≤ now.m) × (now.rank < now.m) × (now.m ≡ length now.matrix)
+    × (now.n ≡ length (get_or now.matrix 0 []))
+    × State now.m now.n (Aug now.matrix now.b now.n) now.a now.piv now.rank now.col
+    × (E now.a now.rank now.col ≡ 1)
+    × ((u : ℕ) → u < now.t → u ≢ now.rank → E now.a u now.col ≡ 0);
+  loop-t-measure = λ now. now.m - now.t;
+  loop-q = λ now. (now.q ≤ now.n + 1) × (now.t < now.m) × (length now.next ≡ now.q)
+    × ((v : ℕ) → v < now.q → get_or now.next v 0 ≡ (E now.a now.t v + E now.a now.rank v) % 2);
+  loop-q-measure = λ now. (now.n + 1) - now.q;
+  loop-c = λ now. (now.rank ≤ now.c) × (now.c ≤ now.m) × ((u : ℕ) → now.rank ≤ u → u < now.c → E now.a u now.n ≡ 0);
+  loop-c-measure = λ now. now.m - now.c;
+  loop-z = λ now. (now.z ≤ now.n) × (length now.x ≡ now.z) × ((v : ℕ) → get_or now.x v 0 ≡ 0);
+  loop-z-measure = λ now. now.n - now.z;
+  loop-k = λ now. (now.k ≤ now.rank) × (length now.x ≡ now.n) × ((v : ℕ) → v < now.n → Bit (get_or now.x v 0))
+    × ((h : ℕ) → h < now.k → get_or now.x (get_or now.piv h 0) 0 ≡ E now.a h now.n)
+    × ((v : ℕ) → v < now.n → get_or now.x v 0 ≢ 0 → (h : ℕ) × (h < now.k) × (get_or now.piv h 0 ≡ v));
+  loop-k-measure = λ now. now.rank - now.k;
+}

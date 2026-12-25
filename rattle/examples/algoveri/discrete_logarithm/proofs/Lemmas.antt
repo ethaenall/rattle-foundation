@@ -1,0 +1,28 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.discrete_logarithm.specs use spec_pow_mod
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub add-multiple : (a p k : ℕ) → (a + p * k) % p ≡ a % p
+add-multiple a p k = grind
+
+pub mod-left : (g c p : ℕ) → ((g % p) * c) % p ≡ (g * c) % p
+mod-left g c p =
+  let e : g ≡ p * (g / p) + g % p = grind in
+  let prod : g * c ≡ (g % p) * c + p * ((g / p) * c) = grind (e) in
+  let drop : ((g % p) * c + p * ((g / p) * c)) % p ≡ ((g % p) * c) % p =
+    add-multiple ((g % p) * c) p ((g / p) * c) in
+  sym (ap (λ n. n % p) prod ∙ drop)

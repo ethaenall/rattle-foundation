@@ -1,0 +1,145 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lemmas
+from Rattle.matrix_multiplication.specs use dot_product
+from Rattle.matrix_multiplication.crate.proofs.Lemmas use mul-le, pushed-old, pushed-new
+from native.List use length-append
+from Rattle.matrix_multiplication.crate.needs use matrix_multiply-in_bounds-value-goal, matrix_multiply-in_bounds-value-2-goal, matrix_multiply-loop-k-preserved-goal, matrix_multiply-loop-j-preserved-goal, matrix_multiply-loop-i-preserved-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub matrix_multiply-in_bounds-value {𝓁} : matrix_multiply-in_bounds-value-goal {𝓁}
+matrix_multiply-in_bounds-value known =
+  let a = known.args.a.now in
+  let i = known.loop-i.i in
+  let lt : i < length a = grind (known.loop-i-test.is, known.len.ensures.value) in
+  let row : get_or a i [] ≡ known.element-a.value =
+    cc (get_elem?-eq-get_or a [] {n = i} lt, known.element-a.is) in
+  grind (row, known.requires.square_a i lt, known.deref.ensures.value, known.loop-k-test.is,
+    known.len-2.ensures.value)
+
+pub matrix_multiply-in_bounds-value-2 {𝓁} : matrix_multiply-in_bounds-value-2-goal {𝓁}
+matrix_multiply-in_bounds-value-2 known =
+  let b = known.args.b.now in
+  let k = known.loop-k.k in
+  let lt : k < length b = grind (known.loop-k-test.is, known.len-2.ensures.value) in
+  let row : get_or b k [] ≡ known.element-b-2.value =
+    cc (get_elem?-eq-get_or b [] {n = k} lt, known.element-b-2.is) in
+  let zero : get_or b 0 [] ≡ known.element-b.value =
+    cc (get_elem?-eq-get_or b [] {n = 0} known.requires.rows_b, known.element-b.is) in
+  grind (row, zero, known.requires.square_b k lt, known.deref-2.ensures.value, known.loop-j-test.is,
+    known.len-cols.ensures.value)
+
+pub matrix_multiply-loop-k-preserved {𝓁} : matrix_multiply-loop-k-preserved-goal {𝓁}
+matrix_multiply-loop-k-preserved known =
+  let inv = known.loop-k.invariant in
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let i = known.loop-i.i in
+  let j = known.loop-j.j in
+  let k = known.loop-k.k in
+  let av = known.element-value.value in
+  let bv = known.element-value-2.value in
+  let lti : i < length a = grind (known.loop-i-test.is, known.len.ensures.value) in
+  let ltk : k < length b = grind (known.loop-k-test.is, known.len-2.ensures.value) in
+  let rowa : get_or a i [] ≡ known.element-a.value =
+    cc (get_elem?-eq-get_or a [] {n = i} lti, known.element-a.is) in
+  let rowb : get_or b k [] ≡ known.element-b-2.value =
+    cc (get_elem?-eq-get_or b [] {n = k} ltk, known.element-b-2.is) in
+  let same-a : known.deref.result.now ≡ known.element-a.value = grind (known.deref.ensures.value) in
+  let same-b : known.deref-2.result.now ≡ known.element-b-2.value = grind (known.deref-2.ensures.value) in
+  let ha : get_elem? known.element-a.value k ≡ Some av =
+    sym (ap (λ l. get_elem? l k) same-a) ∙ known.element-value.is in
+  let hb : get_elem? known.element-b-2.value j ≡ Some bv =
+    sym (ap (λ l. get_elem? l j) same-b) ∙ known.element-value-2.is in
+  let va : av ≤ 100 = known.requires.small_a i known.element-a.value known.element-a.is k av ha in
+  let vb : bv ≤ 100 = known.requires.small_b k known.element-b-2.value known.element-b-2.is j bv hb in
+  let ga : get_or (get_or a i []) k 0 ≡ av =
+    let lt : k < length known.element-a.value = at_bound known.element-a.value k ha in
+    ap (λ l. get_or l k 0) rowa ∙ cc (get_elem?-eq-get_or known.element-a.value 0 {n = k} lt, ha) in
+  let gb : get_or (get_or b k []) j 0 ≡ bv =
+    let lt : j < length known.element-b-2.value = at_bound known.element-b-2.value j hb in
+    ap (λ l. get_or l j 0) rowb ∙ cc (get_elem?-eq-get_or known.element-b-2.value 0 {n = j} lt, hb) in
+  let kn : known.k.result ≡ suc k = grind (known.k.is) in
+  let unfold-dot : dot_product (get_or a i []) b j (suc k)
+        ≡ get_or (get_or a i []) k 0 * get_or (get_or b k []) j 0 + dot_product (get_or a i []) b j k = refl in
+  let small : av * bv ≤ 10000 = mul-le av bv 100 100 va vb in
+  ( grind (kn, ltk)
+  , grind (kn, known.acc.is, small, inv.1)
+  , grind (kn, known.acc.is, unfold-dot, ga, gb, inv.2) )
+
+pub matrix_multiply-loop-j-preserved {𝓁} : matrix_multiply-loop-j-preserved-goal {𝓁}
+matrix_multiply-loop-j-preserved known =
+  let inv = known.loop-j.invariant in
+  let b = known.args.b.now in
+  let row = known.loop-j.row in
+  let acc = known.loop-k.acc in
+  let j = known.loop-j.j in
+  let ra = get_or known.args.a.now known.loop-i.i [] in
+  let new : known.borrow-push.new ≡ row ++ [ acc ] = known.push.ensures.value in
+  let jn : known.j.result ≡ j + 1 = known.j.is in
+  let done : known.loop-k.k ≡ length b =
+    grind (known.loop-k-test.is, known.len-2.ensures.value, known.loop-k.invariant.0) in
+  let full : acc ≡ dot_product ra b j (length b) =
+    known.loop-k.invariant.2 ∙ ap (λ k. dot_product ra b j k) done in
+  let len : length (row ++ [ acc ]) ≡ length row + 1 = length-append row [ acc ] in
+  ( grind (jn, known.loop-j-test.is)
+  , grind (new, len, jn, inv.1)
+  , (λ y lt.
+      let cs : (y < j) ⊎ (y ≡ j) = grind (lt, jn) in
+      ap (λ l. get_or l y 0) new ∙ elim cs [
+        inl old ↦ pushed-old row acc y 0 (grind (old, inv.1)) ∙ inv.2 y old
+      | inr here ↦
+          pushed-new row acc y 0 (grind (here, inv.1)) ∙ full ∙ ap (λ t. dot_product ra b t (length b)) (sym here) ]) )
+
+pub matrix_multiply-loop-i-preserved {𝓁} : matrix_multiply-loop-i-preserved-goal {𝓁}
+matrix_multiply-loop-i-preserved known =
+  let inv = known.loop-i.invariant in
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let c = known.loop-i.c in
+  let row = known.loop-j.row in
+  let i = known.loop-i.i in
+  let cols = known.len-cols.result in
+  let new : known.borrow-push-2.new ≡ c ++ [ row ] = known.push-2.ensures.value in
+  let ni : known.i.result ≡ i + 1 = known.i.is in
+  let width : length row ≡ cols = grind (known.loop-j-test.is, known.loop-j.invariant.0, known.loop-j.invariant.1) in
+  let len : length (c ++ [ row ]) ≡ length c + 1 = length-append c [ row ] in
+  ( grind (ni, known.loop-i-test.is, known.len.ensures.value)
+  , grind (new, len, ni, inv.1)
+  , (λ x lt.
+      let cs : (x < i) ⊎ (x ≡ i) = grind (lt, ni) in
+      let at : get_or known.borrow-push-2.new x [] ≡ get_or (c ++ [ row ]) x [] = ap (λ l. get_or l x []) new in
+      elim cs [
+        inl old ↦
+          let e = pushed-old c row x [] (grind (old, inv.1)) in
+          grind (at, e, inv.2 x old)
+      | inr here ↦
+          let e = pushed-new c row x [] (grind (here, inv.1)) in
+          grind (at, e, width) ])
+  , (λ x y lt ly.
+      let cs : (x < i) ⊎ (x ≡ i) = grind (lt, ni) in
+      let at : get_or known.borrow-push-2.new x [] ≡ get_or (c ++ [ row ]) x [] = ap (λ l. get_or l x []) new in
+      elim cs [
+        inl old ↦
+          let e = pushed-old c row x [] (grind (old, inv.1)) in
+          ap (λ l. get_or l y 0) (at ∙ e) ∙ inv.3 x y old ly
+      | inr here ↦
+          let e = pushed-new c row x [] (grind (here, inv.1)) in
+          ap (λ l. get_or l y 0) (at ∙ e) ∙ known.loop-j.invariant.2 y (grind (ly, known.loop-j-test.is, known.loop-j.invariant.0))
+          ∙ ap (λ t. dot_product (get_or a t []) b y (length b)) (sym here) ]) )

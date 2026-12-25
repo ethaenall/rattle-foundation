@@ -1,0 +1,62 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use take-length
+
+-- AlgoVeri dijkstra, preamble. G is the list of adjacency lists of (neighbor, weight).
+abbrev pub WG : Type 0
+WG = List (List (ℕ × ℤ))
+
+abbrev pub well_formed : WG → Type 0
+well_formed g =
+    ((u : ℕ) (row : List (ℕ × ℤ)) → get_elem? g u ≡ Some row → (i : ℕ) (e : ℕ × ℤ) → get_elem? row i ≡ Some e → e.0 < length g)
+  × ((u : ℕ) (row : List (ℕ × ℤ)) → get_elem? g u ≡ Some row → (i j : ℕ) (e f : ℕ × ℤ)
+        → get_elem? row i ≡ Some e → get_elem? row j ≡ Some f → i ≢ j → e.0 ≢ f.0)
+
+abbrev pub has_edge : WG → ℕ → ℕ → ℤ → Type 0
+has_edge g u v w = (row : List (ℕ × ℤ)) × (get_elem? g u ≡ Some row) × (i : ℕ) × (get_elem? row i ≡ Some (v, w))
+
+abbrev pub connected : WG → ℕ → ℕ → Type 0
+connected g u v = (w : ℤ) × has_edge g u v w
+
+abbrev pub is_path : WG → List ℕ → Type 0
+is_path g p = (p ≢ []) × ((i a b : ℕ) → get_elem? p i ≡ Some a → get_elem? p (i + 1) ≡ Some b → connected g a b)
+
+-- The Verus text takes the edge weight with `choose`. Under well_formed (no parallel edges) the weight
+-- of an edge is unique, so the first matching edge of the row gives the same number.
+abbrev pub row_weight : List (ℕ × ℤ) → ℕ → ℤ
+row_weight [] v = pos 0
+row_weight (e ∷ rest) v = cond (eqb e.0 v) e.1 (row_weight rest v)
+
+abbrev pub edge_weight : WG → ℕ → ℕ → ℤ
+edge_weight g u v = row_weight (get_or g u []) v
+
+-- Sum of the weights of the edges along the path (the Verus text adds the last edge to the prefix).
+abbrev pub path_weight : WG → List ℕ → ℤ
+path_weight g [] = pos 0
+path_weight g (u ∷ rest) = cond (leb 1 (length rest)) (edge_weight g u (get_or rest 0 0) +ℤ path_weight g rest) (pos 0)
+
+abbrev pub path_from_to : WG → List ℕ → ℕ → ℕ → Type 0
+path_from_to g p s e = is_path g p × (get_elem? p 0 ≡ Some s) × (get_elem? p (length p - 1) ≡ Some e)
+
+abbrev pub is_shortest_dist : WG → ℕ → ℕ → ℤ → Type 0
+is_shortest_dist g s e d =
+    ((p : List ℕ) × path_from_to g p s e × (path_weight g p ≡ d))
+  × ((p : List ℕ) → path_from_to g p s e → d ≤ℤ path_weight g p)
+
+abbrev pub weights_non_negative : WG → Type 0
+weights_non_negative g = (u v : ℕ) (w : ℤ) → has_edge g u v w → pos 0 ≤ℤ w
+
+abbrev pub weights_and_size_bounded : WG → Type 0
+weights_and_size_bounded g = (length g ≤ 100000)
+  × ((u v : ℕ) (w : ℤ) → has_edge g u v w → (pos 0 -ℤ pos 100000 ≤ℤ w) × (w ≤ℤ pos 100000))

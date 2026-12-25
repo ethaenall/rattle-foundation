@@ -1,0 +1,53 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.bst_zig.specs use Tree, empty, node, mem, is_bst, is_node, left
+from Rattle.bst_zig.crate.needs use zig-returns-clause-is_bst-goal
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+-- Rotating the left child up keeps a search tree.
+pub zig-bst : (v lv : ℕ) (ll lr r : Tree) → is_bst (node v (node lv ll lr) r) → is_bst (node lv ll (node v lr r))
+zig-bst v lv ll lr r b =
+  let A = b.0.0 in
+  let bl = b.0.1 in
+  let B = b.1.0 in
+  let br = b.1.1 in
+  let lvv : lv < v = A lv (inr refl) in
+  ( bl.0
+  , ( (λ x m. elim m [ inl m1 ↦ elim m1 [ inl a ↦ bl.1.0 x a | inr c ↦ omega only (B x c, lvv) ]
+                     | inr e ↦ omega only (e, lvv) ])
+    , (((λ x a. A x (inl (inr a))), bl.1.1), (B, br)) ) )
+
+pub zig-bst-t : (t res : Tree) (v lv : ℕ) (ll lr r : Tree) → t ≡ node v (node lv ll lr) r
+    → res ≡ node lv ll (node v lr r) → is_bst t → is_bst res
+zig-bst-t t res v lv ll lr r e e2 bt =
+  subst is_bst (sym e2) (zig-bst v lv ll lr r (subst is_bst e bt))
+
+pub zig-returns-clause-is_bst {𝓁} : zig-returns-clause-is_bst-goal {𝓁}
+zig-returns-clause-is_bst known =
+  elim known.match-tree.branch [
+    inl way ↦
+      let ed = way.deref_move-left.ensures.value in
+      elim way.match-left.branch [
+        inl w2 ↦
+          let ef = sym ed ∙ w2.in-Node-left.is in
+          let et = way.in-Node.is ∙ ap (λ y. node way.in-Node.field-0 y way.in-Node.field-2) ef in
+          let eres = way.value-is ∙ w2.value-2-is ∙ ap (λ y. node w2.in-Node-left.field-0 w2.in-Node-left.field-1 y) w2.new.ensures.value in
+          zig-bst-t known.args.tree _ _ _ _ _ _ et eres known.requires.is_bst
+      | inr w2 ↦ absurd (subst is_node (sym ed ∙ w2.in-Empty.is) (subst (λ y. is_node (left y)) way.in-Node.is known.requires.left_is_node)) ]
+  | inr way ↦ absurd (subst is_node way.in-Empty-tree.is known.requires.is_node) ]

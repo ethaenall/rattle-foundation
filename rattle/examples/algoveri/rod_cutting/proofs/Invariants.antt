@@ -1,0 +1,27 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.rod_cutting.crate.given use rod_cutting-given
+from Rattle.rod_cutting.crate.proofs.Defs use Table, Upto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub rod_cutting {𝓁} : rod_cutting-given {𝓁, _}
+rod_cutting = record {
+  loop-len = λ now. (1 ≤ now.len) × (now.len ≤ now.n + 1) × Table now.prices.now now.best now.len;
+  loop-len-measure = λ now. now.n + 1 - now.len;
+  loop-cut = λ now. (1 ≤ now.cut) × (now.cut ≤ now.len + 1) × (now.top ≤ now.len * 10000)
+    × Upto now.prices.now now.len now.cut now.top;
+  loop-cut-measure = λ now. now.len + 1 - now.cut;
+}

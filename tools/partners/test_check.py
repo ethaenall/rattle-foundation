@@ -3,8 +3,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests of the pure parts of check.py: python3 -B tools/partners/test_check.py"""
 import contextlib
+import hashlib
 import io
 import json
+import os
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -63,8 +66,8 @@ class Tests(unittest.TestCase):
         self.assertEqual((r["rc"], r["seconds"], r["peak"]), (0, 11.5, 2048 * 1024))
 
     def test_the_hashes_come_from_their_own_lines(self):
-        files, bazel = check.hashes("@@FILE@@ bob-1 1171536 ab12\nnoise\n@@BAZEL@@ cd34\n")
-        self.assertEqual(files, {"bob-1": (1171536, "ab12")})
+        files, bazel = check.hashes('@@FILES@@ {"a dir/bob-1": [1171536, "ab12"], "b": [2, "ef"]}\nnoise\n@@BAZEL@@ cd34\n')
+        self.assertEqual(files, {"a dir/bob-1": (1171536, "ab12"), "b": (2, "ef")})
         self.assertEqual(bazel, "cd34")
 
     def test_a_failed_run_keeps_the_log_tail(self):
@@ -89,6 +92,49 @@ class Tests(unittest.TestCase):
     def test_no_product_is_not_called_identical(self):
         line = check.result_line("bob", "c", ["//:bob"], "comp", "pkg", [run(rc=1, total=None), run(rc=1, total=None)])
         self.assertIsNone(line["identical"])
+
+    def test_one_file_keeps_its_own_hash_and_several_hash_their_list(self):
+        self.assertEqual(check.product({"a": (5, "aa")}), (5, "aa"))
+        listing = b"aa  a\nbb  b\n"
+        self.assertEqual(check.product({"b": (2, "bb"), "a": (5, "aa")}), (7, hashlib.sha256(listing).hexdigest()))
+
+    def test_a_difference_in_a_later_file_is_named(self):
+        one = {"core.o": (5, "aa"), "lib.o": (7, "bb"), "gone": (1, "cc")}
+        two = {"core.o": (5, "aa"), "lib.o": (7, "XX"), "new": (1, "cc")}
+        self.assertEqual(check.differing_files(one, two), ["gone", "lib.o", "new"])
+        runs = [dict(run(), files=f, sum=check.product(f)[1], size=check.product(f)[0]) for f in (one, two)]
+        line = check.result_line("bob", "c", ["//:bob"], "c" * 64, "pkg", runs, 3)
+        self.assertEqual((line["identical"], line["files"], line["differing_files"]), (False, 3, ["gone", "lib.o", "new"]))
+        self.assertIn("no (3 bytes differ, 3 of 3 files)", check.table([line]))
+
+    def test_a_file_under_another_name_is_not_the_same(self):
+        builds = [{"out/a": (5, "aa")}, {"out/b": (5, "aa")}]
+        runs = [dict(run(), files=f, size=check.product(f)[0], sum=check.product(f)[1]) for f in builds]
+        line = check.result_line("bob", "c", ["//:bob"], "c" * 64, "pkg", runs, 10)
+        self.assertEqual((line["identical"], line["differing_files"]), (False, ["out/a", "out/b"]))
+        self.assertIn("| no (10 bytes differ) |", check.table([line]))
+
+    def test_a_table_says_how_many_files_are_the_same(self):
+        files = {"a": (1, "aa"), "b": (1, "bb")}
+        line = check.result_line("bob", "c", ["//:bob"], "c" * 64, "pkg", [dict(run(), files=files)] * 2)
+        self.assertIn("| yes (2 files) |", check.table([line]))
+
+    def test_a_table_of_a_failed_second_build_says_no_product(self):
+        first = dict(run(), files={"a": (1, "aa"), "b": (1, "bb")})
+        line = check.result_line("bob", "c", ["//:bob"], "c" * 64, "pkg", [first, run(rc=1, total=None)])
+        with tempfile.TemporaryDirectory() as t:
+            path = Path(t) / "r.jsonl"
+            path.write_text(json.dumps(line) + "\n", encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(check.main(["--table", str(path)]), 0)
+        self.assertIn("| no product |", out.getvalue())
+
+    def test_results_of_the_first_version_are_still_read(self):
+        old = {"project": "bob", "target": "//:bob", "compiler_sha256": "c" * 64, "exit": [0, 0], "seconds": [1, 2],
+               "peak_memory_bytes": [1, 2], "size": 5, "sha256": "x", "identical": True, "differing_bytes": None}
+        self.assertIn("| yes |", check.table([old]))
+        self.assertIn("| no (4 bytes differ) |", check.table([dict(old, identical=False, differing_bytes=4)]))
 
     def test_the_table(self):
         line = check.result_line("bob", "c", ["//:bob"], "c" * 64, "pkg", [run(sec=44.5), run(sec=45.0, peak=2**30)])
@@ -177,15 +223,23 @@ elif script.startswith("cat /p"):
     print("commit `" + "b" * 40 + "`")
 elif "@@RUN@@" in script:
     print("@@RUN@@ rc=0 t0=1 t1=3 peak=100\n@@LOG@@\nok")
-elif "@@FILE@@" in script:
-    print("@@FILE@@ product 5 " + "d" * 64)
+elif "@@FILES@@" in script:
+    # FAKE_DIFFER: the second build of a target writes another second file
+    later = any(a.endswith("-2:/p:ro") for a in args)
+    if os.environ.get("FAKE_RENAME"):  # one file, with the same bytes under another name in the second build
+        print("@@FILES@@ " + json.dumps({"out/new" if later else "out/old": [5, "d" * 64]}))
+    else:
+        second = "f" if os.environ.get("FAKE_DIFFER") and later else "e"
+        print("@@FILES@@ " + json.dumps({"out/first": [5, "d" * 64], "out/second": [7, second * 64]}))
+elif "@@COUNT@@" in script:
+    print("@@COUNT@@ 2\n@@FIRST@@")
 """
 
 
 class TwoBuilds(unittest.TestCase):
     """Runs main() against a fake docker that only records its arguments: what do the two builds share?"""
 
-    def run_main(self, keep=False, layout="third_party"):
+    def run_main(self, keep=False, layout="third_party", targets=None):
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
             (t / "fake.py").write_text(FAKE, encoding="utf-8")
@@ -193,16 +247,47 @@ class TwoBuilds(unittest.TestCase):
             pkg = t / "p.tar.gz"
             pkg.write_bytes(archive("w:gz", members))
             project = dict(GOOD["projects"][0], layout=layout)
+            project["targets"] = targets or project["targets"]
             (t / "list.json").write_text(json.dumps({"projects": [project]}), encoding="utf-8")
             log = t / "log.jsonl"
-            import os
             os.environ["FAKE_LOG"] = str(log)
             py = sys.executable.replace("\\", "/")
             err = io.StringIO()
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
                 status = check.main(["--package", str(pkg), "--list", str(t / "list.json"), "--out", str(t / "o.jsonl"),
                                      "--docker", f'"{py}" "{(t / "fake.py").as_posix()}"'] + (["--keep"] if keep else []))
+            self.results = [json.loads(l) for l in (t / "o.jsonl").read_text(encoding="utf-8").splitlines()]
             return status, [json.loads(l) for l in log.read_text(encoding="utf-8").splitlines()], err.getvalue()
+
+    def test_the_outputs_of_every_label_are_asked_for(self):
+        _, calls, _ = self.run_main(targets=[["//:a", "//:b"]])
+        builds = [c for c in calls if check.BUILD in c]
+        self.assertEqual(len(builds), 2)
+        for call in builds:
+            self.assertIn("LABELS=//:a //:b", call)
+            self.assertIn("OUTPUTS=//:a + //:b", call)
+
+    def test_a_renamed_output_file_fails_the_run(self):
+        os.environ["FAKE_RENAME"] = "1"
+        try:
+            status, _, err = self.run_main()
+        finally:
+            del os.environ["FAKE_RENAME"]
+        self.assertEqual(status, 2)
+        self.assertEqual([(r["identical"], r["differing_bytes"]) for r in self.results], [(False, 12)] * 2)
+        self.assertIn("these output files differ: out/new, out/old", err)
+
+    def test_a_second_output_file_that_differs_fails_the_run(self):
+        os.environ["FAKE_DIFFER"] = "1"
+        try:
+            status, calls, err = self.run_main()
+        finally:
+            del os.environ["FAKE_DIFFER"]
+        self.assertEqual(status, 2)
+        self.assertEqual([(r["identical"], r["differing_bytes"], r["differing_files"]) for r in self.results],
+                         [(False, 2, ["out/second"])] * 2)
+        self.assertIn("these output files differ: out/second", err)
+        self.assertEqual([c[-1] for c in calls if check.CMP in c], ["out/second"] * 2)
 
     @staticmethod
     def volumes(call):
@@ -246,6 +331,80 @@ class TwoBuilds(unittest.TestCase):
         kept = err.split("kept volumes: ")[1].split()
         self.assertTrue(kept)
         self.assertFalse(set(kept) & removed)
+
+
+# A bazel that knows two labels: //:a gives one file, //:b a folder and a link to a file.
+BAZEL = r"""#!/bin/bash
+case " $* " in
+  *" info "*) echo "$EX" ;;
+  *" cquery "*) for a in "$@"; do [ "$a" = "//:a + //:b" ] && printf 'out/a\nout/tree\nout/link\n' && exit 0; done; exit 1 ;;
+esac
+"""
+
+
+@unittest.skipUnless(sys.platform == "linux", "the scripts of the containers need the tools of Linux")
+class Scripts(unittest.TestCase):
+    """Runs BUILD, HASH and CMP as they are, with a folder in place of each volume."""
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.t = Path(t.name)
+        for d in ("bin", "w/p", "o", "ex/out/tree/sub"):
+            (self.t / d).mkdir(parents=True)
+        (self.t / "bin/bazel").write_text(BAZEL, encoding="utf-8")
+        (self.t / "bin/bazel").chmod(0o755)
+        for name, data in (("out/a", b"aaaa"), ("out/tree/sub/c", b"cc"), ("out/target", b"tt")):
+            (self.t / "ex" / name).write_bytes(data)
+        os.symlink("target", self.t / "ex/out/link")
+
+    def bash(self, script, *argv):
+        env = dict(os.environ, PATH=f"{self.t}/bin:{os.environ['PATH']}", EX=f"{self.t}/ex", NAME="p", ROOT="r",
+                   MODULE_FLAG="", LABELS="//:a //:b", OUTPUTS="//:a + //:b", JOBS="1", MEM="1")
+        return subprocess.run(["bash", "-c", script, "box", *argv], env=env, capture_output=True, text=True, check=True).stdout
+
+    def build(self, to):
+        script = check.BUILD.replace("/w/", f"{self.t}/w/").replace("/o/", f"{self.t}/o/").replace("/p/", f"{self.t}/{to}/")
+        self.assertIn("@@RUN@@ rc=0", self.bash(script))
+        return check.hashes(self.bash("mkdir -p $EX/../" + to + "\n" + check.HASH.replace("cd /p ", f"cd {self.t}/{to} ")))[0]
+
+    def test_every_output_of_every_label_is_the_product(self):
+        files = self.build("p1")
+        self.assertEqual({k: v[0] for k, v in files.items()}, {"out/a": 4, "out/link": 2, "out/tree/sub/c": 2})
+
+    def test_a_file_of_several_blocks_has_its_whole_hash(self):
+        data = bytes(range(256)) * 9000 + b"end"  # more than two blocks of 1 MiB
+        (self.t / "ex/out/a").write_bytes(data)
+        self.assertEqual(self.build("p1")["out/a"], (len(data), hashlib.sha256(data).hexdigest()))
+
+    def test_one_missing_output_leaves_no_product(self):
+        os.remove(self.t / "ex/out/target")
+        self.assertEqual(self.build("p1"), {})
+
+    @unittest.skipIf(getattr(os, "geteuid", lambda: 1)() == 0, "root can remove from a read-only folder")
+    def test_a_read_only_folder_is_removed_with_a_part_of_the_output(self):
+        for d in ("ex/out/tree/sub", "ex/out/tree"):
+            (self.t / d).chmod(0o555)  # as Bazel leaves the folders that it makes
+            self.addCleanup((self.t / d).chmod, 0o755)
+        os.remove(self.t / "ex/out/target")  # the output after the folder is missing
+        self.assertEqual(self.build("p1"), {})
+        self.assertFalse((self.t / "p1/files").exists())
+
+    def test_a_part_that_cannot_be_removed_is_no_product(self):
+        (self.t / "bin/rm").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        (self.t / "bin/rm").chmod(0o755)
+        os.remove(self.t / "ex/out/target")
+        self.assertEqual(self.build("p1"), {})
+        self.assertTrue((self.t / "p1/files/out/a").exists())
+
+    def test_the_bytes_of_every_differing_file_are_counted(self):
+        self.build("p1")
+        (self.t / "ex/out/tree/sub/c").write_bytes(b"cX")
+        (self.t / "ex/out/target").write_bytes(b"XX")
+        self.build("p2")
+        script = check.CMP.replace("/p1/", f"{self.t}/p1/").replace("/p2/", f"{self.t}/p2/")
+        count, first = check.parse_cmp(self.bash(script, "out/link", "out/tree/sub/c", "only/one"))
+        self.assertEqual((count, first[0]), (3, "out/link:"))
 
 
 def archive(mode, members):

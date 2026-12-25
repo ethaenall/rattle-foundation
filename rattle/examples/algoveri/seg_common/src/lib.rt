@@ -1,0 +1,21 @@
+#![targets("x86_64-linux")]
+
+//! The benchmark's segment tree of maxima. Its `Node` has two optional children and its predicate allows
+//! both or neither, so here it is an enum with exactly those two cases.
+
+use core::marker::Model;
+
+#[derive(Drop)]
+#[total]
+pub enum Seg {
+    /// val, low, high
+    Leaf(u64, u64, u64),
+    /// val, low, high, left, right
+    Inner(u64, u64, u64, Box<Seg>, Box<Seg>),
+}
+
+impl Model for Seg {
+    ghost Value = { specs.Seg };
+    ghost Leaf = { λ val low high. specs.leaf val low high };
+    ghost Inner = { λ val low high left right. specs.inner val low high left right };
+}

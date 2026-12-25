@@ -58,7 +58,7 @@ total = refl
 
 ## Getting started
 
-To try AnTT without building it, download `antt-x86_64-linux.tar.gz`, `antt-x86_64-windows.zip` or, for Apple silicon, `antt-aarch64-macos.tar.gz` from [the preview](https://github.com/rattle-foundation/rattle/releases/tag/v0.1.0-preview.2) and run `antt check lib` in the unpacked folder; the [main README](../README.md#get-started) has the checksum step. The preview is early and nobody has audited it. The rest of this section builds AnTT from source.
+To try AnTT without building it, download `antt-x86_64-linux.tar.gz`, `antt-x86_64-windows.zip` or, for Apple silicon, `antt-aarch64-macos.tar.gz` from [the preview](https://github.com/rattle-foundation/rattle/releases/tag/v0.1.0-preview.3) and run `antt check lib` in the unpacked folder; the [main README](../README.md#get-started) has the checksum step. The preview is early and nobody has audited it. The rest of this section builds AnTT from source.
 
 You will need [rustup](https://rustup.rs/), which fetches the Rust 1.99 nightly[^4] pinned in `rust-toolchain.toml`, and a C compiler, which is used to build `mimalloc`. We have only extensively tested AnTT on x86-64 Linux and can't vouch for compilation on other targets. In this project, CI also builds it on macOS arm64 ([building on macOS](docs/building-on-macos.md)) and on Linux arm64 when a pull request changes `antt/`, and tries Windows in experimental lanes. The build takes about 15 minutes and 9 GiB of memory.
 

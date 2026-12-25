@@ -7,17 +7,22 @@
 # The script comes from the BASE of the change, never from the change; the change's files are
 # only read as data by git, never checked out and never run. It has no secrets and no write
 # permission, so it is safe for forks. It does not run the compiler.
+#
+# A required check (.github/rulesets/main.json): in the merge queue there is no description, so the job passes at
+# once and says so, and the check always reports.
 name: contracts
 
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
+  merge_group:
+    types: [checks_requested]
 
 permissions: {}
 
 concurrency:
-  group: contracts-pr-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: contracts-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   contracts:
@@ -27,21 +32,36 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Nothing to read in the merge queue
+        if: ${{ github.event_name == 'merge_group' }}
+        run: echo "A merge group has no description; the pull requests in it were judged when they were queued."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ github.event_name == 'pull_request' }}
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
           filter: blob:none
+          # What contracts.py reads of the base through git: without these, git fetches them one by one
+          sparse-checkout: |
+            /.github/
+            *.rt
+            BUILD.bazel
+            specs/
+            /rattle/logic/
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Fetch the change's commits as data
+        if: ${{ github.event_name == 'pull_request' }}
         env:
           PR: ${{ github.event.pull_request.number }}
         run: git fetch --quiet --filter=blob:none origin "+refs/pull/$PR/head:refs/pr/head"
       - name: Fetch the files that the change touches, in one go
+        if: ${{ github.event_name == 'pull_request' }}
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: git diff --numstat --no-renames "$(git merge-base "$BASE" refs/pr/head)" refs/pr/head > /dev/null
       - name: Compare the contracts with the base
+        if: ${{ github.event_name == 'pull_request' }}
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           PR_BODY: ${{ github.event.pull_request.body }}

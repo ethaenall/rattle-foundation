@@ -118,23 +118,12 @@ pub struct Job {
 enum State {
     Pending,
     InFlight,
-    Done,
     Dead,
 }
 
 struct Entry {
     job: Job,
     state: State,
-}
-
-impl Entry {
-    /// Marks the job done. Only its id is needed from here on, to keep the
-    /// entries in order, so the kind and the payload are freed.
-    fn finish(&mut self) {
-        self.state = State::Done;
-        self.job.kind = String::new();
-        self.job.payload = Vec::new();
-    }
 }
 
 /// A durable queue on one append-only file. Dropping it releases the lock;
@@ -144,6 +133,7 @@ pub struct Durable {
     /// Holds the lock on `<path>.lock` for as long as the queue lives.
     lock: File,
     file: File,
+    /// The jobs not done, in id order.
     entries: Vec<Entry>,
     next_id: u64,
     broken: bool,
@@ -210,7 +200,7 @@ impl Durable {
         if kind.len() > MAX_KIND || payload.len() > MAX_PAYLOAD {
             return Err(Error::TooBig);
         }
-        let unfinished = self.entries.iter().filter(|e| !matches!(e.state, State::Done | State::Dead)).count();
+        let unfinished = self.entries.iter().filter(|e| e.state != State::Dead).count();
         if unfinished >= MAX_PENDING {
             return Err(Error::Full);
         }
@@ -248,7 +238,7 @@ impl Durable {
         }
         let index = self.taken(id)?;
         self.append(&mark_body(2, id))?;
-        self.entries[index].finish();
+        self.entries.remove(index);
         Ok(())
     }
 
@@ -333,8 +323,7 @@ impl Durable {
     /// record and its failure records — and renames the new file over the
     /// old one, so done jobs stop taking space. If it is interrupted, the
     /// old file is still there and the leftover new file is ignored on the
-    /// next open. After a successful compaction the done jobs are
-    /// forgotten. After a flush or a rename that failed the queue is broken:
+    /// next open. After a flush or a rename that failed the queue is broken:
     /// drop it and reopen the path.
     pub fn compact(&mut self) -> Result<(), Error> {
         self.compact_into(|tmp, old| {
@@ -353,9 +342,6 @@ impl Durable {
         {
             let mut out = create(&tmp, &self.file)?;
             for entry in &self.entries {
-                if entry.state == State::Done {
-                    continue;
-                }
                 out.write_all(&record(&enqueue_body(&entry.job)))?;
                 for _ in 0..entry.job.failed {
                     out.write_all(&record(&mark_body(3, entry.job.id)))?;
@@ -376,7 +362,6 @@ impl Durable {
         match OpenOptions::new().append(true).open(&self.path) {
             Ok(file) => {
                 self.file = file;
-                self.entries.retain(|e| e.state != State::Done);
                 Ok(())
             }
             Err(e) => {
@@ -571,7 +556,7 @@ fn apply(entries: &mut Vec<Entry>, last_id: &mut u64, body: &[u8]) -> Result<(),
                 return Err(Error::Corrupt);
             }
             if body[0] == 2 {
-                entry.finish();
+                entries.remove(index);
             } else {
                 entry.job.failed += 1;
                 if entry.job.failed == entry.job.max_attempts {
@@ -663,7 +648,7 @@ fn is_torn_tail(file: &mut File, header: &[u8]) -> Result<bool, Error> {
     Ok(length_is_torn(header) && rest.len() <= MAX_BODY && !holds_a_record(&rest))
 }
 
-/// Replays the file: the entries in id order, the next id and how many bytes
+/// Replays the file: the jobs not done in id order, the next id and how many bytes
 /// the complete records take. A torn last record is left out of that count;
 /// damage before it is `Error::Corrupt`.
 fn replay(file: &mut File) -> Result<(Vec<Entry>, u64, u64), Error> {

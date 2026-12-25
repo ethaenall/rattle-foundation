@@ -1,0 +1,265 @@
+from Rattle.common.specs.Lemmas.Shared use app-last, get-lt, lab, lab-of, length-app, nat-length-app, row-lt, row-or
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub mod Lemmas
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Rattle.kruskal.crate.needs use position-returns-clause-after-goal, insert-head-preserved-goal, insert-tail-init-goal, insert-tail-preserved-goal, insert-returns-clause-inserted-goal, relabel-loop-i-preserved-goal, relabel-returns-clause-each-goal, kruskal_mst-loop-i-preserved-goal, kruskal_mst-loop-i-smaller-goal, kruskal_mst-loop-u-preserved-goal, kruskal_mst-loop-x-preserved-goal, kruskal_mst-loop-k-init-goal, kruskal_mst-in_bounds-value-3-goal, kruskal_mst-in_bounds-value-4-goal, kruskal_mst-loop-k-preserved-goal, kruskal_mst-returns-clause-mst-goal
+from Rattle.kruskal.specs use has_edge, inserted, sw
+from Rattle.kruskal.crate.proofs.Lemmas use Done, Inv, app-keep, count-push, done-entry, done-row, done-zero, ends-of, finish, get-none, ins-ord, ins-valid, inv-skip, inv-start, inv-take, merge, push-each, push-prefix, nat-lt, sw-hit, sw-miss, relabeled
+
+pub position-returns-clause-after {𝓁} : position-returns-clause-after-goal {𝓁}
+position-returns-clause-after known = λ x g.
+  let l = get-lt known.args.sorted.now known.loop-p.p x g in
+  absurd (omega (l, known.loop-p-test.is, known.len.ensures.value))
+
+pub insert-head-preserved {𝓁} : insert-head-preserved-goal {𝓁}
+insert-head-preserved known =
+  let inv = known.head.invariant in
+  let next = known.head.next in
+  let x = known.element-sorted.value in
+  let nb : known.borrow-push.new ≡ next ++ [ x ] = grind (known.push.ensures.value) in
+  rw (nb, known.t.is)
+    ( omega (known.head-test.is), inv.1, length-app next x ∙ omega (inv.2)
+    , push-prefix next known.args.sorted.now x known.head.t inv.2 known.element-sorted.is inv.3 )
+
+pub insert-tail-init {𝓁} : insert-tail-init-goal {𝓁}
+insert-tail-init known =
+  let inv = known.head.invariant in
+  let next = known.head.next in
+  let e = known.args.e in
+  let p : ℕ = known.position-p.result in
+  let t = known.head.t in
+  let tp : t ≡ p = omega (inv.0, known.head-test.is) in
+  let nb : known.borrow-push-2.new ≡ next ++ [ e ] = grind (known.push-2.ensures.value) in
+  let nl : length next ≡ p = inv.2 ∙ tp in
+  rw nb
+    ( omega (tp), omega (tp, inv.1), length-app next e ∙ omega (inv.2)
+    , ap (λ z. get_elem? (next ++ [ e ]) z) (sym nl) ∙ app-last next e
+    , (λ i l. app-keep next e i (omega (l, nl)) ∙ inv.3 i (omega (l, tp)))
+    , (λ i a b. absurd (omega (a, b, tp))) )
+
+pub insert-tail-preserved {𝓁} : insert-tail-preserved-goal {𝓁}
+insert-tail-preserved known =
+  let inv = known.tail.invariant in
+  let next = known.tail.next in
+  let s = known.args.sorted.now in
+  let t = known.tail.t in
+  let p : ℕ = known.position-p.result in
+  let x = known.element-sorted.value in
+  let nb : known.borrow-push-3.new ≡ next ++ [ x ] = grind (known.push-3.ensures.value) in
+  let tl : t < length s = omega (known.tail-test.is, known.len.ensures.value) in
+  rw (nb, known.t.is)
+    ( omega (inv.0), omega (tl), length-app next x ∙ omega (inv.2)
+    , app-keep next x p (omega (inv.0, inv.2)) ∙ inv.3
+    , (λ i l. app-keep next x i (omega (l, inv.0, inv.2)) ∙ inv.4 i l)
+    , (λ i a b.
+        let c : (i < t) ⊎ (i ≡ t) = omega b in
+        elim c [
+          inl lt ↦ app-keep next x (i + 1) (omega (lt, inv.2)) ∙ inv.5 i a lt
+        | inr q ↦
+            let at : i + 1 ≡ length next = omega (q, inv.2) in
+            ap (λ z. get_elem? (next ++ [ x ]) z) at ∙ app-last next x ∙ sym known.element-sorted.is
+              ∙ ap (λ z. get_elem? s z) (sym q) ]) )
+
+pub insert-returns-clause-inserted {𝓁} : insert-returns-clause-inserted-goal {𝓁}
+insert-returns-clause-inserted known =
+  let inv = known.tail.invariant in
+  let next = known.tail.next in
+  let s = known.args.sorted.now in
+  let p : ℕ = known.position-p.result in
+  let over : length s ≤ known.tail.t = omega (known.tail-test.is, known.len.ensures.value) in
+  let all : known.tail.t ≡ length s = omega (over, inv.1) in
+  let len : length next ≡ length s + 1 = inv.2 ∙ omega (all) in
+  let after : (i : ℕ) → p ≤ i → get_elem? next (i + 1) ≡ get_elem? s i = λ i a.
+    let c : (i < length s) ⊎ (length s ≤ i) = omega in
+    elim c [
+      inl lt ↦ inv.5 i a (omega (lt, all))
+    | inr ge ↦ get-none next (i + 1) (omega (ge, len)) ∙ sym (get-none s i ge) ] in
+  ( p, ( known.position-p.ensures.within, len, inv.3, inv.4, after
+       , known.position-p.ensures.before, known.position-p.ensures.after ) )
+
+pub relabel-loop-i-preserved {𝓁} : relabel-loop-i-preserved-goal {𝓁}
+relabel-loop-i-preserved known =
+  let inv = known.loop-i.invariant in
+  let out = known.loop-i.out in
+  let i = known.loop-i.i in
+  let c = known.element-labels.value in
+  let a = known.args.a in
+  let b = known.args.b in
+  let labels = known.args.labels.now in
+  let il : i + 1 ≤ length labels = omega (known.loop-i-test.is, known.len.ensures.value) in
+  elim known.if-c-a.branch [
+    inl way ↦
+      let nb : way.borrow-push.new ≡ out ++ [ b ] = grind (way.push.ensures.value) in
+      let sv : b ≡ sw a b c = sym (sw-hit a b c way.if-c-a.is) in
+      rw (way.out-is, known.i.is) (rw nb
+        ( il, nat-length-app out b ∙ omega (inv.1)
+        , push-each labels out a b i c b inv.1 known.element-labels.is sv inv.2 ))
+  | inr way ↦
+      let nb : way.borrow-push-else-c-a.new ≡ out ++ [ c ] = grind (way.push-else-c-a.ensures.value) in
+      let sv : c ≡ sw a b c = sym (sw-miss a b c way.if-c-a.is) in
+      rw (way.out-is, known.i.is) (rw nb
+        ( il, nat-length-app out c ∙ omega (inv.1)
+        , push-each labels out a b i c c inv.1 known.element-labels.is sv inv.2 )) ]
+
+pub relabel-returns-clause-each {𝓁} : relabel-returns-clause-each-goal {𝓁}
+relabel-returns-clause-each known = λ t x g.
+  let inv = known.loop-i.invariant in
+  let l = nat-lt known.args.labels.now t x g in
+  inv.2 t x (omega (l, known.loop-i-test.is, known.len.ensures.value)) g
+
+pub kruskal_mst-loop-i-preserved {𝓁} : kruskal_mst-loop-i-preserved-goal {𝓁}
+kruskal_mst-loop-i-preserved known =
+  let g = known.args.graph.now in
+  let inv = known.loop-i.invariant in
+  let u = known.loop-u.u in
+  let i = known.loop-i.i in
+  let s = known.loop-i.sorted in
+  let row = known.element-graph.value in
+  let v = known.element-value.value.0 in
+  let w = known.element-value.value.1 in
+  let gv : get_elem? row i ≡ Some (known.element-value.value) =
+    grind (known.element-value.is, known.deref-v.ensures.value) in
+  let he : has_edge g u v w = (row, known.element-graph.is, i, gv) in
+  let se : known.deref.result.now ≡ s = grind (known.deref.ensures.value) in
+  let ins = known.insert-sorted.ensures.inserted in
+  let ok : inserted s (u, v, w) ins.0 known.insert-sorted.result =
+    subst (λ z. inserted z (u, v, w) ins.0 known.insert-sorted.result) se ins.1 in
+  rw known.i.is
+    ( inv.0, inv.1
+    , ins-ord s (u, v, w) ins.0 known.insert-sorted.result ok inv.2
+    , ins-valid g s (u, v, w) ins.0 known.insert-sorted.result ok inv.3 he
+    , done-entry g s known.insert-sorted.result u i v w row ins.0 known.element-graph.is gv ok inv.4 )
+
+pub kruskal_mst-loop-i-smaller {𝓁} : kruskal_mst-loop-i-smaller-goal {𝓁}
+kruskal_mst-loop-i-smaller known =
+  let g = known.args.graph.now in
+  let r : get_or g known.loop-u.u [] ≡ known.element-graph.value =
+    row-or g known.loop-u.u known.element-graph.value known.element-graph.is in
+  let l : known.loop-i.i < length (get_or g known.loop-u.u []) =
+    grind (known.loop-i-test.is, known.len.ensures.value, r) in
+  omega (l, known.i.is)
+
+pub kruskal_mst-loop-u-preserved {𝓁} : kruskal_mst-loop-u-preserved-goal {𝓁}
+kruskal_mst-loop-u-preserved known =
+  let g = known.args.graph.now in
+  let inv = known.loop-i.invariant in
+  let row = known.element-graph.value in
+  let li : length row ≤ known.loop-i.i = grind (known.loop-i-test.is, known.len.ensures.value) in
+  rw known.u.is
+    ( omega (inv.0), inv.1, inv.2, inv.3
+    , done-row g known.loop-i.sorted known.loop-u.u known.loop-i.i row known.element-graph.is li (row-lt row) inv.4 )
+
+pub kruskal_mst-loop-x-preserved {𝓁} : kruskal_mst-loop-x-preserved-goal {𝓁}
+kruskal_mst-loop-x-preserved known =
+  let inv = known.loop-x.invariant in
+  let comp = known.loop-x.comp in
+  let x = known.loop-x.x in
+  let nb : known.borrow-push.new ≡ comp ++ [ x ] = grind (known.push.ensures.value) in
+  rw (nb, known.x.is)
+    ( omega (known.loop-x-test.is), inv.1, nat-length-app comp x ∙ omega (inv.2), count-push comp x inv.2 inv.3 )
+
+pub kruskal_mst-loop-k-init {𝓁} : kruskal_mst-loop-k-init-goal {𝓁}
+kruskal_mst-loop-k-init known =
+  let g = known.args.graph.now in
+  let s = known.loop-u.sorted in
+  let iu = known.loop-u.invariant in
+  let ix = known.loop-x.invariant in
+  let comp = known.loop-x.comp in
+  let n : ℕ = known.len-n.result in
+  let un : known.loop-u.u ≡ length g = omega (iu.0, iu.1, known.loop-u-test.is) in
+  let d : Done g s (length g) 0 = subst (λ z. Done g s z 0) un iu.4 in
+  let xn : known.loop-x.x ≡ n = omega (ix.0, known.loop-x-test.is) in
+  let cl : length comp ≡ length g = ix.2 ∙ xn ∙ ix.1 in
+  let own : (y : ℕ) → y < length g → get_elem? comp y ≡ Some y = λ y l. ix.3 y (omega (l, xn, ix.1)) in
+  let e0 : known.new-edges.result ≡ [] = grind (known.new-edges.ensures.value) in
+  rw e0 (omega, ix.1, iu.2, iu.3, d, inv-start g s comp cl own)
+
+pub kruskal_mst-in_bounds-value-3 {𝓁} : kruskal_mst-in_bounds-value-3-goal {𝓁}
+kruskal_mst-in_bounds-value-3 known =
+  let g = known.args.graph.now in
+  let s = known.loop-u.sorted in
+  let inv = known.loop-k.invariant in
+  let f = known.element-value.value in
+  let gk : get_elem? s known.loop-k.k ≡ Some f = grind (known.element-value.is, known.deref-e.ensures.value) in
+  let ends = ends-of g s known.requires.wf inv.3 known.loop-k.k f gk in
+  let c : known.deref-a.result.now ≡ known.loop-k.comp = grind (known.deref-a.ensures.value) in
+  let cl : length known.deref-a.result.now ≡ length g = ap length c ∙ ((inv.5).0).0 in
+  omega (ends.0, cl)
+
+pub kruskal_mst-in_bounds-value-4 {𝓁} : kruskal_mst-in_bounds-value-4-goal {𝓁}
+kruskal_mst-in_bounds-value-4 known =
+  let g = known.args.graph.now in
+  let s = known.loop-u.sorted in
+  let inv = known.loop-k.invariant in
+  let f = known.element-value.value in
+  let gk : get_elem? s known.loop-k.k ≡ Some f = grind (known.element-value.is, known.deref-e.ensures.value) in
+  let ends = ends-of g s known.requires.wf inv.3 known.loop-k.k f gk in
+  let c : known.deref-b.result.now ≡ known.loop-k.comp = grind (known.deref-b.ensures.value) in
+  let cl : length known.deref-b.result.now ≡ length g = ap length c ∙ ((inv.5).0).0 in
+  omega (ends.1, cl)
+
+pub kruskal_mst-loop-k-preserved {𝓁} : kruskal_mst-loop-k-preserved-goal {𝓁}
+kruskal_mst-loop-k-preserved known =
+  let g = known.args.graph.now in
+  let s = known.loop-u.sorted in
+  let inv = known.loop-k.invariant in
+  let comp = known.loop-k.comp in
+  let es = known.loop-k.edges in
+  let k = known.loop-k.k in
+  let f = known.element-value.value in
+  let gk : get_elem? s k ≡ Some f = grind (known.element-value.is, known.deref-e.ensures.value) in
+  let kl : k + 1 ≤ length s = omega (get-lt s k f gk) in
+  let ca : known.deref-a.result.now ≡ comp = grind (known.deref-a.ensures.value) in
+  let cb : known.deref-b.result.now ≡ comp = grind (known.deref-b.ensures.value) in
+  let ga : get_elem? comp f.0 ≡ Some known.element-value-2.value =
+    sym (ap (λ z. get_elem? z f.0) ca) ∙ known.element-value-2.is in
+  let gb : get_elem? comp f.1 ≡ Some known.element-value-3.value =
+    sym (ap (λ z. get_elem? z f.1) cb) ∙ known.element-value-3.is in
+  let la : lab comp f.0 ≡ known.element-value-2.value = lab-of comp f.0 known.element-value-2.value ga in
+  let lb : lab comp f.1 ≡ known.element-value-3.value = lab-of comp f.1 known.element-value-3.value gb in
+  elim known.if-a-b.branch [
+    inl way ↦
+      let ne : (lab comp f.0 ≡ lab comp f.1) → ⊥ = λ q. way.if-a-b.is (sym la ∙ q ∙ lb) in
+      let nb : way.borrow-push-then-a-b.new ≡ es ++ [ f ] = grind (way.push-then-a-b.ensures.value) in
+      let cc_ : way.deref-then-a-b.result.now ≡ comp = grind (way.deref-then-a-b.ensures.value) in
+      let out = way.relabel-comp.result in
+      let len : length out ≡ length comp = way.relabel-comp.ensures.sized ∙ ap length cc_ in
+      let each : (t x : ℕ) → get_elem? comp t ≡ Some x → get_elem? out t ≡ Some (sw known.element-value-2.value known.element-value-3.value x) =
+        λ t x gt. way.relabel-comp.ensures.each t x (ap (λ z. get_elem? z t) cc_ ∙ gt) in
+      let m : out ≡ merge (lab comp f.0) (lab comp f.1) comp =
+        relabeled comp out known.element-value-2.value known.element-value-3.value len each
+          ∙ ap (λ z. merge z known.element-value-3.value comp) (sym la)
+          ∙ ap (λ z. merge (lab comp f.0) z comp) (sym lb) in
+      let step = inv-take g s es comp k f known.requires.wf known.requires.bounded inv.3 inv.2 gk ne inv.5 in
+      rw (way.comp-is, way.edges-is, known.k.is) (rw (nb, m) (kl, inv.1, inv.2, inv.3, inv.4, step))
+  | inr way ↦
+      let same : lab comp f.0 ≡ lab comp f.1 = la ∙ way.if-a-b.is ∙ sym lb in
+      let step = inv-skip g s es comp k f known.requires.bounded gk same inv.5 in
+      rw (way.comp-is, way.edges-is, known.k.is) (kl, inv.1, inv.2, inv.3, inv.4, step) ]
+
+pub kruskal_mst-returns-clause-mst {𝓁} : kruskal_mst-returns-clause-mst-goal {𝓁}
+kruskal_mst-returns-clause-mst known =
+  let g = known.args.graph.now in
+  let s = known.loop-u.sorted in
+  let inv = known.loop-k.invariant in
+  let over : length s ≤ known.loop-k.k = grind (known.loop-k-test.is, known.len-2.ensures.value) in
+  finish g s known.loop-k.edges known.loop-k.comp known.loop-k.k known.requires.nonempty known.requires.wf
+    known.requires.bounded known.requires.connected inv.3 inv.4 over inv.5

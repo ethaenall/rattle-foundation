@@ -1,0 +1,34 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.ring_common.specs.Lemmas.Ring use view-snoc, view-same, view-mod, apart, above, below
+from native.List use length-set, drop
+from Rattle.ring_common.specs use view
+from Rattle.ringbuffer_dequeue.crate.needs use impl-RingBuffer-T-dequeue-returns-clause-view_after-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub impl-RingBuffer-T-dequeue-returns-clause-view_after {𝓁} : impl-RingBuffer-T-dequeue-returns-clause-view_after-goal {𝓁}
+impl-RingBuffer-T-dequeue-returns-clause-view_after generics known =
+  let d = known.args.self.old.data in
+  let h = known.args.self.old.head in
+  let n = known.args.self.old.len in
+  let c = known.args.self.old.capacity in
+  let m = n - 1 in
+  let nm : n ≡ suc m = grind (known.requires.nonempty) in
+  let old : drop 1 (view d h n) ≡ view d (h + 1) m = ap (λ k. drop 1 (view d h k)) nm in
+  ap (λ s. view s.data s.head s.len) known.end-self ∙ view-mod d (h + 1) m c known.requires.sized ∙ sym old

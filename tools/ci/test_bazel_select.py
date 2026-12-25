@@ -434,6 +434,9 @@ class Shards(unittest.TestCase):
         self.assertEqual(left, [])
         for s in out:
             self.assertLessEqual(len([l for l in slowest if "//" + l in s["labels"]]), 1)
+        for s in out:
+            if len(s["labels"]) > 1:
+                self.assertLessEqual(s["seconds"], 2700 * 4 / 3, s["labels"][:3])
         # (one target alone may be longer than a shard: then the shard is that target)
         self.assertLessEqual(max(s["seconds"] for s in out), max(2700 * 4 / 3, max(t["targets"].values())))
 

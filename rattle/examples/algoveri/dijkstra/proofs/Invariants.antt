@@ -1,0 +1,39 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.dijkstra.crate.given use dijkstra_shortest_paths-given
+from Rattle.dijkstra.specs use WG
+from Rattle.dijkstra.crate.proofs.Model use AllIs, St, Mid, High, Front, ct
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub dijkstra_shortest_paths {𝓁} : dijkstra_shortest_paths-given {𝓁, _}
+dijkstra_shortest_paths = record {
+  loop-k = λ now. (now.k ≤ now.n) × (now.n ≡ length now.adj.now) × (length now.dist ≡ now.k) × (length now.done ≡ now.k)
+    × AllIs None now.dist × AllIs false now.done;
+  loop-k-measure = λ now. now.n - now.k;
+  loop-running = λ now. (now.n ≡ length now.adj.now) × St now.adj.now now.args.start now.n now.dist now.done
+    × (now.running ≡ false → Front now.dist now.done);
+  loop-running-measure = λ now. (length now.done - ct now.done) + cond now.running 1 0;
+  loop-j = λ now. (now.j ≤ now.n) × (now.n ≡ length now.adj.now) × St now.adj.now now.args.start now.n now.dist now.done
+    × (now.running ≡ true)
+    × (now.found ≡ false → (b : ℕ) (y : ℤ) → b < now.j → get_elem? now.done b ≡ Some false → get_elem? now.dist b ≡ Some (Some y) → ⊥)
+    × (now.found ≡ true → (now.u < now.n) × (get_elem? now.done now.u ≡ Some false) × (get_elem? now.dist now.u ≡ Some (Some now.du))
+        × ((b : ℕ) (y : ℤ) → b < now.j → get_elem? now.done b ≡ Some false → get_elem? now.dist b ≡ Some (Some y) → now.du ≤ℤ y));
+  loop-j-measure = λ now. now.n - now.j;
+  loop-i = λ now. (now.n ≡ length now.adj.now) × (now.u < now.n) × (now.running ≡ true)
+    × ((row : List (ℕ × ℤ)) × (get_elem? now.adj.now now.u ≡ Some row) × (now.i ≤ length row))
+    × Mid now.adj.now now.args.start now.n now.u now.du now.i now.dist now.done;
+  loop-i-measure = λ now. length (get_or now.adj now.u []) - now.i;
+}

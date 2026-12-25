@@ -1,0 +1,22 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌
+from native.Bool use eqb
+from std.Bool use Bool, cond, not, ◌&&◌, ◌||◌
+
+-- Every fourth year is a leap year, but not every hundredth, and yet every 400th.
+abbrev pub is_leap : (year : ℕ) → Bool
+is_leap year = eqb (year % 4) 0 && (not (eqb (year % 100) 0) || eqb (year % 400) 0)
+
+-- How many days a month has, for the months 1 to 12.
+abbrev pub days_in : (year month : ℕ) → ℕ
+days_in year month =
+    cond (eqb month 2) (cond (is_leap year) 29 28) (
+      cond (eqb month 4 || eqb month 6 || eqb month 9 || eqb month 11) 30 31)
+
+-- The days of the months from 1 up to, but not including, this one.
+abbrev pub days_before : (year month : ℕ) → ℕ
+days_before _ zero = 0
+days_before _ (suc zero) = 0
+days_before year (suc (suc earlier)) = days_before year (suc earlier) + days_in year (suc earlier)

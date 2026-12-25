@@ -1,0 +1,261 @@
+from Rattle.common.specs.Lemmas.Shared use get-row, lab, lab-of, lt-le, row-or
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.prim.crate.needs use prim_mst-loop-x-preserved-goal, prim_mst-loop-edges-init-goal, prim_mst-in_bounds-value-4-goal, prim_mst-loop-i-preserved-goal, prim_mst-loop-i-smaller-goal, prim_mst-loop-u-preserved-goal, prim_mst-in_bounds-value-5-goal, prim_mst-in_bounds-value-6-goal, prim_mst-in_bounds-value-7-goal, prim_mst-loop-edges-preserved-goal, prim_mst-returns-clause-mst-goal
+from Rattle.prim.specs use has_edge, is_mst
+from Rattle.prim.crate.invariants use prim_mst
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append, length-set
+from Rattle.prim.crate.proofs.Model use deceq, Zeros, zeros-step, deceq-ne, Grown, Scan, scan-row, scan-same, scan-take, grow, grown-start, finish, lightest, true-false
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub mod Model
+
+pub prim_mst-loop-x-preserved {𝓁} : prim_mst-loop-x-preserved-goal {𝓁}
+prim_mst-loop-x-preserved known =
+  let inv = known.loop-x.invariant in
+  let xs = known.loop-x.inside in
+  let e : known.borrow-push.new ≡ xs ++ [ 0 ] = grind (known.push.ensures.value) in
+  ( omega only (known.loop-x-test.is, known.x.is), inv.1
+  , subst (λ l. Zeros l known.x.result) (sym e) (subst (λ m. Zeros (xs ++ [ 0 ]) m) (sym known.x.is) (zeros-step xs known.loop-x.x inv.2)) )
+
+pub prim_mst-loop-edges-init {𝓁} : prim_mst-loop-edges-init-goal {𝓁}
+prim_mst-loop-edges-init known =
+  let inv = known.loop-x.invariant in
+  let g = known.args.graph.now in
+  let Z = known.loop-x.inside in
+  let n : known.loop-x.x ≡ length g = omega only (inv.0, inv.1, known.loop-x-test.is) in
+  let z : Zeros Z (length g) = subst (Zeros Z) n inv.2 in
+  let new = known.borrow-deref_mut.new in
+  let e : new ≡ set Z 0 1 = grind (known.end-value, known.deref_mut.ensures.before, known.deref_mut.ensures.after) in
+  let ne = known.new-edges.result in
+  let start = grown-start g Z known.requires.nonempty z in
+  let ee : ne ≡ [] = known.new-edges.ensures.value in
+  (inv.1, subst (λ l. Grown g new l) (sym ee) (subst (λ v. Grown g v []) (sym e) start))
+
+pub prim_mst-in_bounds-value-4 {𝓁} : prim_mst-in_bounds-value-4-goal {𝓁}
+prim_mst-in_bounds-value-4 known =
+  let g = known.args.graph.now in
+  let V = known.loop-edges.inside in
+  let inv = known.loop-edges.invariant in
+  let gr = inv.1 in
+  let u = known.loop-u.u in
+  let i = known.loop-i.i in
+  let row = known.element-graph.value in
+  let v = known.element-value-2.value.0 in
+  let w = known.element-value-2.value.1 in
+  let gu : get_elem? g u ≡ Some row = known.element-graph.is in
+  let gi : get_elem? row i ≡ Some (v, w) =
+    subst (λ l. get_elem? l i ≡ Some known.element-value-2.value) known.deref-v.ensures.value known.element-value-2.is in
+  let he : has_edge g u v w = (row, gu, i, gi) in
+  let vn : v < length g = known.requires.wf.0 u v w he in
+  grind (vn, gr.0, known.deref-2.ensures.value)
+
+pub prim_mst-loop-i-preserved {𝓁} : prim_mst-loop-i-preserved-goal {𝓁}
+prim_mst-loop-i-preserved known =
+  let g = known.args.graph.now in
+  let V = known.loop-edges.inside in
+  let inv = known.loop-edges.invariant in
+  let gr = inv.1 in
+  let u = known.loop-u.u in
+  let i = known.loop-i.i in
+  let row = known.element-graph.value in
+  let v = known.element-value-2.value.0 in
+  let w = known.element-value-2.value.1 in
+  let gu : get_elem? g u ≡ Some row = known.element-graph.is in
+  let gi : get_elem? row i ≡ Some (v, w) =
+    subst (λ l. get_elem? l i ≡ Some known.element-value-2.value) known.deref-v.ensures.value known.element-value-2.is in
+  let he : has_edge g u v w = (row, gu, i, gi) in
+  let vn : v < length g = known.requires.wf.0 u v w he in
+  let x = known.element-value-3.value in
+  let y = known.element-value-4.value in
+  let lu : lab V u ≡ x = lab-of V u x (subst (λ l. get_elem? l u ≡ Some x) known.deref.ensures.value known.element-value-3.is) in
+  let lv : lab V v ≡ y = lab-of V v y (subst (λ l. get_elem? l v ≡ Some y) known.deref-2.ensures.value known.element-value-4.is) in
+  let inv2 = known.loop-i.invariant in
+  let s = inv2.1 in
+  let F = known.loop-i.found in
+  let BU = known.loop-i.bu in
+  let BV = known.loop-i.bv in
+  let BW = known.loop-i.bw in
+  let j = known.i.result in
+  let res = known.if-deref-deref in
+  let step : Scan g V res.found res.bu res.bv res.bw u (i + 1) = elim res.branch [
+      inl way ↦
+        let cross : lab V u ≢ lab V v = λ q. way.if-deref-deref.is (sym lu ∙ q ∙ lv) in
+        let mid = way.after-if-not-found in
+        elim mid.branch [
+          inl t ↦
+            let better : F ≡ true → w ≤ℤ BW = λ q. elim t.after-if-not-found-then-deref-deref.branch [
+                inl a ↦ absurd (true-false (sym q ∙ a.if-not-found.is))
+              | inr b ↦ lt-le w BW b.if-w-bw.is ] in
+            let out = scan-take g V F BU BV BW u i v w row gu gi cross better s in
+            let f1 : res.found ≡ true = way.found-is ∙ t.found-is in
+            let f2 : res.bu ≡ u = way.bu-is ∙ t.bu-is in
+            let f3 : res.bv ≡ v = way.bv-is ∙ t.bv-is in
+            let f4 : res.bw ≡ w = way.bw-is ∙ t.bw-is in
+            subst (λ z. Scan g V res.found res.bu res.bv z u (i + 1)) (sym f4)
+              (subst (λ z. Scan g V res.found res.bu z w u (i + 1)) (sym f3)
+                (subst (λ z. Scan g V res.found z v w u (i + 1)) (sym f2)
+                  (subst (λ z. Scan g V z u v w u (i + 1)) (sym f1) out)))
+        | inr t ↦
+            let ok : lab V u ≢ lab V v → (F ≡ true) × (BW ≤ℤ w) = λ _. (t.if-not-found.is, t.if-w-bw.is) in
+            let out = scan-same g V F BU BV BW u i v w row gu gi ok s in
+            let f1 : res.found ≡ F = way.found-is ∙ t.found-is in
+            let f2 : res.bu ≡ BU = way.bu-is ∙ t.bu-is in
+            let f3 : res.bv ≡ BV = way.bv-is ∙ t.bv-is in
+            let f4 : res.bw ≡ BW = way.bw-is ∙ t.bw-is in
+            subst (λ z. Scan g V res.found res.bu res.bv z u (i + 1)) (sym f4)
+              (subst (λ z. Scan g V res.found res.bu z BW u (i + 1)) (sym f3)
+                (subst (λ z. Scan g V res.found z BV BW u (i + 1)) (sym f2)
+                  (subst (λ z. Scan g V z BU BV BW u (i + 1)) (sym f1) out))) ]
+    | inr way ↦
+        let ok : lab V u ≢ lab V v → (F ≡ true) × (BW ≤ℤ w) = λ ne. absurd (ne (lu ∙ way.if-deref-deref.is ∙ sym lv)) in
+        let out = scan-same g V F BU BV BW u i v w row gu gi ok s in
+        subst (λ z. Scan g V res.found res.bu res.bv z u (i + 1)) (sym way.bw-is)
+          (subst (λ z. Scan g V res.found res.bu z BW u (i + 1)) (sym way.bv-is)
+            (subst (λ z. Scan g V res.found z BV BW u (i + 1)) (sym way.bu-is)
+              (subst (λ z. Scan g V z BU BV BW u (i + 1)) (sym way.found-is) out))) ] in
+  (inv2.0, subst (λ z. Scan g V res.found res.bu res.bv res.bw u z) (sym known.i.is) step)
+
+pub prim_mst-loop-i-smaller {𝓁} : prim_mst-loop-i-smaller-goal {𝓁}
+prim_mst-loop-i-smaller known =
+  let g = known.args.graph.now in
+  let e : get_or g known.loop-u.u [] ≡ known.element-graph.value = row-or g known.loop-u.u known.element-graph.value known.element-graph.is in
+  grind (e, known.len-2.ensures.value, known.loop-i-test.is, known.i.is)
+
+pub prim_mst-loop-u-preserved {𝓁} : prim_mst-loop-u-preserved-goal {𝓁}
+prim_mst-loop-u-preserved known =
+  let g = known.args.graph.now in
+  let V = known.loop-edges.inside in
+  let u = known.loop-u.u in
+  let row = known.element-graph.value in
+  let inv2 = known.loop-i.invariant in
+  let done : length row ≤ known.loop-i.i = grind (known.len-2.ensures.value, known.loop-i-test.is) in
+  let out = scan-row g V known.loop-i.found known.loop-i.bu known.loop-i.bv known.loop-i.bw u known.loop-i.i row known.element-graph.is done inv2.1 in
+  ( omega only (known.loop-u-test.is, known.u.is)
+  , subst (λ z. Scan g V known.loop-i.found known.loop-i.bu known.loop-i.bv known.loop-i.bw z 0) (sym known.u.is) out )
+
+pub prim_mst-in_bounds-value-5 {𝓁} : prim_mst-in_bounds-value-5-goal {𝓁}
+prim_mst-in_bounds-value-5 known =
+  let g = known.args.graph.now in
+  let V = known.loop-edges.inside in
+  let es = known.loop-edges.edges in
+  let inv = known.loop-edges.invariant in
+  let gr = inv.1 in
+  let bu = known.loop-u.bu in
+  let bv = known.loop-u.bv in
+  let bw = known.loop-u.bw in
+  let small : length es + 1 < length g = grind (known.loop-edges-test.is, known.len.ensures.value, known.len-n.ensures.value) in
+  let done : length g ≤ known.loop-u.u = grind (known.loop-u-test.is, known.len-n.ensures.value) in
+  let best = lightest g V es known.loop-u.found bu bv bw known.loop-u.u known.requires.wf known.requires.connected
+      known.requires.nonempty gr small known.loop-u.invariant.1 done in
+  let un : bu < length g = get-row g bu best.0.0 best.0.1 in
+  let vn : bv < length g = known.requires.wf.0 bu bv bw best.0 in
+  grind (un, gr.0, known.deref-3.ensures.value)
+
+pub prim_mst-in_bounds-value-6 {𝓁} : prim_mst-in_bounds-value-6-goal {𝓁}
+prim_mst-in_bounds-value-6 known =
+  let g = known.args.graph.now in
+  let V = known.loop-edges.inside in
+  let es = known.loop-edges.edges in
+  let inv = known.loop-edges.invariant in
+  let gr = inv.1 in
+  let bu = known.loop-u.bu in
+  let bv = known.loop-u.bv in
+  let bw = known.loop-u.bw in
+  let small : length es + 1 < length g = grind (known.loop-edges-test.is, known.len.ensures.value, known.len-n.ensures.value) in
+  let done : length g ≤ known.loop-u.u = grind (known.loop-u-test.is, known.len-n.ensures.value) in
+  let best = lightest g V es known.loop-u.found bu bv bw known.loop-u.u known.requires.wf known.requires.connected
+      known.requires.nonempty gr small known.loop-u.invariant.1 done in
+  let un : bu < length g = get-row g bu best.0.0 best.0.1 in
+  let vn : bv < length g = known.requires.wf.0 bu bv bw best.0 in
+  grind (vn, gr.0, known.deref_mut-then-deref-eq1.ensures.before)
+
+pub prim_mst-in_bounds-value-7 {𝓁} : prim_mst-in_bounds-value-7-goal {𝓁}
+prim_mst-in_bounds-value-7 known =
+  let g = known.args.graph.now in
+  let V = known.loop-edges.inside in
+  let es = known.loop-edges.edges in
+  let inv = known.loop-edges.invariant in
+  let gr = inv.1 in
+  let bu = known.loop-u.bu in
+  let bv = known.loop-u.bv in
+  let bw = known.loop-u.bw in
+  let small : length es + 1 < length g = grind (known.loop-edges-test.is, known.len.ensures.value, known.len-n.ensures.value) in
+  let done : length g ≤ known.loop-u.u = grind (known.loop-u-test.is, known.len-n.ensures.value) in
+  let best = lightest g V es known.loop-u.found bu bv bw known.loop-u.u known.requires.wf known.requires.connected
+      known.requires.nonempty gr small known.loop-u.invariant.1 done in
+  let un : bu < length g = get-row g bu best.0.0 best.0.1 in
+  let vn : bv < length g = known.requires.wf.0 bu bv bw best.0 in
+  grind (un, gr.0, known.deref_mut-else-deref-eq1.ensures.before)
+
+pub prim_mst-loop-edges-preserved {𝓁} : prim_mst-loop-edges-preserved-goal {𝓁}
+prim_mst-loop-edges-preserved known =
+  let g = known.args.graph.now in
+  let V = known.loop-edges.inside in
+  let es = known.loop-edges.edges in
+  let inv = known.loop-edges.invariant in
+  let gr = inv.1 in
+  let bu = known.loop-u.bu in
+  let bv = known.loop-u.bv in
+  let bw = known.loop-u.bw in
+  let small : length es + 1 < length g = grind (known.loop-edges-test.is, known.len.ensures.value, known.len-n.ensures.value) in
+  let done : length g ≤ known.loop-u.u = grind (known.loop-u-test.is, known.len-n.ensures.value) in
+  let best = lightest g V es known.loop-u.found bu bv bw known.loop-u.u known.requires.wf known.requires.connected
+      known.requires.nonempty gr small known.loop-u.invariant.1 done in
+  let un : bu < length g = get-row g bu best.0.0 best.0.1 in
+  let vn : bv < length g = known.requires.wf.0 bu bv bw best.0 in
+  let x = known.element-value-2.value in
+  let lu : lab V bu ≡ x = lab-of V bu x (subst (λ l. get_elem? l bu ≡ Some x) known.deref-3.ensures.value known.element-value-2.is) in
+  let new = known.borrow-push-2.new in
+  let e : (ℕ × ℕ × ℤ) = (bu, bv, bw) in
+  let pe : new ≡ es ++ [ e ] = grind (known.push-2.ensures.value) in
+  let res = known.if-deref-eq1.inside in
+  let out : Grown g res (es ++ [ e ]) = elim known.if-deref-eq1.branch [
+      inl way ↦
+        let one : lab V bu ≡ 1 = lu ∙ way.if-deref-eq1.is in
+        let zero : lab V bv ≡ 0 = elim (deceq (lab V bv) 0) [
+            inl q ↦ q
+          | inr ne ↦
+              let o : lab V bv ≡ 1 = omega only (gr.1 bv, deceq-ne (lab V bv) 0 ne) in
+              absurd (best.1 (one ∙ sym o)) ] in
+        let q : res ≡ set V bv 1 = way.inside-is ∙ grind (way.end-value-2, way.deref_mut-then-deref-eq1.ensures.before, way.deref_mut-then-deref-eq1.ensures.after) in
+        subst (λ l. Grown g l (es ++ [ e ])) (sym q)
+          (grow g V es bu bv bw bu bv known.requires.wf known.requires.bounded best.0 (inl (refl, refl)) one zero best.2 gr)
+    | inr way ↦
+        let zero : lab V bu ≡ 0 = elim (deceq (lab V bu) 0) [
+            inl q ↦ q
+          | inr ne ↦
+              let o : lab V bu ≡ 1 = omega only (gr.1 bu, deceq-ne (lab V bu) 0 ne) in
+              absurd (way.if-deref-eq1.is (sym lu ∙ o)) ] in
+        let one : lab V bv ≡ 1 = elim (deceq (lab V bv) 1) [
+            inl q ↦ q
+          | inr ne ↦
+              let o : lab V bv ≡ 0 = omega only (gr.1 bv, deceq-ne (lab V bv) 1 ne) in
+              absurd (best.1 (zero ∙ sym o)) ] in
+        let q : res ≡ set V bu 1 = way.inside-is ∙ grind (way.end-value-2, way.deref_mut-else-deref-eq1.ensures.before, way.deref_mut-else-deref-eq1.ensures.after) in
+        subst (λ l. Grown g l (es ++ [ e ])) (sym q)
+          (grow g V es bu bv bw bv bu known.requires.wf known.requires.bounded best.0 (inr (refl, refl)) one zero best.2 gr) ] in
+  (inv.0, subst (λ l. Grown g res l) (sym pe) out)
+
+pub prim_mst-returns-clause-mst {𝓁} : prim_mst-returns-clause-mst-goal {𝓁}
+prim_mst-returns-clause-mst known =
+  let inv = known.loop-edges.invariant in
+  let full : length known.args.graph.now ≤ length known.loop-edges.edges + 1 =
+    grind (known.loop-edges-test.is, known.len.ensures.value, known.len-n.ensures.value, known.requires.nonempty) in
+  finish known.args.graph.now known.loop-edges.inside known.loop-edges.edges known.requires.nonempty known.requires.wf known.requires.bounded full inv.1

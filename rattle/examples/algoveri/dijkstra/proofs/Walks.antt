@@ -1,0 +1,91 @@
+from Rattle.common.specs.Lemmas.Shared use Uniq
+from Rattle.dijkstra.specs use WG, well_formed, has_edge, connected, is_path, row_weight, edge_weight, path_weight, path_from_to
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+pub row-weight-found : (row : List (ℕ × ℤ)) → Uniq row → (i v : ℕ) (w : ℤ) → get_elem? row i ≡ Some (v, w) → row_weight row v ≡ w
+row-weight-found [] uq i v w h = absurd (grind (at_bound [] i h))
+row-weight-found (e ∷ rest) uq zero v w h = grind (h)
+row-weight-found (e ∷ rest) uq (suc i) v w h =
+  let ne : e.0 ≢ v = uq 0 (suc i) e (v, w) refl h omega in
+  let uq' : Uniq rest = λ i' j' e' f' h1 h2 ne'. uq (suc i') (suc j') e' f' h1 h2 (grind (ne')) in
+  grind (row-weight-found rest uq' i v w h, ne)
+
+-- A walk from s to t as a recursive predicate on the list of nodes (path_from_to g p s t, by recursion).
+abbrev pub WkFT : WG → List ℕ → ℕ → ℕ → Type 0
+WkFT g [] s t = ⊥
+WkFT g (a ∷ []) s t = (a ≡ s) × (a ≡ t)
+WkFT g (a ∷ (b ∷ r)) s t = (a ≡ s) × connected g a b × WkFT g (b ∷ r) b t
+
+pub wkft-ne : (g : WG) (p : List ℕ) (s t : ℕ) → WkFT g p s t → p ≢ []
+wkft-ne g [] s t h = absurd h
+wkft-ne g (a ∷ r) s t h = λ e. absurd (cc (e))
+
+-- the same weight, by clean recursion
+abbrev pub pw : WG → List ℕ → ℤ
+pw g [] = pos 0
+pw g (a ∷ []) = pos 0
+pw g (a ∷ (b ∷ r)) = edge_weight g a b +ℤ pw g (b ∷ r)
+
+pub pw-eq : (g : WG) (p : List ℕ) → path_weight g p ≡ pw g p
+pw-eq g [] = refl
+pw-eq g (a ∷ []) = refl
+pw-eq g (a ∷ (b ∷ r)) = grind (pw-eq g (b ∷ r))
+
+pub pw-join : (g : WG) (A : List ℕ) (x : ℕ) (B : List ℕ) → pw g (A ++ (x ∷ B)) ≡ pw g (A ++ [ x ]) +ℤ pw g (x ∷ B)
+pw-join g [] x B = grind
+pw-join g (a ∷ []) x B = grind
+pw-join g (a ∷ (c ∷ A)) x B = grind (pw-join g (c ∷ A) x B)
+
+pub wk-ends : (g : WG) (p : List ℕ) (s t : ℕ) → WkFT g p s t → (get_elem? p 0 ≡ Some s) × (get_elem? p (length p - 1) ≡ Some t)
+wk-ends g [] s t h = absurd h
+wk-ends g (a ∷ []) s t h = (grind (h.0), grind (h.1))
+wk-ends g (a ∷ (b ∷ r)) s t h = let ih = wk-ends g (b ∷ r) b t h.2 in (grind (h.0), grind (ih.1))
+
+pub wk-idx : (g : WG) (p : List ℕ) (s t : ℕ) → WkFT g p s t → (i x y : ℕ) → get_elem? p i ≡ Some x → get_elem? p (i + 1) ≡ Some y → connected g x y
+wk-idx g [] s t h i x y h1 h2 = absurd h
+wk-idx g (a ∷ []) s t h i x y h1 h2 = absurd (grind (at_bound (a ∷ []) (i + 1) h2))
+wk-idx g (a ∷ (b ∷ r)) s t h zero x y h1 h2 = grind (h.1, h1, h2)
+wk-idx g (a ∷ (b ∷ r)) s t h (suc i) x y h1 h2 = wk-idx g (b ∷ r) b t h.2 i x y (grind (h1)) (grind (h2))
+
+pub wk-pf : (g : WG) (p : List ℕ) (s t : ℕ) → WkFT g p s t → path_from_to g p s t
+wk-pf g p s t h = ((wkft-ne g p s t h, wk-idx g p s t h), (wk-ends g p s t h).0, (wk-ends g p s t h).1)
+
+pub pf-wk : (g : WG) (p : List ℕ) (s t : ℕ) → path_from_to g p s t → WkFT g p s t
+pf-wk g [] s t pf = absurd (pf.0.0 refl)
+pf-wk g (a ∷ []) s t pf = (grind (pf.1), grind (pf.2))
+pf-wk g (a ∷ (b ∷ r)) s t pf =
+  ( grind (pf.1)
+  , pf.0.1 0 a b refl (grind)
+  , pf-wk g (b ∷ r) b t ((λ e. absurd (cc (e)), λ i x y h1 h2. pf.0.1 (suc i) x y (grind (h1)) (grind (h2))), grind, grind) )
+
+-- an edge of the graph has the weight that `edge_weight` reads (no parallel edges)
+pub edge-weight-has : (g : WG) → well_formed g → (u v : ℕ) (w : ℤ) → has_edge g u v w → edge_weight g u v ≡ w
+edge-weight-has g wf u v w he =
+  let row = he.0 in
+  let hrow = he.1 in
+  let lt : u < length g = grind (at_bound g u hrow) in
+  let go : get_or g u [] ≡ row = grind (get_elem?-eq-get_or g [] lt, hrow) in
+  rw go (row-weight-found row (wf.1 u row hrow) he.2 v w he.3)
+
+pub wk-snoc : (g : WG) (P : List ℕ) (s u v : ℕ) → WkFT g P s u → connected g u v → WkFT g (P ++ [ v ]) s v
+wk-snoc g [] s u v h c = absurd h
+wk-snoc g (a ∷ []) s u v h c = (h.0, rw h.1 c, (refl, refl))
+wk-snoc g (a ∷ (b ∷ r)) s u v h c = (h.0, h.1, wk-snoc g (b ∷ r) b u v h.2 c)
+
+pub pw-snoc : (g : WG) (P : List ℕ) (s u v : ℕ) → WkFT g P s u → pw g (P ++ [ v ]) ≡ pw g P +ℤ edge_weight g u v
+pw-snoc g [] s u v h = absurd h
+pw-snoc g (a ∷ []) s u v h = grind (h.1)
+pw-snoc g (a ∷ (b ∷ r)) s u v h = grind (pw-snoc g (b ∷ r) b u v h.2)

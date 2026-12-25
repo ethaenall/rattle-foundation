@@ -1,0 +1,421 @@
+from Rattle.common.specs.Lemmas.Shared use either, some-inj
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lemmas
+from Rattle.scc_tarjan.specs use has_edge, reachable, Reaches, Table, Grouped, Mutual, Class, contains, are_disjoint, count, is_path, path_from_to, is_valid_scc_result
+from Rattle.scc_tarjan.crate.proofs.Lemmas use table-row, marked, grow-new, grow-old, grow-split, nil-empty, groups
+from Rattle.common.specs.Lemmas.Graph use path-single, reach-trans, reach-self, reach-step, closed-path
+from Rattle.common.specs.Lemmas.Lists use count-le, count-set, fresh-false, set-keeps, set-true-split, push-keeps, push-last, push-split
+from native.List use length-set, length-replicate, length-append
+from Rattle.scc_tarjan.crate.needs use frontier-loop-w-preserved-goal, frontier-returns-clause-closed-goal, reach-loop-more-init-goal, reach-loop-more-preserved-goal, reach-loop-more-smaller-goal, reach-returns-clause-reaches-goal, find_sccs-loop-s-preserved-goal, find_sccs-loop-u-init-goal, find_sccs-loop-v-preserved-goal, find_sccs-loop-u-preserved-goal, find_sccs-returns-clause-valid-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub frontier-loop-w-preserved {𝓁} : frontier-loop-w-preserved-goal {𝓁}
+frontier-loop-w-preserved known w' x lt sw e =
+  let next : known.w.result ≡ known.loop-w.w + 1 = known.w.is in
+  let cs : (w' < known.loop-w.w) ⊎ (w' ≡ known.loop-w.w) = grind (lt, next) in
+  elim cs [
+    inl old ↦ known.loop-w.invariant w' x old sw e
+  | inr now ↦
+      let sw' : get_elem? known.args.seen.now known.loop-w.w ≡ Some true =
+        ap (λ k. get_elem? known.args.seen.now k) (sym now) ∙ sw in
+      elim known.if-seen.branch [
+        inl way ↦
+          let same : e.0 ≡ way.element-adj.value =
+            some-inj e.0 way.element-adj.value
+              (sym e.1 ∙ ap (λ k. get_elem? known.args.adj.now k) now ∙ way.element-adj.is) in
+          let at : get_elem? way.element-adj.value e.2 ≡ Some x = ap (λ l. get_elem? l e.2) (sym same) ∙ e.3 in
+          let under : e.2 < way.loop-i.i =
+            grind (at_bound way.element-adj.value e.2 at, way.loop-i-test.is, way.len-then-seen.ensures.value) in
+          way.loop-i.invariant e.2 x under at
+      | inr way ↦
+          absurd (grind (sym sw' ∙ known.element-seen.is, way.if-seen.is)) ] ]
+
+pub frontier-returns-clause-closed {𝓁} : frontier-returns-clause-closed-goal {𝓁}
+frontier-returns-clause-closed known _ w x sw e =
+  let lt : w < length known.args.seen.now = at_bound known.args.seen.now w sw in
+  known.loop-w.invariant w x (grind (lt, known.requires.same, known.loop-w-test.is, known.len.ensures.value)) sw e
+
+pub reach-loop-more-init {𝓁} : reach-loop-more-init-goal {𝓁}
+reach-loop-more-init known =
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let n = known.vec!len.result in
+  let base = known.vec!from_zero-seen.result in
+  let eb : base ≡ replicate n false =
+    grind (known.vec!from_zero-seen.ensures.elements, known.vec!from_zero-seen.ensures.len) in
+  let new : known.borrow-deref_mut.new ≡ set base s true =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let ln : length base ≡ length g = ap length eb ∙ length-replicate n false ∙ known.vec!len.ensures.value in
+  let ls : s < length base = grind (ln, known.requires.source) in
+  ( ap length new ∙ length-set base s true ∙ ln
+  , ap (λ l. get_elem? l s) new ∙ at_set_same base s true ls
+  , (λ v t.
+       elim (set-true-split base s v (ap (λ l. get_elem? l v) (sym new) ∙ t)) [
+         inl q ↦ subst (λ k. reachable g s k) (sym q) (reach-self g s)
+       | inr old ↦ absurd (fresh-false n v (ap (λ l. get_elem? l v) (sym eb) ∙ old)) ])
+  , (λ f. absurd (grind (f))) )
+
+pub reach-loop-more-preserved {𝓁} : reach-loop-more-preserved-goal {𝓁}
+reach-loop-more-preserved known =
+  let g = known.args.adj.now in
+  let s = known.args.s in
+  let inv = known.loop-more.invariant in
+  let seen = known.loop-more.seen in
+  let sd : known.deref.result.now ≡ seen = grind (known.deref.ensures.value) in
+  elim known.match-frontier.branch [
+    inl way ↦
+      let x = way.in-Some.field-0 in
+      let found = known.frontier.ensures.found x way.in-Some.is in
+      let fresh : get_elem? seen x ≡ Some false = ap (λ l. get_elem? l x) (sym sd) ∙ found.0 in
+      let w = found.1.0 in
+      let sw : get_elem? seen w ≡ Some true = ap (λ l. get_elem? l w) (sym sd) ∙ found.1.1 in
+      let path : reachable g s x = reach-step g s w x (inv.2 w sw) found.1.2 in
+      let new : known.match-frontier.seen ≡ set seen x true =
+        way.seen-is ∙ grind (way.deref_mut-in-Some.ensures.before, way.deref_mut-in-Some.ensures.after, way.end-value-2) in
+      let lx : x < length seen = at_bound seen x fresh in
+      ( ap length new ∙ length-set seen x true ∙ inv.0
+      , ap (λ l. get_elem? l s) new ∙ set-keeps seen x s inv.1
+      , (λ v t.
+           elim (set-true-split seen x v (ap (λ l. get_elem? l v) (sym new) ∙ t)) [
+             inl q ↦ subst (λ k. reachable g s k) (sym q) path
+           | inr old ↦ inv.2 v old ])
+      , (λ f. absurd (grind (sym way.more-is ∙ f, known.loop-more-test.is))) )
+  | inr way ↦
+      let same : known.match-frontier.seen ≡ seen = way.seen-is in
+      ( ap length same ∙ inv.0
+      , ap (λ l. get_elem? l s) same ∙ inv.1
+      , (λ v t. inv.2 v (ap (λ l. get_elem? l v) (sym same) ∙ t))
+      , (λ _ w x sw e.
+           let sw' : get_elem? known.deref.result.now w ≡ Some true =
+             ap (λ l. get_elem? l w) (sd ∙ sym same) ∙ sw in
+           ap (λ l. get_elem? l x) (same ∙ sym sd) ∙ known.frontier.ensures.closed way.in-None.is w x sw' e) ) ]
+
+pub reach-loop-more-smaller {𝓁} : reach-loop-more-smaller-goal {𝓁}
+reach-loop-more-smaller known =
+  let inv = known.loop-more.invariant in
+  let seen = known.loop-more.seen in
+  let sd : known.deref.result.now ≡ seen = grind (known.deref.ensures.value) in
+  let was : ◌≡◌ {A = ℕ} (cond known.loop-more.more 1 0) 1 = ap (λ b. cond b 1 0) known.loop-more-test.is in
+  let le : count seen ≤ length seen = count-le seen in
+  elim known.match-frontier.branch [
+    inl way ↦
+      let x = way.in-Some.field-0 in
+      let found = known.frontier.ensures.found x way.in-Some.is in
+      let fresh : get_elem? seen x ≡ Some false = ap (λ l. get_elem? l x) (sym sd) ∙ found.0 in
+      let new : known.match-frontier.seen ≡ set seen x true =
+        way.seen-is ∙ grind (way.deref_mut-in-Some.ensures.before, way.deref_mut-in-Some.ensures.after, way.end-value-2) in
+      let c : count known.match-frontier.seen ≡ count seen + 1 =
+        ap count new ∙ (count-set seen x (at_bound seen x fresh)).0 fresh in
+      let l : length known.match-frontier.seen ≡ length seen = ap length new ∙ length-set seen x true in
+      let le' : count known.match-frontier.seen ≤ length known.match-frontier.seen = count-le known.match-frontier.seen in
+      let now : ◌≡◌ {A = ℕ} (cond known.match-frontier.more 1 0) 1 =
+        ap (λ b. cond b 1 0) (way.more-is ∙ known.loop-more-test.is) in
+      grind (c, l, le, le', was, now)
+  | inr way ↦
+      let c : count known.match-frontier.seen ≡ count seen = ap count way.seen-is in
+      let l : length known.match-frontier.seen ≡ length seen = ap length way.seen-is in
+      let now : ◌≡◌ {A = ℕ} (cond known.match-frontier.more 1 0) 0 = ap (λ b. cond b 1 0) way.more-is in
+      grind (c, l, le, was, now) ]
+
+pub reach-returns-clause-reaches {𝓁} : reach-returns-clause-reaches-goal {𝓁}
+reach-returns-clause-reaches known =
+  let g = known.args.adj.now in
+  let inv = known.loop-more.invariant in
+  let done : known.loop-more.more ≡ false =
+    elim (either known.loop-more.more) [ inl t ↦ absurd (grind (t, known.loop-more-test.is)) | inr f ↦ f ] in
+  ( inv.0
+  , inv.2
+  , (λ v _ p. closed-path g known.loop-more.seen (inv.3 done) p.0 known.args.s v p.1 inv.1) )
+
+pub find_sccs-loop-s-preserved {𝓁} : find_sccs-loop-s-preserved-goal {𝓁}
+find_sccs-loop-s-preserved known =
+  let g = known.args.adj.now in
+  let inv = known.loop-s.invariant in
+  let table = known.loop-s.table in
+  let row = known.reach.result in
+  let grown : known.borrow-push.new ≡ table ++ [ row ] = grind (known.push.ensures.value) in
+  let next : known.s.result ≡ known.loop-s.s + 1 = known.s.is in
+  let lt : known.loop-s.s < known.loop-s.s + 1 = omega in
+  ( inv.0
+  , grind (next, inv.1, known.loop-s-test.is, known.len-n.ensures.value)
+  , ( ap length grown ∙ length-append table [ row ] ∙ grind (inv.2.0, next)
+    , (λ s ls.
+         let cs : (s < known.loop-s.s) ⊎ (s ≡ known.loop-s.s) = grind (ls, next) in
+         elim cs [
+           inl old ↦
+             let r = inv.2.1 s old in
+             (r.0, ap (λ l. get_elem? l s) grown ∙ push-keeps table row s r.0 r.1, r.2)
+         | inr new ↦
+             let at : get_elem? known.borrow-push.new s ≡ Some row =
+               ap (λ l. get_elem? l s) grown ∙ ap (λ k. get_elem? (table ++ [ row ]) k) (new ∙ sym inv.2.0)
+                 ∙ push-last table row in
+             (row, at, subst (λ k. Reaches g k row) (sym new) known.reach.ensures.reaches) ]) ) )
+
+pub find_sccs-loop-u-init {𝓁} : find_sccs-loop-u-init-goal {𝓁}
+find_sccs-loop-u-init known =
+  let n = known.len-n.result in
+  let taken = known.vec!from_zero-taken.result in
+  let et : taken ≡ replicate n false =
+    grind (known.vec!from_zero-taken.ensures.elements, known.vec!from_zero-taken.ensures.len) in
+  let none : known.new-sccs.result ≡ [] = grind (known.new-sccs.ensures.value) in
+  let empty : (i : ℕ) (c : List ℕ) → get_elem? known.new-sccs.result i ≡ Some c → ⊥ =
+    λ i c h. absurd (grind (none, at_bound known.new-sccs.result i h, ap length none)) in
+  ( omega
+  , ( ap length et ∙ length-replicate n false ∙ known.len-n.ensures.value
+    , (λ i c h. absurd (empty i c h))
+    , (λ v t. absurd (fresh-false n v (ap (λ l. get_elem? l v) (sym et) ∙ t)))
+    , (λ i c h. absurd (empty i c h))
+    , (λ i j u _ a b ha _ _ _. empty i a ha)
+    , (λ v lt. absurd (omega (lt))) ) )
+
+pub find_sccs-loop-v-preserved {𝓁} : find_sccs-loop-v-preserved-goal {𝓁}
+find_sccs-loop-v-preserved known =
+  let g = known.args.adj.now in
+  let inv = known.loop-v.invariant in
+  let u = known.loop-u.u in
+  let v = known.loop-v.v in
+  let n = known.len-n.result in
+  let table = known.loop-s.table in
+  let taken = known.loop-v.taken in
+  let comp = known.loop-v.comp in
+  let sccs = known.loop-u.sccs in
+  let nl : n ≡ length g = known.len-n.ensures.value in
+  let s-done : known.loop-s.s ≡ n = grind (known.loop-s.invariant.1, known.loop-s-test.is) in
+  let tab : Table g table n = subst (λ k. Table g table k) s-done known.loop-s.invariant.2 in
+  let next : known.v.result ≡ v + 1 = known.v.is in
+  let ul : u < n = known.loop-u-test.is in
+  let vl : v < n = known.loop-v-test.is in
+  let lu : u < length g = grind (ul, nl) in
+  let lv : v < length g = grind (vl, nl) in
+  let t1 : known.deref-then-not-deref.result.now ≡ table = grind (known.deref-then-not-deref.ensures.value) in
+  let row-u = known.element-value-2.value in
+  let ru : Reaches g u row-u =
+    table-row g table n u row-u tab ul (ap (λ l. get_elem? l u) (sym t1) ∙ known.element-value-2.is) in
+  let t2 : known.deref-then-not-deref-2.result.now ≡ row-u = grind (known.deref-then-not-deref-2.ensures.value) in
+  let at-uv : get_elem? row-u v ≡ Some known.element-value-3.value =
+    ap (λ l. get_elem? l v) (sym t2) ∙ known.element-value-3.is in
+  let State : List Bool → List ℕ → Type 0 = λ t' c'.
+      (length t' ≡ n)
+      × ((x : ℕ) → contains c' x → (x < known.v.result) × Mutual g u x)
+      × ((x : ℕ) → x < known.v.result → Mutual g u x → contains c' x)
+      × ((x : ℕ) → get_elem? t' x ≡ Some true
+           → ((i : ℕ) × (c : List ℕ) × (get_elem? sccs i ≡ Some c) × contains c x) ⊎ contains c' x)
+      × ((i : ℕ) (c : List ℕ) → get_elem? sccs i ≡ Some c → (x : ℕ) → contains c x → get_elem? t' x ≡ Some true)
+      × ((x : ℕ) → contains c' x → get_elem? t' x ≡ Some true)
+      × ((x : ℕ) → x < u → get_elem? t' x ≡ Some true) in
+  let finish : (taken' : List Bool) (comp' : List ℕ) → length taken' ≡ n
+      → ((x : ℕ) → contains comp' x → (x < v + 1) × Mutual g u x)
+      → ((x : ℕ) → x < v + 1 → Mutual g u x → contains comp' x)
+      → ((x : ℕ) → get_elem? taken' x ≡ Some true
+           → ((i : ℕ) × (c : List ℕ) × (get_elem? sccs i ≡ Some c) × contains c x) ⊎ contains comp' x)
+      → ((x : ℕ) → get_elem? taken x ≡ Some true → get_elem? taken' x ≡ Some true)
+      → ((x : ℕ) → contains comp' x → get_elem? taken' x ≡ Some true)
+      → known.after-if-deref.taken ≡ taken' → known.after-if-deref.comp ≡ comp'
+      → State known.after-if-deref.taken known.after-if-deref.comp =
+    λ taken' comp' len a b c keep d et ec.
+      subst (λ t. State t known.after-if-deref.comp) (sym et)
+        (subst (λ k. State taken' k) (sym ec)
+           ( len
+           , (λ x h. let r = a x h in (grind (r.0, next), r.1))
+           , (λ x lt m. b x (grind (lt, next)) m)
+           , c, (λ i cl at x h. keep x (inv.5 i cl at x h)), d
+           , (λ x lt. keep x (inv.10 x lt)) )) in
+  let skip : known.after-if-deref.taken ≡ taken → known.after-if-deref.comp ≡ comp → (Mutual g u v → ⊥)
+      → State known.after-if-deref.taken known.after-if-deref.comp =
+    λ et ec no.
+      finish taken comp inv.1
+        (λ x h. let r = inv.2 x h in (grind (r.0), r.1))
+        (λ x lt m.
+           let cs : (x < v) ⊎ (x ≡ v) = grind (lt) in
+           elim cs [
+             inl old ↦ inv.3 x old m
+           | inr now ↦ absurd (no (subst (λ k. Mutual g u k) now m)) ])
+        inv.4
+        (λ x t. t)
+        inv.6
+        et ec in
+  let out : State known.after-if-deref.taken known.after-if-deref.comp =
+  elim known.after-if-deref.branch [
+    inl way ↦
+      let t3 : way.deref-then-deref.result.now ≡ table = grind (way.deref-then-deref.ensures.value) in
+      let row-v = way.element-value-4.value in
+      let rv : Reaches g v row-v =
+        table-row g table n v row-v tab vl (ap (λ l. get_elem? l v) (sym t3) ∙ way.element-value-4.is) in
+      let t4 : way.deref-then-deref-2.result.now ≡ row-v = grind (way.deref-then-deref-2.ensures.value) in
+      let there : reachable g u v = ru.1 v (at-uv ∙ ap Some way.if-deref.is) in
+      let back : reachable g v u =
+        rv.1 u (ap (λ l. get_elem? l u) (sym t4) ∙ way.element-value-5.is ∙ ap Some way.if-deref-then-deref.is) in
+      let pushed : way.borrow-push-then-deref.new ≡ comp ++ [ v ] = grind (way.push-then-deref.ensures.value) in
+      let marked' : way.borrow-deref_mut.new ≡ set taken v true =
+        grind (way.deref_mut.ensures.before, way.deref_mut.ensures.after, way.end-value) in
+      let lt : v < length taken = grind (inv.1, vl) in
+      let at-v : get_elem? (set taken v true) v ≡ Some true = at_set_same taken v true lt in
+      finish (set taken v true) (comp ++ [ v ])
+        (length-set taken v true ∙ inv.1)
+        (λ x h.
+           elim (grow-split comp v x h) [
+             inl old ↦ let r = inv.2 x old in (grind (r.0), r.1)
+           | inr q ↦ (grind (q), subst (λ k. Mutual g u k) (sym q) (there, back)) ])
+        (λ x lt' m.
+           let cs : (x < v) ⊎ (x ≡ v) = grind (lt') in
+           elim cs [
+             inl old ↦ grow-old comp v x (inv.3 x old m)
+           | inr now ↦ subst (λ k. contains (comp ++ [ v ]) k) (sym now) (grow-new comp v) ])
+        (λ x t.
+           elim (set-true-split taken v x t) [
+             inl q ↦ inr (subst (λ k. contains (comp ++ [ v ]) k) (sym q) (grow-new comp v))
+           | inr old ↦
+               elim (inv.4 x old) [ inl l ↦ inl l | inr r ↦ inr (grow-old comp v x r) ] ])
+        (λ x t. set-keeps taken v x t)
+        (λ x h.
+           elim (grow-split comp v x h) [
+             inl old ↦ set-keeps taken v x (inv.6 x old)
+           | inr q ↦ ap (λ k. get_elem? (set taken v true) k) q ∙ at-v ])
+        (way.taken-is ∙ marked') (way.comp-is ∙ pushed)
+  | inr way ↦
+      elim way.not-then-deref.branch [
+        inl no-there ↦
+          skip way.taken-is way.comp-is
+            (λ m. absurd (grind (marked g u row-u v ru lv known.element-value-3.value at-uv m.0, no-there.if-deref.is)))
+      | inr no-back ↦
+          let t3 : no-back.deref-then-deref.result.now ≡ table = grind (no-back.deref-then-deref.ensures.value) in
+          let row-v = no-back.element-value-4.value in
+          let rv : Reaches g v row-v =
+            table-row g table n v row-v tab vl (ap (λ l. get_elem? l v) (sym t3) ∙ no-back.element-value-4.is) in
+          let t4 : no-back.deref-then-deref-2.result.now ≡ row-v = grind (no-back.deref-then-deref-2.ensures.value) in
+          let at-vu : get_elem? row-v u ≡ Some no-back.element-value-5.value =
+            ap (λ l. get_elem? l u) (sym t4) ∙ no-back.element-value-5.is in
+          skip way.taken-is way.comp-is
+            (λ m. absurd (grind (marked g v row-v u rv lu no-back.element-value-5.value at-vu m.1,
+                                 no-back.if-deref-then-deref.is))) ] ] in
+  (grind (next, vl), out.0, out.1, out.2, out.3, out.4, out.5, inv.7, inv.8, inv.9, out.6)
+
+pub find_sccs-loop-u-preserved {𝓁} : find_sccs-loop-u-preserved-goal {𝓁}
+find_sccs-loop-u-preserved known =
+  let g = known.args.adj.now in
+  let inv = known.loop-u.invariant in
+  let G = inv.1 in
+  let u = known.loop-u.u in
+  let n = known.len-n.result in
+  let sccs = known.loop-u.sccs in
+  let nl : n ≡ length g = known.len-n.ensures.value in
+  let next : known.u.result ≡ u + 1 = known.u.is in
+  let ul : u < n = known.loop-u-test.is in
+  let lu : u < length g = grind (ul, nl) in
+  let done : (taken' : List Bool) (sccs' : List (List ℕ)) → Grouped g sccs' taken' (u + 1)
+      → known.if-not-deref.taken ≡ taken' → known.if-not-deref.sccs ≡ sccs'
+      → Grouped g known.if-not-deref.sccs known.if-not-deref.taken (u + 1) =
+    λ taken' sccs' H et es.
+      subst (λ s. Grouped g s known.if-not-deref.taken (u + 1)) (sym es)
+        (subst (λ t. Grouped g sccs' t (u + 1)) (sym et) H) in
+  let out : Grouped g known.if-not-deref.sccs known.if-not-deref.taken (u + 1) =
+  elim known.if-not-deref.branch [
+    inl way ↦
+      let vi = way.loop-v.invariant in
+      let comp = way.loop-v.comp in
+      let taken = way.loop-v.taken in
+      let all : way.loop-v.v ≡ n = grind (vi.0, way.loop-v-test.is) in
+      let pushed : way.borrow-push-then-not-deref.new ≡ sccs ++ [ comp ] = grind (way.push-then-not-deref.ensures.value) in
+      let self : contains comp u =
+        vi.3 u (grind (all, ul)) (reach-self g u, reach-self g u) in
+      let cls : Class g u comp =
+        ( lu
+        , self
+        , (λ x h. let r = vi.2 x h in (grind (r.0, all, nl), r.1))
+        , (λ x lx m. vi.3 x (grind (lx, all, nl)) m) ) in
+      let split : (i : ℕ) (c : List ℕ) → get_elem? (sccs ++ [ comp ]) i ≡ Some c
+          → ((i < length sccs) × (get_elem? sccs i ≡ Some c)) ⊎ ((i ≡ length sccs) × (c ≡ comp)) =
+        λ i c h. push-split sccs comp i c h in
+      let apart : (i : ℕ) (c : List ℕ) → get_elem? sccs i ≡ Some c → (x : ℕ) → contains c x → contains comp x → ⊥ =
+        λ i c at x hc hx.
+          let r = vi.8 i c at in
+          let mr = r.1.2 x hc in
+          let mu = vi.2 x hx in
+          let there : reachable g r.0 u = reach-trans g r.0 x u mr.1.0 mu.1.1 in
+          let back : reachable g u r.0 = reach-trans g u x r.0 mu.1.0 mr.1.1 in
+          vi.7 i c at (r.1.3 u lu (there, back)) in
+      done taken (sccs ++ [ comp ])
+        ( vi.1 ∙ nl
+        , (λ i c h.
+             elim (split i c h) [
+               inl old ↦ vi.8 i c old.1
+             | inr new ↦ (u, subst (λ k. Class g u k) (sym new.1) cls) ])
+        , (λ x t.
+             elim (vi.4 x t) [
+               inl l ↦ (l.0, l.1, push-keeps sccs comp l.0 l.1 l.2, l.3)
+             | inr r ↦ (length sccs, comp, push-last sccs comp, r) ])
+        , (λ i c h x hx.
+             elim (split i c h) [
+               inl old ↦ vi.5 i c old.1 x hx
+             | inr new ↦ vi.6 x (subst (λ k. contains k x) new.1 hx) ])
+        , (λ i j x ne a b ha hb xa xb.
+             elim (split i a ha) [
+               inl oa ↦
+                 elim (split j b hb) [
+                   inl ob ↦ vi.9 i j x ne a b oa.1 ob.1 xa xb
+                 | inr nb ↦ apart i a oa.1 x xa (subst (λ k. contains k x) nb.1 xb) ]
+             | inr na ↦
+                 elim (split j b hb) [
+                   inl ob ↦ apart j b ob.1 x xb (subst (λ k. contains k x) na.1 xa)
+                 | inr nb ↦ absurd (grind (ne, na.0, nb.0)) ] ])
+        , (λ x lt.
+             let cs : (x < u) ⊎ (x ≡ u) = grind (lt) in
+             elim cs [
+               inl old ↦ vi.10 x old
+             | inr now ↦ subst (λ k. get_elem? taken k ≡ Some true) (sym now) (vi.6 u self) ]) )
+        way.taken-is (way.sccs-is ∙ pushed)
+  | inr way ↦
+      let td : known.deref.result.now ≡ known.loop-u.taken = grind (known.deref.ensures.value) in
+      let mine : get_elem? known.loop-u.taken u ≡ Some true =
+        ap (λ l. get_elem? l u) (sym td) ∙ known.element-value.is ∙ ap Some way.if-not-deref.is in
+      done known.loop-u.taken sccs
+        ( G.0, G.1, G.2, G.3, G.4
+        , (λ x lt.
+             let cs : (x < u) ⊎ (x ≡ u) = grind (lt) in
+             elim cs [
+               inl old ↦ G.5 x old
+             | inr now ↦ subst (λ k. get_elem? known.loop-u.taken k ≡ Some true) (sym now) mine ]) )
+        way.taken-is way.sccs-is ] in
+  (grind (next, ul), subst (λ k. Grouped g known.if-not-deref.sccs known.if-not-deref.taken k) (sym next) out)
+
+pub find_sccs-returns-clause-valid {𝓁} : find_sccs-returns-clause-valid-goal {𝓁}
+find_sccs-returns-clause-valid known =
+  let g = known.args.adj.now in
+  let inv = known.loop-u.invariant in
+  let G = inv.1 in
+  let sccs = known.loop-u.sccs in
+  let nl : known.len-n.result ≡ length g = known.len-n.ensures.value in
+  ( ( G.4
+    , (λ x lx. G.2 x (G.5 x (grind (lx, nl, known.loop-u-test.is, inv.0)))) )
+  , (λ i c at.
+       let r = G.1 i c at in
+       let self = r.1.1 in
+       ( grind (at_bound c self.0 self.1)
+       , (λ k v h. (r.1.2 v (k, h)).0)
+       , (λ a b ha hb.
+            let ma = r.1.2 a ha in
+            let mb = r.1.2 b hb in
+            ( reach-trans g a r.0 b ma.1.1 mb.1.0
+            , reach-trans g b r.0 a mb.1.1 ma.1.0 )) ))
+  , (λ i j ne p q.
+       let qa : q.1 ≡ p.0 = some-inj q.1 p.0 (sym q.3 ∙ p.2) in
+       let qb : q.0 ≡ p.1 = some-inj q.0 p.1 (sym q.2 ∙ p.3) in
+       groups g sccs known.loop-u.taken 0 G.1 i j ne G.4 p.0 p.1 p.2 p.3 p.4 p.5 p.6 p.7 p.8
+         q.4 q.5 (subst (λ k. contains k q.4) qb q.6) (subst (λ k. contains k q.5) qa q.7) q.8) )

@@ -1,0 +1,29 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.longest_palindrome_substring.crate.given use longest_palindromic_substring-given
+from Rattle.longest_palindrome_substring.specs use is_palindrome
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub longest_palindromic_substring {𝓁} : longest_palindromic_substring-given {𝓁, _}
+longest_palindromic_substring = record {
+  loop-c = λ now. (now.c ≤ 2 * now.n + 1) × (now.best_start + now.best_len ≤ now.n)
+    × is_palindrome now.s.now now.best_start now.best_len
+    × ((i len : ℕ) → i + len ≤ now.n → is_palindrome now.s.now i len → 2 * i + len < now.c → len ≤ now.best_len);
+  loop-c-measure = λ now. 2 * now.n + 1 - now.c;
+  loop-lo = λ now. (now.lo ≤ now.hi) × (now.hi ≤ now.n) × (now.lo + now.hi ≡ now.c)
+    × is_palindrome now.s.now now.lo (now.hi - now.lo);
+  loop-lo-measure = λ now. now.lo;
+}

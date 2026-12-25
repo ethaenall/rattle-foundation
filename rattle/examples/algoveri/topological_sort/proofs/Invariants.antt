@@ -1,0 +1,40 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.topological_sort.crate.given use topological_sort-given
+from Rattle.topological_sort.crate.given use ready-given, pick-given
+from Rattle.topological_sort.specs use has_edge
+from Rattle.topological_sort.crate.proofs.Defs use State, Pred
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub ready {𝓁} : ready-given {𝓁, _}
+ready = record {
+  loop-w = λ now. (w : ℕ) → w < now.w → get_elem? now.placed.now w ≡ Some false → has_edge now.adj.now w now.u → ⊥;
+  loop-w-measure = λ now. length now.adj - now.w;
+  loop-i = λ now. (i : ℕ) → i < now.i → get_elem? now.row.now i ≢ Some now.u;
+  loop-i-measure = λ now. length now.row - now.i;
+}
+
+abbrev pub pick {𝓁} : pick-given {𝓁, _}
+pick = record {
+  loop-u = λ now. (u : ℕ) → u < now.u → get_elem? now.placed.now u ≡ Some false → Pred now.adj.now now.placed.now u;
+  loop-u-measure = λ now. length now.placed - now.u;
+}
+
+abbrev pub topological_sort {𝓁} : topological_sort-given {𝓁, _}
+topological_sort = record {
+  loop-order = λ now. (now.n ≡ length now.adj.now) × State now.adj.now now.placed now.order;
+  loop-order-measure = λ now. now.n - length now.order;
+}

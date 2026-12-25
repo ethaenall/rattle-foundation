@@ -1,0 +1,169 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.common.specs.Lemmas.Lists use count, count-le, count-set
+pub mod Defs
+pub mod Lemmas
+from Rattle.dfs.crate.proofs.Lemmas use mark-keep
+from Rattle.dfs.crate.proofs.Defs use Done
+from Rattle.dfs.crate.proofs.Lemmas use d-init, pop-step, push-step, skip-step, leave-step, reach-seen
+
+from Rattle.dfs.crate.needs use dfs_check_reachability-loop-size-init-goal, dfs_check_reachability-overflow_add-done-goal, dfs_check_reachability-in_bounds-value-3-goal, dfs_check_reachability-loop-i-init-goal, dfs_check_reachability-in_bounds-adj-goal, dfs_check_reachability-in_bounds-value-7-goal, dfs_check_reachability-overflow_add-size-goal, dfs_check_reachability-loop-i-preserved-goal, dfs_check_reachability-loop-i-smaller-goal, dfs_check_reachability-loop-size-preserved-goal, dfs_check_reachability-loop-size-smaller-goal, dfs_check_reachability-returns-clause-decides-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from native.List use length-append, length-set, length-replicate
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub dfs_check_reachability-loop-size-init {𝓁} : dfs_check_reachability-loop-size-init-goal {𝓁}
+dfs_check_reachability-loop-size-init known =
+  let g = known.args.adj.now in
+  let n = known.len-n.result in
+  let s = known.args.start in
+  let eqS : known.borrow-deref_mut.new ≡ set (replicate n false) s true =
+    grind (known.vec!from_zero-seen.ensures.elements, known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let eqK : known.borrow-deref_mut-2.new ≡ set (replicate n 0) 0 s =
+    grind (known.vec!from_zero-stack.ensures.elements, known.deref_mut-2.ensures.before, known.deref_mut-2.ensures.after, known.end-value-2) in
+  rw (eqS, eqK) (d-init g s n (grind (known.len-n.ensures.value)) (grind (known.requires.start_in, known.len-n.ensures.value)))
+
+pub dfs_check_reachability-overflow_add-done {𝓁} : dfs_check_reachability-overflow_add-done-goal {𝓁}
+dfs_check_reachability-overflow_add-done known =
+  let d = known.loop-size.invariant.0 in
+  grind (d.5, d.0, d.2, count-le known.loop-size.seen, known.loop-size-test.is, known.ranges.adj-length)
+
+pub dfs_check_reachability-in_bounds-value-3 {𝓁} : dfs_check_reachability-in_bounds-value-3-goal {𝓁}
+dfs_check_reachability-in_bounds-value-3 known =
+  let d = known.loop-size.invariant.0 in
+  grind (d.5, d.0, d.1, count-le known.loop-size.seen, known.loop-size-test.is, known.size.is, known.deref-u.ensures.value)
+
+pub dfs_check_reachability-loop-i-init {𝓁} : dfs_check_reachability-loop-i-init-goal {𝓁}
+dfs_check_reachability-loop-i-init known =
+  let inv = known.loop-size.invariant in
+  let g = known.args.adj.now in
+  let u = known.element-value-3.value in
+  let top = known.size.result in
+  let es : known.loop-size.size ≡ top + 1 = grind (known.size.is, known.loop-size-test.is) in
+  let hu : get_elem? known.loop-size.stack top ≡ Some u = grind (known.deref-u.ensures.value, known.element-value-3.is) in
+  let ps = pop-step g known.args.start known.len-n.result known.loop-size.seen known.loop-size.stack top known.loop-size.done u
+             (rw (← es) inv.0) (rw (← es) inv.1) hu in
+  let un : u < length g = grind (at_bound known.loop-size.seen u ps.1, inv.0.0, inv.0.2) in
+  let hr = has_some g u un in
+  rw known.done.is (ps.0, ps.1, (hr.0, hr.1, grind), ps.2)
+
+pub dfs_check_reachability-in_bounds-adj {𝓁} : dfs_check_reachability-in_bounds-adj-goal {𝓁}
+dfs_check_reachability-in_bounds-adj known =
+  let inv = known.loop-size.invariant in
+  let u = known.element-value-3.value in
+  let top = known.size.result in
+  let es : known.loop-size.size ≡ top + 1 = grind (known.size.is, known.loop-size-test.is) in
+  let hu : get_elem? known.loop-size.stack top ≡ Some u = grind (known.deref-u.ensures.value, known.element-value-3.is) in
+  let us = inv.0.6 top u (grind (es)) hu in
+  grind (at_bound known.loop-size.seen u us, inv.0.0, inv.0.2)
+
+pub dfs_check_reachability-in_bounds-value-7 {𝓁} : dfs_check_reachability-in_bounds-value-7-goal {𝓁}
+dfs_check_reachability-in_bounds-value-7 known =
+  let d = known.loop-i.invariant.0 in
+  let v = known.element-value-4.value in
+  let hf : get_elem? known.loop-i.seen v ≡ Some false =
+    grind (known.deref.ensures.value, known.element-value-5.is, known.if-not-deref.is) in
+  let lt = at_bound known.loop-i.seen v hf in
+  let cnt : count (set known.loop-i.seen v true) ≡ count known.loop-i.seen + 1 = (count-set known.loop-i.seen v lt).0 hf in
+  grind (d.5, cnt, count-le (set known.loop-i.seen v true), length-set known.loop-i.seen v true, d.0, d.1,
+         known.deref_mut-then-not-deref-2.ensures.before)
+
+pub dfs_check_reachability-overflow_add-size {𝓁} : dfs_check_reachability-overflow_add-size-goal {𝓁}
+dfs_check_reachability-overflow_add-size known =
+  let d = known.loop-i.invariant.0 in
+  let v = known.element-value-4.value in
+  let hf : get_elem? known.loop-i.seen v ≡ Some false =
+    grind (known.deref.ensures.value, known.element-value-5.is, known.if-not-deref.is) in
+  let lt = at_bound known.loop-i.seen v hf in
+  let cnt : count (set known.loop-i.seen v true) ≡ count known.loop-i.seen + 1 = (count-set known.loop-i.seen v lt).0 hf in
+  grind (d.5, cnt, count-le (set known.loop-i.seen v true), length-set known.loop-i.seen v true, d.0, d.2, known.ranges.adj-length)
+
+pub dfs_check_reachability-loop-i-preserved {𝓁} : dfs_check_reachability-loop-i-preserved-goal {𝓁}
+dfs_check_reachability-loop-i-preserved known =
+  let inv = known.loop-i.invariant in
+  let g = known.args.adj.now in
+  let n = known.len-n.result in
+  let u = known.element-value-3.value in
+  let v = known.element-value-4.value in
+  let i = known.loop-i.i in
+  let hrow : get_elem? g u ≡ Some known.element-adj.value = known.element-adj.is in
+  let hlen : i < length known.element-adj.value = grind (known.loop-i-test.is, known.len.ensures.value) in
+  let hedge : get_elem? known.element-adj.value i ≡ Some v = grind (known.deref-v.ensures.value, known.element-value-4.is) in
+  let hv : v < n = grind (known.requires.wf u known.element-adj.value hrow i v hedge, known.len-n.ensures.value) in
+  let hseen : get_elem? known.loop-i.seen v ≡ Some known.element-value-5.value =
+    grind (known.deref.ensures.value, known.element-value-5.is) in
+  elim known.if-not-deref.branch [
+    inl way ↦
+      let hf : get_elem? known.loop-i.seen v ≡ Some false = grind (hseen, way.if-not-deref.is) in
+      let eqs : known.if-not-deref.seen ≡ set known.loop-i.seen v true =
+        grind (way.seen-is, way.end-value-3, way.deref_mut-then-not-deref.ensures.before, way.deref_mut-then-not-deref.ensures.after) in
+      let eqk : known.if-not-deref.stack ≡ set known.loop-i.stack known.loop-i.size v =
+        grind (way.stack-is, way.end-value-4, way.deref_mut-then-not-deref-2.ensures.before, way.deref_mut-then-not-deref-2.ensures.after) in
+      let eqz : known.if-not-deref.size ≡ known.loop-i.size + 1 = grind (way.size-is, way.size-2.is) in
+      let ps = push-step g known.args.start n known.loop-i.seen known.loop-i.stack known.loop-i.size known.done.result u i v
+                 known.element-adj.value inv.0 inv.3 inv.1 hrow hedge hv hf in
+      rw (eqs, eqk, eqz, known.i.is)
+        ( ps.0, mark-keep known.loop-i.seen v u inv.1, (known.element-adj.value, hrow, grind (hlen)), ps.1 )
+  | inr way ↦
+      let ht : get_elem? known.loop-i.seen v ≡ Some true = grind (hseen, way.if-not-deref.is) in
+      rw (way.seen-is, way.stack-is, way.size-is, known.i.is)
+        ( inv.0, inv.1, (known.element-adj.value, hrow, grind (hlen))
+        , skip-step g known.loop-i.seen known.loop-i.stack known.loop-i.size u i v known.element-adj.value inv.3 hrow hedge ht ) ]
+
+pub dfs_check_reachability-loop-i-smaller {𝓁} : dfs_check_reachability-loop-i-smaller-goal {𝓁}
+dfs_check_reachability-loop-i-smaller known =
+  let g = known.args.adj.now in
+  let u = known.element-value-3.value in
+  let lt = at_bound g u {x = known.element-adj.value} known.element-adj.is in
+  let e : get_or g u [] ≡ known.element-adj.value =
+    grind (known.element-adj.is, get_elem?-eq-get_or g [] {n = u} lt) in
+  grind (e, known.i.is, known.loop-i-test.is, known.len.ensures.value)
+
+pub dfs_check_reachability-loop-size-preserved {𝓁} : dfs_check_reachability-loop-size-preserved-goal {𝓁}
+dfs_check_reachability-loop-size-preserved known =
+  let inv = known.loop-i.invariant in
+  let row = inv.2.0 in
+  let ei : known.loop-i.i ≡ length row =
+    grind (known.len.ensures.value, known.element-adj.is, inv.2.1, inv.2.2, known.loop-i-test.is) in
+  (inv.0, leave-step known.args.adj.now known.loop-i.seen known.loop-i.stack known.loop-i.size known.element-value-3.value row
+            (rw (← ei) inv.3) inv.2.1)
+
+pub dfs_check_reachability-loop-size-smaller {𝓁} : dfs_check_reachability-loop-size-smaller-goal {𝓁}
+dfs_check_reachability-loop-size-smaller known =
+  let d = known.loop-i.invariant.0 in
+  grind (d.5, d.0, d.2, count-le known.loop-i.seen, known.done.is)
+
+pub dfs_check_reachability-returns-clause-decides {𝓁} : dfs_check_reachability-returns-clause-decides-goal {𝓁}
+dfs_check_reachability-returns-clause-decides known =
+  let inv = known.loop-size.invariant in
+  let g = known.args.adj.now in
+  let s = known.args.start in
+  let t = known.args.target in
+  let e0 : known.loop-size.size ≡ 0 = grind (known.loop-size-test.is) in
+  let closed : (w : ℕ) → get_elem? known.loop-size.seen w ≡ Some true → Done g known.loop-size.seen w =
+    λ w hw. elim (inv.1 w hw) [
+      inl on ↦ absurd (grind (on.1, e0))
+    | inr dn ↦ dn ] in
+  let ht : get_elem? known.loop-size.seen t ≡ Some known.element-value-3.value =
+    grind (known.deref-2.ensures.value, known.element-value-3.is) in
+  ( (λ h. inv.0.3 t (grind (ht, h)))
+  , (λ r.
+      let pq = r.1 in
+      let tn = has_some r.0 (length r.0 - 1) (at_bound r.0 (length r.0 - 1) pq.2) in
+      let seen-t = reach-seen g s known.loop-size.seen inv.0.4 closed r.0 pq.0 pq.1 (length r.0 - 1) t pq.2 in
+      grind (ht, seen-t)) )

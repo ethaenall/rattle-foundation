@@ -1,5 +1,5 @@
 {
-  "about": "Partner projects that the check builds with a published compiler package. layout: 'third_party' puts the Rattle checkout at third_party/rattle of the project (Bob); 'sibling' puts it at ../rattle. 'module' also overrides the Bazel module rattle with the release checkout. A target is a list of Bazel labels built by one command, and its product is the first label's file. Commits are pinned: change one on purpose, in a pull request.",
+  "about": "Partner projects that the check builds with a published compiler package. layout: 'third_party' puts the Rattle checkout at third_party/rattle of the project (Bob); 'sibling' puts it at ../rattle. 'module' also overrides the Bazel module rattle with the release checkout. A target is a list of Bazel labels built by one command, and its product is every output file of those labels. Commits are pinned: change one on purpose, in a pull request.",
   "projects": [
     {
       "name": "bob",

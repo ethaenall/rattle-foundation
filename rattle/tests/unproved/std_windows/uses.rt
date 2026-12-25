@@ -3,9 +3,17 @@
 
 //! A program that uses `std::os::windows`. It has to compile for `--target x86_64-windows` and not for Linux.
 
+use std::io;
 use std::os::windows::{error, wide};
 
+#[partial]
+#[unconfined]
+fn last_error() -> io::Error {
+    io::Error::last_os_error()
+}
+
 fn main() -> u8 {
+    let _ = last_error();
     match wide::to_wide(b"abc") {
         Ok(units) if units.len() == 4 && error::errno_of(2) == error::ENOENT => 0,
         _ => 1,

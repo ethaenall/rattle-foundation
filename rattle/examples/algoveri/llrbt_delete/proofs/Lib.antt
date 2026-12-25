@@ -1,0 +1,199 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.llrbt_delete.specs use
+    Tree, black_height, empty, fix1, fix2, fix3, fixup, flip, is_bst, is_llrbt, is_node, left, lift, meet, mem, node, red, red_props, right, rot_left, rot_right, size, toggle, val, balance_right, delete_post, delete_pre, is_empty, lean, mrl, mrr, paint, prep, prep_right, set_right
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+pub mod Lemmas
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Rattle.llrbt_delete.crate.needs use min_value-returns-clause-least-goal, contains-returns-clause-no-goal
+from Rattle.llrbt_delete.crate.needs use delete_present-delete_present-a2-requires-clause-pre-goal
+from Rattle.llrbt_delete.crate.needs use delete_present-delete_present-b2-requires-clause-pre-goal
+from Rattle.llrbt_delete.crate.needs use delete_present-delete_present-b2-else-is_empty_tree-requires-clause-pre-goal
+from Rattle.llrbt_delete.crate.needs use delete_present-returns-clause-post-goal
+from Rattle.llrbt_delete.crate.needs use delete-delete_present-out-requires-clause-pre-goal
+from Rattle.llrbt_delete.crate.proofs.Lemmas use Prepared, child-left, child-min, child-right, mem-left, mem-right, min-down, min-here
+from Rattle.llrbt_delete.crate.proofs.Lemmas use prepared, start, step-gone, step-left, step-min, step-right
+
+pub min_value-returns-clause-least {𝓁} : min_value-returns-clause-least-goal {𝓁}
+min_value-returns-clause-least known =
+  let t = known.args.tree.now in
+  let out = known.match-tree.value in
+  elim known.match-tree.branch [
+    inl way ↦
+      let v = way.in-Node.field-0 in
+      let c = way.in-Node.field-1 in
+      let l = way.in-Node.field-2 in
+      let r = way.in-Node.field-3 in
+      let bs : is_bst (node v c l r) = subst is_bst way.in-Node.is known.requires.is_bst in
+      let got : (x : ℕ) → mem x (node v c l r) → out ≤ x = elim way.if-is_empty_tree.branch [
+          inl w2 ↦
+            let e : out ≡ v = way.value-is ∙ w2.value-is in
+            let em : is_empty l ≡ true =
+              ap is_empty (sym way.deref-l.ensures.value) ∙ sym way.is_empty_tree.ensures.is ∙ w2.if-is_empty_tree.is in
+            λ x m. subst (λ z. z ≤ x) (sym e) (min-here v c l r bs em x m)
+        | inr w2 ↦
+            let m0 = w2.min_value.result in
+            let e : out ≡ m0 = way.value-is ∙ w2.value-is in
+            let el = w2.deref-l-else-is_empty_tree.ensures.value in
+            let mm : mem m0 l = subst (mem m0) el w2.min_value.ensures.member in
+            let least : (x : ℕ) → mem x l → m0 ≤ x = λ x w.
+              w2.min_value.ensures.least x (subst (mem x) (sym el) w) in
+            λ x m. subst (λ z. z ≤ x) (sym e) (min-down v c l r m0 bs mm least x m) ] in
+      λ x m. got x (subst (mem x) way.in-Node.is m)
+  | inr way ↦ λ x m. absurd (subst (mem x) way.in-Empty.is m) ]
+
+pub contains-returns-clause-no {𝓁} : contains-returns-clause-no-goal {𝓁}
+contains-returns-clause-no known =
+  let k = known.args.k in
+  let out = known.match-tree.value in
+  λ no. elim known.match-tree.branch [
+    inl way ↦ λ m0.
+      let v = way.in-Node.field-0 in
+      let c = way.in-Node.field-1 in
+      let l = way.in-Node.field-2 in
+      let r = way.in-Node.field-3 in
+      let bs : is_bst (node v c l r) = subst is_bst way.in-Node.is known.requires.is_bst in
+      let m : mem k (node v c l r) = subst (mem k) way.in-Node.is m0 in
+      elim way.if-k-v.branch [
+          inl w2 ↦
+            let el = w2.deref-l.ensures.value in
+            w2.contains.ensures.no (sym (way.value-is ∙ w2.value-is) ∙ no)
+              (subst (mem k) (sym el) (mem-left v c l r k bs w2.if-k-v.is m))
+        | inr w2 ↦ elim w2.if-v-k.branch [
+              inl w3 ↦
+                let er = w3.deref-r.ensures.value in
+                w3.contains-then-v-k.ensures.no (sym (way.value-is ∙ w2.value-is ∙ w3.value-is) ∙ no)
+                  (subst (mem k) (sym er) (mem-right v c l r k bs w3.if-v-k.is m))
+            | inr w3 ↦
+                absurd (cc (sym (way.value-is ∙ w2.value-is ∙ w3.value-is) ∙ no)) ] ]
+  | inr way ↦ λ m. absurd (subst (mem k) way.in-Empty.is m) ]
+
+pub delete_present-delete_present-a2-requires-clause-pre {𝓁} : delete_present-delete_present-a2-requires-clause-pre-goal {𝓁}
+delete_present-delete_present-a2-requires-clause-pre known =
+  let h = known.args.tree in
+  let k = known.args.k in
+  let p = known.requires.pre in
+  let y = known.in-Node.field-0 in
+  let d = known.in-Node.field-1 in
+  let a = known.in-Node.field-2 in
+  let b = known.in-Node.field-3 in
+  let ready : Prepared h k (node y d a b) =
+    subst (Prepared h k) (sym known.prepare.ensures.is ∙ known.in-Node.is) (prepared h k p) in
+  let got = (child-left h k y d a b p ready known.if-k-y.is).0 in
+  subst (λ z. delete_pre z k) (sym known.deref_move-a.ensures.value) got
+
+pub delete_present-delete_present-b2-requires-clause-pre {𝓁} : delete_present-delete_present-b2-requires-clause-pre-goal {𝓁}
+delete_present-delete_present-b2-requires-clause-pre known =
+  let h = known.args.tree in
+  let k = known.args.k in
+  let p = known.requires.pre in
+  let y = known.in-Node.field-0 in
+  let d = known.in-Node.field-1 in
+  let a = known.in-Node.field-2 in
+  let b = known.in-Node.field-3 in
+  let ready : Prepared h k (node y d a b) =
+    subst (Prepared h k) (sym known.prepare.ensures.is ∙ known.in-Node.is) (prepared h k p) in
+  let got = (child-right h k y d a b p ready known.if-y-k.is).0 in
+  subst (λ z. delete_pre z k) (sym known.deref_move-b.ensures.value) got
+
+pub delete_present-delete_present-b2-else-is_empty_tree-requires-clause-pre {𝓁} : delete_present-delete_present-b2-else-is_empty_tree-requires-clause-pre-goal {𝓁}
+delete_present-delete_present-b2-else-is_empty_tree-requires-clause-pre known =
+  let h = known.args.tree in
+  let k = known.args.k in
+  let p = known.requires.pre in
+  let y = known.in-Node.field-0 in
+  let d = known.in-Node.field-1 in
+  let a = known.in-Node.field-2 in
+  let b = known.in-Node.field-3 in
+  let m = known.min_value-m.result in
+  let ready : Prepared h k (node y d a b) =
+    subst (Prepared h k) (sym known.prepare.ensures.is ∙ known.in-Node.is) (prepared h k p) in
+  let q : y ≡ k = omega (known.if-k-y.is, known.if-y-k.is) in
+  let el = known.deref-b-else-is_empty_tree.ensures.value in
+  let mm : mem m b = subst (mem m) el known.min_value-m.ensures.member in
+  let least : (x : ℕ) → mem x b → m ≤ x = λ x w.
+    known.min_value-m.ensures.least x (subst (mem x) (sym el) w) in
+  let got = (child-min h k y m d a b p ready q mm least).0 in
+  subst (λ z. delete_pre z m) (sym known.deref_move-b-else-is_empty_tree.ensures.value) got
+
+pub delete_present-returns-clause-post {𝓁} : delete_present-returns-clause-post-goal {𝓁}
+delete_present-returns-clause-post known =
+  let h = known.args.tree in
+  let k = known.args.k in
+  let p = known.requires.pre in
+  let out = known.match-prepare.value in
+  let all : Prepared h k (prep h k) = prepared h k p in
+  let e0 : prep h k ≡ known.prepare.result = sym known.prepare.ensures.is in
+  elim known.match-prepare.branch [
+    inl way ↦
+      let y = way.in-Node.field-0 in
+      let d = way.in-Node.field-1 in
+      let a = way.in-Node.field-2 in
+      let b = way.in-Node.field-3 in
+      let ready : Prepared h k (node y d a b) = subst (Prepared h k) (e0 ∙ way.in-Node.is) all in
+      elim way.if-k-y.branch [
+          inl w2 ↦
+            let a2 = w2.delete_present-a2.result in
+            let ih : delete_post a k a2 = subst (λ z. delete_post z k a2) w2.deref_move-a.ensures.value w2.delete_present-a2.ensures.post in
+            let e : out ≡ fixup (node y d a2 b) =
+              way.value-is ∙ w2.value-is ∙ w2.fixup_tree.ensures.is ∙ ap (λ z. fixup (node y d z b)) w2.new.ensures.value in
+            subst (delete_post h k) (sym e) (step-left h k y d a b a2 p ready w2.if-k-y.is ih)
+        | inr w2 ↦ elim w2.if-y-k.branch [
+              inl w3 ↦
+                let b2 = w3.delete_present-b2.result in
+                let ih : delete_post b k b2 = subst (λ z. delete_post z k b2) w3.deref_move-b.ensures.value w3.delete_present-b2.ensures.post in
+                let e : out ≡ fixup (node y d a b2) =
+                  way.value-is ∙ w2.value-is ∙ w3.value-is ∙ w3.fixup_tree-then-y-k.ensures.is
+                    ∙ ap (λ z. fixup (node y d a z)) w3.new-then-y-k.ensures.value in
+                subst (delete_post h k) (sym e) (step-right h k y d a b b2 p ready w3.if-y-k.is ih)
+            | inr w3 ↦
+                let q : y ≡ k = omega (w2.if-k-y.is, w3.if-y-k.is) in
+                elim w3.if-is_empty_tree.branch [
+                    inl w4 ↦
+                      let em : is_empty b ≡ true =
+                        ap is_empty (sym w3.deref-b.ensures.value) ∙ sym w3.is_empty_tree.ensures.is ∙ w4.if-is_empty_tree.is in
+                      let e : out ≡ empty = way.value-is ∙ w2.value-is ∙ w3.value-is ∙ w4.value-is in
+                      subst (delete_post h k) (sym e) (step-gone h k y d a b p ready q em)
+                  | inr w4 ↦
+                      let m = w4.min_value-m.result in
+                      let el = w4.deref-b-else-is_empty_tree.ensures.value in
+                      let mm : mem m b = subst (mem m) el w4.min_value-m.ensures.member in
+                      let least : (x : ℕ) → mem x b → m ≤ x = λ x w.
+                        w4.min_value-m.ensures.least x (subst (mem x) (sym el) w) in
+                      let b2 = w4.delete_present-b2-else-is_empty_tree.result in
+                      let ih : delete_post b m b2 = subst (λ z. delete_post z m b2)
+                            w4.deref_move-b-else-is_empty_tree.ensures.value w4.delete_present-b2-else-is_empty_tree.ensures.post in
+                      let e : out ≡ fixup (node m d a b2) =
+                        way.value-is ∙ w2.value-is ∙ w3.value-is ∙ w4.value-is ∙ w4.fixup_tree-else-is_empty_tree.ensures.is
+                          ∙ ap (λ z. fixup (node m d a z)) w4.new-else-is_empty_tree.ensures.value in
+                      subst (delete_post h k) (sym e) (step-min h k y m d a b b2 p ready q mm least ih) ] ] ]
+  | inr way ↦
+      let ready : Prepared h k empty = subst (Prepared h k) (e0 ∙ way.in-Empty.is) all in
+      absurd ready.1 ]
+
+pub delete-delete_present-out-requires-clause-pre {𝓁} : delete-delete_present-out-requires-clause-pre-goal {𝓁}
+delete-delete_present-out-requires-clause-pre known =
+  let t = known.args.tree in
+  let v = known.args.v in
+  let mm : mem v t = known.contains.ensures.yes known.if-contains.is in
+  let c : known.top.result ≡ not (red (left t)) = known.top.is ∙ ap not known.left_red.ensures.is in
+  let e : known.paint_tree-ready.result ≡ paint (not (red (left t))) t =
+    known.paint_tree-ready.ensures.is ∙ ap (λ z. paint z t) c in
+  subst (λ z. delete_pre z v) (sym e) (start t v known.requires.llrbt mm)

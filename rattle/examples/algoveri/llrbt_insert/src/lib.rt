@@ -1,0 +1,38 @@
+#![targets("x86_64-linux")]
+
+//! AlgoVeri llrbt_insert. The tree and its operations are in `llrbt_common`.
+
+use llrbt_common::{Tree, fixup_tree};
+
+/// The textbook recursion: a new node is red, and the fixups run on the way back up.
+#[total]
+fn insert_node(tree: Tree, v: u64) -> Tree
+    requires llrbt { specs.is_llrbt tree }
+    ensures post { specs.insert_post tree v result }
+{
+    match tree {
+        Tree::Empty => Tree::Node(v, true, Box::new(Tree::Empty), Box::new(Tree::Empty)),
+        Tree::Node(x, c, l, r) => {
+            if v < x {
+                let l2 = insert_node(*l, v);
+                fixup_tree(Tree::Node(x, c, Box::new(l2), r))
+            } else if x < v {
+                let r2 = insert_node(*r, v);
+                fixup_tree(Tree::Node(x, c, l, Box::new(r2)))
+            } else {
+                fixup_tree(Tree::Node(x, c, l, r))
+            }
+        }
+    }
+}
+
+/// AlgoVeri llrbt_insert: `insert`. The root of the result may be red.
+#[total]
+pub fn insert(tree: Tree, v: u64) -> Tree
+    requires llrbt { specs.is_llrbt tree }
+    ensures is_node { specs.is_node result }
+    ensures view { (x : ℕ) → (specs.mem x result → specs.mem x tree ⊎ (x ≡ v)) × (specs.mem x tree ⊎ (x ≡ v) → specs.mem x result) }
+    ensures llrbt { specs.is_llrbt result }
+{
+    insert_node(tree, v)
+}

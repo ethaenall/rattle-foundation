@@ -1,0 +1,25 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub all_small : List (List ℕ) → Type 0
+all_small m = (i : ℕ) (row : List ℕ) → get_elem? m i ≡ Some row → (j x : ℕ) → get_elem? row j ≡ Some x
+    → x ≤ 100
+
+-- AlgoVeri matrix_multiplication, preamble. The `get_or`s are inside the matrices under the requires.
+abbrev pub dot_product : List ℕ → List (List ℕ) → ℕ → ℕ → ℕ
+dot_product row b c zero = 0
+dot_product row b c (suc k) = get_or row k 0 * get_or (get_or b k []) c 0 + dot_product row b c k
+
+abbrev pub is_valid_matrix : List (List ℕ) → ℕ → ℕ → Type 0
+is_valid_matrix m rows cols = (length m ≡ rows) × ((i : ℕ) → i < rows → length (get_or m i []) ≡ cols)

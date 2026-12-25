@@ -1,0 +1,36 @@
+#![targets("x86_64-linux")]
+
+#[total]
+pub fn solve_longest_common_subsequence(s: &[u32], t: &[u32]) -> usize
+    requires short_s { length s.now ≤ 3000 }
+    requires short_t { length t.now ≤ 3000 }
+    ensures spec { result ≡ specs.lcs_spec s.now t.now (length s.now) (length t.now) }
+{
+    let n = t.len();
+    let mut prev: Vec<usize> = Vec::new();
+    let mut k = 0;
+    while k <= n {
+        prev.push(0);
+        k += 1;
+    }
+    let mut i = 0;
+    while i < s.len() {
+        let mut cur: Vec<usize> = Vec::new();
+        cur.push(0);
+        let mut j = 0;
+        while j < n {
+            let value = if s[i] == t[j] {
+                prev[j] + 1
+            } else if prev[j + 1] > cur[j] {
+                prev[j + 1]
+            } else {
+                cur[j]
+            };
+            cur.push(value);
+            j += 1;
+        }
+        prev = cur;
+        i += 1;
+    }
+    prev[n]
+}

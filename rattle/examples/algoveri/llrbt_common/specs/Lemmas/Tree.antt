@@ -1,0 +1,338 @@
+-- Left-leaning red-black trees: membership, order and black height under rotations and color flips.
+from Rattle.llrbt_common.specs use
+    Tree, black_height, empty, fix1, fix2, fix3, fixup, flip, is_bst, is_llrbt, is_node, left, lift, meet, mem, node,    red, red_props, right, rot_left, rot_right, size, toggle, val
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff, ltb-eq-false_iff, ltb-eq-true_iff
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+pub deceq : (a b : ℕ) → (a ≡ b) ⊎ (a ≡ b → ⊥)
+deceq a b =
+  let c : (a < b) ⊎ (a ≡ b) ⊎ (b < a) = omega in
+  elim c [
+    inl l ↦ inr (λ q. absurd (omega (l, q)))
+  | inr r ↦ elim r [ inl q ↦ inl q | inr g ↦ inr (λ q. absurd (omega (g, q))) ] ]
+
+pub split : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+split true = inl refl
+split false = inr refl
+
+pub not-red : (b : Bool) → b ≡ false → b ≡ true → ⊥
+not-red b f t = absurd (cc (f, t))
+
+pub not-not : (b : Bool) → not (not b) ≡ b
+not-not true = refl
+not-not false = refl
+
+-- black heights
+pub meet-self : (a : ℕ) → meet a a ≡ a
+meet-self a = ap (λ c. cond c a 0) ((eqb-eq-true_iff a a).1 refl)
+
+pub meet-other : (a b : ℕ) → (a ≡ b → ⊥) → meet a b ≡ 0
+meet-other a b ne = ap (λ c. cond c a 0) ((eqb-eq-false_iff a b).1 ne)
+
+pub meet-eq : (a b : ℕ) → a ≡ b → meet a b ≡ a
+meet-eq a b q = ap (λ z. meet a z) (sym q) ∙ meet-self a
+
+pub meet-nz : (a b : ℕ) → (meet a b ≡ 0 → ⊥) → (a ≡ b) × (a ≡ 0 → ⊥) × (meet a b ≡ a)
+meet-nz a b h = elim (deceq a b) [
+    inl q ↦ (q, (λ z. h (meet-eq a b q ∙ z)), meet-eq a b q)
+  | inr ne ↦ absurd (h (meet-other a b ne)) ]
+
+pub lift-zero : (c : Bool) → lift c 0 ≡ 0
+lift-zero true = refl
+lift-zero false = refl
+
+pub lift-nz : (c : Bool) (m : ℕ) → (m ≡ 0 → ⊥) → lift c m ≡ 0 → ⊥
+lift-nz true m h q = h q
+lift-nz false zero h q = h refl
+lift-nz false (suc m) h q = absurd (omega (q))
+
+pub lift-back : (c : Bool) (m : ℕ) → (lift c m ≡ 0 → ⊥) → m ≡ 0 → ⊥
+lift-back c m h q = h (ap (lift c) q ∙ lift-zero c)
+
+pub lift-inj : (c : Bool) (a b : ℕ) → lift c a ≡ lift c b → a ≡ b
+lift-inj true a b q = q
+lift-inj false zero zero q = refl
+lift-inj false zero (suc b) q = absurd (omega (q))
+lift-inj false (suc a) zero q = absurd (omega (q))
+lift-inj false (suc a) (suc b) q = omega (q)
+
+pub lift-meet : (c : Bool) (a b : ℕ) → meet (lift c a) (lift c b) ≡ lift c (meet a b)
+lift-meet c a b = elim (deceq a b) [
+    inl q ↦
+      meet-eq (lift c a) (lift c b) (ap (lift c) q) ∙ ap (lift c) (sym (meet-eq a b q))
+  | inr ne ↦
+      meet-other (lift c a) (lift c b) (λ z. ne (lift-inj c a b z)) ∙ sym (ap (lift c) (meet-other a b ne) ∙ lift-zero c) ]
+
+pub lift-comm : (c d : Bool) (m : ℕ) → lift c (lift d m) ≡ lift d (lift c m)
+lift-comm true d m = refl
+lift-comm false true m = refl
+lift-comm false false m = refl
+
+pub meet-zero-left : (b : ℕ) → meet 0 b ≡ 0
+meet-zero-left b = elim (deceq 0 b) [ inl q ↦ meet-eq 0 b q | inr ne ↦ meet-other 0 b ne ]
+
+pub meet-zero-right : (a : ℕ) → meet a 0 ≡ 0
+meet-zero-right a = elim (deceq a 0) [ inl q ↦ meet-eq a 0 q ∙ q | inr ne ↦ meet-other a 0 ne ]
+
+pub meet-assoc : (a b d : ℕ) → meet a (meet b d) ≡ meet (meet a b) d
+meet-assoc a b d = elim (deceq a b) [
+    inl ab ↦ elim (deceq b d) [
+        inl bd ↦
+          ap (meet a) (meet-eq b d bd) ∙ meet-eq a b ab
+            ∙ sym (ap (λ z. meet z d) (meet-eq a b ab) ∙ meet-eq a d (ab ∙ bd))
+      | inr nbd ↦
+          ap (meet a) (meet-other b d nbd) ∙ meet-zero-right a
+            ∙ sym (ap (λ z. meet z d) (meet-eq a b ab) ∙ meet-other a d (λ q. nbd (sym ab ∙ q))) ]
+  | inr nab ↦
+      let r : meet (meet a b) d ≡ 0 = ap (λ z. meet z d) (meet-other a b nab) ∙ meet-zero-left d in
+      let l : meet a (meet b d) ≡ 0 = elim (deceq b d) [
+          inl bd ↦ ap (meet a) (meet-eq b d bd) ∙ meet-other a b nab
+        | inr nbd ↦ ap (meet a) (meet-other b d nbd) ∙ meet-zero-right a ] in
+      l ∙ sym r ]
+
+-- what a transformation keeps of the contents
+abbrev pub Same : Tree → Tree → Type 0
+Same t u = (x : ℕ) → (mem x u → mem x t) × (mem x t → mem x u)
+
+pub same-refl : (t : Tree) → Same t t
+same-refl t x = ((λ m. m), (λ m. m))
+
+pub same-trans : (t u w : Tree) → Same t u → Same u w → Same t w
+same-trans t u w p q x = ((λ m. (p x).0 ((q x).0 m)), (λ m. (q x).1 ((p x).1 m)))
+
+pub same-rot_left : (t : Tree) → Same t (rot_left t)
+same-rot_left empty x = ((λ m. m), (λ m. m))
+same-rot_left (node v c a empty) x = ((λ m. m), (λ m. m))
+same-rot_left (node v c a (node rv rc b d)) x =
+  ( (λ m. elim m [
+        inl m1 ↦ elim m1 [
+            inl m2 ↦ elim m2 [
+                inl m3 ↦ elim m3 [ inl ma ↦ inl (inl ma) | inr mb ↦ inl (inr (inl (inl mb))) ]
+              | inr ev ↦ inr ev ]
+          | inr md ↦ inl (inr (inl (inr md))) ]
+      | inr er ↦ inl (inr (inr er)) ])
+  , (λ m. elim m [
+        inl m1 ↦ elim m1 [
+            inl ma ↦ inl (inl (inl (inl ma)))
+          | inr m2 ↦ elim m2 [
+                inl m3 ↦ elim m3 [ inl mb ↦ inl (inl (inl (inr mb))) | inr md ↦ inl (inr md) ]
+              | inr er ↦ inr er ] ]
+      | inr ev ↦ inl (inl (inr ev)) ]) )
+
+pub same-rot_right : (t : Tree) → Same t (rot_right t)
+same-rot_right empty x = ((λ m. m), (λ m. m))
+same-rot_right (node v c empty d) x = ((λ m. m), (λ m. m))
+same-rot_right (node v c (node lv lc a b) d) x =
+  ( (λ m. elim m [
+        inl m1 ↦ elim m1 [
+            inl ma ↦ inl (inl (inl (inl ma)))
+          | inr m2 ↦ elim m2 [
+                inl m3 ↦ elim m3 [ inl mb ↦ inl (inl (inl (inr mb))) | inr md ↦ inl (inr md) ]
+              | inr ev ↦ inr ev ] ]
+      | inr el ↦ inl (inl (inr el)) ])
+  , (λ m. elim m [
+        inl m1 ↦ elim m1 [
+            inl m2 ↦ elim m2 [
+                inl m3 ↦ elim m3 [ inl ma ↦ inl (inl ma) | inr mb ↦ inl (inr (inl (inl mb))) ]
+              | inr el ↦ inr el ]
+          | inr md ↦ inl (inr (inl (inr md))) ]
+      | inr ev ↦ inl (inr (inr ev)) ]) )
+
+pub same-toggle : (t : Tree) → Same t (toggle t)
+same-toggle empty x = ((λ m. m), (λ m. m))
+same-toggle (node v c l r) x = ((λ m. m), (λ m. m))
+
+pub same-node : (v : ℕ) (c d : Bool) (l l' r r' : Tree) → Same l l' → Same r r' → Same (node v c l r) (node v d l' r')
+same-node v c d l l' r r' p q x =
+  ( (λ m. elim m [
+        inl m1 ↦ inl (elim m1 [ inl a ↦ inl ((p x).0 a) | inr b ↦ inr ((q x).0 b) ])
+      | inr e ↦ inr e ])
+  , (λ m. elim m [
+        inl m1 ↦ inl (elim m1 [ inl a ↦ inl ((p x).1 a) | inr b ↦ inr ((q x).1 b) ])
+      | inr e ↦ inr e ]) )
+
+pub same-flip : (t : Tree) → Same t (flip t)
+same-flip empty x = ((λ m. m), (λ m. m))
+same-flip (node v c l r) x = same-node v c (not c) l (toggle l) r (toggle r) (same-toggle l) (same-toggle r) x
+
+pub same-cond : (c : Bool) (t u w : Tree) → Same t u → Same t w → Same t (cond c u w)
+same-cond true t u w p q = p
+same-cond false t u w p q = q
+
+pub same-fix1 : (t : Tree) → Same t (fix1 t)
+same-fix1 t = same-cond (red (right t)) t (cond (red (left t)) t (rot_left t)) t
+  (same-cond (red (left t)) t t (rot_left t) (same-refl t) (same-rot_left t)) (same-refl t)
+
+pub same-fix2 : (t : Tree) → Same t (fix2 t)
+same-fix2 t = same-cond (red (left t)) t (cond (red (left (left t))) (rot_right t) t) t
+  (same-cond (red (left (left t))) t (rot_right t) t (same-rot_right t) (same-refl t)) (same-refl t)
+
+pub same-fix3 : (t : Tree) → Same t (fix3 t)
+same-fix3 t = same-cond (red (left t)) t (cond (red (right t)) (flip t) t) t
+  (same-cond (red (right t)) t (flip t) t (same-flip t) (same-refl t)) (same-refl t)
+
+pub same-fixup : (t : Tree) → Same t (fixup t)
+same-fixup t = same-trans t (fix1 t) (fixup t) (same-fix1 t)
+  (same-trans (fix1 t) (fix2 (fix1 t)) (fixup t) (same-fix2 (fix1 t)) (same-fix3 (fix2 (fix1 t))))
+
+-- search order
+pub bst-rot_left : (t : Tree) → is_bst t → is_bst (rot_left t)
+bst-rot_left empty h = h
+bst-rot_left (node v c a empty) h = h
+bst-rot_left (node v c a (node rv rc b d)) h =
+  let A = h.0.0 in
+  let B = h.1.0 in
+  let rb = h.1.1 in
+  let above : v < rv = B rv (inr refl) in
+  ( ( (λ x m. elim m [
+          inl m1 ↦ elim m1 [ inl ma ↦ omega only (A x ma, above) | inr mb ↦ rb.0.0 x mb ]
+        | inr e ↦ omega only (e, above) ])
+    , ((A, h.0.1), ((λ x mb. B x (inl (inl mb))), rb.0.1)) )
+  , rb.1 )
+
+pub bst-rot_right : (t : Tree) → is_bst t → is_bst (rot_right t)
+bst-rot_right empty h = h
+bst-rot_right (node v c empty d) h = h
+bst-rot_right (node v c (node lv lc a b) d) h =
+  let A = h.0.0 in
+  let lb = h.0.1 in
+  let B = h.1.0 in
+  let below : lv < v = A lv (inr refl) in
+  ( lb.0
+  , ( (λ x m. elim m [
+          inl m1 ↦ elim m1 [ inl mb ↦ lb.1.0 x mb | inr md ↦ omega only (B x md, below) ]
+        | inr e ↦ omega only (e, below) ])
+    , (((λ x mb. A x (inl (inr mb))), lb.1.1), (B, h.1.1)) ) )
+
+pub bst-toggle : (t : Tree) → is_bst t → is_bst (toggle t)
+bst-toggle empty h = h
+bst-toggle (node v c l r) h = h
+
+pub bst-flip : (t : Tree) → is_bst t → is_bst (flip t)
+bst-flip empty h = h
+bst-flip (node v c l r) h =
+  ( ((λ x m. h.0.0 x ((same-toggle l x).0 m)), bst-toggle l h.0.1)
+  , ((λ x m. h.1.0 x ((same-toggle r x).0 m)), bst-toggle r h.1.1) )
+
+pub toggle-toggle : (t : Tree) → toggle (toggle t) ≡ t
+toggle-toggle empty = refl
+toggle-toggle (node v c l r) = ap (λ d. node v d l r) (not-not c)
+
+pub flip-flip : (t : Tree) → flip (flip t) ≡ t
+flip-flip empty = refl
+flip-flip (node v c l r) =
+  ap (λ d. node v d (toggle (toggle l)) (toggle (toggle r))) (not-not c)
+    ∙ ap (λ a. node v c a (toggle (toggle r))) (toggle-toggle l)
+    ∙ ap (λ b. node v c l b) (toggle-toggle r)
+
+pub bst-cond : (c : Bool) (u w : Tree) → is_bst u → is_bst w → is_bst (cond c u w)
+bst-cond true u w p q = p
+bst-cond false u w p q = q
+
+pub bst-fixup : (t : Tree) → is_bst t → is_bst (fixup t)
+bst-fixup t h =
+  let h1 : is_bst (fix1 t) = bst-cond (red (right t)) (cond (red (left t)) t (rot_left t)) t
+        (bst-cond (red (left t)) t (rot_left t) h (bst-rot_left t h)) h in
+  let u = fix1 t in
+  let h2 : is_bst (fix2 u) = bst-cond (red (left u)) (cond (red (left (left u))) (rot_right u) u) u
+        (bst-cond (red (left (left u))) (rot_right u) u (bst-rot_right u h1) h1) h1 in
+  let w = fix2 u in
+  bst-cond (red (left w)) (cond (red (right w)) (flip w) w) w
+    (bst-cond (red (right w)) (flip w) w (bst-flip w h2) h2) h2
+
+-- black height under the operations
+pub bh-rot_left : (t : Tree) → red (right t) ≡ true → black_height (rot_left t) ≡ black_height t
+bh-rot_left empty h = refl
+bh-rot_left (node v c a empty) h = refl
+bh-rot_left (node v c a (node rv rc b d)) h =
+  let q : rc ≡ true = h in
+  let old : black_height (node v c a (node rv rc b d))
+          ≡ lift c (meet (black_height a) (meet (black_height b) (black_height d))) =
+    ap (λ z. lift c (meet (black_height a) (lift z (meet (black_height b) (black_height d))))) q in
+  ap (lift c) (sym (meet-assoc (black_height a) (black_height b) (black_height d))) ∙ sym old
+
+pub bh-rot_right : (t : Tree) → red (left t) ≡ true → black_height (rot_right t) ≡ black_height t
+bh-rot_right empty h = refl
+bh-rot_right (node v c empty d) h = refl
+bh-rot_right (node v c (node lv lc a b) d) h =
+  let q : lc ≡ true = h in
+  let old : black_height (node v c (node lv lc a b) d)
+          ≡ lift c (meet (meet (black_height a) (black_height b)) (black_height d)) =
+    ap (λ z. lift c (meet (lift z (meet (black_height a) (black_height b))) (black_height d))) q in
+  ap (lift c) (meet-assoc (black_height a) (black_height b) (black_height d)) ∙ sym old
+
+-- flipping two children of one color
+pub bh-flip-nodes : (v lv rv : ℕ) (c d : Bool) (a b x y : Tree)
+    → black_height (flip (node v c (node lv d a b) (node rv d x y)))
+      ≡ lift (not c) (lift (not d) (meet (meet (black_height a) (black_height b)) (meet (black_height x) (black_height y))))
+bh-flip-nodes v lv rv c d a b x y =
+  ap (lift (not c)) (lift-meet (not d) (meet (black_height a) (black_height b)) (meet (black_height x) (black_height y)))
+
+pub bh-nodes : (v lv rv : ℕ) (c d : Bool) (a b x y : Tree)
+    → black_height (node v c (node lv d a b) (node rv d x y))
+      ≡ lift c (lift d (meet (meet (black_height a) (black_height b)) (meet (black_height x) (black_height y))))
+bh-nodes v lv rv c d a b x y =
+  ap (lift c) (lift-meet d (meet (black_height a) (black_height b)) (meet (black_height x) (black_height y)))
+
+-- the colors of a flip_colors case: the children differ from the parent
+pub bh-flip : (t : Tree) → is_node (left t) → is_node (right t) → red (left t) ≡ not (red t) → red (right t) ≡ not (red t)
+    → black_height (flip t) ≡ black_height t
+bh-flip empty l r p q = refl
+bh-flip (node v c empty rt) l r p q = absurd l
+bh-flip (node v c (node lv lc a b) empty) l r p q = absurd r
+bh-flip (node v c (node lv lc a b) (node rv rc x y)) l r p q =
+  let d : Bool = not c in
+  let p' : lc ≡ d = p in
+  let q' : rc ≡ d = q in
+  let shape : node v c (node lv lc a b) (node rv rc x y) ≡ node v c (node lv d a b) (node rv d x y) =
+    ap (λ z. node v c (node lv z a b) (node rv rc x y)) p' ∙ ap (λ z. node v c (node lv d a b) (node rv z x y)) q' in
+  let m : ℕ = meet (meet (black_height a) (black_height b)) (meet (black_height x) (black_height y)) in
+  let nn : lift (not c) (lift (not d) m) ≡ lift c (lift d m) =
+    ap (λ z. lift d (lift z m)) (not-not c) ∙ lift-comm d c m in
+  ap (λ z. black_height (flip z)) shape
+    ∙ bh-flip-nodes v lv rv c d a b x y ∙ nn ∙ sym (bh-nodes v lv rv c d a b x y)
+    ∙ sym (ap black_height shape)
+
+-- sizes
+pub size-rot_left : (t : Tree) → size (rot_left t) ≡ size t
+size-rot_left empty = refl
+size-rot_left (node v c a empty) = refl
+size-rot_left (node v c a (node rv rc b d)) = omega
+
+pub size-rot_right : (t : Tree) → size (rot_right t) ≡ size t
+size-rot_right empty = refl
+size-rot_right (node v c empty d) = refl
+size-rot_right (node v c (node lv lc a b) d) = omega
+
+pub size-toggle : (t : Tree) → size (toggle t) ≡ size t
+size-toggle empty = refl
+size-toggle (node v c l r) = refl
+
+pub size-flip : (t : Tree) → size (flip t) ≡ size t
+size-flip empty = refl
+size-flip (node v c l r) = omega (size-toggle l, size-toggle r)
+
+pub eqb-true : (a b : ℕ) → a ≡ b → eqb a b ≡ true
+eqb-true a b q = (eqb-eq-true_iff a b).1 q
+
+pub eqb-false : (a b : ℕ) → (a ≡ b → ⊥) → eqb a b ≡ false
+eqb-false a b ne = (eqb-eq-false_iff a b).1 ne
+
+pub ltb-true : (a b : ℕ) → a < b → ltb a b ≡ true
+ltb-true a b l = (ltb-eq-true_iff a b).1 l
+
+pub ltb-false : (a b : ℕ) → b ≤ a → ltb a b ≡ false
+ltb-false a b l = (ltb-eq-false_iff a b).1 l

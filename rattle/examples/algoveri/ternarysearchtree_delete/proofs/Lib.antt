@@ -1,0 +1,115 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.ternarysearchtree_delete.specs use
+    Tst, contains, empty, is_empty, is_nil, node, prune, size, useless, valid, wf, del, eql
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+pub mod Lemmas
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Rattle.ternarysearchtree_delete.crate.needs use delete_at-returns-clause-is-goal, delete-returns-clause-well_formed-goal, delete-returns-clause-view-goal
+from Rattle.ternarysearchtree_delete.crate.proofs.Lemmas use del-eq, del-gt, del-has, del-lt, del-member, del-useful, del-wf, pos-not-nil
+from Rattle.tst_common.specs.Lemmas.Tst use cond-false, cond-true, contains-nil, drop-end, nil-drop
+
+pub delete_at-returns-clause-is {𝓁} : delete_at-returns-clause-is-goal {𝓁}
+delete_at-returns-clause-is known =
+  let k = known.args.key.now in
+  let i = known.args.i in
+  let s = drop (i + 1) k in
+  let out = known.match-tree.value in
+  elim known.match-tree.branch [
+    inl way ↦
+      let c = known.args.key.now in
+      let got : del (drop i k) empty ≡ empty = del-empty (drop i k) in
+      way.value-is ∙ sym got ∙ ap (del (drop i k)) (sym way.in-Empty.is)
+  | inr way ↦
+      let v = way.in-Node.field-0 in
+      let e = way.in-Node.field-1 in
+      let l = way.in-Node.field-2 in
+      let m = way.in-Node.field-3 in
+      let r = way.in-Node.field-4 in
+      let c = way.element-key.value in
+      let d : drop i k ≡ c ∷ s = drop_next k i way.element-key.is in
+      let got : out ≡ del (c ∷ s) (node v e l m r) = elim way.if-c-v.branch [
+          inl w2 ↦
+            let l2 : w2.new.result ≡ del (c ∷ s) l =
+              w2.new.ensures.value ∙ w2.delete_at-l2.ensures.is
+                ∙ ap (del (drop i k)) w2.deref_move-l.ensures.value ∙ ap (λ u. del u l) d in
+            way.value-is ∙ w2.value-is ∙ w2.prune_tree.ensures.is ∙ ap (λ z. prune (node v e z m r)) l2
+              ∙ sym (del-lt c s v e l m r w2.if-c-v.is)
+        | inr w2 ↦ elim w2.if-v-c.branch [
+              inl w3 ↦
+                let r2 : w3.new-then-v-c.result ≡ del (c ∷ s) r =
+                  w3.new-then-v-c.ensures.value ∙ w3.delete_at-r2.ensures.is
+                    ∙ ap (del (drop i k)) w3.deref_move-r.ensures.value ∙ ap (λ u. del u r) d in
+                way.value-is ∙ w2.value-is ∙ w3.value-is ∙ w3.prune_tree-then-v-c.ensures.is
+                  ∙ ap (λ z. prune (node v e l m z)) r2 ∙ sym (del-gt c s v e l m r w3.if-v-c.is)
+            | inr w3 ↦
+                let q : c ≡ v = omega (w2.if-c-v.is, w3.if-v-c.is) in
+                let len : w3.len.result ≡ length k = w3.len.ensures.value in
+                elim w3.if-i-len.branch [
+                    inl w4 ↦
+                      let n : is_nil s ≡ false = nil-drop k (i + 1) (omega (w4.if-i-len.is, len)) in
+                      let m2 : w4.new-then-i-len.result ≡ del s m =
+                        w4.new-then-i-len.ensures.value ∙ w4.delete_at-m2.ensures.is ∙ ap (del s) w4.deref_move-m.ensures.value in
+                      way.value-is ∙ w2.value-is ∙ w3.value-is ∙ w4.value-is ∙ w4.prune_tree-then-i-len.ensures.is
+                        ∙ ap (λ z. prune (node v e l z r)) m2
+                        ∙ sym (del-eq c s v e l m r q ∙ cond-false (is_nil s) (prune (node v false l m r)) (prune (node v e l (del s m) r)) n)
+                  | inr w4 ↦
+                      let n : is_nil s ≡ true = ap is_nil (drop-end k (i + 1) (omega (w4.if-i-len.is, len))) in
+                      way.value-is ∙ w2.value-is ∙ w3.value-is ∙ w4.value-is ∙ w4.prune_tree-else-i-len.ensures.is
+                        ∙ sym (del-eq c s v e l m r q ∙ cond-true (is_nil s) (prune (node v false l m r)) (prune (node v e l (del s m) r)) n) ] ] ] in
+      got ∙ ap (λ u. del u (node v e l m r)) (sym d) ∙ ap (del (drop i k)) (sym way.in-Node.is) ]
+  where
+    del-empty : (k : List ℕ) → del k empty ≡ empty
+    del-empty [] = refl
+    del-empty (_ ∷ _) = refl
+
+pub delete-returns-clause-well_formed {𝓁} : delete-returns-clause-well_formed-goal {𝓁}
+delete-returns-clause-well_formed known =
+  let t = known.args.tree in
+  let key = known.args.key.now in
+  elim known.if-len-eq0.branch [
+    inl way ↦ subst valid (sym way.value-is) known.requires.valid
+  | inr way ↦
+      let ne : is_nil key ≡ false = pos-not-nil key (omega (way.if-len-eq0.is, known.len.ensures.value)) in
+      let e : known.if-len-eq0.value ≡ del key t = way.value-is ∙ way.delete_at.ensures.is in
+      let got : valid (del key t) =
+        (del-wf t key ne known.requires.valid.0, del-useful t key ne known.requires.valid.1) in
+      subst valid (sym e) got ]
+
+pub delete-returns-clause-view {𝓁} : delete-returns-clause-view-goal {𝓁}
+delete-returns-clause-view known =
+  let t = known.args.tree in
+  let key = known.args.key.now in
+  elim known.if-len-eq0.branch [
+    inl way ↦
+      let none : key ≡ [] = empty-key key (sym known.len.ensures.value ∙ way.if-len-eq0.is) in
+      let e : known.if-len-eq0.value ≡ t = way.value-is in
+      λ k. ( (λ h. let old : contains t k ≡ true = subst (λ u. contains u k ≡ true) e h in
+                   (old, (λ same. absurd (cc (sym (contains-nil t) ∙ ap (contains t) (sym (same ∙ none)) ∙ old)))))
+           , (λ w. subst (λ u. contains u k ≡ true) (sym e) w.0) )
+  | inr way ↦
+      let ne : is_nil key ≡ false = pos-not-nil key (omega (way.if-len-eq0.is, known.len.ensures.value)) in
+      let e : known.if-len-eq0.value ≡ del key t = way.value-is ∙ way.delete_at.ensures.is in
+      λ k. ( (λ h. del-member t key k ne (subst (λ u. contains u k ≡ true) e h))
+           , (λ w. subst (λ u. contains u k ≡ true) (sym e) (del-has t key k ne w.0 w.1)) ) ]
+  where
+    empty-key : (k : List ℕ) → length k ≡ 0 → k ≡ []
+    empty-key [] h = refl
+    empty-key (_ ∷ _) h = absurd (omega (h))

@@ -1,0 +1,60 @@
+from Rattle.common.specs.Lemmas.Shared use le-mul
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.gcd.specs use divides, is_gcd
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub div-mod : (x y : ℕ) → x ≡ y * (x / y) + x % y
+div-mod x y = grind
+
+pub mul-sub : (d a b : ℕ) → d * (a - b) ≡ d * a - d * b
+mul-sub d zero b = grind
+mul-sub d (suc a) zero = grind
+mul-sub d (suc a) (suc b) =
+  let ih = mul-sub d a b in
+  grind (ih)
+
+pub div-rem : (d x y : ℕ) → divides d x → divides d y → divides d (x % y)
+div-rem d x y dx dy =
+  let q = x / y in
+  let e : x ≡ y * q + x % y = div-mod x y in
+  let ex : d * dx.0 ≡ x = dx.1 in
+  let ey : d * dy.0 ≡ y = dy.1 in
+  let prod : y * q ≡ d * (dy.0 * q) = grind (ey) in
+  let diff : d * (dx.0 - dy.0 * q) ≡ d * dx.0 - d * (dy.0 * q) = mul-sub d dx.0 (dy.0 * q) in
+  (dx.0 - dy.0 * q, grind (diff, prod, ex, e))
+
+pub div-back : (d x y : ℕ) → divides d y → divides d (x % y) → divides d x
+div-back d x y dy dr =
+  let q = x / y in
+  (dy.0 * q + dr.0, grind (div-mod x y, dy.1, dr.1))
+
+pub divisor-le : (d x : ℕ) → x ≢ 0 → divides d x → d ≤ x
+divisor-le d x ne dx =
+  let k : 1 ≤ dx.0 =
+    let cs : (dx.0 ≡ 0) ⊎ (1 ≤ dx.0) = omega in
+    elim cs [
+      inl z ↦ absurd (ne (grind (z, dx.1)))
+    | inr p ↦ p ] in
+  grind (le-mul d dx.0 k, dx.1)
+
+pub done : (x a b : ℕ)
+    → ((d : ℕ) → divides d x → divides d 0 → divides d a × divides d b)
+    → ((d : ℕ) → divides d a → divides d b → divides d x × divides d 0)
+    → x ≢ 0 → is_gcd x a b
+done x a b fw bw ne =
+  let own = fw x (1, grind) (0, grind) in
+  (own.0, own.1, (λ d da db. divisor-le d x ne (bw d da db).0))

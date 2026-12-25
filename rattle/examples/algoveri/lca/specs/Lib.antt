@@ -1,0 +1,65 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- AlgoVeri lca, preamble
+pub data Tree : Type 0 where
+  empty : Tree
+  node : ℕ → Tree → Tree → Tree
+
+-- `view(t)` is the set of values, which is what `contains` says
+abbrev pub contains : Tree → ℕ → Type 0
+contains empty x = ⊥
+contains (node v l r) x = (v ≡ x) ⊎ (contains l x ⊎ contains r x)
+
+abbrev pub tree_distinct : Tree → Type 0
+tree_distinct empty = ⊤
+tree_distinct (node v l r) = tree_distinct l × tree_distinct r × (contains l v → ⊥) × (contains r v → ⊥)
+  × ((x : ℕ) → contains l x → contains r x → ⊥)
+
+abbrev pub deeper : Option ℕ → Option ℕ → Option ℕ
+deeper (Some d) _ = Some (d + 1)
+deeper None (Some d) = Some (d + 1)
+deeper None None = None
+
+abbrev pub spec_get_depth : Tree → ℕ → Option ℕ
+spec_get_depth empty x = None
+spec_get_depth (node v l r) x = cond (eqb v x) (Some 0) (deeper (spec_get_depth l x) (spec_get_depth r x))
+
+abbrev pub first_node : Tree → Tree → Tree
+first_node empty b = b
+first_node (node v l r) b = node v l r
+
+abbrev pub spec_get_subtree : Tree → ℕ → Tree
+spec_get_subtree empty x = empty
+spec_get_subtree (node v l r) x = cond (eqb v x) (node v l r) (first_node (spec_get_subtree l x) (spec_get_subtree r x))
+
+abbrev pub holds_both : Tree → ℕ → ℕ → Type 0
+holds_both empty p q = ⊥
+holds_both (node v l r) p q = contains (node v l r) p × contains (node v l r) q
+
+abbrev pub is_common_ancestor : Tree → ℕ → ℕ → ℕ → Type 0
+is_common_ancestor t a p q = holds_both (spec_get_subtree t a) p q
+
+-- the postcondition: a result, a common ancestor, and no common ancestor lies deeper
+abbrev pub lowest : Tree → ℕ → ℕ → Option ℕ → Type 0
+lowest t p q res = (r : ℕ) × (res ≡ Some r) × is_common_ancestor t r p q
+  × ((x : ℕ) → is_common_ancestor t x p q →
+       (dx : ℕ) × (dr : ℕ) × (spec_get_depth t x ≡ Some dx) × (spec_get_depth t r ≡ Some dr) × (dx ≤ dr))
+
+abbrev pub answer : Tree → ℕ → ℕ → Option ℕ → Type 0
+answer t p q res =
+    ((contains t p → ⊥) × (contains t q → ⊥) × (res ≡ None))
+  ⊎ ((contains t p × (contains t q → ⊥) × (res ≡ Some p))
+  ⊎ (((contains t p → ⊥) × contains t q × (res ≡ Some q))
+  ⊎ (contains t p × contains t q × lowest t p q res)))

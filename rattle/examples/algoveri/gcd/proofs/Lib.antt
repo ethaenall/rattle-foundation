@@ -1,0 +1,50 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lemmas
+from Rattle.gcd.crate.proofs.Lemmas use div-rem, div-back, done
+from Rattle.gcd.specs use divides, is_gcd
+from Rattle.gcd.crate.needs use compute_gcd-loop-y-preserved-goal, compute_gcd-returns-clause-greatest-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub compute_gcd-loop-y-preserved {𝓁} : compute_gcd-loop-y-preserved-goal {𝓁}
+compute_gcd-loop-y-preserved known =
+  let inv = known.loop-y.invariant in
+  let x = known.loop-y.x in
+  let y = known.loop-y.y in
+  ( (λ d dy dr.
+      let dr2 : divides d (x % y) = rw (← known.r.is) dr in
+      inv.0 d (div-back d x y dy dr2) dy)
+  , (λ d da db.
+      let p = inv.1 d da db in
+      let dr : divides d known.r.result = rw known.r.is (div-rem d x y p.0 p.1) in
+      (p.1, dr))
+  , (λ h _. absurd (known.loop-y-test.is h))
+  , (λ ha hb. absurd (known.loop-y-test.is (inv.3 ha hb).1)) )
+
+pub compute_gcd-returns-clause-greatest {𝓁} : compute_gcd-returns-clause-greatest-goal {𝓁}
+compute_gcd-returns-clause-greatest known =
+  let inv = known.loop-y.invariant in
+  let x = known.loop-y.x in
+  let test : known.loop-y.y ≡ 0 = known.loop-y-test.is in
+  λ cs.
+    let ne : x ≢ 0 = λ hx. elim cs [ inl na ↦ na (inv.2 hx test).0 | inr nb ↦ nb (inv.2 hx test).1 ] in
+    done x known.args.a known.args.b
+      (λ d dx d0. inv.0 d dx (rw test d0))
+      (λ d da db. let p = inv.1 d da db in (p.0, rw (← test) p.1))
+      ne

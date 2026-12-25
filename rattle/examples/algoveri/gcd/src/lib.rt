@@ -1,0 +1,16 @@
+#![targets("x86_64-linux")]
+
+#[total]
+pub fn compute_gcd(a: u64, b: u64) -> u64
+    ensures zero { a ≡ 0 → b ≡ 0 → result ≡ 0 }
+    ensures greatest { (a ≢ 0) ⊎ (b ≢ 0) → specs.is_gcd result a b }
+{
+    let mut x = a;
+    let mut y = b;
+    while y != 0 {
+        let r = x % y;
+        x = y;
+        y = r;
+    }
+    x
+}

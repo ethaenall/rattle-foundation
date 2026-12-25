@@ -1,0 +1,107 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.ternarysearchtree_insert.specs use
+    Tst, contains, empty, is_empty, is_nil, node, prune, size, useless, valid, wf, eql, ins
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+pub mod Lemmas
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Rattle.ternarysearchtree_insert.crate.needs use insert_at-returns-clause-is-goal, insert-returns-clause-well_formed-goal, insert-returns-clause-view-goal
+from Rattle.ternarysearchtree_insert.crate.proofs.Lemmas use ins-eq, ins-gt, ins-has, ins-lt, ins-member, ins-wf, node-cong, pos-not-nil
+from Rattle.tst_common.specs.Lemmas.Tst use cond-false, cond-true, drop-end, nil-drop
+
+pub insert_at-returns-clause-is {𝓁} : insert_at-returns-clause-is-goal {𝓁}
+insert_at-returns-clause-is known =
+  let k = known.args.key.now in
+  let i = known.args.i in
+  let s = drop (i + 1) k in
+  let out = known.match-tree.value in
+  elim known.match-tree.branch [
+    inl way ↦
+      let c = way.element-key.value in
+      let d : drop i k ≡ c ∷ s = drop_next k i way.element-key.is in
+      let len : way.len.result ≡ length k = way.len.ensures.value in
+      let got : out ≡ ins (c ∷ s) empty = elim way.if-i-len.branch [
+          inl w ↦
+            let n : is_nil s ≡ false = nil-drop k (i + 1) (omega (w.if-i-len.is, len)) in
+            way.value-is ∙ w.value-is
+              ∙ node-cong c false w.new.result empty w.new-then-i-len.result (ins s empty) w.new-then-i-len-2.result empty
+                  w.new.ensures.value (w.new-then-i-len.ensures.value ∙ w.insert_at-below.ensures.is) w.new-then-i-len-2.ensures.value
+              ∙ sym (cond-false (is_nil s) (node c true empty empty empty) (node c false empty (ins s empty) empty) n)
+        | inr w ↦
+            let n : is_nil s ≡ true = ap is_nil (drop-end k (i + 1) (omega (w.if-i-len.is, len))) in
+            way.value-is ∙ w.value-is
+              ∙ node-cong c true w.new-else-i-len.result empty w.new-else-i-len-2.result empty w.new-else-i-len-3.result empty
+                  w.new-else-i-len.ensures.value w.new-else-i-len-2.ensures.value w.new-else-i-len-3.ensures.value
+              ∙ sym (cond-true (is_nil s) (node c true empty empty empty) (node c false empty (ins s empty) empty) n) ] in
+      got ∙ ap (λ u. ins u empty) (sym d) ∙ ap (ins (drop i k)) (sym way.in-Empty.is)
+  | inr way ↦
+      let v = way.in-Node.field-0 in
+      let e = way.in-Node.field-1 in
+      let l = way.in-Node.field-2 in
+      let m = way.in-Node.field-3 in
+      let r = way.in-Node.field-4 in
+      let c = way.element-key.value in
+      let d : drop i k ≡ c ∷ s = drop_next k i way.element-key.is in
+      let got : out ≡ ins (c ∷ s) (node v e l m r) = elim way.if-c-v.branch [
+          inl w2 ↦
+            let l2 : w2.new-then-c-v.result ≡ ins (c ∷ s) l =
+              w2.new-then-c-v.ensures.value ∙ w2.insert_at-l2.ensures.is
+                ∙ ap (ins (drop i k)) w2.deref_move-l.ensures.value ∙ ap (λ u. ins u l) d in
+            way.value-is ∙ w2.value-is ∙ ap (λ z. node v e z m r) l2 ∙ sym (ins-lt c s v e l m r w2.if-c-v.is)
+        | inr w2 ↦ elim w2.if-v-c.branch [
+              inl w3 ↦
+                let r2 : w3.new-then-v-c.result ≡ ins (c ∷ s) r =
+                  w3.new-then-v-c.ensures.value ∙ w3.insert_at-r2.ensures.is
+                    ∙ ap (ins (drop i k)) w3.deref_move-r.ensures.value ∙ ap (λ u. ins u r) d in
+                way.value-is ∙ w2.value-is ∙ w3.value-is ∙ ap (λ z. node v e l m z) r2 ∙ sym (ins-gt c s v e l m r w3.if-v-c.is)
+            | inr w3 ↦
+                let q : c ≡ v = omega (w2.if-c-v.is, w3.if-v-c.is) in
+                let len : w3.len-else-v-c.result ≡ length k = w3.len-else-v-c.ensures.value in
+                elim w3.if-i-len-else-v-c.branch [
+                    inl w4 ↦
+                      let n : is_nil s ≡ false = nil-drop k (i + 1) (omega (w4.if-i-len-else-v-c.is, len)) in
+                      let m2 : w4.new-then-i-len-3.result ≡ ins s m =
+                        w4.new-then-i-len-3.ensures.value ∙ w4.insert_at-m2.ensures.is ∙ ap (ins s) w4.deref_move-m.ensures.value in
+                      way.value-is ∙ w2.value-is ∙ w3.value-is ∙ w4.value-is ∙ ap (λ z. node v e l z r) m2
+                        ∙ sym (ins-eq c s v e l m r q ∙ cond-false (is_nil s) (node v true l m r) (node v e l (ins s m) r) n)
+                  | inr w4 ↦
+                      let n : is_nil s ≡ true = ap is_nil (drop-end k (i + 1) (omega (w4.if-i-len-else-v-c.is, len))) in
+                      way.value-is ∙ w2.value-is ∙ w3.value-is ∙ w4.value-is
+                        ∙ sym (ins-eq c s v e l m r q ∙ cond-true (is_nil s) (node v true l m r) (node v e l (ins s m) r) n) ] ] ] in
+      got ∙ ap (λ u. ins u (node v e l m r)) (sym d) ∙ ap (ins (drop i k)) (sym way.in-Node.is) ]
+
+pub insert-returns-clause-well_formed {𝓁} : insert-returns-clause-well_formed-goal {𝓁}
+insert-returns-clause-well_formed known =
+  let t = known.args.tree in
+  let k = known.args.key.now in
+  let bytes : (i b : ℕ) → get_elem? k i ≡ Some b → b < 256 = λ i b g. known.ranges.key-items i b g in
+  let got : wf (ins k t) =
+    ins-wf t k (pos-not-nil k known.requires.non_empty) (λ c s q. bytes 0 c (ap (λ z. get_elem? z 0) q)) bytes
+      known.requires.valid.0 in
+  subst wf (sym known.insert_at.ensures.is) got
+
+pub insert-returns-clause-view {𝓁} : insert-returns-clause-view-goal {𝓁}
+insert-returns-clause-view known =
+  let t = known.args.tree in
+  let key = known.args.key.now in
+  let ne : is_nil key ≡ false = pos-not-nil key known.requires.non_empty in
+  let e : known.insert_at.result ≡ ins key t = known.insert_at.ensures.is in
+  λ k. ( (λ h. ins-member t key k ne (subst (λ u. contains u k ≡ true) e h))
+       , (λ w. subst (λ u. contains u k ≡ true) (sym e) (ins-has t key k ne w)) )

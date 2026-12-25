@@ -1,13 +1,13 @@
 //! The properties the crate doc claims: each answer through `handle` on an
 //! in-memory stream, and the whole server over a real loopback socket.
 
-use crate::{fallible, handle, parse_more, run, serve, Call, Failure, Handler, Life, MAX_BODY, MAX_CONNECTIONS, MAX_REQUESTS, TIMEOUT, WRITE_SLICE};
+use crate::{fallible, handle, parse_more, run, serve, Call, Failure, Handler, Life, Threads, MAX_BODY, MAX_CONNECTIONS, MAX_REQUESTS, THREAD_IDLE, TIMEOUT, WRITE_SLICE};
 use http::request::{parse, Parsed, Refused, MAX_HEAD};
 use http::response::Response;
 use http::router::Router;
 use std::cell::RefCell;
 use std::io::{Cursor, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -92,13 +92,33 @@ fn router(calls: Arc<AtomicUsize>) -> Router<Handler> {
 /// at most 50,000 reads: a million took longer than the server's own
 /// `TIMEOUT` on a busy machine, and the test failed with `TimedOut`.
 fn exchange(router: &Router<Handler>, request: &[u8]) -> String {
+    let (answer, cut) = exchanged(router, request);
+    assert!(!cut, "an answer was cut: {answer}");
+    answer
+}
+
+/// `exchange` for a request whose last answer stops short, which `handle` says with an `Err`.
+fn exchange_cut(router: &Router<Handler>, request: &[u8]) -> String {
+    let (answer, cut) = exchanged(router, request);
+    assert!(cut, "no answer was cut: {answer}");
+    answer
+}
+
+/// What `handle` wrote for `request`, and whether it said that an answer stopped short.
+fn exchanged(router: &Router<Handler>, request: &[u8]) -> (String, bool) {
     let small = request.len().div_ceil(50_000).max(1);
-    let answers: Vec<String> = [small, usize::MAX]
+    let answers: Vec<(String, bool)> = [small, usize::MAX]
         .into_iter()
         .map(|step| {
             let mut pipe = Pipe { step, input: Cursor::new(request.to_vec()), output: Vec::new() };
-            handle(&mut pipe, router).unwrap();
-            String::from_utf8(pipe.output).unwrap()
+            let cut = match handle(&mut pipe, router) {
+                Ok(()) => false,
+                Err(e) => {
+                    assert_eq!(e.to_string(), "the answer stopped short");
+                    true
+                }
+            };
+            (String::from_utf8(pipe.output).unwrap(), cut)
         })
         .collect();
     assert_eq!(answers[0], answers[1], "{}", String::from_utf8_lossy(request));
@@ -840,7 +860,7 @@ fn a_streamed_response_is_chunked_for_http_1_1_and_until_close_for_http_1_0() {
     let out = exchange(&router, b"GET /pieces HTTP/1.0\r\n\r\nGET /pieces HTTP/1.1\r\nHost: a\r\n\r\n");
     assert_eq!(out, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nabcde");
     // Cut short there, nothing tells the client but the missing end of the body.
-    let out = exchange(&router, b"GET /cut HTTP/1.0\r\n\r\n");
+    let out = exchange_cut(&router, b"GET /cut HTTP/1.0\r\n\r\n");
     assert_eq!(out, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nab");
 }
 
@@ -876,7 +896,7 @@ fn a_streamed_response_reads_nothing_for_head_204_205_and_304() {
 fn a_streamed_body_that_fails_is_cut_with_no_end_and_the_connection_closes() {
     let router = streams(Arc::new(AtomicUsize::new(0)));
     for path in ["/cut", "/boom"] {
-        let out = exchange(&router, format!("GET {path} HTTP/1.1\r\nHost: a\r\n\r\nGET /hi HTTP/1.1\r\nHost: a\r\n\r\n").as_bytes());
+        let out = exchange_cut(&router, format!("GET {path} HTTP/1.1\r\nHost: a\r\n\r\nGET /hi HTTP/1.1\r\nHost: a\r\n\r\n").as_bytes());
         let body = &out[out.find("\r\n\r\n").unwrap() + 4..];
         // What was sent stays, the last chunk never comes, and nothing else is answered.
         assert_eq!((answers(&out), body), (1, "2\r\nab\r\n"), "{path}: {out}");
@@ -1320,10 +1340,10 @@ fn a_sized_stream_is_written_as_it_is_and_cut_when_its_pieces_miss_the_length() 
     let out = exchange(&router, b"GET /five HTTP/1.0\r\n\r\n");
     assert_eq!(out, "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 5\r\n\r\nabcde");
     // Too short: the pieces end at 5 of 6, nothing more is answered, so the client sees the cut.
-    let out = exchange(&router, b"GET /short HTTP/1.1\r\nHost: a\r\n\r\nGET /hi HTTP/1.1\r\nHost: a\r\n\r\n");
+    let out = exchange_cut(&router, b"GET /short HTTP/1.1\r\nHost: a\r\n\r\nGET /hi HTTP/1.1\r\nHost: a\r\n\r\n");
     assert_eq!((answers(&out), out.ends_with("\r\n\r\nabcde")), (1, true), "{out}");
     // Too long: what would pass 4 is not written.
-    let out = exchange(&router, b"GET /long HTTP/1.1\r\nHost: a\r\n\r\nGET /hi HTTP/1.1\r\nHost: a\r\n\r\n");
+    let out = exchange_cut(&router, b"GET /long HTTP/1.1\r\nHost: a\r\n\r\nGET /hi HTTP/1.1\r\nHost: a\r\n\r\n");
     assert_eq!((answers(&out), out.ends_with("Content-Length: 4\r\n\r\nab")), (1, true), "{out}");
 }
 
@@ -1517,10 +1537,152 @@ fn a_handler_sees_the_client_address_over_a_socket_and_none_on_a_pipe() {
     assert!(out.ends_with("none"), "{out}");
 }
 
+#[test]
+fn a_thread_that_served_a_connection_serves_the_next_and_no_connection_waits_behind_another() {
+    let threads = Arc::new(Threads::default());
+    let (tell, told) = std::sync::mpsc::channel();
+    let start = |go_on: std::sync::mpsc::Receiver<()>| {
+        let tell = tell.clone();
+        let job = move || {
+            tell.send(std::thread::current().id()).unwrap();
+            let _ = go_on.recv();
+        };
+        threads.start(Box::new(job)).unwrap();
+        told.recv_timeout(Duration::from_secs(5)).expect("the job runs at once")
+    };
+    let waiting = |n| {
+        let since = Instant::now();
+        while threads.idle().waiting != n {
+            assert!(since.elapsed() < Duration::from_secs(5), "not {n} threads waiting");
+            std::thread::yield_now();
+        }
+    };
+    let (end, go_on) = std::sync::mpsc::channel();
+    let first = start(go_on);
+    drop(end);
+    waiting(1);
+    let (_end, go_on) = std::sync::mpsc::channel();
+    assert_eq!(start(go_on), first);
+    // The first thread is busy again: the next job gets one of its own.
+    let (end, go_on) = std::sync::mpsc::channel();
+    assert_ne!(start(go_on), first);
+    drop(end);
+    waiting(1);
+    threads.close();
+    // No thread waits any more for a job that cannot come.
+    let since = Instant::now();
+    assert!(threads.next().is_none());
+    assert!(since.elapsed() < THREAD_IDLE);
+    waiting(0);
+}
+
+/// A server whose handlers say which thread ran them: `/id`, `/panic` (which names its thread first) and `/switch`.
+fn thread_server() -> (SocketAddr, Arc<std::sync::Mutex<Vec<String>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (on_panic, on_switch) = (Arc::clone(&seen), Arc::clone(&seen));
+    let router = Router::new()
+        .route("GET", "/id", Box::new(|_: &Call| Response::text(200, &format!("{:?}", std::thread::current().id()))) as Handler)
+        .route("GET", "/panic", Box::new(move |_: &Call| -> Response {
+            on_panic.lock().unwrap().push(format!("{:?}", std::thread::current().id()));
+            panic!("handler bug")
+        }) as Handler)
+        .route("GET", "/switch", Box::new(move |_: &Call| {
+            let on_switch = Arc::clone(&on_switch);
+            Response::new(101).header("Upgrade", "x").unwrap().switching(move |_, _| on_switch.lock().unwrap().push(format!("{:?}", std::thread::current().id())))
+        }) as Handler);
+    std::thread::spawn(move || serve(listener, router));
+    (address, seen)
+}
+
+fn which_thread(address: SocketAddr, path: &str) -> String {
+    let mut stream = TcpStream::connect(address).unwrap();
+    // (a server that never answers fails the test, and does not hang it: the read ends after ten seconds,
+    // and the answer is taken as whole when its Content-Length is there, without waiting for the close)
+    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    write!(stream, "GET {path} HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n").unwrap();
+    let mut out = Vec::new();
+    let mut chunk = [0u8; 512];
+    loop {
+        if let Some(end) = out.windows(4).position(|w| w == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&out[..end]).to_lowercase();
+            let length = head.split("content-length:").nth(1).and_then(|v| v.lines().next()).and_then(|v| v.trim().parse::<usize>().ok());
+            if length.is_some_and(|n| out.len() >= end + 4 + n) {
+                break;
+            }
+        }
+        match stream.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => out.extend_from_slice(&chunk[..n]),
+        }
+    }
+    let out = String::from_utf8_lossy(&out).into_owned();
+    assert!(!out.is_empty() || path == "/panic", "{path}: no answer");
+    out.rsplit("\r\n\r\n").next().unwrap().to_owned()
+}
+
+#[test]
+fn connections_one_after_another_share_threads_and_the_threads_end_when_idle() {
+    let (address, _) = thread_server();
+    let used: std::collections::HashSet<String> = (0..300).map(|_| which_thread(address, "/id")).collect();
+    // One at a time, so a waiting thread is always there to take the next (a few more if the machine is slow).
+    assert!(used.len() <= 10, "300 connections one after another were served by {} threads", used.len());
+    // A thread that has waited a second for a connection has ended: the next one is a new thread.
+    std::thread::sleep(THREAD_IDLE + Duration::from_millis(700));
+    let after = which_thread(address, "/id");
+    assert!(!used.contains(&after), "{after} served before the pause, and should have ended");
+}
+
+#[cfg(panic = "unwind")]
+#[test]
+fn a_thread_whose_handler_panicked_is_not_used_again() {
+    let (address, seen) = thread_server();
+    which_thread(address, "/panic");
+    let panicked = seen.lock().unwrap()[0].clone();
+    for _ in 0..20 {
+        assert_ne!(which_thread(address, "/id"), panicked, "the thread that caught a panic served another connection");
+    }
+}
+
+#[test]
+fn a_thread_that_a_101_gave_to_the_program_is_not_used_again() {
+    let (address, seen) = thread_server();
+    let mut stream = TcpStream::connect(address).unwrap();
+    stream.write_all(b"GET /switch HTTP/1.1\r\nHost: a\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n").unwrap();
+    let since = Instant::now();
+    while seen.lock().unwrap().is_empty() {
+        assert!(since.elapsed() < Duration::from_secs(5), "the takeover did not run");
+        std::thread::yield_now();
+    }
+    let switched = seen.lock().unwrap()[0].clone();
+    for _ in 0..20 {
+        assert_ne!(which_thread(address, "/id"), switched, "the thread of a takeover served another connection");
+    }
+}
+
 mod h2;
+mod nodelay;
 #[cfg(any(unix, windows))]
 mod asynch;
 #[cfg(any(unix, windows))]
 mod drain;
 mod switch;
 mod transport;
+
+#[test]
+fn handle_says_when_an_answer_stopped_short() {
+    fn pieces(parts: &'static [Option<&'static str>]) -> impl Iterator<Item = std::io::Result<Vec<u8>>> + Send + 'static {
+        parts.iter().map(|part| part.map(|p| p.as_bytes().to_vec()).ok_or_else(|| std::io::Error::other("it failed")))
+    }
+    let routes = Router::new()
+        .route("GET", "/whole", Box::new(|_: &Call| Response::streaming(200, pieces(&[Some("one")]))) as Handler)
+        .route("GET", "/none", Box::new(|_: &Call| Response::streaming(200, pieces(&[None]))) as Handler)
+        .route("GET", "/half", Box::new(|_: &Call| Response::streaming(200, pieces(&[Some("one"), None]))) as Handler)
+        .route("GET", "/short", Box::new(|_: &Call| Response::streaming_sized(200, 9, pieces(&[Some("one")]))) as Handler);
+    for (path, version, whole) in [("/whole", "1.0", true), ("/none", "1.0", true), ("/half", "1.0", false), ("/half", "1.1", false), ("/short", "1.1", false)] {
+        let request = format!("GET {path} HTTP/{version}\r\nHost: a\r\nConnection: close\r\n\r\n");
+        let mut pipe = Pipe { step: usize::MAX, input: Cursor::new(request.into_bytes()), output: Vec::new() };
+        assert_eq!(handle(&mut pipe, &routes).is_ok(), whole, "{path} HTTP/{version}");
+    }
+}

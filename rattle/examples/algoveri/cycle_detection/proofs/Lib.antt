@@ -1,0 +1,109 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Paths
+from Rattle.cycle_detection.crate.needs use
+    any_next-returns-clause-decides-goal, any_true-returns-clause-decides-goal, has_cycle-loop-u-preserved-goal,
+    has_cycle-loop-k-init-goal, has_cycle-loop-v-preserved-goal, has_cycle-returns-clause-matches_spec-goal
+from Rattle.cycle_detection.crate.proofs.Paths use walk-zero, step-iff2, Inv, cycle-gives-walk, pigeon, cf-rep, path-range
+from Rattle.cycle_detection.specs use Walk
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use length-append,
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.core.specs.Lemmas.Lists use at_pushed, at_replicate
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub any_next-returns-clause-decides {𝓁} : any_next-returns-clause-decides-goal {𝓁}
+any_next-returns-clause-decides known =
+  ( (λ h. absurd (cc h))
+  , (λ s.
+      let rowEq : s.0 ≡ known.element-adj.value = grind (s.1, known.element-adj.is) in
+      let lt : s.2 < length s.0 = at_bound s.0 s.2 s.4 in
+      absurd (known.loop-i.invariant s.2 s.3 (grind (lt, rowEq, known.len.ensures.value, known.loop-i-test.is))
+                (grind (s.4, rowEq)) s.5)) )
+
+pub any_true-returns-clause-decides {𝓁} : any_true-returns-clause-decides-goal {𝓁}
+any_true-returns-clause-decides known =
+  ( (λ h. absurd (cc h))
+  , (λ s.
+      let lt : s.0 < length known.args.w.now = at_bound known.args.w.now s.0 s.1 in
+      absurd (known.loop-u.invariant s.0 (grind (lt, known.len.ensures.value, known.loop-u-test.is)) s.1)) )
+
+pub has_cycle-loop-u-preserved {𝓁} : has_cycle-loop-u-preserved-goal {𝓁}
+has_cycle-loop-u-preserved known =
+  let inv = known.loop-u.invariant in
+  ( grind (known.u.is, known.loop-u-test.is)
+  , grind (known.push.ensures.value, length-append known.loop-u.w [ true ], inv.1, known.u.is)
+  , inv.2
+  , (λ x lt.
+      let cs : (x < known.loop-u.u) ⊎ (x ≡ known.loop-u.u) = grind (known.u.is, lt) in
+      elim cs [
+        inl lo ↦ grind (known.push.ensures.value, at_front known.loop-u.w [ true ] x (grind (lo, inv.1)), inv.3 x lo)
+      | inr eq ↦ grind (known.push.ensures.value, at_pushed known.loop-u.w true x (grind (eq, inv.1))) ]) )
+
+pub has_cycle-loop-k-init {𝓁} : has_cycle-loop-k-init-goal {𝓁}
+has_cycle-loop-k-init known =
+  let inv = known.loop-u.invariant in
+  ( grind
+  , inv.2
+  , ( grind (inv.1, inv.2, known.loop-u-test.is, inv.0)
+    , (λ x lt.
+        ( (λ h. walk-zero known.args.adj.now x)
+        , (λ wk. inv.3 x (grind (lt, inv.1, inv.2, known.loop-u-test.is, inv.0)))) ) ) )
+
+pub has_cycle-loop-v-preserved {𝓁} : has_cycle-loop-v-preserved-goal {𝓁}
+has_cycle-loop-v-preserved known =
+  let inv = known.loop-v.invariant in
+  let g = known.args.adj.now in
+  let dec = known.any_next-b.ensures.decides in
+  let hv : known.loop-v.v < length g = grind (known.loop-v-test.is, known.len-n.ensures.value, inv.1) in
+  let si = step-iff2 g known.loop-k.w known.deref.result.now known.loop-k.k known.loop-v.v known.requires.wf inv.2 hv (grind (known.deref.ensures.value)) in
+  ( inv.0
+  , inv.1
+  , inv.2
+  , grind (known.v.is, known.loop-v-test.is)
+  , grind (known.push-2.ensures.value, length-append known.loop-v.next [ known.any_next-b.result ], inv.4, known.v.is)
+  , (λ x lt.
+      let cs : (x < known.loop-v.v) ⊎ (x ≡ known.loop-v.v) = grind (known.v.is, lt) in
+      let at = known.push-2.ensures.value in
+      elim cs [
+        inl lo ↦
+          let same : get_elem? known.borrow-push-2.new x ≡ get_elem? known.loop-v.next x =
+            grind (at, at_front known.loop-v.next [ known.any_next-b.result ] x (grind (lo, inv.4))) in
+          ( (λ h. (inv.5 x lo).0 (grind (h, same))), (λ wk. grind (same, (inv.5 x lo).1 wk)) )
+      | inr eq ↦
+          rw eq
+            ( (λ h. si.0 (dec.0 (grind (h, at, at_pushed known.loop-v.next known.any_next-b.result known.loop-v.v (grind (inv.4))))))
+            , (λ wk. grind (at, at_pushed known.loop-v.next known.any_next-b.result known.loop-v.v (grind (inv.4)), dec.1 (si.1 wk)))) ]) )
+
+pub has_cycle-returns-clause-matches_spec {𝓁} : has_cycle-returns-clause-matches_spec-goal {𝓁}
+has_cycle-returns-clause-matches_spec known =
+  let inv = known.loop-k.invariant in
+  let g = known.args.adj.now in
+  let dec = known.any_true.ensures.decides in
+  let dw : known.deref-2.result.now ≡ known.loop-k.w = grind (known.deref-2.ensures.value) in
+  let kn : known.loop-k.k ≡ length g = grind (inv.0, inv.1, known.loop-k-test.is) in
+  ( (λ h.
+      let s = dec.0 h in
+      let ws : get_elem? known.loop-k.w s.0 ≡ Some true = grind (s.1, dw) in
+      let hu : s.0 < length g = grind (at_bound known.loop-k.w s.0 ws, inv.2.0) in
+      let wk = (inv.2.1 s.0 hu).0 ws in
+      pigeon g (length g) (replicate (length g) false) (grind (cf-rep (length g))) wk.0 wk.1 (grind (wk.2, kn))
+        (λ i x hx.
+          let lt : x < length g = path-range g wk.0 s.0 known.requires.wf wk.1 wk.3 hu i x hx in
+          grind (at_replicate (length g) x false lt)))
+  , (λ c.
+      let a = cycle-gives-walk g known.loop-k.k c in
+      let ws : get_elem? known.loop-k.w a.0 ≡ Some true = (inv.2.1 a.0 a.1).1 a.2 in
+      dec.1 (a.0, grind (ws, dw))) )

@@ -1,0 +1,367 @@
+from Rattle.common.specs.Lemmas.Shared use get-gor
+from Rattle.merge_sort.specs use sub, is_sorted, is_permutation, is_valid_index_permutation
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append, length-set
+from std.List use append_assoc
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+-- generic, candidates for common: index permutations compose, concatenate, and take an element from the middle
+pub perm-nil : is_permutation [] []
+perm-nil = ([], (refl, (λ i lt a h. absurd (omega only lt)), λ i j ij jn a b ha hb. absurd (omega only jn)), refl,
+  λ i lt a h x hx. absurd (omega only lt))
+
+abbrev pub mapn : (ℕ → ℕ) → List ℕ → List ℕ
+mapn f [] = []
+mapn f (a ∷ r) = f a ∷ mapn f r
+
+pub length-mapn : (f : ℕ → ℕ) (p : List ℕ) → length (mapn f p) ≡ length p
+length-mapn f [] = refl
+length-mapn f (a ∷ r) = grind (length-mapn f r)
+
+pub at-mapn : (f : ℕ → ℕ) (p : List ℕ) (i v : ℕ) → get_elem? (mapn f p) i ≡ Some v
+    → (j : ℕ) × (get_elem? p i ≡ Some j) × (v ≡ f j)
+at-mapn f [] i v h = absurd (grind (h))
+at-mapn f (a ∷ r) zero v h = (a, grind, grind (h))
+at-mapn f (a ∷ r) (suc i) v h =
+  let w = at-mapn f r i v (grind (h)) in
+  (w.0, grind (w.1), w.2)
+
+-- different places, different entries
+pub distinct : (p : List ℕ) (n : ℕ) → is_valid_index_permutation p n → (i j : ℕ) → i ≢ j → i < n → j < n
+    → (a b : ℕ) → get_elem? p i ≡ Some a → get_elem? p j ≡ Some b → a ≢ b
+distinct p n v i j ne il jl a b ha hb =
+  let c : (i < j) ⊎ (j < i) = omega only ne in
+  elim c [
+    inl lt ↦ v.2 i j lt jl a b ha hb
+  | inr gt ↦ λ e. v.2 j i gt il b a hb ha (sym e) ]
+
+pub perm-trans : (a b c : List ℤ) → is_permutation a b → is_permutation b c → is_permutation a c
+perm-trans a b c h1 h2 =
+  let p1 = h1.0 in
+  let v1 = h1.1 in
+  let p2 = h2.0 in
+  let v2 = h2.1 in
+  let lab : length a ≡ length b = h1.2 in
+  let lbc : length b ≡ length c = h2.2 in
+  let f : ℕ → ℕ = λ j. get_or p1 j 0 in
+  let step : (i v : ℕ) → i < length a → get_elem? (mapn f p2) i ≡ Some v
+      → (j : ℕ) × (get_elem? p2 i ≡ Some j) × (j < length a) × (get_elem? p1 j ≡ Some v) = λ i v il h.
+    let w = at-mapn f p2 i v h in
+    let jb : w.0 < length b = v2.1 i (omega only (il, lab)) w.0 w.1 in
+    let ja : w.0 < length a = omega only (jb, lab) in
+    let g : get_elem? p1 w.0 ≡ Some (f w.0) = get-gor p1 w.0 0 (omega only (ja, v1.0)) in
+    (w.0, w.1, ja, subst (λ z. get_elem? p1 w.0 ≡ Some z) (sym w.2) g) in
+  ( mapn f p2
+  , ( length-mapn f p2 ∙ v2.0 ∙ sym lab
+    , (λ i il v h.
+        let s = step i v il h in
+        v1.1 s.0 s.2 v s.3)
+    , λ i j ij jn x y hx hy.
+        let s = step i x (omega only (ij, jn)) hx in
+        let t = step j y jn hy in
+        let ne : s.0 ≢ t.0 = distinct p2 (length b) v2 i j (λ e. absurd (omega only (e, ij)))
+            (omega only (ij, jn, lab)) (omega only (jn, lab)) s.0 t.0 s.1 t.1 in
+        distinct p1 (length a) v1 s.0 t.0 ne s.2 t.2 x y s.3 t.3 )
+  , lab ∙ lbc
+  , λ i il v h x hx.
+      let s = step i v il h in
+      let inb : get_elem? b s.0 ≡ Some x = h2.3 i (omega only (il, lab)) s.0 s.1 x hx in
+      h1.3 s.0 s.2 v s.3 x inb )
+
+abbrev pub bump : ℕ → ℕ → ℕ
+bump zero a = suc a
+bump (suc n) zero = zero
+bump (suc n) (suc a) = suc (bump n a)
+
+pub bump-ne : (n a : ℕ) → bump n a ≢ n
+bump-ne zero a = λ e. absurd (grind (e))
+bump-ne (suc n) zero = λ e. absurd (grind (e))
+bump-ne (suc n) (suc a) = λ e. bump-ne n a (grind (e))
+
+pub bump-inj : (n a b : ℕ) → bump n a ≡ bump n b → a ≡ b
+bump-inj zero a b e = grind (e)
+bump-inj (suc n) zero zero e = refl
+bump-inj (suc n) zero (suc b) e = absurd (grind (e))
+bump-inj (suc n) (suc a) zero e = absurd (grind (e))
+bump-inj (suc n) (suc a) (suc b) e = grind (bump-inj n a b (grind (e)))
+
+pub bump-lt : (n a m : ℕ) → a < m → bump n a < m + 1
+bump-lt zero a m h = grind (h)
+bump-lt (suc n) zero m h = omega
+bump-lt (suc n) (suc a) zero h = absurd (omega only h)
+bump-lt (suc n) (suc a) (suc m) h = grind (bump-lt n a m (omega only h))
+
+pub mid-get : (f k : List ℤ) (x : ℤ) (a : ℕ) → get_elem? (f ++ (x ∷ k)) (bump (length f) a) ≡ get_elem? (f ++ k) a
+mid-get [] k x a = grind
+mid-get (h ∷ t) k x zero = grind
+mid-get (h ∷ t) k x (suc a) = grind (mid-get t k x a)
+
+pub mid-at : (f k : List ℤ) (x : ℤ) → get_elem? (f ++ (x ∷ k)) (length f) ≡ Some x
+mid-at [] k x = grind
+mid-at (h ∷ t) k x = grind (mid-at t k x)
+
+pub mid-length : (f k : List ℤ) (x : ℤ) → length (f ++ (x ∷ k)) ≡ length (f ++ k) + 1
+mid-length f k x = grind (length-append f (x ∷ k), length-append f k)
+
+pub cm-bound : (p : List ℕ) (n m : ℕ) → m ≤ n → is_valid_index_permutation p n
+    → (i a : ℕ) → i < n + 1 → get_elem? (m ∷ mapn (bump m) p) i ≡ Some a → a < n + 1
+cm-bound p n m mn v zero a il h =
+  let e : a ≡ m = grind (h) in
+  omega only (e, mn)
+cm-bound p n m mn v (suc i) a il h =
+  let w = at-mapn (bump m) p i a (grind (h)) in
+  let jb : w.0 < n = v.1 i (omega only il) w.0 w.1 in
+  subst (λ z. z < n + 1) (sym w.2) (bump-lt m w.0 n jb)
+
+pub cm-distinct : (p : List ℕ) (n m : ℕ) → is_valid_index_permutation p n
+    → (i j : ℕ) → i < j → j < n + 1 → (a b : ℕ) → get_elem? (m ∷ mapn (bump m) p) i ≡ Some a
+    → get_elem? (m ∷ mapn (bump m) p) j ≡ Some b → a ≢ b
+cm-distinct p n m v i zero ij jn a b ha hb = absurd (omega only ij)
+cm-distinct p n m v zero (suc j) ij jn a b ha hb = λ e.
+  let ea : a ≡ m = grind (ha) in
+  let w = at-mapn (bump m) p j b (grind (hb)) in
+  bump-ne m w.0 (sym w.2 ∙ sym e ∙ ea)
+cm-distinct p n m v (suc i) (suc j) ij jn a b ha hb = λ e.
+  let s = at-mapn (bump m) p i a (grind (ha)) in
+  let t = at-mapn (bump m) p j b (grind (hb)) in
+  v.2 i j (omega only ij) (omega only jn) s.0 t.0 s.1 t.1 (bump-inj m s.0 t.0 (sym s.2 ∙ e ∙ t.2))
+
+pub cm-rel : (f k rest : List ℤ) (x : ℤ) (p : List ℕ) (n : ℕ) → n ≡ length (f ++ k)
+    → ((i : ℕ) → i < n → (a : ℕ) → get_elem? p i ≡ Some a → (y : ℤ) → get_elem? rest i ≡ Some y → get_elem? (f ++ k) a ≡ Some y)
+    → (i a : ℕ) → i < n + 1 → get_elem? (length f ∷ mapn (bump (length f)) p) i ≡ Some a
+    → (y : ℤ) → get_elem? (x ∷ rest) i ≡ Some y → get_elem? (f ++ (x ∷ k)) a ≡ Some y
+cm-rel f k rest x p n en rel zero a il h y hy =
+  let ea : a ≡ length f = grind (h) in
+  let ey : y ≡ x = grind (hy) in
+  subst (λ z. get_elem? (f ++ (x ∷ k)) z ≡ Some y) (sym ea) (mid-at f k x ∙ ap Some (sym ey))
+cm-rel f k rest x p n en rel (suc i) a il h y hy =
+  let w = at-mapn (bump (length f)) p i a (grind (h)) in
+  let r : get_elem? (f ++ k) w.0 ≡ Some y = rel i (omega only il) w.0 w.1 y (grind (hy)) in
+  subst (λ z. get_elem? (f ++ (x ∷ k)) z ≡ Some y) (sym w.2) (mid-get f k x w.0 ∙ r)
+
+pub perm-cons-mid : (f k rest : List ℤ) (x : ℤ) → is_permutation (f ++ k) rest
+    → is_permutation (f ++ (x ∷ k)) (x ∷ rest)
+perm-cons-mid f k rest x h =
+  let p = h.0 in
+  let v = h.1 in
+  let n = length (f ++ k) in
+  let lf : length f ≤ n = grind (length-append f k) in
+  let ln : length (f ++ (x ∷ k)) ≡ n + 1 = mid-length f k x in
+  ( length f ∷ mapn (bump (length f)) p
+  , ( grind (length-mapn (bump (length f)) p, v.0, ln)
+    , (λ i il a ha. subst (λ z. a < z) (sym ln) (cm-bound p n (length f) lf v i a (subst (λ z. i < z) ln il) ha))
+    , λ i j ij jn a b ha hb. cm-distinct p n (length f) v i j ij (subst (λ z. j < z) ln jn) a b ha hb )
+  , ln ∙ grind (h.2)
+  , λ i il a ha y hy. cm-rel f k rest x p n refl h.3 i a (subst (λ z. i < z) ln il) ha y hy )
+
+-- concatenation
+pub app-left : (l m : List ℤ) (i : ℕ) → i < length l → get_elem? (l ++ m) i ≡ get_elem? l i
+app-left [] m i h = absurd (grind (h))
+app-left (a ∷ r) m zero h = grind
+app-left (a ∷ r) m (suc i) h = grind (app-left r m i (grind (h)))
+
+pub app-right : (l m : List ℤ) (k : ℕ) → get_elem? (l ++ m) (length l + k) ≡ get_elem? m k
+app-right [] m k = grind
+app-right (a ∷ r) m k =
+  let ih = app-right r m k in
+  let e : length (a ∷ r) + k ≡ suc (length r + k) = grind in
+  ap (get_elem? ((a ∷ r) ++ m)) e ∙ grind (ih)
+
+pub at-app : (l m : List ℕ) (i v : ℕ) → get_elem? (l ++ m) i ≡ Some v
+    → ((i < length l) × (get_elem? l i ≡ Some v)) ⊎ ((k : ℕ) × (i ≡ length l + k) × (get_elem? m k ≡ Some v))
+at-app [] m i v h = inr (i, grind, grind (h))
+at-app (a ∷ r) m zero v h = inl (grind, grind (h))
+at-app (a ∷ r) m (suc i) v h =
+  elim (at-app r m i v (grind (h))) [
+    inl lo ↦ inl (grind (lo.0), grind (lo.1))
+  | inr hi ↦ inr (hi.0, grind (hi.1), hi.2) ]
+
+pub perm-append : (a a' b b' : List ℤ) → is_permutation a a' → is_permutation b b' → is_permutation (a ++ b) (a' ++ b')
+perm-append a a' b b' h1 h2 =
+  let p1 = h1.0 in
+  let v1 = h1.1 in
+  let p2 = h2.0 in
+  let v2 = h2.1 in
+  let n = length a in
+  let m = length b in
+  let shift : ℕ → ℕ = λ v. n + v in
+  let p = p1 ++ mapn shift p2 in
+  let lab : length (a ++ b) ≡ n + m = length-append a b in
+  let lq : length p ≡ n + m = length-append p1 (mapn shift p2) ∙ grind (length-mapn shift p2, v1.0, v2.0) in
+  -- every place of p is one of p1 or a shifted one of p2
+  let at : (i v : ℕ) → i < n + m → get_elem? p i ≡ Some v
+      → ((i < n) × (v < n) × (get_elem? p1 i ≡ Some v))
+      ⊎ ((k : ℕ) × (w : ℕ) × (i ≡ n + k) × (k < m) × (w < m) × (v ≡ n + w) × (get_elem? p2 k ≡ Some w)) = λ i v il h.
+    elim (at-app p1 (mapn shift p2) i v h) [
+      inl lo ↦
+        let il1 : i < n = omega only (lo.0, v1.0) in
+        inl (il1, v1.1 i il1 v lo.1, lo.1)
+    | inr hi ↦
+        let w = at-mapn shift p2 hi.0 v hi.2 in
+        let km : hi.0 < m = omega only (hi.1, il, v1.0) in
+        inr (hi.0, w.0, omega only (hi.1, v1.0), km, v2.1 hi.0 km w.0 w.1, w.2, w.1) ] in
+  ( p
+  , ( lq ∙ sym lab
+    , (λ i il v h.
+        elim (at i v (omega only (il, lab)) h) [
+          inl lo ↦ omega only (lo.1, lab)
+        | inr hi ↦ omega only (hi.4, hi.5, lab) ])
+    , λ i j ij jn x y hx hy e.
+        let jl : j < n + m = omega only (jn, lab) in
+        elim (at i x (omega only (ij, jl)) hx) [
+          inl s ↦ elim (at j y jl hy) [
+              inl t ↦ v1.2 i j ij t.0 x y s.2 t.2 e
+            | inr t ↦ absurd (omega only (e, s.1, t.5)) ]
+        | inr s ↦ elim (at j y jl hy) [
+              inl t ↦ absurd (omega only (ij, t.0, s.2))
+            | inr t ↦ v2.2 s.0 t.0 (omega only (ij, s.2, t.2)) t.3 s.1 t.1 s.6 t.6 (omega only (e, s.5, t.5)) ] ] )
+  , lab ∙ grind (length-append a' b', h1.2, h2.2)
+  , λ i il v h x hx.
+      elim (at i v (omega only (il, lab)) h) [
+        inl lo ↦
+          let ia' : i < length a' = omega only (lo.0, h1.2) in
+          let g : get_elem? a' i ≡ Some x = sym (app-left a' b' i ia') ∙ hx in
+          app-left a b v lo.1 ∙ h1.3 i lo.0 v lo.2 x g
+      | inr hi ↦
+          let ei : i ≡ length a' + hi.0 = omega only (hi.2, h1.2) in
+          let g : get_elem? b' hi.0 ≡ Some x = sym (app-right a' b' hi.0) ∙ ap (get_elem? (a' ++ b')) (sym ei) ∙ hx in
+          ap (get_elem? (a ++ b)) hi.5 ∙ app-right a b hi.1 ∙ h2.3 hi.0 hi.3 hi.1 hi.6 x g ] )
+
+-- sorted lists
+pub at-snoc : (s : List ℤ) (x : ℤ) (j : ℕ) (b : ℤ) → get_elem? (s ++ [ x ]) j ≡ Some b
+    → ((j < length s) × (get_elem? s j ≡ Some b)) ⊎ ((j ≡ length s) × (b ≡ x))
+at-snoc [] x zero b h = inr (grind, grind (h))
+at-snoc [] x (suc j) b h = absurd (grind (h))
+at-snoc (a ∷ r) x zero b h = inl (grind, grind (h))
+at-snoc (a ∷ r) x (suc j) b h =
+  elim (at-snoc r x j b (grind (h))) [
+    inl old ↦ inl (grind (old.0), grind (old.1))
+  | inr new ↦ inr (grind (new.0), new.1) ]
+
+pub sorted-snoc : (s : List ℤ) (x : ℤ) → is_sorted s → ((p : ℕ) (a : ℤ) → get_elem? s p ≡ Some a → a ≤ℤ x) → is_sorted (s ++ [ x ])
+sorted-snoc s x h bound i j ij a b ha hb =
+  elim (at-snoc s x j b hb) [
+    inl old ↦
+      let il : i < length s = omega only (ij, old.0) in
+      h i j ij a b (sym (app-left s [ x ] i il) ∙ ha) old.1
+  | inr new ↦
+      let il : i < length s = omega only (ij, new.0) in
+      subst (λ z. a ≤ℤ z) (sym new.1) (bound i a (sym (app-left s [ x ] i il) ∙ ha)) ]
+
+-- parts of a list
+pub sub-split : (a : List ℤ) (lo k m : ℕ) → sub a lo (k + m) ≡ sub a lo k ++ sub a (lo + k) m
+sub-split a lo zero m =
+  let e1 : 0 + m ≡ m = omega in
+  let e2 : lo + 0 ≡ lo = omega in
+  ap (sub a lo) e1 ∙ ap (λ z. sub a z m) (sym e2)
+sub-split a lo (suc k) m =
+  let ih = sub-split a (lo + 1) k m in
+  let e1 : suc k + m ≡ suc (k + m) = omega in
+  let e2 : (lo + 1) + k ≡ lo + suc k = omega in
+  ap (sub a lo) e1 ∙ ap (λ t. get_or a lo (pos 0) ∷ t) (ih ∙ ap (λ z. sub a (lo + 1) k ++ sub a z m) e2)
+
+pub sub-shift : (h : ℤ) (t : List ℤ) (lo k : ℕ) → sub (h ∷ t) (suc lo) k ≡ sub t lo k
+sub-shift h t lo zero = refl
+sub-shift h t lo (suc k) =
+  let e : get_or (h ∷ t) (suc lo) (pos 0) ≡ get_or t lo (pos 0) = grind in
+  let e2 : suc lo + 1 ≡ suc (lo + 1) = omega in
+  ap (λ z. z ∷ sub (h ∷ t) (suc lo + 1) k) e
+    ∙ ap (λ l. get_or t lo (pos 0) ∷ l) (ap (λ z. sub (h ∷ t) z k) e2 ∙ sub-shift h t (lo + 1) k)
+
+pub sub-all : (a : List ℤ) → sub a 0 (length a) ≡ a
+sub-all [] = refl
+sub-all (h ∷ t) =
+  let e : get_or (h ∷ t) 0 (pos 0) ≡ h = grind in
+  let l : length (h ∷ t) ≡ suc (length t) = grind in
+  let e1 : 0 + 1 ≡ suc 0 = omega in
+  ap (sub (h ∷ t) 0) l ∙ ap (λ z. z ∷ sub (h ∷ t) (0 + 1) (length t)) e
+    ∙ ap (λ r. h ∷ r) (ap (λ z. sub (h ∷ t) z (length t)) e1 ∙ sub-shift h t 0 (length t) ∙ sub-all t)
+
+pub drop-cons : (l : List ℤ) (i : ℕ) (x : ℤ) → get_elem? l i ≡ Some x → drop i l ≡ x ∷ drop (i + 1) l
+drop-cons [] i x h = absurd (grind (h))
+drop-cons (a ∷ r) zero x h =
+  let e : a ≡ x = grind (h) in
+  grind (e)
+drop-cons (a ∷ r) (suc i) x h = grind (drop-cons r i x (grind (h)))
+
+pub drop-end : (l : List ℤ) (i : ℕ) → length l ≤ i → drop i l ≡ []
+drop-end [] i h = grind
+drop-end (a ∷ r) zero h = absurd (grind (h))
+drop-end (a ∷ r) (suc i) h = grind (drop-end r i (grind (h)))
+
+abbrev pub MI : List ℤ → List ℤ → List ℤ → ℕ → ℕ → Type 0
+MI l r out i j = is_sorted out
+  × ((p k : ℕ) (a b : ℤ) → get_elem? out p ≡ Some a → i ≤ k → get_elem? l k ≡ Some b → a ≤ℤ b)
+  × ((p k : ℕ) (a b : ℤ) → get_elem? out p ≡ Some a → j ≤ k → get_elem? r k ≡ Some b → a ≤ℤ b)
+  × ((rest : List ℤ) → is_permutation (drop i l ++ drop j r) rest → is_permutation (l ++ r) (out ++ rest))
+
+-- the next entry of one side is below everything that is left on that side
+pub head-low : (l : List ℤ) → is_sorted l → (i : ℕ) (x : ℤ) → get_elem? l i ≡ Some x
+    → (k : ℕ) (b : ℤ) → i ≤ k → get_elem? l k ≡ Some b → x ≤ℤ b
+head-low l s i x h k b ik hk =
+  elim (same_or_not i k) [
+    inl q ↦
+      let e : Some x ≡ Some b = sym h ∙ ap (get_elem? l) q ∙ hk in
+      let e2 : x ≡ b = grind (e) in
+      let r : x ≤ℤ x = omega in subst (λ z. x ≤ℤ z) e2 r
+  | inr ne ↦ s i k (omega only (ik, ne)) x b h hk ]
+
+pub snoc-bound : (out : List ℤ) (x : ℤ) (p : ℕ) (a b : ℤ) → get_elem? (out ++ [ x ]) p ≡ Some a
+    → ((q : ℕ) (a : ℤ) → get_elem? out q ≡ Some a → a ≤ℤ b) → x ≤ℤ b → a ≤ℤ b
+snoc-bound out x p a b h old new =
+  elim (at-snoc out x p a h) [
+    inl o ↦ old p a o.1
+  | inr n ↦ subst (λ z. z ≤ℤ b) (sym n.1) new ]
+
+pub step-left : (l r out : List ℤ) (i j : ℕ) (x : ℤ) → is_sorted l → get_elem? l i ≡ Some x
+    → ((k : ℕ) (b : ℤ) → j ≤ k → get_elem? r k ≡ Some b → x ≤ℤ b)
+    → MI l r out i j → MI l r (out ++ [ x ]) (i + 1) j
+step-left l r out i j x sl hx other m =
+  ( sorted-snoc out x m.0 (λ p a h. m.1 p i a x h (omega) hx)
+  , (λ p k a b h ik hk. snoc-bound out x p a b h (λ q a h. m.1 q k a b h (omega only ik) hk)
+        (head-low l sl i x hx k b (omega only ik) hk))
+  , (λ p k a b h jk hk. snoc-bound out x p a b h (λ q a h. m.2 q k a b h jk hk) (other k b jk hk))
+  , λ rest h.
+      let c = perm-cons-mid [] (drop (i + 1) l ++ drop j r) rest x h in
+      let e : drop i l ++ drop j r ≡ x ∷ (drop (i + 1) l ++ drop j r) = ap (λ z. z ++ drop j r) (drop-cons l i x hx) in
+      let c2 : is_permutation (drop i l ++ drop j r) (x ∷ rest) = subst (λ z. is_permutation z (x ∷ rest)) (sym e) c in
+      let d = m.3 (x ∷ rest) c2 in
+      subst (λ z. is_permutation (l ++ r) z) (sym (append_assoc out [ x ] rest)) d )
+
+pub step-right : (l r out : List ℤ) (i j : ℕ) (x : ℤ) → is_sorted r → get_elem? r j ≡ Some x
+    → ((k : ℕ) (b : ℤ) → i ≤ k → get_elem? l k ≡ Some b → x ≤ℤ b)
+    → MI l r out i j → MI l r (out ++ [ x ]) i (j + 1)
+step-right l r out i j x sr hx other m =
+  ( sorted-snoc out x m.0 (λ p a h. m.2 p j a x h (omega) hx)
+  , (λ p k a b h ik hk. snoc-bound out x p a b h (λ q a h. m.1 q k a b h ik hk) (other k b ik hk))
+  , (λ p k a b h jk hk. snoc-bound out x p a b h (λ q a h. m.2 q k a b h (omega only jk) hk)
+        (head-low r sr j x hx k b (omega only jk) hk))
+  , λ rest h.
+      let c = perm-cons-mid (drop i l) (drop (j + 1) r) rest x h in
+      let e : drop i l ++ drop j r ≡ drop i l ++ (x ∷ drop (j + 1) r) = ap (λ z. drop i l ++ z) (drop-cons r j x hx) in
+      let c2 : is_permutation (drop i l ++ drop j r) (x ∷ rest) = subst (λ z. is_permutation z (x ∷ rest)) (sym e) c in
+      let d = m.3 (x ∷ rest) c2 in
+      subst (λ z. is_permutation (l ++ r) z) (sym (append_assoc out [ x ] rest)) d )
+
+pub none-past : (l : List ℤ) (i k : ℕ) (b : ℤ) → length l ≤ i → i ≤ k → get_elem? l k ≡ Some b → ⊥
+none-past l i k b h1 h2 h3 = absurd (omega only (at_bound l k h3, h1, h2))
+
+pub MI-move : (l r o o' : List ℤ) (i i' j j' : ℕ) → o' ≡ o → i' ≡ i → j' ≡ j → i ≤ length l → j ≤ length r → MI l r o i j
+    → (i' ≤ length l) × (j' ≤ length r) × MI l r o' i' j'
+MI-move l r o o' i i' j j' eo ei ej a b m =
+  let m1 : MI l r o' i j = subst (λ z. MI l r z i j) (sym eo) m in
+  let m2 : MI l r o' i' j = subst (λ z. MI l r o' z j) (sym ei) m1 in
+  let m3 : MI l r o' i' j' = subst (λ z. MI l r o' i' z) (sym ej) m2 in
+  (subst (λ z. z ≤ length l) (sym ei) a, subst (λ z. z ≤ length r) (sym ej) b, m3)

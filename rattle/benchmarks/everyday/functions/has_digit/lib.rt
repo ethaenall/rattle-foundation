@@ -1,0 +1,21 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+ghost { from native.List use get_elem? };
+
+/// Whether a password has a digit in it, for the rule that a sign-up form checks.
+///
+/// The contract in words: the answer is yes if one of the characters is an ASCII digit, `0` to `9` (the bytes 48 to
+/// 57), and it is yes only then. An empty password has no digit.
+#[total]
+pub fn has_digit(password: &str) -> bool
+    ensures seen { (i c : ℕ) → get_elem? password.now i ≡ Some c → 48 ≤ c → c ≤ 57 → result ≡ true }
+    ensures there { result ≡ true → (i : ℕ) × (c : ℕ) × (get_elem? password.now i ≡ Some c) × (48 ≤ c) × (c ≤ 57) }
+{
+    for byte in password.bytes() {
+        if byte >= b'0' && byte <= b'9' {
+            return true;
+        }
+    }
+    false
+}

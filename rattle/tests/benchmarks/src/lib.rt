@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: Apache-2.0
+// Contracts adapted from AlgoVeri. See NOTICE.
+
+#![targets("x86_64-linux")]
+
+use core::marker::Model;
+
+ghost { from std.List use Perm };
+
+#[total]
+pub fn bubble_sort(input: &[i32]) -> Vec<i32>
+    ensures order { specs.Sorted result }
+    ensures items { Perm input.now result }
+{
+    let mut output = input.to_vec();
+    bubble(&mut output);
+    output
+}
+
+#[total]
+pub fn insertion_sort(input: &[i32]) -> Vec<i32>
+    ensures order { specs.Sorted result }
+    ensures items { Perm input.now result }
+{
+    let mut output = input.to_vec();
+    insertion(&mut output);
+    output
+}
+
+// Each pass brings the least remaining value to the front.
+#[total]
+fn pass(first: &mut i32, rest: &mut [i32])
+    ensures least { specs.Least first.new rest.new }
+    ensures items { Perm (first.old ∷ rest.old) (first.new ∷ rest.new) }
+{
+    if let Some((next, tail)) = rest.split_first_mut() {
+        pass(next, tail);
+        if *next < *first {
+            core::mem::swap(first, next);
+        }
+    }
+}
+
+#[total]
+fn bubble(items: &mut [i32])
+    ensures order { specs.Sorted items.new }
+    ensures values { Perm items.old items.new }
+{
+    if let Some((first, rest)) = items.split_first_mut() {
+        pass(first, rest);
+        bubble(rest);
+    }
+}
+
+// Insert one item into an already sorted suffix.
+#[total]
+fn insert(first: &mut i32, rest: &mut [i32])
+    requires { specs.Sorted rest.old }
+    ensures order { specs.Sorted (first.new ∷ rest.new) }
+    ensures items { Perm (first.old ∷ rest.old) (first.new ∷ rest.new) }
+{
+    if let Some((next, tail)) = rest.split_first_mut() {
+        if *next < *first {
+            core::mem::swap(first, next);
+            insert(next, tail);
+        }
+    }
+}
+
+#[total]
+fn insertion(items: &mut [i32])
+    ensures order { specs.Sorted items.new }
+    ensures values { Perm items.old items.new }
+{
+    if let Some((first, rest)) = items.split_first_mut() {
+        insertion(rest);
+        insert(first, rest);
+    }
+}
+
+#[total]
+pub fn linear_search_lower_bound(items: &[i32], target: i32) -> usize
+    // From the Dafny original. The proof here does not need this condition.
+    requires size { length items.now ≤ 2147483647 }
+    requires order { specs.Sorted items.now }
+    ensures bound { result ≤ length items.now }
+    ensures before { specs.Before items.now target result }
+    ensures after { specs.After items.now target result }
+{
+    let mut index = 0;
+    while index < items.len() {
+        if items[index] >= target {
+            return index;
+        }
+        index += 1;
+    }
+    index
+}
+
+#[total]
+pub fn stack_pop<T>(stack: &mut Vec<T>) -> T
+    requires { 0 < length stack.old }
+    ensures last { specs.Last stack.old result }
+    ensures rest { specs.Rest stack.old stack.new }
+{
+    let last = stack.len() - 1;
+    stack.remove(last)
+}
+
+#[derive(Drop)]
+pub enum Tree {
+    Empty,
+    Node(i64, Box<Tree>, Box<Tree>),
+}
+
+impl Model for Tree {
+    ghost Value = { specs.Tree };
+    ghost Empty = { specs.empty };
+    ghost Node = { specs.node };
+}
+
+#[total]
+pub fn bst_search(tree: &Tree, key: i64) -> bool
+    // From the Dafny original. The proof here does not need this condition.
+    requires query { pos 0 ≤ℤ key }
+    requires order { specs.IsSearchTree tree.now }
+    ensures { result ≡ specs.contains tree.now key }
+{
+    match tree {
+        Tree::Empty => return false,
+        Tree::Node(value, left, right) => {
+            if key < *value {
+                return bst_search(left, key);
+            }
+            if *value < key {
+                return bst_search(right, key);
+            }
+            true
+        }
+    }
+}

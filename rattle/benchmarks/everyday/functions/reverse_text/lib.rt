@@ -1,0 +1,20 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+ghost { from std.List use reverse };
+ghost { from Rattle.core.specs.Text.Characters use characters_of };
+
+/// Turns a text round, for a puzzle or to look for palindromes.
+///
+/// The contract in words: the answer has the same characters in the opposite order. A character is a `char`, so `é`
+/// stays whole. (An accent that is a `char` of its own ends up on its other neighbor.)
+#[total]
+pub fn reverse_text(text: &str) -> String
+    ensures { characters_of result ≡ reverse (characters_of text.now) }
+{
+    let mut reversed = String::new();
+    for c in text.chars().rev() {
+        reversed.push(c);
+    }
+    reversed
+}

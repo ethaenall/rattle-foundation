@@ -33,27 +33,32 @@ BUGS = [
 
 def main():
     found = 0
-    for name, source, old, new, forms in BUGS:
-        with tempfile.TemporaryDirectory() as t:
-            copy = os.path.join(t, "arm64-model")
-            shutil.copytree(MODEL, copy, ignore=shutil.ignore_patterns(".lake", "__pycache__"))
+    with tempfile.TemporaryDirectory() as t:
+        copy = os.path.join(t, "arm64-model")
+        # With what is built: each bug then rebuilds only the files that depend on it. Lake compares contents.
+        shutil.copytree(MODEL, copy, ignore=shutil.ignore_patterns("__pycache__"))
+        for name, source, old, new, forms in BUGS:
             path = os.path.join(copy, "A64", source)
-            text = open(path, encoding="utf-8").read()
+            with open(path, encoding="utf-8", newline="") as f:
+                text = f.read()
             assert text.count(old) == 1, f"the bug `{old}` is not in {source} exactly once"
-            open(path, "w", encoding="utf-8", newline="\n").write(text.replace(old, new))
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write(text.replace(old, new))
             b = subprocess.run(["lake", "build", "a64-oracle"], cwd=copy, capture_output=True, text=True)
             if b.returncode:
                 sys.exit("the planted model did not build:\n" + b.stdout[-2000:] + b.stderr[-2000:])
             r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "compare.py"), "--seed", "1", "--count", "300",
                                 "--oracle", os.path.join(copy, ".lake", "build", "bin", "a64-oracle")] + sys.argv[1:],
                                capture_output=True, text=True)
-        first = next((l for l in r.stdout.splitlines() if l.startswith("DIFFERENCE in ")), "")
-        hit = first.split()[2].rstrip(":") if first else ""
-        ok = r.returncode == 1 and hit in forms
-        found += ok
-        print(f"{'FOUND' if ok else 'MISSED'}  {name}\n        exit {r.returncode}; {first or 'no difference printed'}")
-        if not ok:
-            print(r.stdout[-1500:], r.stderr[-1500:])
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+            first = next((l for l in r.stdout.splitlines() if l.startswith("DIFFERENCE in ")), "")
+            hit = first.split()[2].rstrip(":") if first else ""
+            ok = r.returncode == 1 and hit in forms
+            found += ok
+            print(f"{'FOUND' if ok else 'MISSED'}  {name}\n        exit {r.returncode}; {first or 'no difference printed'}")
+            if not ok:
+                print(r.stdout[-1500:], r.stderr[-1500:])
     print(f"{found} of {len(BUGS)} planted bugs found")
     return 0 if found == len(BUGS) else 1
 

@@ -17,6 +17,7 @@ It prints the first difference with the bytes, the text and the states.
 Exit status: 0 if every case agrees, 1 if one differs or the model has no answer for it, 2 if the
 comparison itself fails (a build, a missing program, the processor stopped on a case)."""
 import argparse, os, random, re, shlex, subprocess, sys, tempfile, traceback
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FLAGS = {"CF": 1, "PF": 4, "AF": 0x10, "ZF": 0x40, "SF": 0x80, "OF": 0x800}
@@ -469,11 +470,17 @@ def held_to(oracle, processor, chip):
 def on_model(oracle, name, cases):
     """For each case the exception, the bits that are 1 in every outcome and those that are in some, or why there is
     no answer."""
-    r = run([oracle, name], cases)
-    lines = r.stdout.splitlines()
-    if r.returncode or len(lines) != len(cases):
-        raise HarnessError(f"the model gave {len(lines)} answers to {len(cases)} cases, status {r.returncode}\n"
-                           + r.stderr[-1500:])
+    size = -(-len(cases) // (os.cpu_count() or 1))  # one model for each core
+    parts = [cases[i:i + size] for i in range(0, len(cases), size)]
+    with ThreadPoolExecutor(len(parts)) as pool:
+        done = list(pool.map(lambda part: run([oracle, name], part), parts))
+    lines = []
+    for part, r in zip(parts, done, strict=True):
+        got = r.stdout.splitlines()
+        if r.returncode or len(got) != len(part):
+            raise HarnessError(f"the model gave {len(got)} answers to {len(part)} cases, status {r.returncode}\n"
+                               + r.stderr[-1500:])
+        lines += got
     answers = []
     for line in lines:
         if line.startswith("! "):

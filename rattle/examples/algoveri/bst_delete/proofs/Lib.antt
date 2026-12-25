@@ -1,0 +1,81 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.bst_delete.specs use Tree, empty, node, mem, is_bst, is_node
+from Rattle.bst_delete.crate.needs use delete-returns-clause-is_bst-goal, pop_min-returns-clause-least-goal
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub pop_min-returns-clause-least {𝓁} : pop_min-returns-clause-least-goal {𝓁}
+pop_min-returns-clause-least known =
+  elim known.match-tree.branch [
+    inl way ↦
+      let bt2 = subst is_bst way.in-Node.is known.requires.is_bst in
+      let ed = way.deref_move-left.ensures.value in
+      elim way.match-left_tree.branch [
+        inl w2 ↦
+          let ed2 = w2.deref_move-right.ensures.value in
+          subst (λ r. (x : ℕ) → mem x r.1 → r.0 < x) (sym (way.value-is ∙ w2.value-is))
+            (λ x m. bt2.1.0 x (subst (λ z. mem x z) ed2 m))
+      | inr w2 ↦
+          let r1 = w2.pop_min-least.ensures in
+          let inl_ = subst (λ z. mem w2.pop_min-least.result.0 z) ed ((r1.view w2.pop_min-least.result.0).1 (inr refl)) in
+          subst (λ r. (x : ℕ) → mem x r.1 → r.0 < x) (sym (way.value-is ∙ w2.value-is))
+            (λ x m. elim m [ inl m1 ↦ elim m1 [ inl a ↦ r1.least x (subst (λ z. mem x z) w2.new.ensures.value a)
+                                              | inr c ↦ omega only (bt2.0.0 w2.pop_min-least.result.0 inl_, bt2.1.0 x c) ]
+                           | inr e ↦ omega only (bt2.0.0 w2.pop_min-least.result.0 inl_, e) ]) ]
+  | inr way ↦ absurd (subst is_node way.in-Empty-tree.is known.requires.is_node) ]
+
+pub delete-returns-clause-is_bst {𝓁} : delete-returns-clause-is_bst-goal {𝓁}
+delete-returns-clause-is_bst known =
+  elim known.match-tree.branch [
+    inl way ↦ subst is_bst (sym way.value-is) tt
+  | inr way ↦
+      let bt2 = subst is_bst way.in-Node.is known.requires.is_bst in
+      let A = bt2.0.0 in
+      let bl = bt2.0.1 in
+      let B = bt2.1.0 in
+      let br = bt2.1.1 in
+      elim way.if-v-val.branch [
+        inl w2 ↦
+          let p = way.value-is ∙ w2.value-2-is ∙ ap (λ y. node way.in-Node.field-0 y way.in-Node.field-2) w2.new.ensures.value in
+          let dv = w2.delete.ensures in
+          let ed = w2.deref_move-left.ensures.value in
+          subst is_bst (sym p)
+            (((λ y m. A y (subst (λ z. mem y z) ed ((dv.view y).0 m).0)), dv.is_bst), (B, br))
+      | inr w2 ↦
+          elim w2.if-val-v.branch [
+            inl w3 ↦
+              let p = way.value-is ∙ w2.value-2-is ∙ w3.value-2-is
+                      ∙ ap (λ y. node way.in-Node.field-0 way.in-Node.field-1 y) w3.new-then-val-v.ensures.value in
+              let dv = w3.delete-then-val-v.ensures in
+              let ed = w3.deref_move-right.ensures.value in
+              subst is_bst (sym p)
+                ((A, bl), ((λ y m. B y (subst (λ z. mem y z) ed ((dv.view y).0 m).0)), dv.is_bst))
+          | inr w3 ↦
+              let p = way.value-is ∙ w2.value-2-is ∙ w3.value-2-is in
+              let ed2 = w3.deref_move-right-else-val-v.ensures.value in
+              elim w3.match-right.branch [
+                inl w4 ↦
+                  subst is_bst (sym (p ∙ w4.value-is)) (subst is_bst (sym w4.deref_move-left-in-Empty.ensures.value) bl)
+              | inr w4 ↦
+                  let r1 = w4.pop_min-least.ensures in
+                  let ml = subst (λ z. mem w4.pop_min-least.result.0 z) ed2 ((r1.view w4.pop_min-least.result.0).1 (inr refl)) in
+                  let q = p ∙ w4.value-is ∙ ap (λ y. node w4.pop_min-least.result.0 way.in-Node.field-1 y) w4.new-in-Node.ensures.value in
+                  subst is_bst (sym q)
+                    (((λ y m. omega only (A y m, B w4.pop_min-least.result.0 ml)), bl)
+                    , ((λ y m. r1.least y m), r1.is_bst)) ] ] ] ]

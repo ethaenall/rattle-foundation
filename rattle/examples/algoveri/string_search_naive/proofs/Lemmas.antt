@@ -1,0 +1,26 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.string_search_naive.specs use matches_at
+from Rattle.common.specs.Lemmas.Lists use snoc-cases, snoc-old, snoc-new
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub sound-push : (hay needle : List ℕ) (l : List ℕ) (x : ℕ)
+    → ((i a : ℕ) → get_elem? l i ≡ Some a → matches_at hay needle a) → matches_at hay needle x
+    → (i a : ℕ) → get_elem? (l ++ [ x ]) i ≡ Some a → matches_at hay needle a
+sound-push hay needle l x old new i a h =
+  elim (snoc-cases l x i a h) [
+    inl o ↦ old i a o.1
+  | inr n ↦ subst (λ v. matches_at hay needle v) (sym n.1) new ]

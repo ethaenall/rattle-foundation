@@ -13,12 +13,14 @@ and the module's tests run there. The control is caught when every named test fa
 errors. Each bug is a plausible regression: a refusal that stops refusing, a trust check that
 trusts, a replay that answers twice.
 """
+import os
 import pathlib
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 T = "tools/tasks/"
@@ -118,6 +120,10 @@ CONTROLS = [
      "test_tools", "test_paging_follows_pages_until_a_short_one"),
     (T + "api.py", '        if self.readonly and method != "GET":', "        if False:",
      "test_tools", "test_the_tool_never_writes"),
+    (T + "run.py", "    b = bot.Bot(client, now=now)", "    b = bot.Bot(client)",
+     "test_board", "test_both_runs_of_the_workflow_keep_the_page_and_a_failure_there_does_not_undo_a_claim"),
+    (T + "run.py", "    b = bot.Bot(client, now=now)", "    b = bot.Bot(client)",
+     "test_tools", "test_the_log_never_repeats_what_a_stranger_wrote"),
     (T + "run.py", '    return 1 if b.errors else 0', "    return 0",
      "test_tools", "test_an_event_file_is_read_and_a_failure_is_a_red_run"),
     # --- the workflow
@@ -185,16 +191,17 @@ def main(argv):
             print(f"{rel}: {module}.{names(test)}")
         return 0
     bad = 0
-    for control in CONTROLS:
-        rel, _, _, module, test = control
-        fails, errors = run(control)
-        want = set(test) if isinstance(test, tuple) else {test}
-        if want <= fails | errors and not any(e.startswith('(the module') for e in errors):
-            print(f"caught  {module}.{names(test)}")
-            continue
-        bad += 1
-        why = "no test failed" if not fails and not errors else f"failed {sorted(fails)}, errored {sorted(errors)}"
-        print(f"MISSED  {module}.{names(test)} ({rel}): {why}")
+    # Each control runs in a copy of its own; the report keeps the order of the list.
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        for control, (fails, errors) in zip(CONTROLS, pool.map(run, CONTROLS)):
+            rel, _, _, module, test = control
+            want = set(test) if isinstance(test, tuple) else {test}
+            if want <= fails | errors and not any(e.startswith('(the module') for e in errors):
+                print(f"caught  {module}.{names(test)}")
+                continue
+            bad += 1
+            why = "no test failed" if not fails and not errors else f"failed {sorted(fails)}, errored {sorted(errors)}"
+            print(f"MISSED  {module}.{names(test)} ({rel}): {why}")
     print(f"task-controls: {len(CONTROLS) - bad} of {len(CONTROLS)} caught")
     return 1 if bad else 0
 

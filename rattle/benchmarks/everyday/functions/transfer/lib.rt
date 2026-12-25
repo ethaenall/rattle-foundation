@@ -1,0 +1,37 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Why a transfer was refused.
+#[derive(Clone, Copy, Debug)]
+pub enum Refused {
+    /// There is less in the first account than the amount.
+    TooLittle,
+    /// The second account can't hold that much more.
+    NoRoom,
+}
+
+/// Moves an amount from one account to another, or says why it can't.
+///
+/// The contract in words: if the first account holds the amount and the second one has room for it, the amount leaves
+/// the first and arrives in the second. Otherwise the answer says which of the two was the reason (the first one, if
+/// it is both), and neither account has changed.
+#[total]
+pub fn transfer(payer: &mut u64, payee: &mut u64, amount: u64) -> Result<(), Refused>
+    ensures done { amount ≤ payer.old → payee.old + amount < 2 ^ 64 → result ≡ Ok tt }
+    ensures too_little { payer.old < amount → result ≡ Err types.TooLittle }
+    ensures no_room { amount ≤ payer.old → 2 ^ 64 ≤ payee.old + amount → result ≡ Err types.NoRoom }
+    ensures moved { result ≡ Ok tt → (payer.new + amount ≡ payer.old) × (payee.new ≡ payee.old + amount) }
+    ensures unchanged { (why : types.Refused) → result ≡ Err why → (payer.new ≡ payer.old) × (payee.new ≡ payee.old) }
+{
+    if amount > *payer {
+        return Err(Refused::TooLittle);
+    }
+    match payee.checked_add(amount) {
+        Some(sum) => {
+            *payer -= amount;
+            *payee = sum;
+            Ok(())
+        }
+        None => Err(Refused::NoRoom),
+    }
+}

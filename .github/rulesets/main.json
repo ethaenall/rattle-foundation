@@ -26,7 +26,8 @@
         "strict_required_status_checks_policy": false,
         "required_status_checks": [
           { "context": "ci-ok", "integration_id": 15368 },
-          { "context": "description", "integration_id": 15368 }
+          { "context": "description", "integration_id": 15368 },
+          { "context": "contracts", "integration_id": 15368 }
         ]
       }
     },

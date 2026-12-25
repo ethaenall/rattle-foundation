@@ -4,11 +4,12 @@
 //! `yield_now`), `future` (`join`, `join_all`, `select`, `select_all` and
 //! `Either`), `time` (`sleep`, `sleep_until` and `timeout`), `reactor`
 //! (waiting for the next timer, a readable or writable socket, or a wake
-//! from another thread, in one `poll(2)`) and `net` (non-blocking TCP
+//! from another thread, in one wait: `epoll` on Linux, `poll(2)` elsewhere) and `net` (non-blocking TCP
 //! listeners and streams, on Unix and Windows). Never absorbs: several worker threads
 //! stealing tasks, files, or protocols on top of the sockets; those belong
-//! to the crates that use it. No crates; `unsafe` only for the one
-//! `poll(2)` call (`WSAPoll` on Windows), in `reactor`.
+//! to the crates that use it. No crates; `unsafe` only for the
+//! `epoll` calls on Linux, in `epoll`, and the one `poll(2)` call (`WSAPoll` on
+//! Windows), in `reactor`.
 //!
 //! The properties, tested in `tests/`: every spawned task runs to its end,
 //! is cancelled by `abort` or when `block_on` returns, and its handle says
@@ -20,6 +21,8 @@
 //! `select` and `select_all` return the first winner, alternate poll order,
 //! and drop every loser.
 
+#[cfg(target_os = "linux")]
+mod epoll;
 pub mod executor;
 pub mod future;
 #[cfg(any(unix, windows))]

@@ -1,0 +1,26 @@
+#![targets("x86_64-linux")]
+
+#[total]
+pub fn max_subarray_sum(seq: &[i32]) -> i64
+    requires nonempty { 0 < length seq.now }
+    requires short { length seq.now ≤ 100000 }
+    ensures upper { (i j : ℕ) → i ≤ j → j ≤ length seq.now → specs.spec_sum seq.now i j ≤ℤ result }
+    ensures attained {
+        (i : ℕ) × (j : ℕ) × (i ≤ j) × (j ≤ length seq.now) × (specs.spec_sum seq.now i j ≡ result)
+    }
+{
+    let mut best: i64 = 0;
+    let mut cur: i64 = 0;
+    let mut i = 0;
+    while i < seq.len() {
+        cur = cur + seq[i] as i64;
+        if cur < 0 {
+            cur = 0;
+        }
+        if cur > best {
+            best = cur;
+        }
+        i += 1;
+    }
+    best
+}

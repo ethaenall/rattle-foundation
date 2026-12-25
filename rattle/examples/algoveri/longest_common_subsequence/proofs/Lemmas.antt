@@ -1,0 +1,65 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.longest_common_subsequence.specs use lcs_spec
+from Rattle.longest_common_subsequence.crate.proofs.Defs use Row
+from native.List use length-append
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub small : (s t : List ℕ) (i j : ℕ) → lcs_spec s t i j ≤ i
+small s t zero j = grind
+small s t (suc i) zero = grind
+small s t (suc i) (suc j) =
+  let a = small s t i j in
+  let b = small s t i (suc j) in
+  let c = small s t (suc i) j in
+  let u : lcs_spec s t (suc i) (suc j)
+        ≡ cond (eqb (get_or s i 0) (get_or t j 0)) (1 + lcs_spec s t i j)
+            (max (lcs_spec s t i (suc j)) (lcs_spec s t (suc i) j)) = refl in
+  grind (u, a, b, c)
+
+pub zero-row : (s t : List ℕ) (j : ℕ) → lcs_spec s t 0 j ≡ 0
+zero-row s t j = refl
+
+pub zero-col : (s t : List ℕ) (i : ℕ) → lcs_spec s t i 0 ≡ 0
+zero-col s t zero = refl
+zero-col s t (suc i) = refl
+
+pub pushed-old : (l : List ℕ) (v i : ℕ) → i < length l → get_or (l ++ [ v ]) i 0 ≡ get_or l i 0
+pushed-old [] v i lt = absurd omega
+pushed-old (x ∷ l) v zero lt = refl
+pushed-old (x ∷ l) v (suc i) lt = pushed-old l v i (omega (lt))
+
+pub pushed-new : (l : List ℕ) (v i : ℕ) → i ≡ length l → get_or (l ++ [ v ]) i 0 ≡ v
+pushed-new [] v i e = ap (λ k. get_or [ v ] k 0) e
+pushed-new (x ∷ l) v zero e = absurd (grind (e))
+pushed-new (x ∷ l) v (suc i) e = pushed-new l v i (grind (e))
+
+pub row-push : (s t : List ℕ) (i len v : ℕ) (row new : List ℕ) → Row s t i len row → v ≡ lcs_spec s t i len
+    → new ≡ row ++ [ v ] → Row s t i (len + 1) new
+row-push s t i len v row new r hv hn =
+  let l : length (row ++ [ v ]) ≡ length row + 1 = length-append row [ v ] in
+  ( grind (hn, l, r.0)
+  , (λ k lt.
+      let cs : (k < len) ⊎ (k ≡ len) = grind (lt) in
+      ap (λ x. get_or x k 0) hn ∙ elim cs [
+        inl old ↦ pushed-old row v k (grind (old, r.0)) ∙ r.1 k old
+      | inr here ↦ pushed-new row v k (grind (here, r.0)) ∙ hv ∙ ap (λ x. lcs_spec s t i x) (sym here) ]) )
+
+pub read : (r l : List ℕ) (k v : ℕ) → r ≡ l → get_elem? r k ≡ Some v → get_or l k 0 ≡ v
+read r l k v same found =
+  let e : get_elem? l k ≡ Some v = sym (ap (λ x. get_elem? x k) same) ∙ found in
+  let lt : k < length l = at_bound l k e in
+  cc (get_elem?-eq-get_or l 0 {n = k} lt, e)

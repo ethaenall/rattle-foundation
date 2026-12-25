@@ -1,0 +1,70 @@
+#![targets("x86_64-linux")]
+
+//! AlgoVeri trie_delete. The trie and its predicates are in `trie_common`.
+
+use trie_common::Trie;
+
+use core::mem::replace;
+
+/// Whether no child from index `n` on is present.
+#[total]
+fn no_child(children: &Vec<Trie>, n: usize) -> bool
+    requires bound { n ≤ length children.now }
+    ensures is { result ≡ specs.all_empty (specs.forest (drop n children.now)) }
+{
+    if n < children.len() {
+        match &children[n] {
+            Trie::Empty => no_child(children, n + 1),
+            Trie::Node(_, _) => false,
+        }
+    } else {
+        true
+    }
+}
+
+/// Eager pruning: a node that marks no key and has no child is removed.
+#[total]
+fn prune_node(tree: Trie) -> Trie
+    ensures is { result ≡ specs.prune tree }
+{
+    match tree {
+        Trie::Node(is_end, children) => {
+            let idle = if is_end { false } else { no_child(&children, 0) };
+            if idle { Trie::Empty } else { Trie::Node(is_end, children) }
+        }
+        Trie::Empty => Trie::Empty,
+    }
+}
+
+/// Delete the bytes of `key` from position `i` on, pruning on the way back.
+#[total]
+fn delete_at(tree: Trie, key: &[u8], i: usize) -> Trie
+    requires bound { i ≤ length key.now }
+    requires well { specs.wf tree }
+    ensures is { result ≡ specs.del (drop i key.now) tree }
+{
+    match tree {
+        Trie::Empty => Trie::Empty,
+        Trie::Node(is_end, mut children) => {
+            if i < key.len() {
+                let c = key[i] as usize;
+                let old = replace(&mut children[c], Trie::Empty);
+                let child = delete_at(old, key, i + 1);
+                children[c] = child;
+                prune_node(Trie::Node(is_end, children))
+            } else {
+                prune_node(Trie::Node(false, children))
+            }
+        }
+    }
+}
+
+/// AlgoVeri trie_delete: `delete`.
+#[total]
+pub fn delete(tree: Trie, key: &[u8]) -> Trie
+    requires valid { specs.valid tree }
+    ensures well_formed { specs.valid result }
+    ensures view { (k : List ℕ) → (specs.contains k result ≡ true → (specs.contains k tree ≡ true) × (k ≢ key.now)) × ((specs.contains k tree ≡ true) × (k ≢ key.now) → specs.contains k result ≡ true) }
+{
+    delete_at(tree, key, 0)
+}

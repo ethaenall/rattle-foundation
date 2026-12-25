@@ -1,0 +1,227 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.bellman_ford.crate.needs use bellman_ford-loop-i-smaller-goal, bellman_ford-loop-i-in-Some-smaller-goal, bellman_ford-loop-k-preserved-goal, bellman_ford-loop-round-init-goal, bellman_ford-loop-c-preserved-goal, bellman_ford-loop-u-init-goal, bellman_ford-loop-i-init-goal, bellman_ford-overflow_add-nd-goal, bellman_ford-loop-i-preserved-goal, bellman_ford-loop-u-preserved-goal, bellman_ford-loop-round-preserved-goal, bellman_ford-loop-i-in-Some-init-goal, bellman_ford-returns-in-None-clause-cycle-goal, bellman_ford-overflow_add-du-goal, bellman_ford-returns-then-du-dv-clause-cycle-goal, bellman_ford-loop-u-2-preserved-goal, bellman_ford-returns-clause-dists-goal
+from Rattle.bellman_ford.crate.proofs.Model use WalkOK, Cover, Dom, Sat, Rnd, AllNone, allnone-snoc, take-all, walkok-mono, init-walkok, init-cover, dom-refl, sat-zero, dist-bound, row-ex, step-i, CaseI, sat-skip-row, sat-row-done, cover-step, fail-case, final-ok
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set, length-set, length-append, length-take
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub mod Walks
+pub mod Model
+
+pub bellman_ford-loop-k-preserved {𝓁} : bellman_ford-loop-k-preserved-goal {𝓁}
+bellman_ford-loop-k-preserved known =
+  let inv = known.loop-k.invariant in
+  ( grind (known.loop-k-test.is, known.k.is)
+  , inv.1
+  , grind (known.push.ensures.value, known.k.is, inv.2, length-append known.loop-k.dist [ None ])
+  , rw (known.push.ensures.value) (allnone-snoc known.loop-k.dist None inv.3 refl) )
+
+pub bellman_ford-loop-round-init {𝓁} : bellman_ford-loop-round-init-goal {𝓁}
+bellman_ford-loop-round-init known =
+  let inv = known.loop-k.invariant in
+  let eb : known.borrow-deref_mut.new ≡ set known.loop-k.dist known.args.start (Some (pos 0)) =
+    grind (known.deref_mut.ensures.after, known.deref_mut.ensures.before, known.end-value) in
+  let hn : known.loop-k.k ≡ known.len-n.result = grind (inv.0, known.loop-k-test.is) in
+  let sl : known.args.start < length known.loop-k.dist = grind (known.requires.start_in, known.len-n.ensures.value, inv.2, hn) in
+  ( grind, inv.1
+  , ( grind (eb, length-set known.loop-k.dist known.args.start (Some (pos 0)), inv.2, hn)
+    , rw eb (init-walkok known.args.adj.now known.args.start known.loop-k.dist sl inv.3)
+    , rw eb (init-cover known.args.adj.now known.args.start known.loop-k.dist sl) ) )
+
+pub bellman_ford-loop-c-preserved {𝓁} : bellman_ford-loop-c-preserved-goal {𝓁}
+bellman_ford-loop-c-preserved known =
+  let inv = known.loop-c.invariant in
+  let ge : get_elem? known.loop-round.dist known.loop-c.c ≡ Some known.element-value-2.value =
+    grind (known.deref.ensures.value, known.element-value-2.is) in
+  ( grind (known.c.is, known.loop-c-test.is), inv.1, inv.2, inv.3
+  , grind (known.push-2.ensures.value, known.c.is, inv.4, take_next known.loop-round.dist known.loop-c.c ge) )
+
+pub bellman_ford-loop-u-init {𝓁} : bellman_ford-loop-u-init-goal {𝓁}
+bellman_ford-loop-u-init known =
+  let inv = known.loop-c.invariant in
+  let rn = inv.3 in
+  let eq : known.loop-c.next ≡ known.loop-round.dist = grind (inv.4, take-all known.loop-round.dist known.loop-c.c (grind (rn.0, inv.0, known.loop-c-test.is))) in
+  ( grind, inv.1, inv.2, rn
+  , grind (eq, rn.0)
+  , rw eq (walkok-mono known.args.adj.now known.args.start known.loop-round.round known.loop-round.dist rn.1)
+  , rw eq (dom-refl known.loop-round.dist)
+  , sat-zero known.args.adj.now known.loop-round.dist known.loop-c.next )
+
+pub bellman_ford-loop-i-init {𝓁} : bellman_ford-loop-i-init-goal {𝓁}
+bellman_ford-loop-i-init known =
+  let inv = known.loop-u.invariant in
+  let ge : get_elem? known.loop-round.dist known.loop-u.u ≡ Some (Some known.in-Some.field-0) =
+    grind (known.deref-2.ensures.value, known.element-value-2.is, known.in-Some.is) in
+  ( known.loop-u-test.is, inv.1, inv.2, inv.3, inv.4, inv.5, inv.6, ge
+  , (let rw0 = row-ex known.args.adj.now known.loop-u.u (grind (known.loop-u-test.is, inv.2)) in (rw0.0, rw0.1, grind, inv.7)) )
+
+pub bellman_ford-overflow_add-nd {𝓁} : bellman_ford-overflow_add-nd-goal {𝓁}
+bellman_ford-overflow_add-nd known =
+  let inv = known.loop-i.invariant in
+  let rn = inv.3 in
+  let nl : length known.args.adj.now ≤ 100000 = known.requires.bounded.0 in
+  let ge : get_elem? known.loop-round.dist known.loop-u.u ≡ Some (Some known.in-Some.field-0) = inv.7 in
+  let db = dist-bound known.args.adj.now known.requires.wf known.requires.bounded known.args.start known.loop-round.round known.loop-round.dist
+             (grind (inv.1, inv.2, nl)) rn.1 known.loop-u.u known.in-Some.field-0 ge in
+  let row = inv.8 in
+  let ew : (pos 0 -ℤ pos 100000 ≤ℤ known.element-value-3.value.1) × (known.element-value-3.value.1 ≤ℤ pos 100000) =
+    known.requires.bounded.1 known.loop-u.u known.element-value-3.value.0 known.element-value-3.value.1
+      (known.element-adj.value, known.element-adj.is, known.loop-i.i, grind (known.deref-v.ensures.value, known.element-value-3.is)) in
+  grind (db.0, db.1, ew.0, ew.1)
+
+pub bellman_ford-loop-i-preserved {𝓁} : bellman_ford-loop-i-preserved-goal {𝓁}
+bellman_ford-loop-i-preserved known =
+  let inv = known.loop-i.invariant in
+  let rn = inv.3 in
+  let ri = inv.8 in
+  let row = ri.0 in
+  let hrow = ri.1 in
+  let v = known.element-value-3.value.0 in
+  let w = known.element-value-3.value.1 in
+  let hrow2 : known.element-adj.value ≡ row = grind (known.element-adj.is, hrow) in
+  let hel : get_elem? row known.loop-i.i ≡ Some (v, w) = grind (known.deref-v.ensures.value, known.element-value-3.is, hrow2) in
+  let hnx : get_elem? known.loop-i.next v ≡ Some known.element-value-4.value = grind (known.deref-in-Some.ensures.value, known.element-value-4.is) in
+  let cs : CaseI known.loop-i.next known.if-better.next v known.in-Some.field-0 w = elim known.if-better.branch [
+      inl brt ↦
+        elim known.match-deref-in-Some.branch [
+          inl nn1 ↦ inr (inl (grind (hnx, nn1.in-None-deref.is)), grind (brt.next-is, brt.end-value-2, brt.deref_mut-then-better.ensures.before, brt.deref_mut-then-better.ensures.after, known.nd.is))
+        | inr sm1 ↦ inr (inr (sm1.in-Some-deref.field-0, grind (hnx, sm1.in-Some-deref.is), grind (sm1.better.is, sm1.better-is, brt.if-better.is, known.nd.is)), grind (brt.next-is, brt.end-value-2, brt.deref_mut-then-better.ensures.before, brt.deref_mut-then-better.ensures.after, known.nd.is)) ]
+    | inr brf ↦
+        elim known.match-deref-in-Some.branch [
+          inl nn1 ↦ absurd (grind (nn1.better-is, brf.if-better.is))
+        | inr sm1 ↦ inl (sm1.in-Some-deref.field-0, grind (hnx, sm1.in-Some-deref.is), grind (sm1.better.is, sm1.better-is, brf.if-better.is, known.nd.is), brf.next-is) ] ] in
+  let st = step-i known.args.adj.now known.requires.wf known.args.start known.loop-round.round known.loop-round.dist known.loop-i.next known.if-better.next
+             known.loop-u.u known.loop-i.i known.in-Some.field-0 w v row rn.1 inv.5 inv.6 ri.3 inv.7 hrow hel cs in
+  ( inv.0, inv.1, inv.2, rn, grind (known.i.is, inv.4)
+  , st.0, st.1, inv.7, (row, hrow, grind (known.i.is, known.loop-i-test.is, hrow2, known.len.ensures.value), rw known.i.is st.2) )
+
+pub bellman_ford-loop-u-preserved {𝓁} : bellman_ford-loop-u-preserved-goal {𝓁}
+bellman_ford-loop-u-preserved known =
+  let inv = known.loop-u.invariant in
+  let rn = inv.3 in
+  elim known.after-match-deref.branch [
+    inl bt ↦
+      let ii = bt.loop-i.invariant in
+      let ri = ii.8 in
+      let row = ri.0 in
+      let hrow2 : bt.element-adj.value ≡ row = grind (bt.element-adj.is, ri.1) in
+      let ei : bt.loop-i.i ≡ length row = grind (ri.2, bt.loop-i-test.is, bt.len.ensures.value, hrow2) in
+      let sd : Sat known.args.adj.now known.loop-round.dist known.after-match-deref.next known.loop-u.u (length row) = rw bt.next-is (rw (← ei) ri.3) in
+      ( grind (known.u.is, ii.0), ii.1, ii.2, ii.3, rw bt.next-is ii.4, rw bt.next-is ii.5, rw bt.next-is ii.6
+      , rw known.u.is (sat-row-done known.args.adj.now known.loop-round.dist known.after-match-deref.next known.loop-u.u row sd ri.1) )
+  | inr bf ↦
+      let hn : get_elem? known.loop-round.dist known.loop-u.u ≡ Some None = grind (known.deref-2.ensures.value, known.element-value-2.is, bf.in-None.is) in
+      ( grind (known.u.is, inv.0, known.loop-u-test.is), inv.1, inv.2, rn, rw bf.next-is inv.4, rw bf.next-is inv.5, rw bf.next-is inv.6
+      , rw known.u.is (sat-skip-row known.args.adj.now known.loop-round.dist known.after-match-deref.next known.loop-u.u (rw bf.next-is inv.7) hn) ) ]
+
+pub bellman_ford-loop-round-preserved {𝓁} : bellman_ford-loop-round-preserved-goal {𝓁}
+bellman_ford-loop-round-preserved known =
+  let inv = known.loop-u.invariant in
+  let rn = inv.3 in
+  let eu : known.loop-u.u ≡ length known.args.adj.now = grind (inv.0, known.loop-u-test.is, inv.2) in
+  let st : Sat known.args.adj.now known.loop-round.dist known.loop-u.next (length known.args.adj.now) 0 = rw (← eu) inv.7 in
+  ( grind (known.round.is, inv.1), inv.2
+  , ( inv.4, rw known.round.is inv.5
+    , rw known.round.is (cover-step known.args.adj.now known.requires.wf known.args.start known.loop-round.round known.loop-round.dist known.loop-u.next rn.2 inv.6 st) ) )
+
+pub bellman_ford-loop-i-in-Some-init {𝓁} : bellman_ford-loop-i-in-Some-init-goal {𝓁}
+bellman_ford-loop-i-in-Some-init known =
+  let inv = known.loop-u-2.invariant in
+  let ge : get_elem? known.loop-round.dist known.loop-u-2.u ≡ Some (Some known.in-Some-deref-2.field-0) =
+    grind (known.deref-3.ensures.value, known.element-value-2.is, known.in-Some-deref-2.is) in
+  ( known.loop-u-2-test.is, inv.1, inv.2, ge
+  , (let rw0 = row-ex known.args.adj.now known.loop-u-2.u (grind (known.loop-u-2-test.is, inv.1)) in (rw0.0, rw0.1, grind, inv.3)) )
+
+pub bellman_ford-returns-in-None-clause-cycle {𝓁} : bellman_ford-returns-in-None-clause-cycle-goal {𝓁}
+bellman_ford-returns-in-None-clause-cycle known =
+  let inv = known.loop-i-in-Some.invariant in
+  let ri = inv.4 in
+  let hrow2 : known.element-adj.value ≡ ri.0 = grind (known.element-adj.is, ri.1) in
+  let hel : get_elem? ri.0 known.loop-i-in-Some.i ≡ Some (known.element-value-3.value.0, known.element-value-3.value.1) =
+    grind (known.deref-v-in-Some.ensures.value, known.element-value-3.is, hrow2) in
+  let hv : get_elem? known.loop-round.dist known.element-value-3.value.0 ≡ Some None =
+    grind (known.deref-in-Some-2.ensures.value, known.element-value-4.is, known.in-None-deref-3.is) in
+  λ _. fail-case known.args.adj.now known.requires.wf known.args.start known.requires.start_in known.loop-round.dist known.len-n.result inv.1 inv.2
+         known.loop-u-2.u known.loop-i-in-Some.i known.element-value-3.value.0 known.element-value-3.value.1 known.in-Some-deref-2.field-0 ri.0 ri.1 hel inv.3 (inl hv)
+
+pub bellman_ford-returns-then-du-dv-clause-cycle {𝓁} : bellman_ford-returns-then-du-dv-clause-cycle-goal {𝓁}
+bellman_ford-returns-then-du-dv-clause-cycle known =
+  let inv = known.loop-i-in-Some.invariant in
+  let ri = inv.4 in
+  let hrow2 : known.element-adj.value ≡ ri.0 = grind (known.element-adj.is, ri.1) in
+  let hel : get_elem? ri.0 known.loop-i-in-Some.i ≡ Some (known.element-value-3.value.0, known.element-value-3.value.1) =
+    grind (known.deref-v-in-Some.ensures.value, known.element-value-3.is, hrow2) in
+  let hv : get_elem? known.loop-round.dist known.element-value-3.value.0 ≡ Some (Some known.in-Some-deref-3.field-0) =
+    grind (known.deref-in-Some-2.ensures.value, known.element-value-4.is, known.in-Some-deref-3.is) in
+  λ _. fail-case known.args.adj.now known.requires.wf known.args.start known.requires.start_in known.loop-round.dist known.len-n.result inv.1 inv.2
+         known.loop-u-2.u known.loop-i-in-Some.i known.element-value-3.value.0 known.element-value-3.value.1 known.in-Some-deref-2.field-0 ri.0 ri.1 hel inv.3
+         (inr (known.in-Some-deref-3.field-0, hv, known.if-du-dv.is))
+
+pub bellman_ford-overflow_add-du {𝓁} : bellman_ford-overflow_add-du-goal {𝓁}
+bellman_ford-overflow_add-du known =
+  let inv = known.loop-i-in-Some.invariant in
+  let rn = inv.2 in
+  let ri = inv.4 in
+  let nl : length known.args.adj.now ≤ 100000 = known.requires.bounded.0 in
+  let db = dist-bound known.args.adj.now known.requires.wf known.requires.bounded known.args.start known.len-n.result known.loop-round.dist
+             (grind (inv.1, nl)) rn.1 known.loop-u-2.u known.in-Some-deref-2.field-0 inv.3 in
+  let hrow2 : known.element-adj.value ≡ ri.0 = grind (known.element-adj.is, ri.1) in
+  let ew : (pos 0 -ℤ pos 100000 ≤ℤ known.element-value-3.value.1) × (known.element-value-3.value.1 ≤ℤ pos 100000) =
+    known.requires.bounded.1 known.loop-u-2.u known.element-value-3.value.0 known.element-value-3.value.1
+      (ri.0, ri.1, known.loop-i-in-Some.i, grind (known.deref-v-in-Some.ensures.value, known.element-value-3.is, hrow2)) in
+  grind (db.0, db.1, ew.0, ew.1)
+
+pub bellman_ford-loop-u-2-preserved {𝓁} : bellman_ford-loop-u-2-preserved-goal {𝓁}
+bellman_ford-loop-u-2-preserved known =
+  let inv = known.loop-u-2.invariant in
+  elim known.after-match-deref-2.branch [
+    inl bt ↦
+      let ii = bt.loop-i-in-Some.invariant in
+      let ri = ii.4 in
+      let hrow2 : bt.element-adj.value ≡ ri.0 = grind (bt.element-adj.is, ri.1) in
+      let ei : bt.loop-i-in-Some.i ≡ length ri.0 = grind (ri.2, bt.loop-i-in-Some-test.is, bt.len-in-Some.ensures.value, hrow2) in
+      let sd : Sat known.args.adj.now known.loop-round.dist known.loop-round.dist known.loop-u-2.u (length ri.0) = rw (← ei) ri.3 in
+      ( grind (known.u.is, ii.0), ii.1, ii.2
+      , rw known.u.is (sat-row-done known.args.adj.now known.loop-round.dist known.loop-round.dist known.loop-u-2.u ri.0 sd ri.1) )
+  | inr bf ↦
+      let hn : get_elem? known.loop-round.dist known.loop-u-2.u ≡ Some None = grind (known.deref-3.ensures.value, known.element-value-2.is, bf.in-None-deref-2.is) in
+      ( grind (known.u.is, known.loop-u-2-test.is), inv.1, inv.2
+      , rw known.u.is (sat-skip-row known.args.adj.now known.loop-round.dist known.loop-round.dist known.loop-u-2.u inv.3 hn) ) ]
+
+pub bellman_ford-returns-clause-dists {𝓁} : bellman_ford-returns-clause-dists-goal {𝓁}
+bellman_ford-returns-clause-dists known =
+  let inv = known.loop-u-2.invariant in
+  let rn = inv.2 in
+  let eu : known.loop-u-2.u ≡ length known.args.adj.now = grind (inv.0, known.loop-u-2-test.is, inv.1) in
+  let st : Sat known.args.adj.now known.loop-round.dist known.loop-round.dist (length known.args.adj.now) 0 = rw (← eu) inv.3 in
+  let fo = final-ok known.args.adj.now known.requires.wf known.args.start known.requires.start_in known.loop-round.dist (rw (← inv.1) rn) st in
+  λ ds e. let ed : ds ≡ known.loop-round.dist = grind (e) in
+    (grind (rn.0, inv.1, ed), rw ed fo.0, rw ed fo.1)
+
+-- Termination of the two inner loops: the measure reads the row's length with `get_or`.
+pub bellman_ford-loop-i-smaller {𝓁} : bellman_ford-loop-i-smaller-goal {𝓁}
+bellman_ford-loop-i-smaller known =
+  let e : get_or known.args.adj.now known.loop-u.u [] ≡ known.element-adj.value =
+    grind (known.element-adj.is, get_elem?-eq-get_or) in
+  grind (e, known.i.is, known.loop-i-test.is, known.len.ensures.value)
+
+pub bellman_ford-loop-i-in-Some-smaller {𝓁} : bellman_ford-loop-i-in-Some-smaller-goal {𝓁}
+bellman_ford-loop-i-in-Some-smaller known =
+  let e : get_or known.args.adj.now known.loop-u-2.u [] ≡ known.element-adj.value =
+    grind (known.element-adj.is, get_elem?-eq-get_or) in
+  grind (e, known.i.is, known.loop-i-in-Some-test.is, known.len-in-Some.ensures.value)

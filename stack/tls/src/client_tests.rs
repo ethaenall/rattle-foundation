@@ -603,6 +603,21 @@ mod tests {
     }
 
     #[test]
+    fn our_client_and_our_server_talk_in_each_of_the_two_suites() {
+        for suite in [0x1303, 0x1301] {
+            let mut c = harness::offering_only(harness::config(pinned()), Box::new(Scripted::new(77)), suite);
+            let mut s = ServerConnection::new(server_config(), Box::new(Scripted::new(40)));
+            pump(&mut c, &mut s, 7);
+            assert!(matches!(c.status(), Status::Connected { .. }), "{suite:#x}: {:?}", c.status());
+            let data = vec![5u8; 40_000];
+            assert_eq!(c.write(&data), Ok(data.len()));
+            assert_eq!(s.write(&data), Ok(data.len()));
+            pump(&mut c, &mut s, 1 << 20);
+            assert_eq!((s.read(1 << 20), c.read(1 << 20)), (data.clone(), data), "{suite:#x}");
+        }
+    }
+
+    #[test]
     fn a_hello_without_a_share_gets_a_retry_request_from_the_server_and_the_second_hello_finishes() {
         let mut config = harness::config(pinned());
         config.ask_for_retry = true;

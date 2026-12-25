@@ -1,0 +1,204 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.sort_common.specs use Keeps, Sorted, AllLe, AllGe, is_permutation
+from Rattle.common.specs.Lemmas.Perm use perm-trans
+from native.List use length-set
+from Rattle.sort_common.specs.Lemmas.After use elem-or
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub keeps-refl : (v : List ℤ) (lo hi : ℕ) → Keeps v v lo hi
+keeps-refl v lo hi = (refl, (λ o p. p), (λ m _. refl), (λ b h. h), (λ b h. h))
+
+pub keeps-trans : (a b c : List ℤ) (lo hi : ℕ) → Keeps a b lo hi → Keeps b c lo hi → Keeps a c lo hi
+keeps-trans a b c lo hi x y =
+  ( y.0 ∙ x.0
+  , (λ o p. y.1 o (x.1 o p))
+  , (λ m out. y.2 m out ∙ x.2 m out)
+  , (λ t h. y.3 t (x.3 t h))
+  , (λ t h. y.4 t (x.4 t h)) )
+
+pub side : (m lo hi : ℕ) → ((m < lo) ⊎ (hi ≤ m)) ⊎ ((lo ≤ m) × (m < hi))
+side m lo hi = grind
+
+pub widen : (old new : List ℤ) (a c lo hi : ℕ) → Keeps old new a c → lo ≤ a → c ≤ hi → Keeps old new lo hi
+widen old new a c lo hi k low high =
+  ( k.0, k.1
+  , (λ m out.
+      let out' : (m < a) ⊎ (c ≤ m) = elim out [ inl l ↦ inl (omega (l, low)) | inr r ↦ inr (omega (r, high)) ] in
+      k.2 m out')
+  , (λ b h m ml mh.
+      elim (side m a c) [
+        inl out ↦ grind (k.2 m out, h m ml mh)
+      | inr inn ↦ k.3 b (λ n nl nh. h n (omega (nl, low)) (omega (nh, high))) m inn.0 inn.1 ])
+  , (λ b h m ml mh.
+      elim (side m a c) [
+        inl out ↦ grind (k.2 m out, h m ml mh)
+      | inr inn ↦ k.4 b (λ n nl nh. h n (omega (nl, low)) (omega (nh, high))) m inn.0 inn.1 ]) )
+
+pub set-at : (l : List ℤ) (i : ℕ) (x d : ℤ) → i < length l → get_or (set l i x) i d ≡ x
+set-at [] i x d lt = absurd omega
+set-at (y ∷ l) zero x d lt = refl
+set-at (y ∷ l) (suc i) x d lt = set-at l i x d (omega (lt))
+
+pub set-off : (l : List ℤ) (i m : ℕ) (x d : ℤ) → m ≢ i → get_or (set l i x) m d ≡ get_or l m d
+set-off [] i m x d ne = refl
+set-off (y ∷ l) zero zero x d ne = absurd (ne refl)
+set-off (y ∷ l) zero (suc m) x d ne = refl
+set-off (y ∷ l) (suc i) zero x d ne = refl
+set-off (y ∷ l) (suc i) (suc m) x d ne = set-off l i m x d (λ e. ne (ap suc e))
+
+-- what the two writes of a swap leave behind
+abbrev pub Swapped : List ℤ → List ℤ → ℕ → ℕ → Type 0
+Swapped old new i j =
+    (get_or new i (pos 0) ≡ get_or old j (pos 0)) × (get_or new j (pos 0) ≡ get_or old i (pos 0))
+    × ((m : ℕ) → m ≢ i → m ≢ j → get_or new m (pos 0) ≡ get_or old m (pos 0))
+
+pub same-or : (a b : ℕ) → (a ≡ b) ⊎ (a ≢ b)
+same-or a b = grind
+
+pub swapped : (l : List ℤ) (i j : ℕ) (x y : ℤ) → i < length l → j < length l → get_or l i (pos 0) ≡ x
+    → get_or l j (pos 0) ≡ y → Swapped l (set (set l i y) j x) i j
+swapped l i j x y il jl ex ey =
+  let d = pos 0 in
+  let inner = set l i y in
+  let jl' : j < length inner = grind (length-set l i y, jl) in
+  let at-j : get_or (set inner j x) j d ≡ x = set-at inner j x d jl' in
+  let at-i : get_or (set inner j x) i d ≡ y =
+    elim (same-or i j) [
+      inl e ↦ ap (λ k. get_or (set inner j x) k d) e ∙ at-j ∙ sym ex ∙ ap (λ k. get_or l k d) e ∙ ey
+    | inr ne ↦ set-off inner j i x d ne ∙ set-at l i y d il ] in
+  ( at-i ∙ sym ey
+  , at-j ∙ sym ex
+  , (λ m mi mj. set-off inner j m x d mj ∙ set-off l i m y d mi) )
+
+pub swap-keeps : (old new : List ℤ) (i j lo hi : ℕ) (x y : ℤ) → lo ≤ i → i < hi → lo ≤ j → j < hi
+    → i < length old → j < length old → get_elem? old i ≡ Some x → get_elem? old j ≡ Some y
+    → get_or old i (pos 0) ≡ x → get_or old j (pos 0) ≡ y → new ≡ set (set old i y) j x
+    → Keeps old new lo hi × Swapped old new i j
+swap-keeps old new i j lo hi x y li ih lj jh il jl hx hy ex ey e =
+  let s : Swapped old new i j =
+    subst (λ n. Swapped old n i j) (sym e) (swapped old i j x y il jl ex ey) in
+  let out : (m : ℕ) → (m < lo) ⊎ (hi ≤ m) → get_or new m (pos 0) ≡ get_or old m (pos 0) =
+    λ m o. s.2 m (λ q. elim o [ inl l ↦ absurd (omega (l, q, li)) | inr r ↦ absurd (omega (r, q, ih)) ])
+                 (λ q. elim o [ inl l ↦ absurd (omega (l, q, lj)) | inr r ↦ absurd (omega (r, q, jh)) ]) in
+  -- every element of the range in the new list is an element of the range in the old one
+  let from-old : (P : ℤ → Type 0) → ((m : ℕ) → lo ≤ m → m < hi → P (get_or old m (pos 0)))
+      → (m : ℕ) → lo ≤ m → m < hi → P (get_or new m (pos 0)) =
+    λ P h m ml mh.
+      elim (same-or m i) [
+        inl q ↦
+          let v : get_or new m (pos 0) ≡ get_or old j (pos 0) = ap (λ k. get_or new k (pos 0)) q ∙ s.0 in
+          subst P (sym v) (h j lj jh)
+      | inr ni ↦
+          elim (same-or m j) [
+            inl q ↦
+              let v : get_or new m (pos 0) ≡ get_or old i (pos 0) = ap (λ k. get_or new k (pos 0)) q ∙ s.1 in
+              subst P (sym v) (h i li ih)
+          | inr nj ↦ subst P (sym (s.2 m ni nj)) (h m ml mh) ] ] in
+  ( ( ap length e ∙ length-set (set old i y) j x ∙ length-set old i y
+    , (λ o p. subst (λ n. is_permutation o n) (sym e) (perm-trans o old i j x y il jl hx hy p))
+    , out
+    , (λ b h. from-old (λ z. z ≤ℤ b) h)
+    , (λ b h. from-old (λ z. b ≤ℤ z) h) )
+  , s )
+
+
+abbrev pub State : List ℤ → List ℤ → ℕ → ℕ → ℕ → ℕ → ℤ → Type 0
+State old v lo hi store i pivot = (lo ≤ store) × (store ≤ i) × (i ≤ hi - 1) × (hi ≤ length v) × Keeps old v lo hi
+    × (get_or v (hi - 1) (pos 0) ≡ pivot)
+    × ((m : ℕ) → lo ≤ m → m < store → get_or v m (pos 0) ≤ℤ pivot)
+    × ((m : ℕ) → store ≤ m → m < i → pivot ≤ℤ get_or v m (pos 0))
+
+pub step-swap : (old v new : List ℤ) (lo hi store i : ℕ) (pivot x y : ℤ) → State old v lo hi store i pivot
+    → i < hi - 1 → x <ℤ pivot → get_elem? v i ≡ Some x → get_elem? v store ≡ Some y
+    → new ≡ set (set v i y) store x → State old new lo hi (store + 1) (i + 1) pivot
+step-swap old v new lo hi store i pivot x y s lt small hx hy e =
+  let il : i < length v = grind (lt, s.3) in
+  let sl : store < length v = grind (lt, s.1, s.3) in
+  let ex = elem-or v i x hx in
+  let ey = elem-or v store y hy in
+  let k = swap-keeps v new i store lo hi x y (omega (s.0, s.1)) (omega (lt)) s.0 (omega (lt, s.1)) il sl hx hy ex ey e in
+  let sw = k.1 in
+  let at-p : get_or new (hi - 1) (pos 0) ≡ pivot =
+    sw.2 (hi - 1) (λ q. absurd (omega (q, lt))) (λ q. absurd (omega (q, lt, s.1))) ∙ s.5 in
+  ( omega (s.0), omega (s.1), omega (lt)
+  , grind (k.0.0, s.3)
+  , keeps-trans old v new lo hi s.4 k.0
+  , at-p
+  , (λ m ml mh.
+      elim (same-or m store) [
+        inl q ↦
+          let val : get_or new m (pos 0) ≡ x = ap (λ t. get_or new t (pos 0)) q ∙ sw.1 ∙ ex in
+          grind (val, small)
+      | inr no-store ↦
+          let below : m < store = omega (mh, no-store) in
+          let same = sw.2 m (λ q. absurd (omega (q, below, s.1))) no-store in
+          grind (same, s.6 m ml below) ])
+  , (λ m ml mh.
+      let ms : m ≢ store = λ q. absurd (omega (q, ml)) in
+      elim (same-or m i) [
+        inl q ↦
+          let val : get_or new m (pos 0) ≡ y = ap (λ t. get_or new t (pos 0)) q ∙ sw.0 ∙ ey in
+          let high = s.7 store omega (omega (ml, q)) in
+          grind (val, ey, high)
+      | inr ni ↦
+          let same = sw.2 m ni ms in
+          grind (same, s.7 m (omega (ml)) (omega (mh, ni))) ]) )
+
+pub step-keep : (old v : List ℤ) (lo hi store i : ℕ) (pivot x : ℤ) → State old v lo hi store i pivot
+    → i < hi - 1 → pivot ≤ℤ x → get_elem? v i ≡ Some x → State old v lo hi store (i + 1) pivot
+step-keep old v lo hi store i pivot x s lt big hx =
+  let ex = elem-or v i x hx in
+  ( s.0, omega (s.1), omega (lt), s.3, s.4, s.5, s.6
+  , (λ m ml mh.
+      elim (same-or m i) [
+        inl q ↦
+          let val : get_or v m (pos 0) ≡ x = ap (λ t. get_or v t (pos 0)) q ∙ ex in
+          grind (val, big)
+      | inr ni ↦ s.7 m ml (omega (mh, ni)) ]) )
+
+abbrev pub Parted : List ℤ → List ℤ → ℕ → ℕ → ℕ → Type 0
+Parted old new lo hi p = Keeps old new lo hi
+    × ((m : ℕ) → lo ≤ m → m < p → get_or new m (pos 0) ≤ℤ get_or new p (pos 0))
+    × ((m : ℕ) → p < m → m < hi → get_or new p (pos 0) ≤ℤ get_or new m (pos 0))
+
+pub finish : (old v new : List ℤ) (lo hi store i : ℕ) (pivot x y : ℤ) → State old v lo hi store i pivot
+    → lo < hi → hi - 1 ≤ i → get_elem? v store ≡ Some x → get_elem? v (hi - 1) ≡ Some y
+    → new ≡ set (set v store y) (hi - 1) x → Parted old new lo hi store
+finish old v new lo hi store i pivot x y s some done hx hy e =
+  let last = hi - 1 in
+  let sl : store < length v = grind (s.1, s.2, s.3, some) in
+  let ll : last < length v = grind (s.3, some) in
+  let ex = elem-or v store x hx in
+  let ey = elem-or v last y hy in
+  let k = swap-keeps v new store last lo hi x y s.0 (omega (s.1, s.2, some)) (omega (some)) (omega (some)) sl ll
+            hx hy ex ey e in
+  let sw = k.1 in
+  let at-p : get_or new store (pos 0) ≡ pivot = sw.0 ∙ s.5 in
+  ( keeps-trans old v new lo hi s.4 k.0
+  , (λ m ml mh.
+      let same = sw.2 m (λ q. absurd (omega (q, mh))) (λ q. absurd (omega (q, mh, s.1, s.2))) in
+      grind (same, at-p, s.6 m ml mh))
+  , (λ m ml mh.
+      let ms : m ≢ store = λ q. absurd (omega (q, ml)) in
+      elim (same-or m last) [
+        inl q ↦
+          let val : get_or new m (pos 0) ≡ get_or v store (pos 0) = ap (λ t. get_or new t (pos 0)) q ∙ sw.1 in
+          let high = s.7 store omega (omega (ml, q, done)) in
+          grind (val, at-p, high)
+      | inr nl ↦
+          let same = sw.2 m ms nl in
+          grind (same, at-p, s.7 m (omega (ml)) (omega (mh, nl, done))) ]) )

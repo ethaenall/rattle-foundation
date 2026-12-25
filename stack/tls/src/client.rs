@@ -989,6 +989,17 @@ pub(crate) mod harness {
         ClientConnection::start(Arc::new(config), random, hello, [0; 32], session_id, vec![(secret, GROUP)], suites)
     }
 
+    /// A connection whose hello offers `suite` in both places of the list.
+    pub(crate) fn offering_only(config: ClientConfig, random: Box<dyn Random>, suite: u16) -> ClientConnection {
+        let config = Arc::new(config);
+        let ClientConnection { config, random, mut hello, hello_random, session_id, shares, .. } =
+            ClientConnection::new(config, random).unwrap();
+        let ours = [0x13, 0x03, 0x13, 0x01];
+        let at = hello.windows(4).position(|w| w == ours).unwrap();
+        hello[at..at + 4].copy_from_slice(&[suite.to_be_bytes(), suite.to_be_bytes()].concat());
+        ClientConnection::start(config, random, hello, hello_random, session_id, shares, vec![suite])
+    }
+
     pub(crate) fn also_allow(conn: &mut ClientConnection, kind: u16) {
         conn.also_allowed.push(kind);
     }

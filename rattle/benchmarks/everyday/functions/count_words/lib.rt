@@ -1,0 +1,24 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Counts the words of a text, for the counter below an editor.
+///
+/// The contract in words: a word is a run of characters with no space, tab or line end in it, as long as it can be,
+/// and the answer is how many there are. Two spaces in a row make no word, and neither do spaces at the ends. Only the
+/// four ASCII bytes 32, 9, 10 and 13 part words: a no-break space is part of one. `specs.antt` counts the places where a
+/// word starts.
+#[total]
+pub fn count_words(text: &str) -> usize
+    ensures { result ≡ specs.word_count text.now }
+{
+    let mut count = 0;
+    let mut in_word = false;
+    for byte in text.bytes() {
+        let is_space = byte == b' ' || byte == b'\t' || byte == b'\n' || byte == b'\r';
+        if !is_space && !in_word {
+            count += 1;
+        }
+        in_word = !is_space;
+    }
+    count
+}

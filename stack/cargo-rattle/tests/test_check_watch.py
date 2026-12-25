@@ -296,7 +296,11 @@ class WatchTests(Case):
         self.assertIn("check  ok", shown)
         self.assertIn("not a proof", shown)
         self.assertIn("proof  ", shown)
-        self.assertNotIn("PROVED", shown.replace("NOT PROVED", ""))
+        # The state of the proofs is read in a thread: on a busy machine it is on the first screen, else on the next one.
+        deadline = time.time() + 10
+        while w.proof["state"] == "looking" and time.time() < deadline:
+            time.sleep(0.02)
+        self.assertNotIn("PROVED", "\n".join([shown] + w.screen()).replace("NOT PROVED", ""))
         self.assertIn("stopped", shown)
 
     def test_an_error_shows_where_and_then_a_fix_shows_ok(self):

@@ -1,0 +1,57 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- AlgoVeri polymul, preamble. `conv a b k c` adds the terms a[i]*b[k-i] for i < c; entries outside count as 0.
+abbrev pub coeffs_bounded : List ℤ → Type 0
+coeffs_bounded s = (i : ℕ) (x : ℤ) → get_elem? s i ≡ Some x → ((pos 0 -ℤ pos 1000000 ≤ℤ x) × (x ≤ℤ pos 1000000))
+
+abbrev pub conv : List ℤ → List ℤ → ℕ → ℕ → ℤ
+conv a b k zero = pos 0
+conv a b k (suc c) = (get_or a c (pos 0) *ℤ get_or b (k - c) (pos 0)) +ℤ conv a b k c
+
+abbrev pub coeff : List ℤ → List ℤ → ℕ → ℤ
+coeff a b k = conv a b k (k + 1)
+
+abbrev pub two : ℕ → ℕ
+two zero = 1
+two (suc e) = 2 * two e
+
+-- Verus `is_power_of_2`
+abbrev pub is_power_of_2 : ℕ → Type 0
+is_power_of_2 n = (e : ℕ) × (n ≡ two e)
+
+-- used by the recursive helper only
+abbrev pub bounded : List ℤ → ℕ → Type 0
+bounded s B = (i : ℕ) → (pos 0 -ℤ pos B ≤ℤ get_or s i (pos 0)) × (get_or s i (pos 0) ≤ℤ pos B)
+
+abbrev pub sm : (ℕ → ℤ) → ℕ → ℤ
+sm f zero = pos 0
+sm f (suc n) = f n +ℤ sm f n
+
+-- g moved up by s places
+abbrev pub shift : ℕ → (ℕ → ℤ) → ℕ → ℤ
+shift zero g k = g k
+shift (suc s) g zero = pos 0
+shift (suc s) g (suc k) = shift s g k
+
+-- coefficient k of the product of f (n entries) and g
+abbrev pub pr : (ℕ → ℤ) → (ℕ → ℤ) → ℕ → ℕ → ℤ
+pr f g n k = sm (λ i. f i *ℤ shift i g k) n
+
+abbrev pub fn : List ℤ → ℕ → ℤ
+fn s i = get_or s i (pos 0)
+
+-- the value that one turn of the last loop adds up
+abbrev pub part : List ℤ → List ℤ → List ℤ → ℕ → ℕ → ℤ
+part z0 z1 z2 h k = (fn z0 k +ℤ shift h (λ j. (fn z1 j -ℤ fn z0 j) -ℤ fn z2 j) k) +ℤ shift (h + h) (fn z2) k

@@ -1,0 +1,39 @@
+from Rattle.common.specs.Lemmas.Shared use zero-or
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lemmas
+from Rattle.integer_exponential.crate.proofs.Lemmas use pow-mono
+from Rattle.integer_exponential.specs use spec_pow
+from Rattle.integer_exponential.crate.needs use exponentiation-overflow_mul-result-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub exponentiation-overflow_mul-result {𝓁} : exponentiation-overflow_mul-result-goal {𝓁}
+exponentiation-overflow_mul-result known =
+  let inv = known.loop-i.invariant in
+  let r = known.loop-i.result in
+  let i = known.loop-i.i in
+  let b = known.args.b in
+  let next : spec_pow b (suc i) ≡ r * b = grind (inv.1) in
+  elim (zero-or b) [
+    inl z ↦ grind (z)
+  | inr p ↦
+      let d = known.args.e - suc i in
+      let back : d + suc i ≡ known.args.e = grind (known.loop-i-test.is) in
+      let m = pow-mono b (suc i) d p in
+      grind (m, ap (λ k. spec_pow b k) back, next, known.requires.fits) ]

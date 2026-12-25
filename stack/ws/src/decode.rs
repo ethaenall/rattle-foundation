@@ -31,7 +31,7 @@
 //! `max_message` bytes; a streaming API would need a different return type.
 
 use crate::close::{parse_close, Close, Error};
-use crate::frame::{Opcode, MAX_CONTROL};
+use crate::frame::{mask, Opcode, MAX_CONTROL};
 use crate::utf8::Utf8;
 
 /// Which end of the connection is reading.
@@ -323,18 +323,14 @@ impl Decoder {
     /// Takes payload bytes of the current frame: unmasks them and holds them.
     fn payload(&mut self, chunk: &[u8], key: [u8; 4], done: usize) -> Result<(), Error> {
         let Some(frame) = self.frame else { return Ok(()) };
-        let unmasked = chunk.iter().enumerate().map(|(i, b)| b ^ key[(done + i) % 4]);
         if frame.opcode.is_control() {
-            self.control.extend(unmasked);
-        } else if self.open == Some(Kind::Text) && !self.compressed {
-            for byte in unmasked {
-                if !self.utf8.push(byte) {
-                    return Err(Error::BadUtf8("invalid UTF-8 in a text message"));
-                }
-                self.message.push(byte);
-            }
-        } else {
-            self.message.extend(unmasked);
+            mask(chunk, key, done, &mut self.control);
+            return Ok(());
+        }
+        let before = self.message.len();
+        mask(chunk, key, done, &mut self.message);
+        if self.open == Some(Kind::Text) && !self.compressed && !self.utf8.push_all(&self.message[before..]) {
+            return Err(Error::BadUtf8("invalid UTF-8 in a text message"));
         }
         Ok(())
     }

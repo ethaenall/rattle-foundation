@@ -1,0 +1,278 @@
+from Rattle.coin_change.specs use total_amount, total_coins, is_valid_change, as_ints, minus_one
+from native.List use replicate, length-replicate, set, length-set
+from Rattle.core.specs.Lemmas.Unsafe.Elements use has_some as has_some2
+from RattleIntegers.Integer use negsuc, positive_part, negative_part
+from RattleIntegers.Proofs.Integer use integers
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use replicate, length-replicate, set, length-set
+from Rattle.core.specs.Lemmas.Lists use at_replicate
+
+-- nonnegative entries, and entries at least one
+abbrev pub NN : List ℤ → Type 0
+NN l = (i : ℕ) (c : ℤ) → get_elem? l i ≡ Some c → pos 0 ≤ℤ c
+
+abbrev pub GE1 : List ℤ → Type 0
+GE1 l = (i : ℕ) (c : ℤ) → get_elem? l i ≡ Some c → pos 1 ≤ℤ c
+
+pub nn-head : (x : ℤ) (xs : List ℤ) → NN (x ∷ xs) → pos 0 ≤ℤ x
+nn-head x xs h = h 0 x refl
+
+pub nn-tail : (x : ℤ) (xs : List ℤ) → NN (x ∷ xs) → NN xs
+nn-tail x xs h = λ i c g. h (suc i) c g
+
+pub ge1-head : (x : ℤ) (xs : List ℤ) → GE1 (x ∷ xs) → pos 1 ≤ℤ x
+ge1-head x xs h = h 0 x refl
+
+pub ge1-tail : (x : ℤ) (xs : List ℤ) → GE1 (x ∷ xs) → GE1 xs
+ge1-tail x xs h = λ i c g. h (suc i) c g
+
+pub mulnn : (a b : ℤ) → pos 0 ≤ℤ a → pos 0 ≤ℤ b → pos 0 ≤ℤ a *ℤ b
+mulnn a b ha hb = grind
+
+pub ta-nonneg : (counts coins : List ℤ) → NN counts → NN coins → pos 0 ≤ℤ total_amount counts coins
+ta-nonneg [] coins hn hc = grind
+ta-nonneg (x ∷ xs) [] hn hc = grind
+ta-nonneg (x ∷ xs) (k ∷ ks) hn hc =
+  grind (ta-nonneg xs ks (nn-tail x xs hn) (nn-tail k ks hc), mulnn x k (nn-head x xs hn) (nn-head k ks hc))
+
+pub tc-nonneg : (counts : List ℤ) → NN counts → pos 0 ≤ℤ total_coins counts
+tc-nonneg [] hn = grind
+tc-nonneg (x ∷ xs) hn = grind (tc-nonneg xs (nn-tail x xs hn), nn-head x xs hn)
+
+pub ta-zero : (n : ℕ) (coins : List ℤ) → total_amount (replicate n (pos 0)) coins ≡ pos 0
+unfolding replicate
+ta-zero zero coins = refl
+ta-zero (suc n) [] = refl
+ta-zero (suc n) (k ∷ ks) = grind (ta-zero n ks)
+
+pub tc-zero : (n : ℕ) → total_coins (replicate n (pos 0)) ≡ pos 0
+unfolding replicate
+tc-zero zero = refl
+tc-zero (suc n) = grind (tc-zero n)
+
+pub dist-inc : (v c : ℤ) → (v +ℤ pos 1) *ℤ c ≡ v *ℤ c +ℤ c
+dist-inc v c = grind
+
+pub dist-dec : (v c : ℤ) → (v -ℤ pos 1) *ℤ c ≡ v *ℤ c -ℤ c
+dist-dec v c = grind
+
+-- one more or one less of coin i: the totals move by the coin and by one
+pub ta-inc : (counts coins : List ℤ) (i : ℕ) (v c : ℤ) → get_elem? counts i ≡ Some v → get_elem? coins i ≡ Some c
+    → total_amount (set counts i (v +ℤ pos 1)) coins ≡ total_amount counts coins +ℤ c
+ta-inc [] coins i v c hv hc = absurd (cc hv)
+ta-inc (x ∷ xs) [] i v c hv hc = absurd (cc hc)
+ta-inc (x ∷ xs) (k ∷ ks) zero v c hv hc =
+  let ex : x ≡ v = cc hv in let ek : k ≡ c = cc hc in grind (dist-inc v c, ex, ek)
+ta-inc (x ∷ xs) (k ∷ ks) (suc i) v c hv hc = grind (ta-inc xs ks i v c hv hc)
+
+pub ta-dec : (counts coins : List ℤ) (i : ℕ) (v c : ℤ) → get_elem? counts i ≡ Some v → get_elem? coins i ≡ Some c
+    → total_amount (set counts i (v -ℤ pos 1)) coins ≡ total_amount counts coins -ℤ c
+ta-dec [] coins i v c hv hc = absurd (cc hv)
+ta-dec (x ∷ xs) [] i v c hv hc = absurd (cc hc)
+ta-dec (x ∷ xs) (k ∷ ks) zero v c hv hc =
+  let ex : x ≡ v = cc hv in let ek : k ≡ c = cc hc in grind (dist-dec v c, ex, ek)
+ta-dec (x ∷ xs) (k ∷ ks) (suc i) v c hv hc = grind (ta-dec xs ks i v c hv hc)
+
+pub tc-inc : (counts : List ℤ) (i : ℕ) (v : ℤ) → get_elem? counts i ≡ Some v
+    → total_coins (set counts i (v +ℤ pos 1)) ≡ total_coins counts +ℤ pos 1
+tc-inc [] i v hv = absurd (cc hv)
+tc-inc (x ∷ xs) zero v hv = let ex : x ≡ v = cc hv in grind (ex)
+tc-inc (x ∷ xs) (suc i) v hv = grind (tc-inc xs i v hv)
+
+pub tc-dec : (counts : List ℤ) (i : ℕ) (v : ℤ) → get_elem? counts i ≡ Some v
+    → total_coins (set counts i (v -ℤ pos 1)) ≡ total_coins counts -ℤ pos 1
+tc-dec [] i v hv = absurd (cc hv)
+tc-dec (x ∷ xs) zero v hv = let ex : x ≡ v = cc hv in grind (ex)
+tc-dec (x ∷ xs) (suc i) v hv = grind (tc-dec xs i v hv)
+
+-- a positive total has a positive count, with its coin
+pub ta-pos : (counts coins : List ℤ) → GE1 coins → NN counts → length counts ≡ length coins
+    → pos 0 <ℤ total_amount counts coins
+    → (i : ℕ) × (v : ℤ) × (c : ℤ) × (get_elem? counts i ≡ Some v) × (get_elem? coins i ≡ Some c) × (pos 1 ≤ℤ v)
+ta-pos [] coins hg hn hl hp = absurd grind
+ta-pos (x ∷ xs) [] hg hn hl hp = absurd grind
+ta-pos (x ∷ xs) (k ∷ ks) hg hn hl hp =
+  let cs : (pos 1 ≤ℤ x) ⊎ (x ≡ pos 0) = grind (nn-head x xs hn) in
+  elim cs [
+    inl big ↦ (0, x, k, refl, refl, big)
+  | inr zz ↦
+      let z : x *ℤ k ≡ pos 0 = grind (zz) in
+      let rest = ta-pos xs ks (ge1-tail k ks hg) (nn-tail x xs hn) (grind (hl)) (grind (hp, z)) in
+      (suc rest.0, rest.1, rest.2, rest.3, rest.4, rest.5) ]
+
+pub len-as-ints : (l : List ℕ) → length (as_ints l) ≡ length l
+len-as-ints [] = refl
+len-as-ints (c ∷ cs) = grind (len-as-ints cs)
+
+pub get-as-ints : (l : List ℕ) (i : ℕ) (c : ℕ) → get_elem? l i ≡ Some c → get_elem? (as_ints l) i ≡ Some (pos c)
+get-as-ints [] i c h = absurd (cc h)
+get-as-ints (x ∷ xs) zero c h = let e : x ≡ c = cc h in grind (e)
+get-as-ints (x ∷ xs) (suc i) c h = get-as-ints xs i c h
+
+pub as-ints-get : (l : List ℕ) (i : ℕ) (k : ℤ) → get_elem? (as_ints l) i ≡ Some k → (c : ℕ) × (get_elem? l i ≡ Some c) × (k ≡ pos c)
+as-ints-get [] i k h = absurd (cc h)
+as-ints-get (x ∷ xs) zero k h = (x, refl, sym (cc h))
+as-ints-get (x ∷ xs) (suc i) k h = as-ints-get xs i k h
+
+pub ge1-as-ints : (l : List ℕ) → ((i c : ℕ) → get_elem? l i ≡ Some c → 0 < c) → GE1 (as_ints l)
+ge1-as-ints l h = λ i k g.
+  let r = as-ints-get l i k g in grind (h i r.0 r.1, r.2)
+
+pub nn-of-ge1 : (l : List ℤ) → GE1 l → NN l
+nn-of-ge1 l h = λ i c g. grind (h i c g)
+
+pub nn-set : (counts : List ℤ) (i : ℕ) (w : ℤ) → NN counts → pos 0 ≤ℤ w → NN (set counts i w)
+nn-set counts i w hn hw = λ k c g.
+  elim (at_set counts i k w g) [
+    inl s ↦ grind (s.1, hw)
+  | inr s ↦ hn k c s.1 ]
+
+pub nn-replicate : (n : ℕ) → NN (replicate n (pos 0))
+nn-replicate n = λ i c g.
+  let lt : i < length (replicate n (pos 0)) = at_bound (replicate n (pos 0)) i g in
+  let e = at_replicate n i (pos 0) (grind (lt, length-replicate n (pos 0))) in
+  grind (e, g)
+
+
+pub has-count : (counts cs : List ℤ) (j : ℕ) (cj : ℤ) → length counts ≡ length cs → get_elem? cs j ≡ Some cj
+    → (x : ℤ) × (get_elem? counts j ≡ Some x)
+has-count counts cs j cj hl hc = has_some counts j (grind (hl, at_bound cs j hc))
+
+-- from valid counts with a coin of kind j in use, one coin less
+pub reduce : (cs counts : List ℤ) (a j : ℕ) (x : ℤ) (c : ℕ) → GE1 cs → is_valid_change counts cs (pos a)
+    → get_elem? counts j ≡ Some x → get_elem? cs j ≡ Some (pos c) → pos 1 ≤ℤ x
+    → (c ≤ a) × is_valid_change (set counts j (x -ℤ pos 1)) cs (pos (a - c)) × (total_coins (set counts j (x -ℤ pos 1)) ≡ total_coins counts -ℤ pos 1)
+reduce cs counts a j x c hg hv hx hc hone =
+  let nn : NN (set counts j (x -ℤ pos 1)) = nn-set counts j (x -ℤ pos 1) hv.1 grind in
+  let len : length (set counts j (x -ℤ pos 1)) ≡ length cs = grind (length-set counts j (x -ℤ pos 1), hv.0) in
+  let ta : total_amount (set counts j (x -ℤ pos 1)) cs ≡ total_amount counts cs -ℤ pos c = ta-dec counts cs j x (pos c) hx hc in
+  let nonneg = ta-nonneg (set counts j (x -ℤ pos 1)) cs nn (nn-of-ge1 cs hg) in
+  let ca : c ≤ a = grind (ta, nonneg, hv.2) in
+  (ca, (len, nn, grind (ta, hv.2, ca)), tc-dec counts j x hx)
+
+-- from valid counts for a - c, one coin more of kind j
+pub extend : (cs counts : List ℤ) (a j : ℕ) (x : ℤ) (c : ℕ) → is_valid_change counts cs (pos (a - c)) → c ≤ a
+    → get_elem? counts j ≡ Some x → get_elem? cs j ≡ Some (pos c)
+    → is_valid_change (set counts j (x +ℤ pos 1)) cs (pos a) × (total_coins (set counts j (x +ℤ pos 1)) ≡ total_coins counts +ℤ pos 1)
+extend cs counts a j x c hv ca hx hc =
+  let xn : pos 0 ≤ℤ x = hv.1 j x hx in
+  let nn : NN (set counts j (x +ℤ pos 1)) = nn-set counts j (x +ℤ pos 1) hv.1 grind in
+  let len : length (set counts j (x +ℤ pos 1)) ≡ length cs = grind (length-set counts j (x +ℤ pos 1), hv.0) in
+  let ta : total_amount (set counts j (x +ℤ pos 1)) cs ≡ total_amount counts cs +ℤ pos c = ta-inc counts cs j x (pos c) hx hc in
+  ((len, nn, grind (ta, hv.2, ca)), tc-inc counts j x hx)
+
+-- ---- what the table of the DP says. cs: the coins, inf: the sentinel, a: an amount, v: the table's entry.
+abbrev pub Ach : List ℤ → ℕ → ℕ → Type 0
+Ach cs a m = (counts : List ℤ) × is_valid_change counts cs (pos a) × (total_coins counts ≡ pos m)
+
+-- a lower bound for the valid counts that use a coin of one of the first j kinds
+abbrev pub LowTo : List ℤ → ℕ → ℕ → ℕ → ℕ → Type 0
+LowTo cs inf a v j = (counts : List ℤ) → is_valid_change counts cs (pos a) → (i : ℕ) (x : ℤ) → i < j
+    → get_elem? counts i ≡ Some x → pos 1 ≤ℤ x → (v ≢ inf) × (pos v ≤ℤ total_coins counts)
+
+abbrev pub Part : List ℤ → ℕ → ℕ → ℕ → ℕ → Type 0
+Part cs inf a v j = (v ≤ inf) × ((v ≢ inf) → (v ≤ a) × Ach cs a v) × LowTo cs inf a v j
+
+abbrev pub Sem : List ℤ → ℕ → ℕ → ℕ → Type 0
+Sem cs inf a v = (v ≤ inf) × ((v ≢ inf) → (v ≤ a) × Ach cs a v)
+    × ((counts : List ℤ) → is_valid_change counts cs (pos a) → (v ≢ inf) × (pos v ≤ℤ total_coins counts))
+
+pub part-init : (cs : List ℤ) (inf a : ℕ) → Part cs inf a inf 0
+part-init cs inf a = (grind, λ h. absurd (h refl), λ counts hv i x lt hx hone. absurd grind)
+
+pub part-done : (cs : List ℤ) (inf a v : ℕ) → GE1 cs → 1 ≤ a → Part cs inf a v (length cs) → Sem cs inf a v
+part-done cs inf a v hg ha hp =
+  (hp.0, hp.1, λ counts hv.
+    let r = ta-pos counts cs hg hv.1 hv.0 grind in
+    hp.2 counts hv r.0 r.1 (grind (at_bound counts r.0 r.3, hv.0)) r.3 r.5)
+
+pub sem-zero : (cs : List ℤ) (inf : ℕ) → GE1 cs → 0 < inf → Sem cs inf 0 0
+sem-zero cs inf hg hi =
+  let zc : is_valid_change (replicate (length cs) (pos 0)) cs (pos 0) =
+    (length-replicate (length cs) (pos 0), nn-replicate (length cs), ta-zero (length cs) cs) in
+  (grind, λ _. (grind, (replicate (length cs) (pos 0), zc, tc-zero (length cs))),
+   λ counts hv. (grind, grind (tc-nonneg counts hv.1)))
+
+-- the branch is taken: best[a] becomes best[a - c] + 1
+pub part-take : (cs : List ℤ) (inf a v j v' c : ℕ) → GE1 cs → get_elem? cs j ≡ Some (pos c) → c ≤ a → a < inf
+    → Sem cs inf (a - c) v' → v' ≢ inf → v' + 1 < v → Part cs inf a v j → Part cs inf a (v' + 1) (j + 1)
+part-take cs inf a v j v' c hg hcj ca ai hsem hne hlt hp =
+  let c1 : pos 1 ≤ℤ pos c = hg j (pos c) hcj in
+  let low = hsem.2 in
+  let sv = hsem.1 hne in
+  ( grind (hlt, hp.0)
+  , (λ _. (grind (sv.0, c1, ca),
+      let ach = sv.1 in
+      let hx = has-count ach.0 cs j (pos c) (grind (ach.1.0)) hcj in
+      let ex = extend cs ach.0 a j hx.0 c ach.1 ca hx.1 hcj in
+      (set ach.0 j (hx.0 +ℤ pos 1), ex.0, grind (ex.1, ach.2))))
+  , (λ counts hv i x lt hx hone.
+      let cases : (i < j) ⊎ (i ≡ j) = grind (lt) in
+      elim cases [
+        inl l ↦ let old = hp.2 counts hv i x l hx hone in (grind (old.0, hlt, hp.0), grind (old.1, hlt))
+      | inr e ↦
+          let hx' : get_elem? counts j ≡ Some x = rw (sym e) hx in
+          let r = reduce cs counts a j x c hg hv hx' hcj hone in
+          let lw = low (set counts j (x -ℤ pos 1)) r.1 in
+          (grind (sv.0, c1, ca), grind (lw.1, r.2)) ]) )
+
+-- the branch is not taken because c > a
+pub part-skip-big : (cs : List ℤ) (inf a v j c : ℕ) → GE1 cs → get_elem? cs j ≡ Some (pos c) → a < c
+    → Part cs inf a v j → Part cs inf a v (j + 1)
+part-skip-big cs inf a v j c hg hcj lt hp =
+  ( hp.0, hp.1
+  , (λ counts hv i x l hx hone.
+      let cases : (i < j) ⊎ (i ≡ j) = grind (l) in
+      elim cases [
+        inl l2 ↦ hp.2 counts hv i x l2 hx hone
+      | inr e ↦
+          let hx' : get_elem? counts j ≡ Some x = rw (sym e) hx in
+          absurd (grind ((reduce cs counts a j x c hg hv hx' hcj hone).0, lt)) ]) )
+
+-- the branch is not taken because best[a - c] is inf or best[a] is already small enough
+pub part-skip-no : (cs : List ℤ) (inf a v j v' c : ℕ) → GE1 cs → get_elem? cs j ≡ Some (pos c) → c ≤ a → a < inf
+    → Sem cs inf (a - c) v' → ((v' ≡ inf) ⊎ (v ≤ v' + 1)) → Part cs inf a v j → Part cs inf a v (j + 1)
+part-skip-no cs inf a v j v' c hg hcj ca ai hsem hskip hp =
+  ( hp.0, hp.1
+  , (λ counts hv i x l hx hone.
+      let cases : (i < j) ⊎ (i ≡ j) = grind (l) in
+      elim cases [
+        inl l2 ↦ hp.2 counts hv i x l2 hx hone
+      | inr e ↦
+          let hx' : get_elem? counts j ≡ Some x = rw (sym e) hx in
+          let r = reduce cs counts a j x c hg hv hx' hcj hone in
+          let lw = hsem.2 (set counts j (x -ℤ pos 1)) r.1 in
+          let c1 : pos 1 ≤ℤ pos c = hg j (pos c) hcj in
+          elim hskip [
+            inl same ↦ absurd (lw.0 same)
+          | inr small ↦ let sv = hsem.1 lw.0 in (grind (small, sv.0, c1, ca, ai), grind (small, lw.1, r.2)) ] ]) )
+
+abbrev pub Below : List ℤ → ℕ → List ℕ → ℕ → Type 0
+Below cs inf best a = (k v : ℕ) → k < a → get_elem? best k ≡ Some v → Sem cs inf k v
+
+abbrev pub Above : List ℕ → ℕ → ℕ → Type 0
+Above best inf a = (k v : ℕ) → a ≤ k → get_elem? best k ≡ Some v → v ≡ inf
+
+pub rep-get : (n x k v : ℕ) → get_elem? (replicate n x) k ≡ Some v → v ≡ x
+rep-get n x k v h =
+  let lt : k < length (replicate n x) = at_bound (replicate n x) k h in
+  let e = at_replicate n k x (grind (lt, length-replicate n x)) in
+  grind (e, h)
+
+pub table-set : (cs : List ℤ) (inf : ℕ) (best : List ℕ) (a w : ℕ) → Below cs inf best a → Above best inf (a + 1)
+    → Below cs inf (set best a w) a × Above (set best a w) inf (a + 1)
+table-set cs inf best a w hb ha =
+  ( (λ k v lt g. hb k v lt (grind (at_set_other best a k w (grind (lt)), g)))
+  , (λ k v ge g. ha k v ge (grind (at_set_other best a k w (grind (ge)), g))) )

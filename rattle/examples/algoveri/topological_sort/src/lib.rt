@@ -1,0 +1,83 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as item_at };
+
+// Has `u` no edge coming in from a node that isn't placed yet?
+#[total]
+fn ready(adj: &[Vec<usize>], placed: &[bool], u: usize) -> bool
+    requires same { length placed.now ≡ length adj.now }
+    ensures yes {
+        result ≡ true → (w : ℕ) → item_at placed.now w ≡ Some false → specs.has_edge adj.now w u → ⊥
+    }
+    ensures no {
+        result ≡ false → (w : ℕ) × (item_at placed.now w ≡ Some false) × specs.has_edge adj.now w u
+    }
+{
+    let mut w = 0;
+    while w < adj.len() {
+        if !placed[w] {
+            let row = &adj[w];
+            let mut i = 0;
+            while i < row.len() {
+                if row[i] == u {
+                    return false;
+                }
+                i += 1;
+            }
+        }
+        w += 1;
+    }
+    true
+}
+
+// The first node that is not placed and is ready.
+#[total]
+fn pick(adj: &[Vec<usize>], placed: &[bool]) -> Option<usize>
+    requires same { length placed.now ≡ length adj.now }
+    ensures found {
+        (u : ℕ) → result ≡ Some u →
+          (item_at placed.now u ≡ Some false)
+          × ((w : ℕ) → item_at placed.now w ≡ Some false → specs.has_edge adj.now w u → ⊥)
+    }
+    ensures stuck {
+        result ≡ None → (u : ℕ) → item_at placed.now u ≡ Some false →
+          (w : ℕ) × (item_at placed.now w ≡ Some false) × specs.has_edge adj.now w u
+    }
+{
+    let mut u = 0;
+    while u < placed.len() {
+        if !placed[u] {
+            if ready(adj, placed, u) {
+                return Some(u);
+            }
+        }
+        u += 1;
+    }
+    None
+}
+
+#[total]
+pub fn topological_sort(adj: &[Vec<usize>]) -> Option<Vec<usize>>
+    requires wf { specs.well_formed adj.now }
+    ensures found {
+        (order : List ℕ) → result ≡ Some order →
+          (specs.graph_has_cycle adj.now → ⊥) × specs.is_topological_ordering adj.now order
+    }
+    ensures none { result ≡ None → specs.graph_has_cycle adj.now }
+{
+    let n = adj.len();
+    let mut placed: Vec<bool> = vec![false; n];
+    let mut order: Vec<usize> = Vec::new();
+    while order.len() < n {
+        match pick(adj, &placed) {
+            Some(u) => {
+                placed[u] = true;
+                order.push(u);
+            }
+            None => {
+                return None;
+            }
+        }
+    }
+    Some(order)
+}

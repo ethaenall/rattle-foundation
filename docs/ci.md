@@ -349,6 +349,15 @@ The steps that every job repeated are composite actions in `.github/actions/`: `
 the cache that only `main` writes), `bazel` (pinned Bazel, a compiler), `compiler` (builds it) and `lean` (the pinned Lean
 release). `workflow_rules.py` reads them as well: pins, `persist-credentials`, no input inside a script, a `shell:` on every step.
 
+## What a job checks out
+
+A full checkout writes some 63,000 files (890 MB on disk; `antt/mathlib` is 45% of it), and a job that needs one folder
+waits for all of them. So a job that reads a small, known part of the repository names it under `sparse-checkout:`;
+git then fetches only those files. A job that walks the whole tree (`stage1-repo`, `stage1-scripts`), runs Bazel or AnTT
+over most of it, or runs `tools/ci/plan.py` (it searches the build files and reads every symlink, and with a file missing it
+would select too little and say nothing) checks out everything. When a step starts to read another folder, add the folder
+to the list. A missing file fails the step, unless a tool skips what it does not find: the list of `stack-tests` names the one case.
+
 ## Which tools judge a pull request, and what may not be skipped
 
 The planner, the gate and the Bazel tools are taken from the tip of the branch the pull request aims at (`base.ref`), not from
@@ -392,7 +401,7 @@ without a change here. Each job prints `rustc --version` first, so the log says 
 
 ## Who approves
 
-The ruleset asks for a pull request, the required checks (`ci-ok`, `description`), no deletion, no force push and the merge queue. It does not say who approves: that is in GOVERNANCE.md, and the approval settings of the ruleset are off. Enforcing it for the trusted paths is the open step: a small change of its own after the governance change, because `CODEOWNERS` has to lose its `*` line first; then `require_code_owner_review` can be turned on in `rulesets/main.json`.
+The ruleset asks for a pull request, the required checks (`ci-ok`, `description`, `contracts`), no deletion, no force push and the merge queue. It does not say who approves: that is in GOVERNANCE.md, and the approval settings of the ruleset are off. Enforcing it for the trusted paths is the open step: a small change of its own after the governance change, because `CODEOWNERS` has to lose its `*` line first; then `require_code_owner_review` can be turned on in `rulesets/main.json`.
 
 ## Settings on GitHub
 
@@ -409,11 +418,11 @@ administrator runs once (replace OWNER/REPO):
 
 ### What the ruleset has to require
 
-Two checks, by name: `ci-ok` and `description` (`.github/rulesets/main.json` says so), and the merge queue, because `landing`
+Three checks, by name: `ci-ok`, `description` and `contracts` (`.github/rulesets/main.json` says so; `contracts` shows what a change took from our own proofs and fails when it did not say so, and it reports in the merge queue at once), and the merge queue, because `landing`
 (`devloop.sh --landing`) is a job of the merge queue only and `ci-ok` is red for a merge group in which `landing` did not
 succeed (`tools/ci/plan.py` lists it as required for `merge_group`). The compiler's proofs (`rattle-compiler`, `rattle-tests`,
 `rattle-proofs`) and the Lean models are required by `ci-ok` as well, once a compiler is pinned: no further name has to be
-listed. Without the merge queue, `ci-ok` on a pull request is all that stands between a change and `main`.
+listed. Without the merge queue, `ci-ok` on a pull request is all that stands between a change and `main`. The file is what the ruleset should be: the ruleset on GitHub is set by an administrator, and a change to the file takes effect when it is applied there (on 25 December 2026 GitHub's ruleset had no merge queue and asked for `ci-ok` and `description` only).
 
 ## Nights on free runners
 
@@ -432,7 +441,7 @@ A job may run 6 hours. An organization on the Team plan may run 60 jobs at once,
 
 | Workflow | When | Jobs | What |
 |---|---|---|---|
-| `nightly-fuzz.yml` | every night, 01:23 UTC (02:23 in Berlin in winter, 03:23 in summer), and by hand | 12 on Linux, 3 on Windows, 50 minutes of work each | `tools/fuzz` against rustc with the newest published release |
+| `nightly-fuzz.yml` | every night, 01:23 UTC (02:23 in Berlin in winter, 03:23 in summer), and by hand | 12 on Linux, 3 on Windows, 50 minutes of work each | `tools/fuzz` against rustc with the newest published release; plain and -O3 builds, one program in eight also -O3 --whole-program |
 | `nightly-packages.yml` | Sunday 00:41 UTC, and by hand | 1 to fetch, 20 to check, build and prove, 1 to report | every newest package of the public index |
 
 **Fuzz.** The date picks the programs: shard `i` of a night starts at seed `(days since 2026-01-01 * 15 + i) * 100000`, so no night and no shard repeats another's programs, and the same date and shard give the same programs (`python3 tools/ci/free_night.py seeds --date YYYY-MM-DD` lists the first seed of each; a hand start takes a `date` to repeat a night). A shard builds chunks of 8 seeds with `tools/fuzz/run.py`, every fourth with `-O3`, until 50 minutes are used, and writes how many it compared. A difference or a compiler crash makes the shard and the run red and is named in the summary with the range of its seeds. The program is not kept as an artifact and the log does not show it: a difference in a build with proofs may be a fault of the proof checker, and those are handled privately first (`SECURITY.md`); whoever maintains the night makes the program again at home from the seed. A program that rustc itself refuses is a fault of the generator: it is listed with its seed in the summary and is not red. The summary of the run says how many programs and builds were compared.

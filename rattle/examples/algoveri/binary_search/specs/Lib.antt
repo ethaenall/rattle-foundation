@@ -1,0 +1,9 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], ℕ, ℤ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ◌≤ℤ◌, ◌<ℤ◌, ◌≥◌
+from native.List use get_elem?, length
+
+-- AlgoVeri binary_search, preamble: is_sorted. `seq[i] <= seq[j]` for i <= j < |seq|,
+-- written with get_elem?, which is `Some` exactly for the indices below |seq|.
+abbrev pub is_sorted : List ℤ → Type 0
+is_sorted s = (i j : ℕ) → i ≤ j → (a b : ℤ) → get_elem? s i ≡ Some a → get_elem? s j ≡ Some b → a ≤ℤ b

@@ -1,0 +1,57 @@
+from Rattle.common.specs.Lemmas.Shared use M, Sq, rweight
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.push_relabel.crate.given use max_flow_value-given
+from Rattle.push_relabel.specs use CG, sum_below
+from Rattle.push_relabel.crate.proofs.Theory use cap
+from Rattle.push_relabel.crate.proofs.Model use rs, cs, St, H, X, Sat, I, Idle, msr, bit
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub max_flow_value {𝓁} : max_flow_value-given {𝓁, _}
+max_flow_value = record {
+  loop-a = λ now. (now.a ≤ now.n) × (now.n ≡ length now.adj.now) × (length now.r ≡ now.a)
+    × ((u : ℕ) → u < now.a → length (get_or now.r u []) ≡ now.n) × ((u v : ℕ) → M now.r u v ≡ pos 0);
+  loop-a-measure = λ now. now.n - now.a;
+  loop-b = λ now. (now.a < now.n) × (now.b ≤ now.n) × (now.n ≡ length now.adj.now) × (length now.r ≡ now.a)
+    × ((u : ℕ) → u < now.a → length (get_or now.r u []) ≡ now.n) × ((u v : ℕ) → M now.r u v ≡ pos 0)
+    × (length now.row ≡ now.b) × ((v : ℕ) → get_or now.row v (pos 0) ≡ pos 0);
+  loop-b-measure = λ now. now.n - now.b;
+  loop-z = λ now. (now.z ≤ now.n) × (now.n ≡ length now.adj.now) × Sq now.r now.n
+    × ((a b : ℕ) → a < now.n → b < now.n → M now.r a b ≡ cond (ltb a now.z) (cap now.adj.now a b) (pos 0));
+  loop-z-measure = λ now. now.n - now.z;
+  loop-i = λ now. (now.z < now.n) × (now.n ≡ length now.adj.now) × Sq now.r now.n
+    × ((row : List (ℕ × ℤ)) × (get_elem? now.adj.now now.z ≡ Some row) × (now.i ≤ length row)
+       × ((a b : ℕ) → a < now.n → b < now.n →
+            M now.r a b ≡ cond (ltb a now.z) (cap now.adj.now a b) (cond (eqb a now.z) (rweight (take now.i row) b) (pos 0))));
+  loop-i-measure = λ now. length (get_or now.adj now.z []) - now.i;
+  loop-k = λ now. (now.k ≤ now.n) × (now.n ≡ length now.adj.now) × (length now.height ≡ now.k) × (length now.excess ≡ now.k)
+    × ((x : ℕ) → H now.height x ≡ 0) × ((x : ℕ) → X now.excess x ≡ pos 0);
+  loop-k-measure = λ now. now.n - now.k;
+  loop-v = λ now. (now.v ≤ now.n) × (now.n ≡ length now.adj.now)
+    × Sat now.adj.now now.n now.args.s now.args.t now.r now.height now.excess now.v;
+  loop-v-measure = λ now. now.n - now.v;
+  loop-running = λ now. (now.n ≡ length now.adj.now) × I now.adj.now now.n now.args.s now.args.t now.r now.height now.excess
+    × (now.running ≡ false → Idle now.n now.args.s now.args.t now.excess);
+  loop-running-measure = λ now. msr now.n now.height now.excess + bit now.running;
+  loop-x = λ now. (now.x ≤ now.n)
+    × (now.found ≢ now.n → (now.found < now.n) × (now.found ≢ now.args.s) × (now.found ≢ now.args.t) × (pos 0 <ℤ X now.excess now.found))
+    × ((x : ℕ) → x < now.x → x ≢ now.args.s → x ≢ now.args.t → pos 0 <ℤ X now.excess x → now.found ≢ now.n);
+  loop-x-measure = λ now. now.n - now.x;
+  loop-y = λ now. (now.y ≤ now.n)
+    × (now.to ≢ now.n → (now.to < now.n) × (pos 0 <ℤ M now.r now.u now.to) × (H now.height now.u ≡ H now.height now.to + 1))
+    × ((w : ℕ) → w < now.y → pos 0 <ℤ M now.r now.u w → H now.height now.u ≡ H now.height w + 1 → now.to ≢ now.n);
+  loop-y-measure = λ now. now.n - now.y;
+}

@@ -1,0 +1,30 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub mod Graph
+pub mod Lemmas
+
+-- AlgoVeri's preambles: a permutation is a list of indices, each used once.
+abbrev pub is_valid_index_permutation : List ℕ → ℕ → Type 0
+is_valid_index_permutation p n =
+    (length p ≡ n)
+    × ((i : ℕ) → i < n → (a : ℕ) → get_elem? p i ≡ Some a → a < n)
+    × ((i j : ℕ) → i < j → j < n → (a b : ℕ) → get_elem? p i ≡ Some a → get_elem? p j ≡ Some b → a ≢ b)
+
+abbrev pub is_permutation : List ℤ → List ℤ → Type 0
+is_permutation v1 v2 =
+    (p : List ℕ)
+    × is_valid_index_permutation p (length v1)
+    × (length v1 ≡ length v2)
+    × ((i : ℕ) → i < length v1 → (a : ℕ) → get_elem? p i ≡ Some a → (x : ℤ) → get_elem? v2 i ≡ Some x → get_elem? v1 a ≡ Some x)

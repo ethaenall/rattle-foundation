@@ -1,0 +1,107 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub mod Lemmas
+
+-- AlgoVeri llrbt, preamble. `Tree` is `Option<Node>`: `empty` is None, `node val is_red left right`
+-- is a Node. `view` is a set, written as its membership predicate `mem x tree`.
+pub data Tree : Type 0 where
+  empty : Tree
+  node : ℕ → Bool → Tree → Tree → Tree
+
+abbrev pub mem : ℕ → Tree → Type 0
+mem x empty = ⊥
+mem x (node v _ l r) = (mem x l ⊎ mem x r) ⊎ (x ≡ v)
+
+abbrev pub is_bst : Tree → Type 0
+is_bst empty = ⊤
+is_bst (node v _ l r) = (((x : ℕ) → mem x l → x < v) × is_bst l) × (((x : ℕ) → mem x r → v < x) × is_bst r)
+
+abbrev pub is_node : Tree → Type 0
+is_node empty = ⊥
+is_node (node _ _ _ _) = ⊤
+
+abbrev pub val : Tree → ℕ
+val empty = 0
+val (node v _ _ _) = v
+
+abbrev pub left : Tree → Tree
+left empty = empty
+left (node _ _ l _) = l
+
+abbrev pub right : Tree → Tree
+right empty = empty
+right (node _ _ _ r) = r
+
+-- an absent child counts as black, as in the text's `None => true` / `None => !red`
+abbrev pub red : Tree → Bool
+red empty = false
+red (node _ c _ _) = c
+
+-- black_height. The text's -1 is written 0 here; every valid height is at least 1.
+-- meet: `lh != -1 && rh != -1 && lh == rh`; lift: `if !is_red then lh + 1 else lh`.
+abbrev pub meet : ℕ → ℕ → ℕ
+meet a b = cond (eqb a b) a 0
+
+abbrev pub lift : Bool → ℕ → ℕ
+lift true m = m
+lift false zero = zero
+lift false (suc m) = suc (suc m)
+
+abbrev pub black_height : Tree → ℕ
+black_height empty = 1
+black_height (node _ c l r) = lift c (meet (black_height l) (black_height r))
+
+abbrev pub red_props : Tree → Type 0
+red_props empty = ⊤
+red_props (node _ _ l r) = red_props l × red_props r × (red r ≡ false) × (red l ≡ true → red (left l) ≡ false)
+
+abbrev pub is_llrbt : Tree → Type 0
+is_llrbt t = is_bst t × (black_height t ≢ 0) × red_props t
+
+-- the operations, as functions on the model
+abbrev pub rot_left : Tree → Tree
+rot_left empty = empty
+rot_left (node v c a empty) = node v c a empty
+rot_left (node v c a (node rv _ b d)) = node rv c (node v true a b) d
+
+abbrev pub rot_right : Tree → Tree
+rot_right empty = empty
+rot_right (node v c empty d) = node v c empty d
+rot_right (node v c (node lv _ a b) d) = node lv c a (node v true b d)
+
+abbrev pub toggle : Tree → Tree
+toggle empty = empty
+toggle (node v c l r) = node v (not c) l r
+
+abbrev pub flip : Tree → Tree
+flip empty = empty
+flip (node v c l r) = node v (not c) (toggle l) (toggle r)
+
+abbrev pub fix1 : Tree → Tree
+fix1 t = cond (red (right t)) (cond (red (left t)) t (rot_left t)) t
+
+abbrev pub fix2 : Tree → Tree
+fix2 t = cond (red (left t)) (cond (red (left (left t))) (rot_right t) t) t
+
+abbrev pub fix3 : Tree → Tree
+fix3 t = cond (red (left t)) (cond (red (right t)) (flip t) t) t
+
+-- the three fixups, in the order rotate_left, rotate_right, flip_colors
+abbrev pub fixup : Tree → Tree
+fixup t = fix3 (fix2 (fix1 t))
+
+abbrev pub size : Tree → ℕ
+size empty = 0
+size (node _ _ l r) = size l + size r + 1

@@ -90,7 +90,7 @@ These are the common ones. [`rules.bzl`](../bazel/rules.bzl) and [`proofs.bzl`](
 | `whole_program` | With `o3`, optimizes all the crates as one |
 | `profile` | With `o3`, a file of what ran when it was last measured, which guides the optimizer |
 | `fuel` | A dev build's budget for optimizing |
-| `stack_size` | The stack size in bytes, when `ulimit -s` is too large. [A library that foreign code calls](../compiler/backend/abi/ffi/README.md#a-library) ignores `ulimit -s`. |
+| `stack_size` | The stack size in bytes, when `ulimit -s` is too large. On Windows, which has no `ulimit`, always. [A library that foreign code calls](../compiler/backend/abi/ffi/README.md#a-library) ignores `ulimit -s`. |
 | `processor` | Which processor's `asm fn`s run their code. A verdict with such code holds only there. |
 | `const_eval` | Its constants run another crate's `const fn`, or need the layout of another crate's type |
 | `crate_edition`, `crate_features`, `crate_env`, `debug_assertions` | The edition, `cfg` features, `env!` values and debug assertions of its `.rs` files |

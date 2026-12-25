@@ -1,0 +1,3 @@
+#![targets("x86_64-linux")]
+
+//! Nothing to run: the view of a ring buffer and its lemmas, for enqueue and dequeue.

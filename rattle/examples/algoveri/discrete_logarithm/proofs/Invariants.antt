@@ -1,0 +1,26 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.discrete_logarithm.crate.given use discrete_log_naive-given
+from Rattle.discrete_logarithm.specs use spec_pow_mod, is_discrete_log
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub discrete_log_naive {𝓁} : discrete_log_naive-given {𝓁, _}
+discrete_log_naive = record {
+  loop-x = λ now. (now.x ≤ now.args.p) × (now.target ≡ now.args.h % now.args.p) × (now.base ≡ now.args.g % now.args.p)
+    × (now.current ≡ spec_pow_mod now.args.g now.x now.args.p) × (now.current < now.args.p)
+    × ((k : ℕ) → k < now.x → ¬ (is_discrete_log now.args.g now.args.h now.args.p k));
+  loop-x-measure = λ now. now.args.p - now.x;
+}

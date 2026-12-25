@@ -1,0 +1,47 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The kind of an error, as Rust gives it to a code of Windows. It is plain code, in a file of its own like `error.rt`, so
+//! that the tests also run it on Linux (`io::Error::last_os_error`, which uses it, has to call Windows).
+
+use crate::os::windows::error::{
+    EDEADLK, EDQUOT, EIO, EMLINK, ENAMETOOLONG, EOPNOTSUPP, ETIMEDOUT, errno_of,
+};
+
+/// The Linux errno that gives the kind which Rust gives to this code of Windows (`decode_error_kind` in Rust's
+/// `sys/io/error/windows.rs`). `errno_of` is made for the calls that `std` makes itself, and keeps what they need of a
+/// code: `ERROR_OPERATION_ABORTED` is `ECANCELED` there, which has no kind. Here, a code that Rust has a kind for gets
+/// an errno of that kind, and a code that Rust leaves `Uncategorized` gets `EIO`, even where `errno_of` has a kind.
+///
+/// Rust's `TooManyOpenFiles`, `FilesystemLoop` and `InputOutputError` are not in Rattle's `ErrorKind`: those codes come
+/// out as `Uncategorized`.
+#[partial]
+#[unconfined]
+pub fn errno_of_kind(code: u32) -> u16 {
+    match code {
+        // WAIT_TIMEOUT, ERROR_DRIVER_CANCEL_TIMEOUT, ERROR_OPERATION_ABORTED, ERROR_SERVICE_REQUEST_TIMEOUT,
+        // ERROR_COUNTER_TIMEOUT, ERROR_RESOURCE_CALL_TIMED_OUT, ERROR_CTX_MODEM_RESPONSE_TIMEOUT,
+        // ERROR_CTX_CLIENT_QUERY_TIMEOUT, FRS_ERR_SYSVOL_POPULATE_TIMEOUT, ERROR_DS_TIMELIMIT_EXCEEDED,
+        // DNS_ERROR_RECORD_TIMED_OUT, ERROR_IPSEC_IKE_TIMED_OUT, ERROR_RUNLEVEL_SWITCH_TIMEOUT,
+        // ERROR_RUNLEVEL_SWITCH_AGENT_TIMEOUT
+        258 | 594 | 995 | 1053 | 1121 | 5910 | 7012 | 7040 | 8014 | 8226 | 9705 | 13805 | 15402 | 15403 => {
+            ETIMEDOUT
+        }
+        // ERROR_INVALID_NAME, ERROR_BAD_PATHNAME
+        123 | 161 => ENAMETOOLONG,
+        // ERROR_POSSIBLE_DEADLOCK
+        1131 => EDEADLK,
+        // ERROR_TOO_MANY_LINKS
+        1142 => EMLINK,
+        // ERROR_DISK_QUOTA_EXCEEDED, WSAEDQUOT
+        1295 | 10069 => EDQUOT,
+        // WSAENOPROTOOPT
+        10042 => EOPNOTSUPP,
+        // ERROR_INVALID_FUNCTION, ERROR_INVALID_DATA, ERROR_CURRENT_DIRECTORY, ERROR_SHARING_VIOLATION,
+        // ERROR_LOCK_VIOLATION, ERROR_NOT_SUPPORTED, ERROR_LOCKED, ERROR_PIPE_BUSY, ERROR_PIPE_NOT_CONNECTED,
+        // ERROR_NOT_FOUND, ERROR_PRIVILEGE_NOT_HELD, ERROR_CANT_ACCESS_FILE, ERROR_NOT_A_REPARSE_POINT, WSAEINTR,
+        // WSAEOPNOTSUPP
+        1 | 13 | 16 | 32 | 33 | 50 | 212 | 231 | 233 | 1168 | 1314 | 1920 | 4390 | 10004 | 10045 => EIO,
+        _ => errno_of(code),
+    }
+}

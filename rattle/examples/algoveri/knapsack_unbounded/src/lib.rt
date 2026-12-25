@@ -1,0 +1,42 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_or };
+
+// AlgoVeri knapsack_unbounded. The one-row table over the capacity: each cell is the best over all items.
+#[total]
+pub fn solve_knapsack_unbounded(weights: &Vec<u64>, values: &Vec<u64>, capacity: u64) -> u64
+    requires same_len { length weights.now ≡ length values.now }
+    requires some_item { 0 < length weights.now }
+    requires cap { capacity ≤ 1000 }
+    requires positive { (i : ℕ) → i < length weights.now → 0 < get_or weights.now i 0 }
+    requires light { (i : ℕ) → i < length weights.now → get_or weights.now i 0 ≤ 1000 }
+    requires cheap { (i : ℕ) → i < length values.now → get_or values.now i 0 ≤ 1000 }
+    ensures upper {
+        (counts : List ℕ) → specs.is_valid_strategy counts weights.now capacity → specs.total_value counts values.now ≤ result
+    }
+    ensures attained {
+        (counts : List ℕ) × specs.is_valid_strategy counts weights.now capacity × (specs.total_value counts values.now ≡ result)
+    }
+{
+    let n = weights.len();
+    let cap = capacity as usize;
+    let mut dp: Vec<u64> = Vec::new();
+    let mut c = 0;
+    while c <= cap {
+        let mut best: u64 = 0;
+        let mut j = 0;
+        while j < n {
+            let w = weights[j] as usize;
+            if w <= c {
+                let take = dp[c - w] + values[j];
+                if take > best {
+                    best = take;
+                }
+            }
+            j += 1;
+        }
+        dp.push(best);
+        c += 1;
+    }
+    dp[cap]
+}

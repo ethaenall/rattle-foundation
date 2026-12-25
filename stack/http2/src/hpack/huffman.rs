@@ -121,6 +121,28 @@ const fn build_trie() -> [TrieNode; TRIE_NODES] {
 
 static DECODE_TRIE: [TrieNode; TRIE_NODES] = build_trie();
 
+/// For each byte, the symbol of the code of at most 8 bits that it starts with, and how long that code is. The
+/// length is 0 where the byte starts a longer code.
+static SHORT: [(u8, u8); 256] = short_codes();
+
+const fn short_codes() -> [(u8, u8); 256] {
+    let mut table = [(0, 0); 256];
+    let mut sym = 0;
+    while sym < 256 {
+        let (code, len) = CODES[sym];
+        if len <= 8 {
+            let first = (code as usize) << (8 - len);
+            let mut i = 0;
+            while i < 1 << (8 - len) {
+                table[first + i] = (sym as u8, len);
+                i += 1;
+            }
+        }
+        sym += 1;
+    }
+    table
+}
+
 /// Returns the byte length `input` takes when Huffman-encoded.
 pub fn encoded_len(input: &[u8]) -> usize {
     let mut total_bits: usize = 0;
@@ -153,15 +175,38 @@ pub fn encode(input: &[u8], out: &mut Vec<u8>) {
 
 /// Huffman-decodes `input`, enforcing RFC 7541 section 5.2 padding and EOS rules.
 pub fn decode(input: &[u8]) -> Result<Vec<u8>, Error> {
-    let mut out = Vec::with_capacity(input.len());
-    let mut node: usize = 0;
-    let mut bits_since_emit: usize = 0;
-    let mut padding_all_ones = true;
-
-    for &byte in input {
-        for shift in (0..8).rev() {
-            let bit = ((byte >> shift) & 1) != 0;
-            bits_since_emit += 1;
+    let mut out = Vec::with_capacity(input.len() / 5 * 8 + 8);
+    let mut input = input.iter();
+    // The low `bits` bits of `acc` are read and not decoded.
+    let mut acc: u64 = 0;
+    let mut bits: u8 = 0;
+    loop {
+        while bits <= 56 {
+            let Some(&byte) = input.next() else { break };
+            acc = acc << 8 | u64::from(byte);
+            bits += 8;
+        }
+        if bits >= 8 {
+            let (sym, len) = SHORT[usize::from((acc >> (bits - 8)) as u8)];
+            if len > 0 {
+                out.push(sym);
+                bits -= len;
+                continue;
+            }
+        }
+        // A longer code, or what is left at the end. No code is over 30 bits, so `acc` holds all of it.
+        let bits_since_emit = bits;
+        let mut padding_all_ones = true;
+        let mut node: usize = 0;
+        loop {
+            if bits == 0 {
+                if bits_since_emit > 7 || !padding_all_ones {
+                    return Err(Error::InvalidHuffmanPadding);
+                }
+                return Ok(out);
+            }
+            bits -= 1;
+            let bit = (acc >> bits) & 1 != 0;
             if !bit {
                 padding_all_ones = false;
             }
@@ -176,15 +221,8 @@ pub fn decode(input: &[u8]) -> Result<Vec<u8>, Error> {
                     return Err(Error::HuffmanEos);
                 }
                 out.push(sym as u8);
-                node = 0;
-                bits_since_emit = 0;
-                padding_all_ones = true;
+                break;
             }
         }
     }
-
-    if bits_since_emit > 7 || !padding_all_ones {
-        return Err(Error::InvalidHuffmanPadding);
-    }
-    Ok(out)
 }

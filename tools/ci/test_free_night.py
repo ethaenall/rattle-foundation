@@ -54,6 +54,7 @@ class Seeds(unittest.TestCase):
     def test_a_chunk_keeps_the_rhythm_of_the_o3_builds(self):
         self.assertEqual(F.CHUNK % F.O3_EVERY, 0)
         self.assertEqual(F.O3_EVERY, 4)
+        self.assertEqual(F.CHUNK % F.WHOLE_EVERY, 0)
 
 
 class Queue(unittest.TestCase):
@@ -205,6 +206,25 @@ class Shard(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             F.fuzz_shard(self.make(out=t, minutes=1), runner, self.clock(1))
         self.assertEqual(seen[0][seen[0].index("--o3-every") + 1], "4")
+        self.assertEqual(seen[0][seen[0].index("--whole-program-every") + 1], "8")
+
+    def test_the_command_that_the_shard_gives_run_py_is_one_that_run_py_takes(self):
+        # The fake runner above never starts run.py: here its own argument parser reads what the shard built.
+        seen = []
+
+        def runner(cmd, **kw):
+            seen.append(cmd)
+            return done(0, table())
+        sys.path.insert(0, str(ROOT / "tools/fuzz"))
+        import run
+        with tempfile.TemporaryDirectory() as t:
+            build = Path(t, "build.sh")
+            build.write_text("")
+            args = self.make(out=t, minutes=1)
+            args.rattle = build
+            F.fuzz_shard(args, runner, self.clock(1))
+            options = run.parse(seen[0][3:])  # [python, -B, run.py, arguments...]
+        self.assertEqual((options.o3_every, options.whole_program_every), (F.O3_EVERY, F.WHOLE_EVERY))
 
     def test_a_difference_makes_the_shard_red_and_is_counted(self):
         with tempfile.TemporaryDirectory() as t:

@@ -1,0 +1,93 @@
+#![targets("x86_64-linux")]
+
+// AlgoVeri edmond_karp. Edmonds-Karp on a residual matrix: breadth-first search for a shortest
+// augmenting path, then the largest possible push along it, until the sink is not reached.
+#[total]
+pub fn max_flow_value(adj: &[Vec<(usize, i64)>], s: usize, t: usize) -> i64
+    requires wf { specs.well_formed adj.now }
+    requires bounded { specs.capacities_bounded adj.now }
+    requires s_in { s < length adj.now }
+    requires t_in { t < length adj.now }
+    requires distinct { s ≢ t }
+    ensures max { specs.has_max_flow_of_value adj.now s t result }
+{
+    let n = adj.len();
+    let mut r: Vec<Vec<i64>> = Vec::new();
+    let mut a = 0;
+    while a < n {
+        let mut row: Vec<i64> = Vec::new();
+        let mut b = 0;
+        while b < n {
+            row.push(0);
+            b += 1;
+        }
+        r.push(row);
+        a += 1;
+    }
+    let mut z = 0;
+    while z < n {
+        let mut i = 0;
+        while i < adj[z].len() {
+            let (v, c) = adj[z][i];
+            r[z][v] = c;
+            i += 1;
+        }
+        z += 1;
+    }
+    let mut value: i64 = 0;
+    let mut rounds: u64 = 0;
+    let mut running = true;
+    while running {
+        // breadth-first search from s in the residual graph
+        let mut parent: Vec<usize> = Vec::new();
+        let mut level: Vec<usize> = Vec::new();
+        let mut k = 0;
+        while k < n {
+            parent.push(n);
+            level.push(0);
+            k += 1;
+        }
+        parent[s] = s;
+        let mut queue: Vec<usize> = Vec::new();
+        queue.push(s);
+        let mut head = 0;
+        while head < queue.len() {
+            let x = queue[head];
+            let mut y = 0;
+            while y < n {
+                if r[x][y] > 0 && parent[y] == n {
+                    parent[y] = x;
+                    level[y] = level[x] + 1;
+                    queue.push(y);
+                }
+                y += 1;
+            }
+            head += 1;
+        }
+        if parent[t] == n {
+            running = false;
+        } else {
+            // the bottleneck of the path
+            let mut delta: i64 = 200000;
+            let mut v = t;
+            while v != s {
+                let p = parent[v];
+                if r[p][v] < delta {
+                    delta = r[p][v];
+                }
+                v = p;
+            }
+            // push it
+            let mut w = t;
+            while w != s {
+                let q = parent[w];
+                r[q][w] = r[q][w] - delta;
+                r[w][q] = r[w][q] + delta;
+                w = q;
+            }
+            value += delta;
+            rounds += 1;
+        }
+    }
+    value
+}

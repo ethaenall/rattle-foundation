@@ -1,0 +1,130 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.coin_change.crate.needs use coin_change-loop-a-init-goal, coin_change-loop-j-preserved-goal, coin_change-loop-a-preserved-goal
+from Rattle.coin_change.crate.proofs.Lemmas use Below, Above, Part, Sem, part-init, sem-zero, part-done, len-as-ints, rep-get, table-set, ge1-as-ints, GE1, get-as-ints, part-take, part-skip-big, part-skip-no
+from Rattle.coin_change.specs use as_ints
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
+from native.List use replicate, length-replicate, length-set, set
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub mod Lemmas
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub coin_change-loop-a-init {𝓁} : coin_change-loop-a-init-goal {𝓁}
+coin_change-loop-a-init known =
+  let cs = as_ints known.args.coins.now in
+  let hg : GE1 cs = ge1-as-ints known.args.coins.now (λ i c h. known.requires.positive i c h) in
+  let e0 = equal_copies _ _ known.vec!from_elem-best.ensures.elements in
+  let ro : known.deref_mut.result.old ≡ replicate (known.target-2.result + 1) known.inf.result =
+    grind (known.deref_mut.ensures.before, e0) in
+  let bn : known.borrow-deref_mut.new ≡ set known.deref_mut.result.old 0 0 = grind (known.deref_mut.ensures.after, known.end-value) in
+  ( grind, grind, grind (known.inf.is), grind (known.target-2.is)
+  , grind (bn, ro, length-set known.deref_mut.result.old 0 0, length-replicate (known.target-2.result + 1) known.inf.result)
+  , (λ k v lt g.
+      let e1 : k ≡ 0 = grind (lt) in
+      let g2 : get_elem? (set known.deref_mut.result.old 0 0) 0 ≡ Some v = grind (g, bn, e1) in
+      let g3 : get_elem? (set known.deref_mut.result.old 0 0) 0 ≡ Some 0 = at_set_same known.deref_mut.result.old 0 0 (grind (ro, length-replicate (known.target-2.result + 1) known.inf.result)) in
+      let e2 : v ≡ 0 = cc (g2, g3) in
+      rw e1 (rw e2 (sem-zero cs known.inf.result hg grind)))
+  , (λ k v ge g.
+      let g2 : get_elem? (set known.deref_mut.result.old 0 0) k ≡ Some v = rw (← bn) g in
+      let g3 = at_set_other known.deref_mut.result.old 0 k 0 (grind (ge)) in
+      rep-get (known.target-2.result + 1) known.inf.result k v (grind (g2, g3, ro))) )
+
+pub coin_change-loop-j-preserved {𝓁} : coin_change-loop-j-preserved-goal {𝓁}
+coin_change-loop-j-preserved known =
+  let cs = as_ints known.args.coins.now in
+  let hg : GE1 cs = ge1-as-ints known.args.coins.now (λ i c h. known.requires.positive i c h) in
+  let inv = known.loop-j.invariant in
+  let a = known.loop-a.a in
+  let ec : get_elem? cs known.loop-j.j ≡ Some (pos known.c.result) = rw known.c.is (get-as-ints known.args.coins.now known.loop-j.j known.element-coins.value known.element-coins.is) in
+  let c1 : pos 1 ≤ℤ pos known.c.result = hg known.loop-j.j (pos known.c.result) ec in
+  let ha : (v : ℕ) × (get_elem? known.loop-j.best a ≡ Some v) = has_some known.loop-j.best a (grind (inv.2, inv.3, inv.4, inv.5)) in
+  let part = inv.8 ha.0 ha.1 in
+  let sem = inv.6 in
+  elim known.after-if-c-a.branch [
+    inl way ↦
+      let g3 : get_elem? known.loop-j.best (a - known.c.result) ≡ Some way.element-value-3.value =
+        grind (way.element-value-3.is, way.deref-then-deref-inf.ensures.value) in
+      let g4 : get_elem? known.loop-j.best a ≡ Some way.element-value-4.value =
+        grind (way.element-value-4.is, way.deref-then-deref-inf-2.ensures.value) in
+      let g5 : get_elem? known.loop-j.best (a - known.c.result) ≡ Some way.element-value-5.value =
+        grind (way.element-value-5.is, way.deref-then-deref-deref.ensures.value) in
+      let g2 : get_elem? known.loop-j.best (a - known.c.result) ≡ Some way.element-value-2.value =
+        grind (way.element-value-2.is, way.deref.ensures.value) in
+      let e5 : way.element-value-5.value ≡ way.element-value-3.value = cc (g3, g5) in
+      let e2 : way.element-value-2.value ≡ way.element-value-3.value = cc (g3, g2) in
+      let e4 : way.element-value-4.value ≡ ha.0 = cc (g4, ha.1) in
+      let nb : known.after-if-c-a.best ≡ set known.loop-j.best a (way.element-value-3.value + 1) =
+        grind (way.best-is, way.deref_mut-then-deref-deref.ensures.before, way.deref_mut-then-deref-deref.ensures.after,
+               way.end-value-2, e5) in
+      let ai : a < known.inf.result = grind (inv.2, inv.3, inv.4) in
+      let ac : (a - known.c.result) < a = grind (c1) in
+      let sem' = sem (a - known.c.result) way.element-value-3.value ac g3 in
+      let pt = part-take cs known.inf.result a ha.0 known.loop-j.j way.element-value-3.value known.c.result hg ec way.if-c-a.is ai
+                 sem' (grind (way.if-deref-inf.is, e2)) (grind (way.if-deref-deref.is, e4)) part in
+      let ts = table-set cs known.inf.result known.loop-j.best a (way.element-value-3.value + 1) inv.6 inv.7 in
+      let nl : length (set known.loop-j.best a (way.element-value-3.value + 1)) ≡ known.target-2.result + 1 =
+        grind (length-set known.loop-j.best a (way.element-value-3.value + 1), inv.5) in
+      rw known.j.is (rw nb
+        ( grind (known.loop-j-test.is), inv.1, inv.2, inv.3, inv.4, nl, ts.0, ts.1
+        , (λ w gw.
+            let sw : get_elem? (set known.loop-j.best a (way.element-value-3.value + 1)) a ≡ Some (way.element-value-3.value + 1) =
+              at_set_same known.loop-j.best a (way.element-value-3.value + 1) (grind (inv.2, inv.3, inv.4, inv.5)) in
+            let ew : w ≡ way.element-value-3.value + 1 = cc (gw, sw) in
+            rw ew pt ) ))
+  | inr way ↦
+      rw known.j.is (rw way.best-is
+        ( grind (known.loop-j-test.is), inv.1, inv.2, inv.3, inv.4, inv.5, inv.6, inv.7
+        , (λ w gw.
+            let e : w ≡ ha.0 = cc (gw, ha.1) in
+            let ai : a < known.inf.result = grind (inv.2, inv.3, inv.4) in
+            let ac : (a - known.c.result) < a = grind (c1) in
+            rw e (elim way.not-then-c-a.branch [
+              inl w1 ↦ part-skip-big cs known.inf.result a ha.0 known.loop-j.j known.c.result hg ec w1.if-c-a.is part
+            | inr w23 ↦ elim w23 [
+                inl w2 ↦
+                  let g2 : get_elem? known.loop-j.best (a - known.c.result) ≡ Some w2.element-value-2.value =
+                    grind (w2.element-value-2.is, w2.deref.ensures.value) in
+                  part-skip-no cs known.inf.result a ha.0 known.loop-j.j w2.element-value-2.value known.c.result hg ec w2.if-c-a.is ai
+                    (sem (a - known.c.result) w2.element-value-2.value ac g2) (inl w2.if-deref-inf.is) part
+              | inr w3 ↦
+                  let g3 : get_elem? known.loop-j.best (a - known.c.result) ≡ Some w3.element-value-3.value =
+                    grind (w3.element-value-3.is, w3.deref-then-deref-inf.ensures.value) in
+                  let g4 : get_elem? known.loop-j.best a ≡ Some w3.element-value-4.value =
+                    grind (w3.element-value-4.is, w3.deref-then-deref-inf-2.ensures.value) in
+                  let e4 : w3.element-value-4.value ≡ ha.0 = cc (g4, ha.1) in
+                  part-skip-no cs known.inf.result a ha.0 known.loop-j.j w3.element-value-3.value known.c.result hg ec w3.if-c-a.is ai
+                    (sem (a - known.c.result) w3.element-value-3.value ac g3) (inr (grind (w3.if-deref-deref.is, e4))) part ] ]) ) )) ]
+
+pub coin_change-loop-a-preserved {𝓁} : coin_change-loop-a-preserved-goal {𝓁}
+coin_change-loop-a-preserved known =
+  let cs = as_ints known.args.coins.now in
+  let hg : GE1 cs = ge1-as-ints known.args.coins.now (λ i c h. known.requires.positive i c h) in
+  let inv = known.loop-j.invariant in
+  let jl : known.loop-j.j ≡ length cs = grind (inv.0, known.loop-j-test.is, known.len.ensures.value, len-as-ints known.args.coins.now) in
+  rw known.a.is
+    ( grind, grind (inv.2, inv.4), inv.3, inv.4, inv.5
+    , (λ k v lt g.
+        let cases : (k < known.loop-a.a) ⊎ (k ≡ known.loop-a.a) = grind (lt) in
+        elim cases [
+          inl l ↦ inv.6 k v l g
+        | inr e ↦
+            let g2 : get_elem? known.loop-j.best known.loop-a.a ≡ Some v = rw (sym e) g in
+            rw e (part-done cs known.inf.result known.loop-a.a v hg inv.1 (subst (λ n. Part cs known.inf.result known.loop-a.a v n) jl (inv.8 v g2))) ])
+    , inv.7 )

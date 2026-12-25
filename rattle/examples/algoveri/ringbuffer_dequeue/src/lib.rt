@@ -1,0 +1,39 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use drop, get_elem? as item_at };
+ghost { from Rattle.ring_common.specs use view };
+
+#[derive(Drop)]
+pub struct RingBuffer<T: Copy + Drop> {
+    pub data: Vec<T>,
+    pub head: usize,
+    pub len: usize,
+    pub capacity: usize,
+}
+
+impl<T: Copy + Drop> RingBuffer<T> {
+    #[total]
+    pub fn dequeue(&mut self) -> T
+        requires positive { 0 < self.old.capacity }
+        requires sized { length self.old.data ≡ self.old.capacity }
+        requires fits { self.old.len ≤ self.old.capacity }
+        requires head { self.old.head < self.old.capacity }
+        requires nonempty { 0 < self.old.len }
+        ensures positive_after { 0 < self.new.capacity }
+        ensures sized_after { length self.new.data ≡ self.new.capacity }
+        ensures fits_after { self.new.len ≤ self.new.capacity }
+        ensures head_after { self.new.head < self.new.capacity }
+        ensures front {
+            item_at (view self.old.data self.old.head self.old.len) 0 ≡ Some (Some result)
+        }
+        ensures view_after {
+            view self.new.data self.new.head self.new.len
+              ≡ drop 1 (view self.old.data self.old.head self.old.len)
+        }
+    {
+        let value = self.data[self.head];
+        self.head = (self.head + 1) % self.capacity;
+        self.len -= 1;
+        value
+    }
+}

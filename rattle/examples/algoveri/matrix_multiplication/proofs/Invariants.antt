@@ -1,0 +1,34 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.matrix_multiplication.crate.given use matrix_multiply-given
+from Rattle.matrix_multiplication.specs use dot_product
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub matrix_multiply {𝓁} : matrix_multiply-given {𝓁, _}
+matrix_multiply = record {
+  loop-i = λ now. (now.i ≤ length now.a.now) × (length now.c ≡ now.i)
+    × ((x : ℕ) → x < now.i → length (get_or now.c x []) ≡ now.cols)
+    × ((x y : ℕ) → x < now.i → y < now.cols →
+         get_or (get_or now.c x []) y 0 ≡ dot_product (get_or now.a.now x []) now.b.now y (length now.b.now));
+  loop-i-measure = λ now. length now.a - now.i;
+  loop-j = λ now. (now.j ≤ now.cols) × (length now.row ≡ now.j)
+    × ((y : ℕ) → y < now.j →
+         get_or now.row y 0 ≡ dot_product (get_or now.a.now now.i []) now.b.now y (length now.b.now));
+  loop-j-measure = λ now. now.cols - now.j;
+  loop-k = λ now. (now.k ≤ length now.b.now) × (now.acc ≤ now.k * 10000)
+    × (now.acc ≡ dot_product (get_or now.a.now now.i []) now.b.now now.j now.k);
+  loop-k-measure = λ now. length now.b - now.k;
+}

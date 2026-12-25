@@ -36,14 +36,16 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         with:
           ref: ${{ github.event.pull_request.base.sha }}
+          # With the contents of all files: `--remerge-diff` in no_secrets.py makes files of its own for
+          # a conflict, and a clone without contents asks GitHub for them, which has never seen them.
+          # No `sparse-checkout` either: with it, the action clones without contents by itself.
           fetch-depth: 0
-          filter: blob:none
           persist-credentials: false
       - name: Fetch the change's commits as data
         if: ${{ github.event_name == 'pull_request' }}
         env:
           PR: ${{ github.event.pull_request.number }}
-        run: git fetch --quiet --filter=blob:none origin "+refs/pull/$PR/head:refs/pr/head"
+        run: git fetch --quiet origin "+refs/pull/$PR/head:refs/pr/head"
       - name: A change to the trusted base says why it is sound
         if: ${{ github.event_name == 'pull_request' }}
         env:

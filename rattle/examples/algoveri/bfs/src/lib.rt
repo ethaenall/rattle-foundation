@@ -1,0 +1,38 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as item_at };
+
+#[total]
+pub fn bfs_shortest_path(adj: &[Vec<usize>], start: usize, target: usize) -> Option<u64>
+    requires wf { specs.well_formed adj.now }
+    requires size { length adj.now ≤ 10000 }
+    requires start_in { start < length adj.now }
+    requires target_in { target < length adj.now }
+    ensures found { (d : ℕ) → result ≡ Some d → specs.is_shortest_distance adj.now start target d }
+    ensures none { result ≡ None → ¬ (specs.reachable adj.now start target) }
+{
+    let n = adj.len();
+    let mut dist: Vec<usize> = vec![0; n];
+    let mut seen: Vec<bool> = vec![false; n];
+    seen[start] = true;
+    // The queue: nodes are appended at the back, and `head` takes them from the front.
+    let mut queue: Vec<usize> = Vec::new();
+    queue.push(start);
+    let mut head = 0;
+    while head < queue.len() {
+        let u = queue[head];
+        let mut i = 0;
+        while i < adj[u].len() {
+            let v = adj[u][i];
+            if !seen[v] {
+                let nd = dist[u] + 1;
+                seen[v] = true;
+                dist[v] = nd;
+                queue.push(v);
+            }
+            i += 1;
+        }
+        head += 1;
+    }
+    if seen[target] { Some(dist[target] as u64) } else { None }
+}

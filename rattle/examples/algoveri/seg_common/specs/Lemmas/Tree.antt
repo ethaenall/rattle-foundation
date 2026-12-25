@@ -1,0 +1,158 @@
+-- Building a segment tree, and where the view of an inner node looks.
+from Rattle.seg_common.specs use Seg, leaf, inner, val, low, high, size, first, view, Covers, is_segment_tree
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub some-or : (x : Option ℕ) → (x ≡ None) ⊎ (x ≢ None)
+some-or None = inl refl
+some-or (Some _) = inr (λ e. grind (e))
+
+pub same-or : (a b : ℕ) → (a ≡ b) ⊎ (a ≢ b)
+same-or a b = grind
+
+pub split : (a b : ℕ) → (a < b) ⊎ (b ≤ a)
+split a b = omega
+
+pub max-both : (a b v : ℕ) → v ≡ max a b → (a ≤ v) × (b ≤ v)
+max-both a b v e = (grind (e), grind (e))
+
+pub max-one : (a b v : ℕ) → v ≡ max a b → (v ≡ a) ⊎ (v ≡ b)
+max-one a b v e = grind (e)
+
+pub covers : (t : Seg) → is_segment_tree t → Covers t
+covers (leaf _ _ _) w = w.2
+covers (inner _ _ _ _ _) w = w.8
+
+pub ordered : (t : Seg) → is_segment_tree t → low t < high t
+ordered (leaf _ _ _) w = w.0
+ordered (inner _ _ _ _ _) w = w.0
+
+pub outside : (t : Seg) → is_segment_tree t → (k : ℕ) → (k < low t) ⊎ (high t ≤ k) → view t k ≡ None
+outside t w k out =
+  elim (some-or (view t k)) [
+    inl none ↦ none
+  | inr some ↦
+      let r = ((covers t w).0 k).0 some in
+      elim out [ inl a ↦ absurd (omega (a, r.0)) | inr b ↦ absurd (omega (b, r.1)) ] ]
+
+pub first-none : (x : Option ℕ) → first x None ≡ x
+first-none None = refl
+first-none (Some _) = refl
+
+-- the two children meet at `high l`, so each place belongs to one of them
+pub view-left : (l r : Seg) → is_segment_tree l → is_segment_tree r → high l ≡ low r → (k : ℕ) → k < high l
+    → first (view l k) (view r k) ≡ view l k
+view-left l r wl wr meet k lt =
+  ap (first (view l k)) (outside r wr k (inl (grind (lt, meet)))) ∙ first-none (view l k)
+
+pub view-right : (l r : Seg) → is_segment_tree l → high l ≡ low r → (k : ℕ) → high l ≤ k
+    → first (view l k) (view r k) ≡ view r k
+view-right l r wl meet k ge = ap (λ x. first x (view r k)) (outside l wl k (inr ge))
+
+pub leaf-ok : (v lo hi : ℕ) → hi ≡ lo + 1 → is_segment_tree (leaf v lo hi)
+leaf-ok v lo hi e =
+  let hit : (k : ℕ) → k ≡ lo → view (leaf v lo hi) k ≡ Some v =
+    λ k q. let t : eqb k lo ≡ true = grind (q) in ap (λ b. cond b (Some v) None) t in
+  let miss : (k : ℕ) → k ≢ lo → view (leaf v lo hi) k ≡ None =
+    λ k q. let f : eqb k lo ≡ false = grind (q) in ap (λ b. cond b (Some v) None) f in
+  ( omega (e), e
+  , ( (λ k.
+         ( (λ some.
+              elim (same-or k lo) [
+                inl q ↦ (omega (q), omega (q, e))
+              | inr n ↦ absurd (some (miss k n)) ])
+         , (λ a b. let q : k ≡ lo = omega (a, b, e) in
+              λ none. grind (sym (hit k q) ∙ none)) ))
+    , (λ k x found.
+         elim (same-or k lo) [
+           inl q ↦ let s : Some v ≡ Some x = sym (hit k q) ∙ found in grind (s)
+         | inr n ↦ let s : None ≡ Some x = sym (miss k n) ∙ found in absurd (grind (s)) ]) ) )
+
+pub inner-ok : (v lo hi : ℕ) (l r : Seg) → low l ≡ lo → high l ≡ (lo + hi) / 2 → low r ≡ (lo + hi) / 2
+    → high r ≡ hi → is_segment_tree l → is_segment_tree r → v ≡ max (val l) (val r)
+    → is_segment_tree (inner v lo hi l r)
+inner-ok v lo hi l r ll hl lr hr wl wr ev =
+  let meet : high l ≡ low r = hl ∙ sym lr in
+  let ol = ordered l wl in
+  let or = ordered r wr in
+  let cl = covers l wl in
+  let cr = covers r wr in
+  let lt : lo < hi = grind (ol, or, ll, hr, meet) in
+  ( lt, ll, hl, lr, hr, wl, wr, ev
+  , ( (λ k.
+         elim (split k (high l)) [
+           inl a ↦
+             let e = view-left l r wl wr meet k a in
+             ( (λ some.
+                  let x = (cl.0 k).0 (λ q. some (e ∙ q)) in
+                  (grind (x.0, ll), grind (x.1, meet, or, hr)))
+             , (λ p q. λ none. (cl.0 k).1 (grind (p, ll)) a (sym e ∙ none)) )
+         | inr b ↦
+             let e = view-right l r wl meet k b in
+             ( (λ some.
+                  let x = (cr.0 k).0 (λ q. some (e ∙ q)) in
+                  (grind (b, ol, ll), grind (x.1, hr)))
+             , (λ p q. λ none. (cr.0 k).1 (grind (b, meet)) (grind (q, hr)) (sym e ∙ none)) ) ])
+    , (λ k x found.
+         let m : (val l ≤ v) × (val r ≤ v) = max-both (val l) (val r) v ev in
+         elim (split k (high l)) [
+           inl a ↦
+             let h = cl.1 k x (sym (view-left l r wl wr meet k a) ∙ found) in
+             omega (h, m.0)
+         | inr b ↦
+             let h = cr.1 k x (sym (view-right l r wl meet k b) ∙ found) in
+             omega (h, m.1) ]) ) )
+
+-- the maximum at the root is the value at some place
+pub attained : (t : Seg) → is_segment_tree t → (k : ℕ) × (low t ≤ k) × (k < high t) × (view t k ≡ Some (val t))
+attained (leaf v lo hi) w =
+  let t : eqb lo lo ≡ true = grind in
+  (lo, omega, w.0, ap (λ b. cond b (Some v) None) t)
+attained (inner v lo hi l r) w =
+  let wl = w.5 in
+  let wr = w.6 in
+  let meet : high l ≡ low r = w.2 ∙ sym w.3 in
+  let ol = ordered l wl in
+  let or = ordered r wr in
+  let pick : (v ≡ val l) ⊎ (v ≡ val r) = max-one (val l) (val r) v w.7 in
+  elim pick [
+    inl q ↦
+      let a = attained l wl in
+      ( a.0, grind (a.1, w.1), grind (a.2, meet, or, w.4)
+      , view-left l r wl wr meet a.0 a.2 ∙ a.3 ∙ ap Some (sym q) )
+  | inr q ↦
+      let a = attained r wr in
+      ( a.0, grind (a.1, meet, ol, w.1), grind (a.2, w.4)
+      , view-right l r wl meet a.0 (grind (a.1, meet)) ∙ a.3 ∙ ap Some (sym q) ) ]
+
+abbrev pub left-of : Seg → Seg
+left-of (leaf v lo hi) = leaf v lo hi
+left-of (inner _ _ _ l _) = l
+
+abbrev pub right-of : Seg → Seg
+right-of (leaf v lo hi) = leaf v lo hi
+right-of (inner _ _ _ _ r) = r
+
+-- where the view of an inner node looks, for a tree only known to be one
+pub side-left : (t : Seg) → is_segment_tree t → (v lo hi : ℕ) (l r : Seg) → t ≡ inner v lo hi l r
+    → (k : ℕ) → k < (lo + hi) / 2 → view t k ≡ view l k
+side-left t w v lo hi l r e k lt =
+  let wi : is_segment_tree (inner v lo hi l r) = subst (λ s. is_segment_tree s) e w in
+  ap (λ s. view s k) e ∙ view-left l r wi.5 wi.6 (wi.2 ∙ sym wi.3) k (grind (lt, wi.2))
+
+pub side-right : (t : Seg) → is_segment_tree t → (v lo hi : ℕ) (l r : Seg) → t ≡ inner v lo hi l r
+    → (k : ℕ) → (lo + hi) / 2 ≤ k → view t k ≡ view r k
+side-right t w v lo hi l r e k ge =
+  let wi : is_segment_tree (inner v lo hi l r) = subst (λ s. is_segment_tree s) e w in
+  ap (λ s. view s k) e ∙ view-right l r wi.5 (wi.2 ∙ sym wi.3) k (grind (ge, wi.2))

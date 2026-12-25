@@ -1,0 +1,20 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, not, ◌||◌
+from std.List use List, [], ◌∷◌
+
+-- A space, a tab or one of the two line ends, all ASCII. No other space of Unicode counts.
+abbrev pub is_space : (byte : ℕ) → Bool
+is_space byte = eqb byte 32 || eqb byte 9 || eqb byte 10 || eqb byte 13
+
+-- How many words start in a text. `in_word` says whether the byte before it belongs to a word, which then goes on.
+abbrev pub words_starting : (in_word : Bool) (text : List ℕ) → ℕ
+words_starting _ [] = 0
+words_starting in_word (byte ∷ rest) =
+    cond (is_space byte || in_word) 0 1 + words_starting (not (is_space byte)) rest
+
+abbrev pub word_count : (text : List ℕ) → ℕ
+word_count text = words_starting false text

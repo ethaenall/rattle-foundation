@@ -1,0 +1,22 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Wrong on purpose: nothing looks for an empty text, so a field that was left blank gives 0.
+#[total]
+pub fn parse_number(text: &str) -> Option<u32>
+    ensures number {
+        text.now ≢ [] → specs.all_digits text.now ≡ true → specs.spelled text.now < 2 ^ 32
+            → result ≡ Some (specs.spelled text.now)
+    }
+    ensures too_large { specs.all_digits text.now ≡ true → 2 ^ 32 ≤ specs.spelled text.now → result ≡ None }
+    ensures no_number { (text.now ≡ []) ⊎ (specs.all_digits text.now ≡ false) → result ≡ None }
+{
+    let mut number: u32 = 0;
+    for byte in text.bytes() {
+        if byte < b'0' || byte > b'9' {
+            return None;
+        }
+        number = number.checked_mul(10)?.checked_add((byte - b'0') as u32)?;
+    }
+    Some(number)
+}

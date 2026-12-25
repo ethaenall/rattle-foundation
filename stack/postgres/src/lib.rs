@@ -888,6 +888,8 @@ mod frame_tests;
 mod migrate_tests;
 #[cfg(test)]
 mod notify_tests;
+#[cfg(test)]
+mod row_tests;
 
 #[cfg(test)]
 mod value_tests;

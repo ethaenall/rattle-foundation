@@ -1,0 +1,108 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lemmas
+from Rattle.string_search_naive.crate.proofs.Lemmas use sound-push
+from Rattle.string_search_naive.specs use matches_at
+from Rattle.common.specs.Lemmas.Lists use snoc-old, snoc-new
+from Rattle.string_search_naive.crate.needs use naive_search-loop-j-preserved-goal, naive_search-loop-start-preserved-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub naive_search-loop-j-preserved {𝓁} : naive_search-loop-j-preserved-goal {𝓁}
+naive_search-loop-j-preserved known =
+  let inv = known.loop-j.invariant in
+  let hay = known.args.haystack.now in
+  let needle = known.args.needle.now in
+  let s = known.loop-start.start in
+  let j = known.loop-j.j in
+  let lm : known.len-m.result ≡ length needle = known.len-m.ensures.value in
+  let ltj : j < length needle = grind (known.if-j-m.is, lm) in
+  let lth : s + j < length hay = grind (inv.1, known.if-j-m.is, known.len-n.ensures.value) in
+  let h : get_or hay (s + j) 0 ≡ known.element-haystack.value =
+    cc (get_elem?-eq-get_or hay 0 {n = s + j} lth, known.element-haystack.is) in
+  let n : get_or needle j 0 ≡ known.element-needle.value =
+    cc (get_elem?-eq-get_or needle 0 {n = j} ltj, known.element-needle.is) in
+  let jn : known.j.result ≡ j + 1 = known.j.is in
+  ( grind (jn, known.if-j-m.is)
+  , inv.1
+  , (λ i lt.
+      let cs : (i < j) ⊎ (i ≡ j) = grind (lt, jn) in
+      elim cs [
+        inl lo ↦ inv.2 i lo
+      | inr eq ↦
+          ap (λ k. get_or hay (s + k) 0) eq ∙ h ∙ known.if-haystack-needle.is ∙ sym n
+          ∙ sym (ap (λ k. get_or needle k 0) eq) ]) )
+
+pub naive_search-loop-start-preserved {𝓁} : naive_search-loop-start-preserved-goal {𝓁}
+naive_search-loop-start-preserved known =
+  let inv = known.loop-start.invariant in
+  let lin = known.loop-j.invariant in
+  let hay = known.args.haystack.now in
+  let needle = known.args.needle.now in
+  let s = known.loop-start.start in
+  let j = known.loop-j.j in
+  let m = known.len-m.result in
+  let old = known.loop-start.indices in
+  let out = known.if-j-m-2.indices in
+  let lm : m ≡ length needle = known.len-m.ensures.value in
+  let ln : known.len-n.result ≡ length hay = known.len-n.ensures.value in
+  let fits : s + length needle ≤ length hay = grind (lin.1, lm, ln) in
+  -- a match at s means that the comparison ran to the end
+  let full : matches_at hay needle s → j ≡ m =
+    λ ms.
+      elim known.not-then-j-m.branch [
+        inl way ↦ grind (way.if-j-m.is, lin.0)
+      | inr way ↦
+          let ltj : j < length needle = grind (way.if-j-m.is, lm) in
+          let lth : s + j < length hay = grind (fits, ltj) in
+          let h : get_or hay (s + j) 0 ≡ way.element-haystack.value =
+            cc (get_elem?-eq-get_or hay 0 {n = s + j} lth, way.element-haystack.is) in
+          let n : get_or needle j 0 ≡ way.element-needle.value =
+            cc (get_elem?-eq-get_or needle 0 {n = j} ltj, way.element-needle.is) in
+          absurd (way.if-haystack-needle.is (sym h ∙ ms.1 j ltj ∙ n)) ] in
+  let sn : known.start.result ≡ s + 1 = known.start.is in
+  let next : ((i a : ℕ) → get_elem? out i ≡ Some a → matches_at hay needle a)
+           × ((a : ℕ) → a < s + 1 → matches_at hay needle a → (k : ℕ) × (get_elem? out k ≡ Some a)) =
+    elim known.if-j-m-2.branch [
+      inl way ↦
+        let e : out ≡ old ++ [ s ] = way.indices-is ∙ way.push.ensures.value in
+        let ms : matches_at hay needle s =
+          (fits, (λ i lt. lin.2 i (grind (lt, way.if-j-m-2.is, lm)))) in
+        ( (λ i a h. sound-push hay needle old s inv.1 ms i a (ap (λ l. get_elem? l i) (sym e) ∙ h))
+        , (λ a lt ma.
+            let cs : (a < s) ⊎ (a ≡ s) = grind (lt) in
+            elim cs [
+              inl lo ↦
+                let got = inv.2 a lo ma in
+                (got.0, ap (λ l. get_elem? l got.0) e ∙ snoc-old old s got.0 a got.1)
+            | inr eq ↦
+                (length old, ap (λ l. get_elem? l (length old)) e ∙ snoc-new old s ∙ ap (λ v. Some v) (sym eq)) ]) )
+    | inr way ↦
+        let e : out ≡ old = way.indices-is in
+        ( (λ i a h. inv.1 i a (ap (λ l. get_elem? l i) (sym e) ∙ h))
+        , (λ a lt ma.
+            let cs : (a < s) ⊎ (a ≡ s) = grind (lt) in
+            elim cs [
+              inl lo ↦
+                let got = inv.2 a lo ma in
+                (got.0, ap (λ l. get_elem? l got.0) e ∙ got.1)
+            | inr eq ↦
+                absurd (way.if-j-m-2.is (full (subst (λ v. matches_at hay needle v) eq ma))) ]) ) ] in
+  ( grind (sn, known.loop-start-test.is, lin.1)
+  , next.0
+  , (λ a lt ma. next.1 a (grind (lt, sn)) ma) )

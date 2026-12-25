@@ -1,0 +1,15 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Turns a number of seconds into hours, minutes and seconds, to show how long a call or a film is.
+///
+/// The contract in words: the three numbers are the same time as the seconds that came in, and there are fewer than
+/// 60 minutes and fewer than 60 seconds. There may be more than 24 hours.
+#[total]
+pub fn to_clock(time: u32) -> (u32, u32, u32)
+    ensures same_time { result.0 * 3600 + result.1 * 60 + result.2 ≡ time }
+    ensures minutes { result.1 < 60 }
+    ensures seconds { result.2 < 60 }
+{
+    (time / 3600, time / 60 % 60, time % 60)
+}

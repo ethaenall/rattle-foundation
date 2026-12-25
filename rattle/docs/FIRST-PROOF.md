@@ -11,7 +11,7 @@ Each command and each output below was run on a clean Ubuntu 24.04 with no netwo
 ## What you need
 
 - Linux on x86-64 with AVX2, Bash and Python 3.11 or later. Ubuntu 24.04 has all three.
-- 4 GB of free disk: 0.3 GB to download and 3.4 GB unpacked. The one option that checks everything again, `--recheck` in the section [What a yes says](#what-a-yes-says), needs 10 GB more.
+- 4 GB of free disk: 0.3 GB to download and 3.5 GB unpacked. The one option that checks everything again, `--recheck` in the section [What a yes says](#what-a-yes-says), needs 10 GB more.
 - No Rust, no Cargo and no other tool. If you have Cargo, `cargo rattle` works as written below. If you do not, write `cargo-rattle` for it. It is the same program.
 
 Windows can compile and run Rattle, but it cannot prove yet. [The last section](#on-windows) says what to do there.
@@ -30,14 +30,14 @@ If it stops with a message about Python, install Python 3.11 or later (on Ubuntu
 
 ### By hand
 
-Download `rattle-x86_64-linux.tar.xz` from the [release page](https://github.com/rattle-foundation/rattle/releases/tag/v0.1.0-preview.2) of the preview, together with `SHA256SUMS`. That file lists the sha256 checksum of the archive. Compute yours and compare the two:
+Download `rattle-x86_64-linux.tar.xz` from the [release page](https://github.com/rattle-foundation/rattle/releases/tag/v0.1.0-preview.3) of the preview, together with `SHA256SUMS`. That file lists the sha256 checksum of the archive. Compute yours and compare the two:
 
 ```console
 $ sha256sum rattle-x86_64-linux.tar.xz
 <sha256>  rattle-x86_64-linux.tar.xz
 ```
 
-If the numbers differ, stop and download again. Unpack the archive. It is 3.4 GB when unpacked, so unpacking and checking take a few minutes, and the check prints nothing until it is done. It holds the compiler, the standard library and the proof kit, which are the proofs that the compiler's own library needs. A second file inside, `SHA256SUMS`, lists the checksum of every file. Check them, then put the folder on your `PATH`:
+If the numbers differ, stop and download again. Unpack the archive. It is 3.5 GB when unpacked, so unpacking and checking take a few minutes, and the check prints nothing until it is done. It holds the compiler, the standard library and the proof kit, which are the proofs that the compiler's own library needs. A second file inside, `SHA256SUMS`, lists the checksum of every file. Check them, then put the folder on your `PATH`:
 
 ```console
 $ tar -xf rattle-x86_64-linux.tar.xz
@@ -164,7 +164,7 @@ That is a refusal, and the normal answer to a package that lacks something. Read
 
 - `double has goals that proofs/ doesn't answer` says where the checker stopped. A goal is a fact that must be true for your code to be correct. The checker finds the goals by reading the code. You or a tactic have to prove them.
 - `this-call`, `args`, `requires` and `ranges` are what the checker already knows at that point. The checker knows that `x` is below 128 because of your `requires`, and that it is below 2^8 because it is a `u8`.
-- `goal overflow_add-result` asks whether `x + x` fits in a `u8`. A build with no proof checks this too, but only as the program runs and for the numbers that it meets. The `requires` is there for this goal: `x` is below 128, so `x + x` is below 256.
+- `goal overflow_add-result` asks whether `x + x` fits in a `u8`. A build with no proof checks this too (from preview 3 on; see the note in section 4), but only as the program runs and for the numbers that it meets. The `requires` is there for this goal: `x` is below 128, so `x + x` is below 256.
 - `goal returns` asks whether the result is `x + x`. That is the `ensures` clause.
 - `proofs/ doesn't answer` means that the folder `proofs/` holds no proof of these goals.
 - The next lines tell you what to do. The easy way is the default tactic, and its line is printed. The lines after `or answer each goal` show how to prove a goal by hand. You do not need them on this page.
@@ -224,7 +224,9 @@ error: process didn't exit successfully: `target/debug/mid` (signal: 4, SIGILL)
 note: a Rattle program stops with an illegal instruction when it panics: the line above that starts with `panicked` says why
 ```
 
-Three of the four answers are right, and they are the three that you would think of first. The fourth never comes: the sum `a + b` is more than 2^32. A build with no proof checks each index, sum, division and shift as the program runs, so it stopped here. A test with small numbers never gets there. Now let the checker look at all inputs:
+Three of the four answers are right, and they are the three that you would think of first. The fourth never comes: the sum `a + b` is more than 2^32. A build with no proof checks each index, sum, division and shift as the program runs, so it stopped here. A test with small numbers never gets there.
+
+**This needs preview 3 or later.** The package of preview 2 checks nothing in a build of plain Rattle: there the same program does not stop, and prints `1852516402` as its fourth answer, which is wrong. An index past the end of a slice gives 0 there, and the program goes on. With `#![dialect(Rust)]` on the first line of the file, preview 2 checks too, and stops with the message above. `cargo rattle prove` refuses the program in every version, as the next step shows. Now let the checker look at all inputs:
 
 ```console
 $ cargo rattle prove

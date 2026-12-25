@@ -1,0 +1,38 @@
+-- What a caller of `sort` gets, in the words of the benchmark.
+from Rattle.sort_common.specs use Keeps, Sorted, is_permutation
+from Rattle.common.specs.Lemmas.Perm use identity-permutation
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub elem-or : (l : List ℤ) (i : ℕ) (x : ℤ) → get_elem? l i ≡ Some x → get_or l i (pos 0) ≡ x
+elem-or l i x h =
+  let lt : i < length l = at_bound l i h in
+  cc (get_elem?-eq-get_or l (pos 0) {n = i} lt, h)
+
+-- what a caller of `sort` gets, in the words of the benchmark
+pub after-sort : (old given left new : List ℤ) → given ≡ old → left ≡ new → Keeps given left 0 (length given)
+    → Sorted left 0 (length given)
+    → ((i j : ℕ) → i < j → (a b : ℤ) → get_elem? new i ≡ Some a → get_elem? new j ≡ Some b → a ≤ℤ b)
+      × is_permutation old new
+after-sort old given left new before after kept sorted =
+  let same : length left ≡ length given = kept.0 in
+  ( (λ i j ij a b ha hb.
+      let ha' : get_elem? left i ≡ Some a = ap (λ l. get_elem? l i) after ∙ ha in
+      let hb' : get_elem? left j ≡ Some b = ap (λ l. get_elem? l j) after ∙ hb in
+      let jl : j < length given = grind (at_bound left j hb', same) in
+      let le = sorted i j omega ij jl in
+      grind (elem-or left i a ha', elem-or left j b hb', le))
+  , subst (λ l. is_permutation old l) after
+      (subst (λ l. is_permutation l left) before
+        (kept.1 given (identity-permutation given))) )

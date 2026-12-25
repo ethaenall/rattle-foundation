@@ -1,0 +1,74 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Defs
+pub mod Lemmas
+from Rattle.house_robber.crate.proofs.Lemmas use most-end, most-step, to-valid, from-valid
+from Rattle.house_robber.crate.proofs.Defs use From, Most
+from Rattle.house_robber.specs use total_loot, is_valid_robbery
+from Rattle.house_robber.crate.needs use rob-loop-i-preserved-goal, rob-returns-clause-upper-goal, rob-returns-clause-attained-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub rob-loop-i-preserved {𝓁} : rob-loop-i-preserved-goal {𝓁}
+rob-loop-i-preserved known =
+  let inv = known.loop-i.invariant in
+  let nums = known.args.nums.now in
+  let i0 = known.loop-i.i in
+  let i = known.i.result in
+  let back : i + 1 ≡ i0 = grind (known.i.is, known.loop-i-test.is) in
+  let lt : i < length nums = grind (back, inv.0) in
+  let v = known.element-nums.value in
+  let hv : get_or nums i 0 ≡ v =
+    cc (get_elem?-eq-get_or nums 0 {n = i} lt, known.element-nums.is) in
+  let small : v ≤ 10000 = known.requires.small i v known.element-nums.is in
+  let best = known.loop-i.best in
+  let after = known.loop-i.after in
+  let next = known.if-take-best.best in
+  let take = known.take.result in
+  let te : take ≡ v + after = grind (known.take.is) in
+  let facts : (best ≤ next) × (take ≤ next) × ((next ≡ best) ⊎ (next ≡ take)) =
+    elim known.if-take-best.branch [
+      inl way ↦
+        (grind (way.best-is, way.if-take-best.is), grind (way.best-is), inr (way.best-is))
+    | inr way ↦
+        (grind (way.best-is), grind (way.best-is, way.if-take-best.is), inl (way.best-is)) ] in
+  let ma : Most nums (i + 1) best = subst (λ k. Most nums k best) (sym back) inv.1 in
+  let mb : Most nums (i + 2) after =
+    let two : i0 + 1 ≡ i + 2 = grind (back) in
+    subst (λ k. Most nums k after) two inv.2 in
+  let m = most-step nums i v after best next hv lt ma mb facts.0 (grind (te, facts.1))
+            (elim facts.2 [ inl a ↦ inl a | inr b ↦ inr (b ∙ te) ]) in
+  ( grind (lt)
+  , m
+  , ma
+  , grind (facts.2, te, inv.3, inv.4, small, back, inv.0)
+  , facts.0 )
+
+pub rob-returns-clause-upper {𝓁} : rob-returns-clause-upper-goal {𝓁}
+rob-returns-clause-upper known houses valid =
+  let inv = known.loop-i.invariant in
+  let z : known.loop-i.i ≡ 0 = grind (known.loop-i-test.is) in
+  let m = subst (λ k. Most known.args.nums.now k known.loop-i.best) z inv.1 in
+  m.0 houses (from-valid (length known.args.nums.now) 0 houses valid (λ a e. omega))
+
+pub rob-returns-clause-attained {𝓁} : rob-returns-clause-attained-goal {𝓁}
+rob-returns-clause-attained known =
+  let inv = known.loop-i.invariant in
+  let z : known.loop-i.i ≡ 0 = grind (known.loop-i-test.is) in
+  let m = subst (λ k. Most known.args.nums.now k known.loop-i.best) z inv.1 in
+  (m.1.0, to-valid (length known.args.nums.now) 0 m.1.0 m.1.1, m.1.2)

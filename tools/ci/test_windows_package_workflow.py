@@ -102,6 +102,14 @@ class WindowsPackage(unittest.TestCase):
         script = text(ROOT / ".github/scripts/windows_package_test.ps1")
         for plant in ("sums", "greeting", "broken"):
             self.assertIn(f"'{plant}'", script)
+            looked_for = re.search(rf"\b{plant} = '([^']+)'", planted)
+            self.assertIsNotNone(looked_for, plant)
+            self.assertIn(looked_for.group(1), script)
+
+    def test_the_planted_faults_do_not_fail_the_step_that_plants_them(self):
+        # PowerShell ends a step with the exit code of the last program, and a planted fault makes that one fail
+        planted = self.jobs["test"].split("Planted faults")[1]
+        self.assertRegex(planted, r"\n          }\n          exit 0\b")
 
     def test_the_zip_is_kept_with_its_sha256(self):
         package = self.jobs["package"]

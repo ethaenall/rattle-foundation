@@ -19,7 +19,7 @@ Two kinds of rule:
 A file whose name is a key or an environment file (.env, .dev.vars, *.pem,
 id_ed25519, credentials.json, ...) may not be added at all.
 
-CI runs this from the base branch's checkout (trusted-base.yml), so a PR is
+CI runs this from the base branch's checkout (description.yml), so a PR is
 judged by the rules it would change, never by its own copy.
 
 Usage: no_secrets.py BASE_REV HEAD_REV   (each commit in BASE..HEAD)

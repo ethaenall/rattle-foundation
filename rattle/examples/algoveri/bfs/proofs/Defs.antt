@@ -1,0 +1,67 @@
+from Rattle.common.specs.Lemmas.Lists use count
+from Rattle.bfs.specs use path_from_to
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub Sound : List (List ℕ) → ℕ → List ℕ → List Bool → Type 0
+Sound g s dist seen = (v d : ℕ) → get_elem? seen v ≡ Some true → get_elem? dist v ≡ Some d
+    → (p : List ℕ) × path_from_to g p s v × (length p ≡ d + 1)
+
+abbrev pub Bnd : List ℕ → List Bool → Type 0
+Bnd dist seen = (v d : ℕ) → get_elem? seen v ≡ Some true → get_elem? dist v ≡ Some d → d ≤ count seen
+
+abbrev pub Base : List (List ℕ) → ℕ → ℕ → List ℕ → List Bool → Type 0
+Base g s n dist seen =
+    (length dist ≡ n) × (length seen ≡ n) × (length g ≡ n) × Sound g s dist seen × Bnd dist seen
+    × (get_elem? seen s ≡ Some true) × (get_elem? dist s ≡ Some 0)
+
+abbrev pub RelOk : List ℕ → List Bool → ℕ → ℕ → Type 0
+RelOk dist seen u v = (du : ℕ) → get_elem? seen u ≡ Some true → get_elem? dist u ≡ Some du
+    → (dv : ℕ) × (get_elem? seen v ≡ Some true) × (get_elem? dist v ≡ Some dv) × (dv ≤ du + 1)
+
+abbrev pub ClosedAll : List (List ℕ) → List ℕ → List Bool → Type 0
+ClosedAll g dist seen = (u' idx v : ℕ) (row : List ℕ) → get_elem? g u' ≡ Some row → get_elem? row idx ≡ Some v
+    → RelOk dist seen u' v
+
+-- The invariants of the queue. Every seen node is in the queue once, so its length is the count.
+abbrev pub Queued : List ℕ → List Bool → Type 0
+Queued queue seen = (j q : ℕ) → get_elem? queue j ≡ Some q → get_elem? seen q ≡ Some true
+
+abbrev pub AllQueued : List ℕ → List Bool → Type 0
+AllQueued queue seen = (v : ℕ) → get_elem? seen v ≡ Some true → (j : ℕ) × (get_elem? queue j ≡ Some v)
+
+-- The distances along the queue never fall.
+abbrev pub Mono : List ℕ → List ℕ → Type 0
+Mono queue dist = (i j a b da db : ℕ) → i ≤ j → get_elem? queue i ≡ Some a → get_elem? queue j ≡ Some b
+    → get_elem? dist a ≡ Some da → get_elem? dist b ≡ Some db → da ≤ db
+
+-- No queued node is more than one level beyond the front.
+abbrev pub Window : List ℕ → List ℕ → ℕ → Type 0
+Window queue dist head = (j h b dh db : ℕ) → get_elem? queue head ≡ Some h → get_elem? queue j ≡ Some b
+    → get_elem? dist h ≡ Some dh → get_elem? dist b ≡ Some db → db ≤ dh + 1
+
+abbrev pub Q : List (List ℕ) → ℕ → ℕ → List ℕ → List Bool → List ℕ → ℕ → Type 0
+Q g s n dist seen queue head =
+    Base g s n dist seen × (length queue ≡ count seen) × Queued queue seen × AllQueued queue seen
+    × Mono queue dist × Window queue dist head
+
+-- The nodes that have left the queue have all their edges closed.
+abbrev pub Popped : List (List ℕ) → List ℕ → List Bool → List ℕ → ℕ → Type 0
+Popped g dist seen queue head = (j u idx v : ℕ) (row : List ℕ) → j < head → get_elem? queue j ≡ Some u
+    → get_elem? g u ≡ Some row → get_elem? row idx ≡ Some v → RelOk dist seen u v
+
+-- The edges of the front node `u` that were looked at.
+abbrev pub Front : List (List ℕ) → List ℕ → List Bool → ℕ → ℕ → Type 0
+Front g dist seen u i = (idx v : ℕ) (row : List ℕ) → idx < i → get_elem? g u ≡ Some row
+    → get_elem? row idx ≡ Some v → RelOk dist seen u v

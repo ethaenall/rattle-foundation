@@ -1,0 +1,19 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Wrong on purpose: the second test compares with `low` again, so a value between the limits becomes the upper one.
+#[total]
+pub fn clamp(value: i32, low: i32, high: i32) -> i32
+    requires { low ≤ℤ high }
+    ensures inside { low ≤ℤ value → value ≤ℤ high → result ≡ value }
+    ensures below { value <ℤ low → result ≡ low }
+    ensures above { high <ℤ value → result ≡ high }
+{
+    if value < low {
+        low
+    } else if value > low {
+        high
+    } else {
+        value
+    }
+}

@@ -13,7 +13,8 @@
 //! read; a fault of the peer sends the close frame for it once and is an
 //! `InvalidData` error, as is a stream that ends before a close; `close`
 //! sends our close and reads until the peer's, dropping messages that come
-//! in between (section 7.1.2), so both ends finish the closing handshake.
+//! in between (section 7.1.2), so both ends finish the closing handshake. After a write that failed, nothing
+//! more is written: part of a frame may be on the way, and on Windows a send that timed out may still arrive.
 
 use crate::close::CloseCode;
 use crate::connection::{Connection, State};
@@ -27,13 +28,15 @@ pub struct Socket<S: Read + Write> {
     connection: Connection,
     /// Bytes read and not yet given to the connection.
     buffer: Vec<u8>,
+    /// A write failed: the stream may hold part of a frame.
+    broken: bool,
 }
 
 impl<S: Read + Write> Socket<S> {
     /// A socket over `stream`, whose handshake is done. `early` are bytes
     /// read past the handshake: the first of the frames.
     pub fn new(stream: S, connection: Connection, early: Vec<u8>) -> Socket<S> {
-        Socket { stream, connection, buffer: early }
+        Socket { stream, connection, buffer: early, broken: false }
     }
 
     /// The stream, to set its timeouts, say.
@@ -128,8 +131,12 @@ impl<S: Read + Write> Socket<S> {
     }
 
     fn write(&mut self, frame: &[u8]) -> io::Result<()> {
-        self.stream.write_all(frame)?;
-        self.stream.flush()
+        if self.broken {
+            return Err(io::Error::new(ErrorKind::BrokenPipe, "an earlier write failed"));
+        }
+        let written = self.stream.write_all(frame).and_then(|()| self.stream.flush());
+        self.broken = written.is_err();
+        written
     }
 }
 

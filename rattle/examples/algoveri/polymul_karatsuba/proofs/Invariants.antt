@@ -1,0 +1,41 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.polymul_karatsuba.crate.given use karatsuba-given
+from Rattle.polymul_karatsuba.specs use fn, pr, shift, part
+from RattleOwnership.References use RefValue
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub karatsuba-size : RefValue (List ℤ) → RefValue (List ℤ) → ℕ → ℕ
+karatsuba-size a _ _ = length a.now
+
+abbrev pub karatsuba {𝓁} : karatsuba-given {𝓁, _}
+karatsuba = record {
+  loop-i = λ now.
+      (now.i ≤ now.h) × (now.n ≡ length now.args.a.now) × (now.h ≡ now.n / 2) × (now.out ≡ [])
+      × (length now.al ≡ now.i) × (length now.ah ≡ now.i) × (length now.bl ≡ now.i) × (length now.bh ≡ now.i)
+      × (length now.sa ≡ now.i) × (length now.sb ≡ now.i)
+      × ((t : ℕ) → t < now.i → get_or now.al t (pos 0) ≡ fn now.args.a.now t)
+      × ((t : ℕ) → t < now.i → get_or now.ah t (pos 0) ≡ fn now.args.a.now (now.h + t))
+      × ((t : ℕ) → t < now.i → get_or now.bl t (pos 0) ≡ fn now.args.b.now t)
+      × ((t : ℕ) → t < now.i → get_or now.bh t (pos 0) ≡ fn now.args.b.now (now.h + t))
+      × ((t : ℕ) → t < now.i → get_or now.sa t (pos 0) ≡ fn now.args.a.now t +ℤ fn now.args.a.now (now.h + t))
+      × ((t : ℕ) → t < now.i → get_or now.sb t (pos 0) ≡ fn now.args.b.now t +ℤ fn now.args.b.now (now.h + t));
+  loop-i-measure = λ now. now.h - now.i;
+  loop-k = λ now.
+      (now.k ≤ now.len) × (length now.out ≡ now.k)
+      × ((t : ℕ) → t < now.k → get_or now.out t (pos 0) ≡ part now.z0 now.z1 now.z2 now.h t);
+  loop-k-measure = λ now. now.len - now.k;
+}

@@ -1,0 +1,43 @@
+#![targets("x86_64-linux")]
+
+//! AlgoVeri ternarysearchtree_search. The tree and its predicates are in `tst_common`.
+
+use tst_common::Tst;
+
+ghost { from native.List use get_elem? as item_at };
+
+/// The key from position `i` on.
+#[total]
+fn search_at(tree: &Tst, key: &[u8], i: usize) -> bool
+    requires bound { i ≤ length key.now }
+    ensures is { result ≡ specs.contains tree.now (drop i key.now) }
+{
+    match tree {
+        Tst::Empty => false,
+        Tst::Node(v, e, l, m, r) => {
+            if i < key.len() {
+                let c = key[i];
+                if c < *v {
+                    search_at(l, key, i)
+                } else if *v < c {
+                    search_at(r, key, i)
+                } else if i + 1 < key.len() {
+                    search_at(m, key, i + 1)
+                } else {
+                    *e
+                }
+            } else {
+                false
+            }
+        }
+    }
+}
+
+/// AlgoVeri ternarysearchtree_search: `search`.
+#[total]
+pub fn search(tree: &Tst, key: &[u8]) -> bool
+    requires valid { specs.valid tree.now }
+    ensures view { result ≡ specs.contains tree.now key.now }
+{
+    search_at(tree, key, 0)
+}

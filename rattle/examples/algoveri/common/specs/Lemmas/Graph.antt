@@ -1,0 +1,93 @@
+-- Paths: one more edge at the end, and the path of one node.
+from Rattle.common.specs.Graph use path_from_to, is_path, has_edge, reachable
+from Rattle.common.specs.Lemmas.Lists use nonempty-len
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+from Rattle.core.specs.Lemmas.Auto use auto
+from native.List use length-append, length-set, take-length, length-replicate
+from Rattle.core.specs.Lemmas.Lists use at_replicate
+from Rattle.core.specs.Lemmas.Lists use at_pushed
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub path-ext : (g : List (List ℕ)) (p : List ℕ) (s u v : ℕ) → path_from_to g p s u → has_edge g u v
+    → path_from_to g (p ++ [ v ]) s v
+path-ext g p s u v pf e =
+  let nl = nonempty-len p pf.0.0 in
+  let lenv : length (p ++ [ v ]) ≡ length p + 1 = length-append p [ v ] in
+  ( ( (λ eq. absurd (grind (ap length eq, lenv)))
+    , (λ i a b ha hb.
+        let cs : (i + 1 < length p) ⊎ (i + 1 ≡ length p) = grind (get_elem?-eq-none (p ++ [ v ]) {n = i + 1}, lenv, hb) in
+        elim cs [
+          inl lt ↦ pf.0.1 i a b (grind (at_front p [ v ] i (grind (lt)), ha)) (grind (at_front p [ v ] (i + 1) lt, hb))
+        | inr eq ↦
+            let ea : a ≡ u = grind (at_front p [ v ] i (grind (eq)), ha, pf.2, eq) in
+            let eb : b ≡ v = grind (at_back p [ v ] (i + 1) 0 (grind (eq)), hb) in
+            rw (ea, eb) e ]) )
+  , grind (at_front p [ v ] 0 nl, pf.1)
+  , grind (at_back p [ v ] (length p) 0 omega, lenv) )
+
+pub path-single : (g : List (List ℕ)) (s : ℕ) → path_from_to g [ s ] s s
+path-single g s =
+  ( ( (λ eq. absurd (grind (ap length eq)))
+    , (λ i a b ha hb. absurd (grind (at_bound [ s ] (i + 1) hb))) )
+  , grind
+  , grind )
+
+-- the first step of a path, and the path that is left
+pub path-tail : (g : List (List ℕ)) (a b : ℕ) (r : List ℕ) (e : ℕ) → path_from_to g (a ∷ b ∷ r) a e
+    → has_edge g a b × path_from_to g (b ∷ r) b e
+path-tail g a b r e pf =
+  ( pf.0.1 0 a b refl refl
+  , ( ( (λ q. absurd (grind (ap length q)))
+      , (λ i x y hx hy. pf.0.1 (suc i) x y hx
+           (let n : suc i + 1 ≡ suc (i + 1) = omega in ap (λ k. get_elem? (a ∷ b ∷ r) k) n ∙ hy)) )
+    , refl
+    , grind (pf.2) ) )
+
+pub path-walk : (g : List (List ℕ)) (q p : List ℕ) (s u v : ℕ) → path_from_to g p s u → path_from_to g q u v
+    → reachable g s v
+path-walk g [] p s u v pp pq = absurd (pq.0.0 refl)
+path-walk g (x ∷ []) p s u v pp pq =
+  let q : u ≡ v = grind (pq.1, pq.2) in
+  subst (λ k. reachable g s k) q (p, pp)
+path-walk g (x ∷ y ∷ r) p s u v pp pq =
+  let xu : x ≡ u = grind (pq.1) in
+  let pq' : path_from_to g (x ∷ y ∷ r) x v = (pq.0, refl, pq.2) in
+  let t = path-tail g x y r v pq' in
+  let e : has_edge g u y = subst (λ k. has_edge g k y) xu t.0 in
+  path-walk g (y ∷ r) (p ++ [ y ]) s y v (path-ext g p s u y pp e) t.1
+
+pub reach-trans : (g : List (List ℕ)) (s u v : ℕ) → reachable g s u → reachable g u v → reachable g s v
+reach-trans g s u v a b = path-walk g b.0 a.0 s u v a.1 b.1
+
+pub reach-self : (g : List (List ℕ)) (s : ℕ) → reachable g s s
+reach-self g s = ([ s ], path-single g s)
+
+pub reach-step : (g : List (List ℕ)) (s u v : ℕ) → reachable g s u → has_edge g u v → reachable g s v
+reach-step g s u v a e = (a.0 ++ [ v ], path-ext g a.0 s u v a.1 e)
+
+-- a set that holds the start and is closed under edges holds every node that a path reaches
+pub closed-path : (g : List (List ℕ)) (seen : List Bool)
+    → ((w x : ℕ) → get_elem? seen w ≡ Some true → has_edge g w x → get_elem? seen x ≡ Some true)
+    → (p : List ℕ) (a v : ℕ) → path_from_to g p a v → get_elem? seen a ≡ Some true → get_elem? seen v ≡ Some true
+closed-path g seen c [] a v pf sa = absurd (pf.0.0 refl)
+closed-path g seen c (x ∷ []) a v pf sa =
+  let q : a ≡ v = grind (pf.1, pf.2) in
+  subst (λ k. get_elem? seen k ≡ Some true) q sa
+closed-path g seen c (x ∷ y ∷ r) a v pf sa =
+  let xa : x ≡ a = grind (pf.1) in
+  let pf' : path_from_to g (x ∷ y ∷ r) x v = (pf.0, refl, pf.2) in
+  let t = path-tail g x y r v pf' in
+  closed-path g seen c (y ∷ r) y v t.1
+    (c x y (subst (λ k. get_elem? seen k ≡ Some true) (sym xa) sa) t.0)

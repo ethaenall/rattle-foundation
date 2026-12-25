@@ -202,12 +202,13 @@ mir, bodies, expand, test-list, contract-list, and object with --baseline or -O3
 
 option of theorem, and of verdict with no --image:
   --processor NAME  x86-64-v3 (default) or x86-64-v4+vbmi2+vnni+vpopcntdq, which needs VBMI
-                    too. A theorem has the code of each `asm fn` that runs on it, and a verdict
+                    and IFMA too. A theorem has the code of each `asm fn` that runs on it, and a verdict
                     with such code holds only on it
 
 `ulimit -s` sets the size of the main thread's stack, and of each thread that names no size. If it
 exceeds memory and swap, the main thread may use all of those, and the others get --stack-size. If
-Linux refuses a size, all get --stack-size or less. An executable that runs out of stack, even as it
+Linux refuses a size, all get --stack-size or less. On Windows, which has no `ulimit`, all get
+--stack-size, at least 256 KiB, and Windows commits that much memory for each. An executable that runs out of stack, even as it
 starts, or of table space stops with SIGTRAP and no message, unless memory runs out first. If
 `ulimit -v` or `ulimit -d` is less than the table space, Linux kills it with SIGSEGV.";
 

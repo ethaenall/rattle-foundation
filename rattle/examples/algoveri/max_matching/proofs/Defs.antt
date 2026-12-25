@@ -1,0 +1,28 @@
+from Rattle.max_matching.specs use has_edge, count, Holds, Free, Grows, Closed
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub Shut : List (List ℕ) → List Bool → List ℕ → List Bool → Type 0
+Shut g has who seen = (v : ℕ) → get_elem? seen v ≡ Some true
+    → (get_elem? has v ≡ Some true)
+      × ((w : ℕ) → get_elem? who v ≡ Some w → (x : ℕ) → has_edge g w x → get_elem? seen x ≡ Some true)
+
+abbrev pub Done : List (List ℕ) → List Bool → List ℕ → List Bool → ℕ → Type 0
+Done g has who seen n = (u : ℕ) → u < n → Free has who u → (x : ℕ) → has_edge g u x → get_elem? seen x ≡ Some true
+
+abbrev pub Cert : List (List ℕ) → List Bool → List ℕ → List Bool → ℕ → Type 0
+Cert g has who seen n = Shut g has who seen × Done g has who seen n
+
+abbrev pub Sized : List Bool → ℕ → ℕ → Type 0
+Sized has size right = (length has ≡ right) × (size ≡ count has)

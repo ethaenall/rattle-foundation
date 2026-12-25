@@ -1,0 +1,35 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.trie_common.crate.needs use Trie-impl-Drop-drop-drop-value-field-1-ends-goal
+from Rattle.trie_common.specs use Trie, empty, node, Forest, fnil, fcons, forest, size, sizes
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+-- A vector of children can be dropped in total code: each child is smaller than its node.
+pub child-smaller : (cs : List Trie) (i : ℕ) (x : Trie) → get_elem? cs i ≡ Some x → size x < sizes (forest cs)
+child-smaller [] i x h = absurd (cc h)
+child-smaller (y ∷ cs) zero x h = omega (ap size (ap (λ o. elim o [ None ↦ y | Some z ↦ z ]) h))
+child-smaller (y ∷ cs) (suc i) x h = omega (child-smaller cs i x h)
+
+pub Trie-impl-Drop-drop-drop-value-field-1-ends {𝓁} : Trie-impl-Drop-drop-drop-value-field-1-ends-goal {𝓁}
+Trie-impl-Drop-drop-drop-value-field-1-ends known = λ t. λ limit le.
+  let le2 : size (node known.in-Node.field-0 (forest known.in-Node.field-1)) ≤ limit =
+    subst (λ u. size u ≤ limit) known.in-Node.is le in
+  ( (λ index x h. (tt, omega (child-smaller known.in-Node.field-1 index x h, le2)))
+  , ((λ a b c. tt), ((λ a b c d. tt), ((λ a b c. tt), ((λ a b c d e. tt), tt))))
+  , (λ a. tt) )

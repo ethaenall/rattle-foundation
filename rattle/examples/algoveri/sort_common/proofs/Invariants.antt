@@ -1,0 +1,32 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.sort_common.crate.given use partition-given
+from Rattle.sort_common.specs use Keeps
+from Rattle.core.crate.declarations use slice-MutSlice-Value
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub partition {𝓁} : partition-given {𝓁, _}
+partition = record {
+  loop-i = λ now. (now.lo ≤ now.store) × (now.store ≤ now.i) × (now.i ≤ now.hi - 1) × (now.hi ≤ length now.v.old)
+    × Keeps now.args.v.old now.v.old now.lo now.hi
+    × (get_or now.v.old (now.hi - 1) (pos 0) ≡ now.pivot)
+    × ((m : ℕ) → now.lo ≤ m → m < now.store → get_or now.v.old m (pos 0) ≤ℤ now.pivot)
+    × ((m : ℕ) → now.store ≤ m → m < now.i → now.pivot ≤ℤ get_or now.v.old m (pos 0));
+  loop-i-measure = λ now. now.hi - now.i;
+}
+
+abbrev pub sort_range-size : slice-MutSlice-Value ℤ → ℕ → ℕ → ℕ
+sort_range-size _ lo hi = hi - lo

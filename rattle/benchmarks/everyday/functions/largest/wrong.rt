@@ -1,0 +1,23 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+ghost { from native.List use get_elem? };
+
+/// Wrong on purpose: the search starts at 0 and not at a number of the list, so a list of frosty days gives 0.
+#[total]
+pub fn largest(numbers: &[i32]) -> Option<i32>
+    ensures empty { result ≡ None ↔ numbers.now ≡ [] }
+    ensures in_list { (most : ℤ) → result ≡ Some most → (i : ℕ) × (get_elem? numbers.now i ≡ Some most) }
+    ensures no_larger { (most n : ℤ) (i : ℕ) → result ≡ Some most → get_elem? numbers.now i ≡ Some n → n ≤ℤ most }
+{
+    if numbers.is_empty() {
+        return None;
+    }
+    let mut most = 0;
+    for &n in numbers {
+        if n > most {
+            most = n;
+        }
+    }
+    Some(most)
+}

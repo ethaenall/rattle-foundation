@@ -1,0 +1,30 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.sieve_method.crate.given use sieve_of_eratosthenes-given
+from Rattle.sieve_method.crate.proofs.Defs use Upto, Strike
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub sieve_of_eratosthenes {𝓁} : sieve_of_eratosthenes-given {𝓁, _}
+sieve_of_eratosthenes = record {
+  loop-k = λ now. (now.k ≤ now.n) × (length now.primes ≡ now.k)
+    × ((x : ℕ) → x < now.k → get_elem? now.primes x ≡ Some (leb 2 x));
+  loop-k-measure = λ now. now.n - now.k;
+  loop-i = λ now. (2 ≤ now.i) × Upto now.primes now.n now.i;
+  loop-i-measure = λ now. now.n - now.i;
+  loop-j = λ now. (2 ≤ now.i) × (now.i < now.n) × (now.i + now.i ≤ now.j) × (now.j % now.i ≡ 0)
+    × Strike now.primes now.n now.i now.j;
+  loop-j-measure = λ now. now.n - now.j;
+}

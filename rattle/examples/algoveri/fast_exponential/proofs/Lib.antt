@@ -1,0 +1,109 @@
+from Rattle.common.specs.Lemmas.Shared use le-mul, zero-or
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lemmas
+from Rattle.fast_exponential.crate.proofs.Lemmas use factor-le, square-le, pow-square
+from Rattle.fast_exponential.specs use spec_pow
+from Rattle.fast_exponential.crate.proofs.Lemmas use pow-half
+from Rattle.fast_exponential.crate.needs use exponentiation-overflow_mul-result-goal, exponentiation-overflow_mul-base-goal, exponentiation-loop-exp-preserved-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub step-product : (result base exp result2 : ℕ) → ((exp % 2 ≡ 1) × (result2 ≡ result * base))
+    ⊎ ((¬ (exp % 2 ≡ 1)) × (result2 ≡ result))
+    → result2 * spec_pow (base * base) (exp / 2) ≡ result * spec_pow base exp
+step-product result base exp result2 cs =
+  let ph = pow-half base exp in
+  elim cs [
+    inl odd ↦
+      let one : spec_pow base (exp % 2) ≡ base = ap (λ k. spec_pow base k) odd.0 ∙ grind in
+      grind (ph, one, odd.1)
+  | inr even ↦
+      let z : exp % 2 ≡ 0 =
+        let ne = even.0 in
+        let two : (exp % 2 ≡ 0) ⊎ (exp % 2 ≡ 1) = omega in
+        elim two [ inl a ↦ a | inr b ↦ absurd (ne b) ] in
+      let one : spec_pow base (exp % 2) ≡ 1 = ap (λ k. spec_pow base k) z ∙ grind in
+      grind (ph, one, even.1) ]
+
+pub step-positive : (result base result2 : ℕ) → (1 ≤ result) ⊎ (base ≡ 0)
+    → (result2 ≡ result * base) ⊎ (result2 ≡ result) → (1 ≤ result2) ⊎ (base ≡ 0)
+step-positive result base result2 posi cs =
+  elim posi [
+    inr z ↦ inr z
+  | inl p ↦
+      elim cs [
+        inr same ↦ inl (grind (same, p))
+      | inl mul ↦
+          elim (zero-or base) [
+            inl z ↦ inr z
+          | inr bp ↦ inl (grind (le-mul result base bp, p, mul)) ] ] ]
+
+pub exponentiation-overflow_mul-result {𝓁} : exponentiation-overflow_mul-result-goal {𝓁}
+exponentiation-overflow_mul-result known =
+  let inv = known.loop-exp.invariant in
+  let r = known.loop-exp.result in
+  let b = known.loop-exp.base in
+  let e = known.loop-exp.exp in
+  let sp = step-product r b e (r * b) (inl (known.if-exp-eq1.is, refl)) in
+  let fl = factor-le r b (e / 2) in
+  grind (fl, sp, inv.0, known.requires.fits)
+
+pub exponentiation-overflow_mul-base {𝓁} : exponentiation-overflow_mul-base-goal {𝓁}
+exponentiation-overflow_mul-base known =
+  let inv = known.loop-exp.invariant in
+  let r = known.loop-exp.result in
+  let b = known.loop-exp.base in
+  let e = known.loop-exp.exp in
+  let r2 = known.if-exp-eq1.result in
+  let cs : ((e % 2 ≡ 1) × (r2 ≡ r * b)) ⊎ ((¬ (e % 2 ≡ 1)) × (r2 ≡ r)) =
+    elim known.if-exp-eq1.branch [
+      inl way ↦ inl (way.if-exp-eq1.is, grind (way.result-is, way.result.is))
+    | inr way ↦ inr (way.if-exp-eq1.is, way.result-is) ] in
+  let sp = step-product r b e r2 cs in
+  let posi = step-positive r b r2 inv.1
+              (elim cs [ inl a ↦ inl a.1 | inr c ↦ inr c.1 ]) in
+  let q : 1 ≤ e / 2 = grind (known.if-exp-gt0.is, known.exp.is) in
+  let sq = square-le r2 b (e / 2) posi q in
+  grind (sq, sp, inv.0, known.requires.fits)
+
+pub exponentiation-loop-exp-preserved {𝓁} : exponentiation-loop-exp-preserved-goal {𝓁}
+exponentiation-loop-exp-preserved known =
+  let inv = known.loop-exp.invariant in
+  let r = known.loop-exp.result in
+  let b = known.loop-exp.base in
+  let e = known.loop-exp.exp in
+  let r2 = known.if-exp-eq1.result in
+  let cs : ((e % 2 ≡ 1) × (r2 ≡ r * b)) ⊎ ((¬ (e % 2 ≡ 1)) × (r2 ≡ r)) =
+    elim known.if-exp-eq1.branch [
+      inl way ↦ inl (way.if-exp-eq1.is, grind (way.result-is, way.result.is))
+    | inr way ↦ inr (way.if-exp-eq1.is, way.result-is) ] in
+  let sp = step-product r b e r2 cs in
+  let posi = step-positive r b r2 inv.1
+              (elim cs [ inl a ↦ inl a.1 | inr c ↦ inr c.1 ]) in
+  elim known.if-exp-gt0.branch [
+    inl way ↦
+      let nb : known.if-exp-gt0.base ≡ b * b = grind (way.base-is, way.base.is) in
+      ( grind (nb, known.exp.is, sp, inv.0)
+      , elim posi [ inl p ↦ inl p | inr z ↦ inr (grind (nb, z)) ] )
+  | inr way ↦
+      let z : e / 2 ≡ 0 = grind (way.if-exp-gt0.is, known.exp.is) in
+      let one : spec_pow known.if-exp-gt0.base (e / 2) ≡ spec_pow (b * b) (e / 2) =
+        ap (λ k. spec_pow known.if-exp-gt0.base k) z ∙ sym (ap (λ k. spec_pow (b * b) k) z) in
+      ( grind (one, known.exp.is, sp, inv.0)
+      , elim posi [ inl p ↦ inl p | inr bz ↦ inr (grind (way.base-is, bz)) ] ) ]

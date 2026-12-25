@@ -60,9 +60,15 @@ Exit statuses: 0 everything was accepted, 1 something was refused, 2 you called 
 
 ## If macOS refuses to start it
 
-A download with `curl` should leave no mark on the files, so you should need none of what follows (not tried on a Mac yet). Downloaded with a browser, the files you unpack carry the mark
-`com.apple.quarantine`, and macOS then refuses the first start: "antt" cannot be opened because the developer cannot be verified, or it is damaged, or the
-program is killed without a word. The file is not damaged: the programs carry only the signature that Apple's linker writes by itself (it is "ad hoc": it vouches
+A download with `curl` or `gh` leaves no mark on the files, and you need none of what follows. Downloaded with a browser such as Safari, the files you unpack
+carry the mark `com.apple.quarantine`, and macOS 27 refuses the first start with this message:
+
+> **"antt" Not Opened**
+>
+> Apple could not verify "antt" is free of malware that may harm your Mac or compromise your privacy.
+
+It has two buttons, "Move to Trash" and "Done". Press "Done". In the Terminal, `./antt` then ends with exit status 137 and prints nothing.
+The file is not damaged: the programs carry only the signature that Apple's linker writes by itself (it is "ad hoc": it vouches
 for no person), and Apple has not notarized them. After you have checked the sums above, remove the mark from this folder and nothing else:
 
     xattr -dr com.apple.quarantine antt-aarch64-macos

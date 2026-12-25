@@ -1,0 +1,101 @@
+from Rattle.common.specs.Lemmas.Shared use get-past, gor-get, gor-snoc
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.polymul_naive.crate.needs use poly_multiply-overflow_add-sum-goal, poly_multiply-loop-i-preserved-goal, poly_multiply-loop-k-preserved-goal
+from Rattle.polymul_naive.specs use conv, coeff
+from Rattle.polymul_naive.crate.invariants use poly_multiply
+from native.List use length-append
+from Rattle.core.specs.Lemmas.Numbers.Integers.Ring use +ℤ_comm, zero-+ℤ, zero-*ℤ, *ℤ-zero
+from Rattle.polymul_naive.crate.proofs.Model use conv-small, conv-step
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append, length-set
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub mod Model
+
+pub poly_multiply-overflow_add-sum {𝓁} : poly_multiply-overflow_add-sum-goal {𝓁}
+poly_multiply-overflow_add-sum known =
+  let a = known.args.a in
+  let b = known.args.b in
+  let k = known.loop-k.k in
+  let i = known.loop-i.i in
+  let inv = known.loop-i.invariant in
+  let x = known.element-value.value in
+  let y = known.element-value-2.value in
+  let gx : get_or a i (pos 0) ≡ x = gor-get a i x (pos 0) (subst (λ q. get_elem? q i ≡ Some x) known.deref.ensures.value known.element-value.is) in
+  let gy : get_or b (k - i) (pos 0) ≡ y = gor-get b (k - i) y (pos 0) (subst (λ q. get_elem? q (k - i) ≡ Some y) known.deref-then-k-m.ensures.value known.element-value-2.is) in
+  let ic : i + 1 ≤ 1000 = omega only (known.if-i-n.is, known.if-k-m.is, known.requires.short, known.requires.b_some, known.len-n.ensures.value) in
+  let c = conv-small a b known.requires.a_small known.requires.b_small k (i + 1) ic in
+  let e : conv a b k (i + 1) ≡ known.loop-i.sum +ℤ (x *ℤ y) =
+    conv-step a b k i ∙ ap (λ p. (p *ℤ get_or b (k - i) (pos 0)) +ℤ conv a b k i) gx ∙ ap (λ p. (x *ℤ p) +ℤ conv a b k i) gy
+      ∙ ap (λ p. (x *ℤ y) +ℤ p) (sym inv.5) ∙ +ℤ_comm (x *ℤ y) known.loop-i.sum in
+  let small : (i + 1) * 1000000000000 ≤ 1000000000000000 = omega only ic in
+  let c0 : pos 0 -ℤ pos ((i + 1) * 1000000000000) ≤ℤ known.loop-i.sum +ℤ (x *ℤ y) =
+    subst (λ v. pos 0 -ℤ pos ((i + 1) * 1000000000000) ≤ℤ v) e c.0 in
+  let c1 : known.loop-i.sum +ℤ (x *ℤ y) ≤ℤ pos ((i + 1) * 1000000000000) = subst (λ v. v ≤ℤ pos ((i + 1) * 1000000000000)) e c.1 in
+  let lo : pos 0 -ℤ pos 1000000000000000 ≤ℤ known.loop-i.sum +ℤ (x *ℤ y) = grind (c0, small) in
+  let hi : known.loop-i.sum +ℤ (x *ℤ y) ≤ℤ pos 1000000000000000 = grind (c1, small) in
+  omega only (lo, hi)
+
+pub poly_multiply-loop-i-preserved {𝓁} : poly_multiply-loop-i-preserved-goal {𝓁}
+poly_multiply-loop-i-preserved known =
+  let a = known.args.a in
+  let b = known.args.b in
+  let k = known.loop-k.k in
+  let i = known.loop-i.i in
+  let inv = known.loop-i.invariant in
+  let s' = known.after-if-i-n.sum in
+  let e : s' ≡ conv a b k (i + 1) = elim known.after-if-i-n.branch [
+      inl way ↦
+        let x = way.element-value.value in
+        let y = way.element-value-2.value in
+        let gx : get_or a i (pos 0) ≡ x = gor-get a i x (pos 0) (subst (λ q. get_elem? q i ≡ Some x) way.deref.ensures.value way.element-value.is) in
+        let gy : get_or b (k - i) (pos 0) ≡ y = gor-get b (k - i) y (pos 0) (subst (λ q. get_elem? q (k - i) ≡ Some y) way.deref-then-k-m.ensures.value way.element-value-2.is) in
+        way.sum-is ∙ way.sum.is ∙ +ℤ_comm known.loop-i.sum (x *ℤ y) ∙ ap (λ p. (x *ℤ y) +ℤ p) inv.5
+          ∙ ap (λ p. (p *ℤ y) +ℤ conv a b k i) (sym gx) ∙ ap (λ p. (get_or a i (pos 0) *ℤ p) +ℤ conv a b k i) (sym gy)
+          ∙ sym (conv-step a b k i)
+    | inr way ↦
+        let z : get_or a i (pos 0) *ℤ get_or b (k - i) (pos 0) ≡ pos 0 = elim way.not-then-i-n.branch [
+            inl u ↦
+              let p : get_or a i (pos 0) ≡ pos 0 = get-past a i (grind (u.if-i-n.is, known.len-n.ensures.value)) in
+              ap (λ p. p *ℤ get_or b (k - i) (pos 0)) p ∙ zero-*ℤ (get_or b (k - i) (pos 0))
+          | inr u ↦
+              let p : get_or b (k - i) (pos 0) ≡ pos 0 = get-past b (k - i) (grind (u.if-k-m.is, known.len-m.ensures.value)) in
+              ap (λ p. get_or a i (pos 0) *ℤ p) p ∙ *ℤ-zero (get_or a i (pos 0)) ] in
+        way.sum-is ∙ inv.5 ∙ sym (conv-step a b k i ∙ ap (λ p. p +ℤ conv a b k i) z ∙ zero-+ℤ (conv a b k i)) ] in
+  ( inv.0, omega only (known.loop-i-test.is, known.i.is), inv.2, inv.3, inv.4
+  , e ∙ ap (conv a b k) (sym known.i.is) )
+
+pub poly_multiply-loop-k-preserved {𝓁} : poly_multiply-loop-k-preserved-goal {𝓁}
+poly_multiply-loop-k-preserved known =
+  let a = known.args.a in
+  let b = known.args.b in
+  let k = known.loop-k.k in
+  let inv = known.loop-k.invariant in
+  let iv = known.loop-i.invariant in
+  let out = known.loop-k.out in
+  let sum = known.loop-i.sum in
+  let e : known.borrow-push.new ≡ out ++ [ sum ] = grind (known.push.ensures.value) in
+  let ik : known.loop-i.i ≡ k + 1 = omega only (iv.1, known.loop-i-test.is) in
+  let val : sum ≡ coeff a b k = iv.5 ∙ ap (conv a b k) ik in
+  ( omega only (known.loop-k-test.is, known.k.is), inv.1, inv.2, inv.3
+  , ap length e ∙ grind (length-append out [ sum ], inv.4, known.k.is)
+  , λ t tl. ap (λ l. get_or l t (pos 0)) e ∙ elim (gor-snoc out sum (pos 0) t (grind (tl, known.k.is, inv.4))) [
+        inl old ↦ old.1 ∙ inv.5 t (omega only (old.0, inv.4))
+      | inr new ↦ new.1 ∙ val ∙ ap (coeff a b) (sym (new.0 ∙ inv.4)) ] )

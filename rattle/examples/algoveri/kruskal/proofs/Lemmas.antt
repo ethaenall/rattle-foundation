@@ -1,0 +1,747 @@
+from Rattle.common.specs.Lemmas.Shared use Ends, Lab, Light, Walk, app-inv, app-last, app-left, cnt, cnt-app, get-has, get-lt, get-row, ind, lab, lab-get, lab-of, length-app, ones, path-same, roots, shift, shift-is, shift-mono, shift-top, sumS, tsum, tsum-cons, tsum-mono, tsum-nil, walk-app, walk-end, walk-map, walk-steps
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.kruskal.specs use are_valid_edges, connected, edge_in_set, graph_is_connected, graph_step, has_edge, inserted, is_mst, is_spanning, is_spanning_tree, sw, total_weight, weights_bounded, well_formed
+from RattleIntegers.Integer use negsuc
+from native.List use get_or, elements
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff, ltb-eq-false_iff, ltb-eq-true_iff
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub deceq : (a b : ℕ) → (a ≡ b) ⊎ (a ≡ b → ⊥)
+deceq a b =
+  let c : (a < b) ⊎ (a ≡ b) ⊎ (b < a) = omega in
+  elim c [
+    inl l ↦ inr (λ q. absurd (omega (l, q)))
+  | inr r ↦ elim r [ inl q ↦ inl q | inr g ↦ inr (λ q. absurd (omega (g, q))) ] ]
+
+pub eqb-true : (a b : ℕ) → a ≡ b → eqb a b ≡ true
+eqb-true a b q = (eqb-eq-true_iff a b).1 q
+
+pub eqb-false : (a b : ℕ) → (a ≡ b → ⊥) → eqb a b ≡ false
+eqb-false a b ne = (eqb-eq-false_iff a b).1 ne
+
+pub ltb-true : (a b : ℕ) → a < b → ltb a b ≡ true
+ltb-true a b l = (ltb-eq-true_iff a b).1 l
+
+pub ltb-false : (a b : ℕ) → b ≤ a → ltb a b ≡ false
+ltb-false a b l = (ltb-eq-false_iff a b).1 l
+
+pub sw-hit : (a b x : ℕ) → x ≡ a → sw a b x ≡ b
+sw-hit a b x q = ap (λ c. cond c b x) (eqb-true x a q)
+
+pub sw-miss : (a b x : ℕ) → (x ≡ a → ⊥) → sw a b x ≡ x
+sw-miss a b x ne = ap (λ c. cond c b x) (eqb-false x a ne)
+
+pub sw-self : (a b : ℕ) → sw a b b ≡ b
+sw-self a b = elim (deceq b a) [ inl q ↦ sw-hit a b b q | inr ne ↦ sw-miss a b b ne ]
+
+pub sw-same : (a x : ℕ) → sw a a x ≡ x
+sw-same a x = elim (deceq x a) [ inl q ↦ sw-hit a a x q ∙ sym q | inr ne ↦ sw-miss a a x ne ]
+
+abbrev pub merge : ℕ → ℕ → List ℕ → List ℕ
+merge a b [] = []
+merge a b (x ∷ r) = sw a b x ∷ merge a b r
+
+pub length-merge : (a b : ℕ) (M : List ℕ) → length (merge a b M) ≡ length M
+length-merge a b [] = refl
+length-merge a b (x ∷ r) = omega (length-merge a b r)
+
+pub lab-merge : (a b : ℕ) (M : List ℕ) (i : ℕ) → i < length M → lab (merge a b M) i ≡ sw a b (lab M i)
+lab-merge a b [] i l = absurd (omega l)
+lab-merge a b (x ∷ r) zero l = refl
+lab-merge a b (x ∷ r) (suc i) l = lab-merge a b r i (omega l)
+
+pub merge-same : (a : ℕ) (M : List ℕ) → merge a a M ≡ M
+merge-same a [] = refl
+merge-same a (x ∷ r) = ap (λ y. y ∷ merge a a r) (sw-same a x) ∙ ap (λ t. x ∷ t) (merge-same a r)
+
+pub lists-by-get : (xs ys : List ℕ) → length xs ≡ length ys
+    → ((i : ℕ) → i < length ys → get_elem? xs i ≡ get_elem? ys i) → xs ≡ ys
+lists-by-get [] [] l h = refl
+lists-by-get [] (y ∷ ys) l h = absurd (omega l)
+lists-by-get (x ∷ xs) [] l h = absurd (omega l)
+lists-by-get (x ∷ xs) (y ∷ ys) l h =
+  let q : x ≡ y = cc (h 0 omega) in
+  let rest : xs ≡ ys = lists-by-get xs ys (omega l) (λ i il. h (suc i) (omega il)) in
+  ap (λ z. z ∷ xs) q ∙ ap (λ t. y ∷ t) rest
+
+pub lab-step : (n : ℕ) (M : List ℕ) (u v x : ℕ) → Lab n M → x < n
+    → lab (merge (lab M u) (lab M v) M) x ≡ sw (lab M u) (lab M v) (lab M x)
+lab-step n M u v x h xn = lab-merge (lab M u) (lab M v) M x (omega (xn, h.0))
+
+pub merged-lab : (n : ℕ) (M : List ℕ) (u v : ℕ) → Lab n M → u < n → v < n → Lab n (merge (lab M u) (lab M v) M)
+merged-lab n M u v h un vn =
+  let a = lab M u in
+  let b = lab M v in
+  let ls : (x : ℕ) → x < n → lab (merge a b M) x ≡ sw a b (lab M x) = λ x xn. lab-step n M u v x h xn in
+  let in_ : (x : ℕ) → x < n → sw a b (lab M x) < n = λ x xn.
+    elim (deceq (lab M x) a) [
+      inl q ↦ subst (λ z. z < n) (sym (sw-hit a b (lab M x) q)) (h.1 v vn)
+    | inr ne ↦ subst (λ z. z < n) (sym (sw-miss a b (lab M x) ne)) (h.1 x xn) ] in
+  ( length-merge a b M ∙ h.0
+  , (λ x xn. subst (λ z. z < n) (sym (ls x xn)) (in_ x xn))
+  , (λ x xn.
+      let first : lab (merge a b M) (lab (merge a b M) x) ≡ lab (merge a b M) (sw a b (lab M x)) =
+        ap (lab (merge a b M)) (ls x xn) in
+      let second = ls (sw a b (lab M x)) (in_ x xn) in
+      let third : sw a b (lab M (sw a b (lab M x))) ≡ sw a b (lab M x) =
+        elim (deceq (lab M x) a) [
+          inl q ↦
+            let s1 : sw a b (lab M x) ≡ b = sw-hit a b (lab M x) q in
+            let s2 : lab M (sw a b (lab M x)) ≡ b = ap (lab M) s1 ∙ h.2 v vn in
+            ap (sw a b) s2 ∙ sw-self a b ∙ sym s1
+        | inr ne ↦
+            let s1 : sw a b (lab M x) ≡ lab M x = sw-miss a b (lab M x) ne in
+            let s2 : lab M (sw a b (lab M x)) ≡ lab M x = ap (lab M) s1 ∙ h.2 x xn in
+            ap (sw a b) s2 ] in
+      first ∙ second ∙ third ∙ sym (ls x xn)) )
+
+-- merging two components keeps equal labels equal, and gives the two ends one label
+pub keeps-equal : (n : ℕ) (M : List ℕ) (u v x y : ℕ) → Lab n M → x < n → y < n → lab M x ≡ lab M y
+    → lab (merge (lab M u) (lab M v) M) x ≡ lab (merge (lab M u) (lab M v) M) y
+keeps-equal n M u v x y h xn yn q =
+  lab-step n M u v x h xn ∙ ap (sw (lab M u) (lab M v)) q ∙ sym (lab-step n M u v y h yn)
+
+pub joins : (n : ℕ) (M : List ℕ) (u v : ℕ) → Lab n M → u < n → v < n
+    → lab (merge (lab M u) (lab M v) M) u ≡ lab (merge (lab M u) (lab M v) M) v
+joins n M u v h un vn =
+  lab-step n M u v u h un ∙ sw-hit (lab M u) (lab M v) (lab M u) refl
+    ∙ sym (lab-step n M u v v h vn ∙ sw-self (lab M u) (lab M v))
+
+pub roots-merge : (n : ℕ) (M : List ℕ) (a b : ℕ) → Lab n M → lab M a ≡ a → lab M b ≡ b → (a ≡ b → ⊥)
+    → (m : ℕ) → m ≤ n → roots (merge a b M) m + ind (ltb a m) ≡ roots M m
+roots-merge n M a b h ra rb ne zero l =
+  let i : ind (ltb a 0) ≡ 0 = ap ind (ltb-false a 0 omega) in
+  omega (i)
+roots-merge n M a b h ra rb ne (suc m) l =
+  let ih = roots-merge n M a b h ra rb ne m (omega l) in
+  let lm : lab (merge a b M) m ≡ sw a b (lab M m) = lab-merge a b M m (omega (l, h.0)) in
+  elim (deceq m a) [
+    inl q ↦
+      let am : lab M m ≡ a = ap (lab M) q ∙ ra in
+      let s : lab (merge a b M) m ≡ b = lm ∙ sw-hit a b (lab M m) am in
+      let new : eqb (lab (merge a b M) m) m ≡ false =
+        eqb-false (lab (merge a b M) m) m (λ c. ne (sym q ∙ sym c ∙ s)) in
+      let old : eqb (lab M m) m ≡ true = eqb-true (lab M m) m (am ∙ sym q) in
+      let t1 : ltb a (suc m) ≡ true = ltb-true a (suc m) (omega q) in
+      let t0 : ltb a m ≡ false = ltb-false a m (omega q) in
+      let i1 : ind (eqb (lab (merge a b M) m) m) ≡ 0 = ap ind new in
+      let i2 : ind (eqb (lab M m) m) ≡ 1 = ap ind old in
+      let i3 : ind (ltb a (suc m)) ≡ 1 = ap ind t1 in
+      let i4 : ind (ltb a m) ≡ 0 = ap ind t0 in
+      omega (ih, i1, i2, i3, i4)
+  | inr nq ↦
+      let same : eqb (lab (merge a b M) m) m ≡ eqb (lab M m) m =
+        elim (deceq (lab M m) a) [
+          inl am ↦
+            let s : lab (merge a b M) m ≡ b = lm ∙ sw-hit a b (lab M m) am in
+            let bm : b ≡ m → ⊥ = λ c. ne (sym am ∙ ap (lab M) (sym c) ∙ rb) in
+            eqb-false (lab (merge a b M) m) m (λ c. bm (sym s ∙ c))
+              ∙ sym (eqb-false (lab M m) m (λ c. nq (sym c ∙ am)))
+        | inr na ↦ ap (λ z. eqb z m) (lm ∙ sw-miss a b (lab M m) na) ] in
+      let lt : ltb a (suc m) ≡ ltb a m =
+        let c : (a < m) ⊎ (m < a) =
+          let t : (a < m) ⊎ (a ≡ m) ⊎ (m < a) = omega in
+          elim t [ inl x ↦ inl x | inr r ↦ elim r [ inl e ↦ absurd (nq (sym e)) | inr g ↦ inr g ] ] in
+        elim c [
+          inl x ↦ ltb-true a (suc m) (omega x) ∙ sym (ltb-true a m x)
+        | inr g ↦ ltb-false a (suc m) (omega g) ∙ sym (ltb-false a m (omega g)) ] in
+      let i1 = ap ind same in
+      let i2 = ap ind lt in
+      omega (ih, i1, i2) ]
+
+pub roots-join : (n : ℕ) (M : List ℕ) (u v : ℕ) → Lab n M → u < n → v < n → (lab M u ≡ lab M v → ⊥)
+    → roots (merge (lab M u) (lab M v) M) n + 1 ≡ roots M n
+roots-join n M u v h un vn ne =
+  let r = roots-merge n M (lab M u) (lab M v) h (h.2 u un) (h.2 v vn) ne n omega in
+  let i1 : ind (ltb (lab M u) n) ≡ 1 = ap ind (ltb-true (lab M u) n (h.1 u un)) in
+  omega (r, i1)
+
+pub roots-same : (n : ℕ) (M : List ℕ) (c : ℕ) → ((x : ℕ) → x < n → lab M x ≡ c)
+    → (m : ℕ) → m ≤ n → roots M m ≤ ind (ltb c m)
+roots-same n M c h zero l = omega
+roots-same n M c h (suc m) l =
+  let ih = roots-same n M c h m (omega l) in
+  let e : eqb (lab M m) m ≡ eqb c m = ap (λ z. eqb z m) (h m (omega l)) in
+  let t : (c < m) ⊎ (c ≡ m) ⊎ (m < c) = omega in
+  let goal : ind (ltb c m) + ind (eqb c m) ≤ ind (ltb c (suc m)) =
+    elim t [
+      inl x ↦
+        let i1 : ind (ltb c m) ≡ 1 = ap ind (ltb-true c m x) in
+        let i2 : ind (eqb c m) ≡ 0 = ap ind (eqb-false c m (λ q. absurd (omega (q, x)))) in
+        let i3 : ind (ltb c (suc m)) ≡ 1 = ap ind (ltb-true c (suc m) (omega x)) in
+        omega (i1, i2, i3)
+    | inr r ↦ elim r [
+        inl q ↦
+          let i1 : ind (ltb c m) ≡ 0 = ap ind (ltb-false c m (omega q)) in
+          let i2 : ind (eqb c m) ≡ 1 = ap ind (eqb-true c m q) in
+          let i3 : ind (ltb c (suc m)) ≡ 1 = ap ind (ltb-true c (suc m) (omega q)) in
+          omega (i1, i2, i3)
+      | inr g ↦
+          let i1 : ind (ltb c m) ≡ 0 = ap ind (ltb-false c m (omega g)) in
+          let i2 : ind (eqb c m) ≡ 0 = ap ind (eqb-false c m (λ q. absurd (omega (q, g)))) in
+          omega (i1, i2) ] ] in
+  let i4 = ap ind e in
+  omega (ih, goal, i4)
+
+pub roots-pos : (M : List ℕ) (r : ℕ) → lab M r ≡ r → (m : ℕ) → r < m → 1 ≤ roots M m
+roots-pos M r h zero l = absurd (omega l)
+roots-pos M r h (suc m) l =
+  let t : (r < m) ⊎ (r ≡ m) = omega l in
+  elim t [
+    inl x ↦ omega (roots-pos M r h m x)
+  | inr q ↦
+      let i : ind (eqb (lab M m) m) ≡ 1 = ap ind (eqb-true (lab M m) m (ap (lab M) (sym q) ∙ h ∙ q)) in
+      omega (i) ]
+
+pub roots-all : (M : List ℕ) (m : ℕ) → ((x : ℕ) → x < m → lab M x ≡ x) → roots M m ≡ m
+roots-all M zero h = refl
+roots-all M (suc m) h =
+  let ih = roots-all M m (λ x l. h x (omega l)) in
+  let i : ind (eqb (lab M m) m) ≡ 1 = ap ind (eqb-true (lab M m) m (h m omega)) in
+  omega (ih, i)
+
+pub cnt-zero : (t : ℕ) (es : List (ℕ × ℕ × ℤ))
+    → ((i : ℕ) (e : ℕ × ℕ × ℤ) → get_elem? es i ≡ Some e → shift e.2 ≤ t) → cnt t es ≡ 0
+cnt-zero t [] h = refl
+cnt-zero t (x ∷ es) h =
+  let i : ind (ltb t (shift x.2)) ≡ 0 = ap ind (ltb-false t (shift x.2) (h 0 x refl)) in
+  let ih = cnt-zero t es (λ i e g. h (suc i) e g) in
+  omega (i, ih)
+
+pub walk-connected : (R : ℕ → ℕ → Type 0) (x : ℕ) (r : List ℕ) (y : ℕ) → Walk R x r y → connected R x y
+walk-connected R x r y w =
+  let len : length (x ∷ r) - 1 ≡ length r = omega in
+  ( x ∷ r, omega, refl
+  , ap (λ i. get_elem? (x ∷ r) i) len ∙ walk-end R x r y w
+  , (λ k a b g h.
+      let q : suc k ≡ k + 1 = omega in
+      let next : get_elem? (x ∷ r) (suc k) ≡ Some b = ap (λ i. get_elem? (x ∷ r) i) q ∙ h in
+      walk-steps R x r y w k a b g next) )
+
+abbrev pub Conn : List (ℕ × ℕ × ℤ) → ℕ → ℕ → Type 0
+Conn es x y = (r : List ℕ) × Walk (edge_in_set es) x r y
+
+pub conn-mono : (es : List (ℕ × ℕ × ℤ)) (e : ℕ × ℕ × ℤ) (x y : ℕ) → Conn es x y → Conn (es ++ [ e ]) x y
+conn-mono es e x y c =
+  (c.0, walk-map (edge_in_set es) (edge_in_set (es ++ [ e ]))
+    (λ a b h. (h.0, h.1, app-left es [ e ] h.0 h.1 h.2, h.3)) x c.0 y c.1)
+
+-- x to y by way of the new edge between s and t
+pub conn-via : (es : List (ℕ × ℕ × ℤ)) (e : ℕ × ℕ × ℤ) (x s t y : ℕ)
+    → Conn es x s → edge_in_set (es ++ [ e ]) s t → Conn es t y → Conn (es ++ [ e ]) x y
+conn-via es e x s t y c1 h c2 =
+  let a = conn-mono es e x s c1 in
+  let b = conn-mono es e t y c2 in
+  (a.0 ++ (t ∷ b.0), walk-app (edge_in_set (es ++ [ e ])) x a.0 s (t ∷ b.0) y a.1 (h, b.1))
+
+abbrev pub Joined : ℕ → List ℕ → List (ℕ × ℕ × ℤ) → Type 0
+Joined n M es = (x y : ℕ) → x < n → y < n → lab M x ≡ lab M y → Conn es x y
+
+pub joined-step : (n : ℕ) (M : List ℕ) (es : List (ℕ × ℕ × ℤ)) (e : ℕ × ℕ × ℤ) → Lab n M → e.0 < n → e.1 < n
+    → Joined n M es → Joined n (merge (lab M e.0) (lab M e.1) M) (es ++ [ e ])
+joined-step n M es e h un vn j x y xn yn q =
+  let u = e.0 in
+  let v = e.1 in
+  let a = lab M u in
+  let b = lab M v in
+  let q' : sw a b (lab M x) ≡ sw a b (lab M y) = sym (lab-step n M u v x h xn) ∙ q ∙ lab-step n M u v y h yn in
+  let uv : edge_in_set (es ++ [ e ]) u v = (length es, e, app-last es e, inl (refl, refl)) in
+  let vu : edge_in_set (es ++ [ e ]) v u = (length es, e, app-last es e, inr (refl, refl)) in
+  elim (deceq (lab M x) a) [
+    inl xa ↦ elim (deceq (lab M y) a) [
+      inl ya ↦ conn-mono es e x y (j x y xn yn (xa ∙ sym ya))
+    | inr yn_ ↦
+        let yb : lab M y ≡ b = sym (sw-miss a b (lab M y) yn_) ∙ sym q' ∙ sw-hit a b (lab M x) xa in
+        conn-via es e x u v y (j x u xn un xa) uv (j v y vn yn (sym yb)) ]
+  | inr xn_ ↦ elim (deceq (lab M y) a) [
+      inl ya ↦
+        let xb : lab M x ≡ b = sym (sw-miss a b (lab M x) xn_) ∙ q' ∙ sw-hit a b (lab M y) ya in
+        conn-via es e x v u y (j x v xn vn xb) vu (j u y un yn (sym ya))
+    | inr yn_ ↦
+        let s : lab M x ≡ lab M y = sym (sw-miss a b (lab M x) xn_) ∙ q' ∙ sw-miss a b (lab M y) yn_ in
+        conn-mono es e x y (j x y xn yn s) ] ]
+
+-- the lightest first
+abbrev pub Ord : List (ℕ × ℕ × ℤ) → Type 0
+Ord s = (i j : ℕ) (x y : ℕ × ℕ × ℤ) → get_elem? s i ≡ Some x → get_elem? s j ≡ Some y → i ≤ j → x.2 ≤ℤ y.2
+
+abbrev pub Mem : List (ℕ × ℕ × ℤ) → ℕ × ℕ × ℤ → Type 0
+Mem s e = (i : ℕ) × (get_elem? s i ≡ Some e)
+
+pub ins-inv : (s : List (ℕ × ℕ × ℤ)) (e : ℕ × ℕ × ℤ) (p : ℕ) (r : List (ℕ × ℕ × ℤ)) → inserted s e p r
+    → (i : ℕ) (x : ℕ × ℕ × ℤ) → get_elem? r i ≡ Some x
+    → ((i < p) × (get_elem? s i ≡ Some x)) ⊎ ((i ≡ p) × (x ≡ e)) ⊎ ((p < i) × (get_elem? s (i - 1) ≡ Some x))
+ins-inv s e p r h i x g =
+  let t : (i < p) ⊎ (i ≡ p) ⊎ (p < i) = omega in
+  elim t [
+    inl l ↦ inl (l, sym (h.3 i l) ∙ g)
+  | inr rest ↦ elim rest [
+      inl q ↦
+        let g2 : get_elem? r p ≡ Some x = sym (ap (λ z. get_elem? r z) q) ∙ g in
+        inr (inl (q, cc (g2, h.2)))
+    | inr gt ↦
+        let back : i - 1 + 1 ≡ i = omega gt in
+        inr (inr (gt, sym (h.4 (i - 1) (omega gt)) ∙ ap (λ z. get_elem? r z) back ∙ g)) ] ]
+
+pub ins-ord : (s : List (ℕ × ℕ × ℤ)) (e : ℕ × ℕ × ℤ) (p : ℕ) (r : List (ℕ × ℕ × ℤ)) → inserted s e p r → Ord s → Ord r
+ins-ord s e p r h o i j x y gx gy le =
+  let low : (k : ℕ) (z : ℕ × ℕ × ℤ) → k < p → get_elem? s k ≡ Some z → z.2 ≤ℤ e.2 = h.5 in
+  let high : (k : ℕ) (z : ℕ × ℕ × ℤ) → p ≤ k → get_elem? s k ≡ Some z → e.2 ≤ℤ z.2 = λ k z pk g.
+    let kl = get-lt s k z g in
+    let at = get-has s p (omega (pk, kl)) in
+    let first : e.2 ≤ℤ (at.0).2 = h.6 at.0 at.1 in
+    let then_ : (at.0).2 ≤ℤ z.2 = o p k at.0 z at.1 g pk in
+    grind (first, then_) in
+  elim (ins-inv s e p r h i x gx) [
+    inl a ↦ elim (ins-inv s e p r h j y gy) [
+      inl b ↦ o i j x y a.1 b.1 le
+    | inr bb ↦ elim bb [
+        inl m ↦ subst (λ z. x.2 ≤ℤ z.2) (sym m.1) (low i x a.0 a.1)
+      | inr c ↦ o i (j - 1) x y a.1 c.1 (omega (a.0, c.0)) ] ]
+  | inr aa ↦ elim aa [
+      inl m ↦ elim (ins-inv s e p r h j y gy) [
+        inl b ↦ absurd (omega (m.0, b.0, le))
+      | inr bb ↦ elim bb [
+          inl m2 ↦
+            let xy : x ≡ y = m.1 ∙ sym m2.1 in
+            subst (λ z. x.2 ≤ℤ z.2) xy (grind)
+        | inr c ↦ subst (λ z. z.2 ≤ℤ y.2) (sym m.1) (high (j - 1) y (omega c.0) c.1) ] ]
+    | inr c1 ↦ elim (ins-inv s e p r h j y gy) [
+        inl b ↦ absurd (omega (c1.0, b.0, le))
+      | inr bb ↦ elim bb [
+          inl m2 ↦ absurd (omega (c1.0, m2.0, le))
+        | inr c ↦ o (i - 1) (j - 1) x y c1.1 c.1 (omega le) ] ] ] ]
+
+pub ins-old : (s : List (ℕ × ℕ × ℤ)) (e : ℕ × ℕ × ℤ) (p : ℕ) (r : List (ℕ × ℕ × ℤ)) → inserted s e p r
+    → (z : ℕ × ℕ × ℤ) → Mem s z → Mem r z
+ins-old s e p r h z m =
+  let t : (m.0 < p) ⊎ (p ≤ m.0) = omega in
+  elim t [
+    inl l ↦ (m.0, h.3 m.0 l ∙ m.1)
+  | inr g ↦ (m.0 + 1, h.4 m.0 g ∙ m.1) ]
+
+pub ins-valid : (g : List (List (ℕ × ℤ))) (s : List (ℕ × ℕ × ℤ)) (e : ℕ × ℕ × ℤ) (p : ℕ) (r : List (ℕ × ℕ × ℤ))
+    → inserted s e p r → are_valid_edges g s → has_edge g e.0 e.1 e.2 → are_valid_edges g r
+ins-valid g s e p r h v he i x gx =
+  elim (ins-inv s e p r h i x gx) [
+    inl a ↦ v i x a.1
+  | inr aa ↦ elim aa [
+      inl m ↦ subst (λ z. has_edge g z.0 z.1 z.2) (sym m.1) he
+    | inr c ↦ v (i - 1) x c.1 ] ]
+
+-- every entry of the rows before u, and the first i of row u, is in s
+abbrev pub Done : List (List (ℕ × ℤ)) → List (ℕ × ℕ × ℤ) → ℕ → ℕ → Type 0
+Done g s u i = (a : ℕ) (row : List (ℕ × ℤ)) (b v : ℕ) (w : ℤ) → get_elem? g a ≡ Some row → get_elem? row b ≡ Some (v, w)
+    → (a < u) ⊎ ((a ≡ u) × (b < i)) → Mem s (a, v, w)
+
+pub done-zero : (g : List (List (ℕ × ℤ))) (s : List (ℕ × ℕ × ℤ)) → Done g s 0 0
+done-zero g s a row b v w ga gb c = elim c [ inl l ↦ absurd (omega l) | inr r ↦ absurd (omega (r.1)) ]
+
+pub done-row : (g : List (List (ℕ × ℤ))) (s : List (ℕ × ℕ × ℤ)) (u i : ℕ) (row : List (ℕ × ℤ)) → get_elem? g u ≡ Some row
+    → length row ≤ i → ((b : ℕ) (z : ℕ × ℤ) → get_elem? row b ≡ Some z → b < length row) → Done g s u i → Done g s (u + 1) 0
+done-row g s u i row gu li bound d a row2 b v w ga gb c =
+  let t : (a < u) ⊎ (a ≡ u) = elim c [ inl l ↦ omega l | inr r ↦ absurd (omega (r.1)) ] in
+  elim t [
+    inl l ↦ d a row2 b v w ga gb (inl l)
+  | inr q ↦
+      let ga2 : get_elem? g u ≡ Some row2 = sym (ap (λ z. get_elem? g z) q) ∙ ga in
+      let same : row2 ≡ row = cc (ga2, gu) in
+      let gb2 : get_elem? row b ≡ Some (v, w) = sym (ap (λ z. get_elem? z b) same) ∙ gb in
+      let bl : b < length row = bound b (v, w) gb2 in
+      d a row2 b v w ga gb (inr (q, omega (bl, li))) ]
+
+pub done-entry : (g : List (List (ℕ × ℤ))) (s r : List (ℕ × ℕ × ℤ)) (u i v : ℕ) (w : ℤ) (row : List (ℕ × ℤ)) (p : ℕ)
+    → get_elem? g u ≡ Some row → get_elem? row i ≡ Some (v, w) → inserted s (u, v, w) p r → Done g s u i → Done g r u (i + 1)
+done-entry g s r u i v w row p gu gi h d a row2 b v2 w2 ga gb c =
+  let old : ((a < u) ⊎ ((a ≡ u) × (b < i))) → Mem r (a, v2, w2) = λ c2.
+    ins-old s (u, v, w) p r h (a, v2, w2) (d a row2 b v2 w2 ga gb c2) in
+  elim c [
+    inl l ↦ old (inl l)
+  | inr rr ↦
+      let t : (b < i) ⊎ (b ≡ i) = omega (rr.1) in
+      elim t [
+        inl l ↦ old (inr (rr.0, l))
+      | inr q ↦
+          let ga2 : get_elem? g u ≡ Some row2 = sym (ap (λ z. get_elem? g z) (rr.0)) ∙ ga in
+          let same : row2 ≡ row = cc (ga2, gu) in
+          let gb2 : get_elem? row i ≡ Some (v2, w2) =
+            sym (ap (λ z. get_elem? z i) same ∙ refl) ∙ ap (λ z. get_elem? row2 z) (sym q) ∙ gb in
+          let vw : ℕ × ℤ = (v, w) in
+          let vw2 : ℕ × ℤ = (v2, w2) in
+          let pair : vw ≡ vw2 = cc (gi, gb2) in
+          let whole : (u, v, w) ≡ (a, v2, w2) = λ j. (sym (rr.0) j, (pair j).0, (pair j).1) in
+          (p, h.2 ∙ ap (λ z. Some z) whole) ] ]
+
+abbrev pub Cut : List (List (ℕ × ℤ)) → List (ℕ × ℕ × ℤ) → List (ℕ × ℕ × ℤ) → List ℕ → ℕ → ℕ → Type 0
+Cut g s es C k t = (M : List ℕ) × Lab (length g) M × (roots M (length g) + length es ≡ length g + cnt t es)
+  × ((i : ℕ) (f : ℕ × ℕ × ℤ) → get_elem? s i ≡ Some f → i < k → shift f.2 ≤ t → lab M f.0 ≡ lab M f.1)
+  × (cnt t es ≡ 0 → M ≡ C)
+
+-- the state of the main loop after k entries
+abbrev pub Inv : List (List (ℕ × ℤ)) → List (ℕ × ℕ × ℤ) → List (ℕ × ℕ × ℤ) → List ℕ → ℕ → Type 0
+Inv g s es C k = Lab (length g) C
+  × are_valid_edges g es
+  × Joined (length g) C es
+  × (roots C (length g) + length es ≡ length g)
+  × ((i : ℕ) (f : ℕ × ℕ × ℤ) → get_elem? s i ≡ Some f → i < k → lab C f.0 ≡ lab C f.1)
+  × ((i : ℕ) (e : ℕ × ℕ × ℤ) → get_elem? es i ≡ Some e → (j : ℕ) (f : ℕ × ℕ × ℤ) → k ≤ j → get_elem? s j ≡ Some f → e.2 ≤ℤ f.2)
+  × ((t : ℕ) → Cut g s es C k t)
+
+pub inv-start : (g : List (List (ℕ × ℤ))) (s : List (ℕ × ℕ × ℤ)) (C : List ℕ) → length C ≡ length g
+    → ((x : ℕ) → x < length g → get_elem? C x ≡ Some x) → Inv g s [] C 0
+inv-start g s C len h =
+  let own : (x : ℕ) → x < length g → lab C x ≡ x = λ x l. lab-of C x x (h x l) in
+  let wl : Lab (length g) C =
+    (len, (λ x l. subst (λ z. z < length g) (sym (own x l)) l), (λ x l. ap (lab C) (own x l))) in
+  let count : roots C (length g) ≡ length g = roots-all C (length g) own in
+  ( wl
+  , (λ i e ge. absurd (cc ge))
+  , (λ x y xl yl q. ([], sym (own x xl) ∙ q ∙ own y yl))
+  , omega (count)
+  , (λ i f gf l. absurd (omega l))
+  , (λ i e ge. absurd (cc ge))
+  , (λ t. (C, wl, omega (count), (λ i f gf l. absurd (omega l)), (λ z. refl))) )
+
+pub ends-of : (g : List (List (ℕ × ℤ))) (s : List (ℕ × ℕ × ℤ)) → well_formed g → are_valid_edges g s → Ends (length g) s
+ends-of g s wf v i f gf =
+  let he = v i f gf in
+  (get-row g f.0 he.0 he.1, wf.0 f.0 f.1 f.2 he)
+
+pub weights-of : (g : List (List (ℕ × ℤ))) (es : List (ℕ × ℕ × ℤ)) → weights_bounded g → are_valid_edges g es
+    → (i : ℕ) (e : ℕ × ℕ × ℤ) → get_elem? es i ≡ Some e → (pos 0 -ℤ pos 100000 ≤ℤ e.2) × (e.2 ≤ℤ pos 100000)
+weights-of g es wb v i e ge = wb.1 e.0 e.1 e.2 (v i e ge)
+
+pub inv-skip : (g : List (List (ℕ × ℤ))) (s es : List (ℕ × ℕ × ℤ)) (C : List ℕ) (k : ℕ) (f : ℕ × ℕ × ℤ)
+    → weights_bounded g → get_elem? s k ≡ Some f → lab C f.0 ≡ lab C f.1 → Inv g s es C k → Inv g s es C (k + 1)
+inv-skip g s es C k f wb gk same inv =
+  let split : (i : ℕ) (x : ℕ × ℕ × ℤ) → get_elem? s i ≡ Some x → i < k + 1 → (i < k) ⊎ (x ≡ f) = λ i x gx l.
+    let t : (i < k) ⊎ (i ≡ k) = omega l in
+    elim t [
+      inl a ↦ inl a
+    | inr q ↦
+        let g2 : get_elem? s k ≡ Some x = sym (ap (λ z. get_elem? s z) q) ∙ gx in
+        inr (cc (g2, gk)) ] in
+  let le : (t : ℕ) → shift f.2 ≤ t → cnt t es ≡ 0 = λ t l.
+    cnt-zero t es (λ i e ge.
+      let w = weights-of g es wb inv.1 i e ge in
+      let m : shift e.2 ≤ shift f.2 = shift-mono e.2 f.2 w.0 (inv.5 i e ge k f (omega) gk) in
+      omega (m, l)) in
+  ( inv.0, inv.1, inv.2, inv.3
+  , (λ i x gx l. elim (split i x gx l) [
+        inl a ↦ inv.4 i x gx a
+      | inr q ↦ subst (λ z. lab C z.0 ≡ lab C z.1) (sym q) same ])
+  , (λ i e ge j x kj gx. inv.5 i e ge j x (omega kj) gx)
+  , (λ t.
+      let c = inv.6 t in
+      (c.0, c.1, c.2
+      , (λ i x gx l sh. elim (split i x gx l) [
+            inl a ↦ c.3 i x gx a sh
+          | inr q ↦
+              let sf : shift f.2 ≤ t = subst (λ z. shift z.2 ≤ t) q sh in
+              let m : c.0 ≡ C = c.4 (le t sf) in
+              subst (λ z. lab c.0 z.0 ≡ lab c.0 z.1) (sym q) (subst (λ M. lab M f.0 ≡ lab M f.1) (sym m) same) ])
+      , c.4)) )
+
+pub inv-take : (g : List (List (ℕ × ℤ))) (s es : List (ℕ × ℕ × ℤ)) (C : List ℕ) (k : ℕ) (f : ℕ × ℕ × ℤ)
+    → well_formed g → weights_bounded g → are_valid_edges g s → Ord s → get_elem? s k ≡ Some f
+    → (lab C f.0 ≡ lab C f.1 → ⊥) → Inv g s es C k
+    → Inv g s (es ++ [ f ]) (merge (lab C f.0) (lab C f.1) C) (k + 1)
+inv-take g s es C k f wf wb vs o gk ne inv =
+  let n = length g in
+  let ends = ends-of g s wf vs in
+  let fe = ends k f gk in
+  let C' = merge (lab C f.0) (lab C f.1) C in
+  let wl : Lab n C' = merged-lab n C f.0 f.1 inv.0 fe.0 fe.1 in
+  let count : roots C' n + 1 ≡ roots C n = roots-join n C f.0 f.1 inv.0 fe.0 fe.1 ne in
+  let len : length (es ++ [ f ]) ≡ length es + 1 = length-app es f in
+  let split : (i : ℕ) (x : ℕ × ℕ × ℤ) → get_elem? s i ≡ Some x → i < k + 1 → (i < k) ⊎ (x ≡ f) = λ i x gx l.
+    let t : (i < k) ⊎ (i ≡ k) = omega l in
+    elim t [
+      inl a ↦ inl a
+    | inr q ↦
+        let g2 : get_elem? s k ≡ Some x = sym (ap (λ z. get_elem? s z) q) ∙ gx in
+        inr (cc (g2, gk)) ] in
+  let done : (M : List ℕ) → Lab n M → ((i : ℕ) (x : ℕ × ℕ × ℤ) → get_elem? s i ≡ Some x → i < k → (lab M x.0 ≡ lab M x.1))
+      → (i : ℕ) (x : ℕ × ℕ × ℤ) → get_elem? s i ≡ Some x → i < k + 1
+      → lab (merge (lab M f.0) (lab M f.1) M) x.0 ≡ lab (merge (lab M f.0) (lab M f.1) M) x.1 = λ M wm old i x gx l.
+    elim (split i x gx l) [
+      inl a ↦
+        let xe = ends i x gx in
+        keeps-equal n M f.0 f.1 x.0 x.1 wm xe.0 xe.1 (old i x gx a)
+    | inr q ↦
+        subst (λ z. lab (merge (lab M f.0) (lab M f.1) M) z.0 ≡ lab (merge (lab M f.0) (lab M f.1) M) z.1) (sym q)
+          (joins n M f.0 f.1 wm fe.0 fe.1) ] in
+  let le : (t : ℕ) → shift f.2 ≤ t → cnt t es ≡ 0 = λ t l.
+    cnt-zero t es (λ i e ge.
+      let w = weights-of g es wb inv.1 i e ge in
+      let m : shift e.2 ≤ shift f.2 = shift-mono e.2 f.2 w.0 (inv.5 i e ge k f (omega) gk) in
+      omega (m, l)) in
+  ( wl
+  , (λ i e ge. elim (app-inv es f i e ge) [
+        inl a ↦ inv.1 i e a
+      | inr q ↦ subst (λ z. has_edge g z.0 z.1 z.2) (sym q) (vs k f gk) ])
+  , joined-step n C es f inv.0 fe.0 fe.1 inv.2
+  , omega (count, len, inv.3)
+  , done C inv.0 inv.4
+  , (λ i e ge j x kj gx. elim (app-inv es f i e ge) [
+        inl a ↦ inv.5 i e a j x (omega kj) gx
+      | inr q ↦ subst (λ z. z.2 ≤ℤ x.2) (sym q) (o k j f x gk gx (omega kj)) ])
+  , (λ t.
+      let c = inv.6 t in
+      let ca : cnt t (es ++ [ f ]) ≡ cnt t es + ind (ltb t (shift f.2)) = cnt-app t es f in
+      let side : (shift f.2 ≤ t) ⊎ (t < shift f.2) = omega in
+      elim side [
+        inl low ↦
+          let z : cnt t es ≡ 0 = le t low in
+          let m : c.0 ≡ C = c.4 z in
+          let i0 : ind (ltb t (shift f.2)) ≡ 0 = ap ind (ltb-false t (shift f.2) low) in
+          (C', wl, omega (count, len, inv.3, ca, z, i0)
+          , (λ i x gx l sh. done C inv.0 (λ i2 x2 gx2 l2. inv.4 i2 x2 gx2 l2) i x gx l)
+          , (λ q. refl))
+      | inr high ↦
+          let i1 : ind (ltb t (shift f.2)) ≡ 1 = ap ind (ltb-true t (shift f.2) high) in
+          (c.0, c.1, omega (c.2, ca, i1, len)
+          , (λ i x gx l sh. elim (split i x gx l) [
+                inl a ↦ c.3 i x gx a sh
+              | inr q ↦
+                  let sf : shift f.2 ≤ t = subst (λ z. shift z.2 ≤ t) q sh in
+                  absurd (omega (sf, high)) ])
+          , (λ q. absurd (omega (q, ca, i1)))) ]) )
+
+-- the other tree: its edges merge the components of M
+abbrev pub apply : List ℕ → List (ℕ × ℕ × ℤ) → List ℕ
+apply M [] = M
+apply M (e ∷ es) = apply (merge (lab M e.0) (lab M e.1) M) es
+
+abbrev pub Merged : ℕ → ℕ → List ℕ → List (ℕ × ℕ × ℤ) → Type 0
+Merged n t M es = Lab n (apply M es)
+  × (roots M n ≤ roots (apply M es) n + cnt t es)
+  × ((x y : ℕ) → x < n → y < n → lab M x ≡ lab M y → lab (apply M es) x ≡ lab (apply M es) y)
+  × ((i : ℕ) (e : ℕ × ℕ × ℤ) → get_elem? es i ≡ Some e → lab (apply M es) e.0 ≡ lab (apply M es) e.1)
+
+pub applied : (n t : ℕ) (es : List (ℕ × ℕ × ℤ)) (M : List ℕ) → Lab n M → Light n t M es → Merged n t M es
+applied n t [] M w h = (w, omega, (λ x y xn yn q. q), (λ i e ge. absurd (cc ge)))
+applied n t (f ∷ es) M w h =
+  let fh = h 0 f refl in
+  let M1 = merge (lab M f.0) (lab M f.1) M in
+  let w1 : Lab n M1 = merged-lab n M f.0 f.1 w fh.0 fh.1 in
+  let h1 : Light n t M1 es = λ i e ge.
+    let eh = h (suc i) e ge in
+    (eh.0, eh.1, λ s. keeps-equal n M f.0 f.1 e.0 e.1 w eh.0 eh.1 (eh.2 s)) in
+  let ih = applied n t es M1 w1 h1 in
+  let step : roots M n ≤ roots M1 n + ind (ltb t (shift f.2)) =
+    elim (deceq (lab M f.0) (lab M f.1)) [
+      inl q ↦
+        let same : M1 ≡ M = ap (λ z. merge (lab M f.0) z M) (sym q) ∙ merge-same (lab M f.0) M in
+        let r : roots M1 n ≡ roots M n = ap (λ z. roots z n) same in
+        omega (r)
+    | inr ne ↦
+        let r = roots-join n M f.0 f.1 w fh.0 fh.1 ne in
+        let side : (shift f.2 ≤ t) ⊎ (t < shift f.2) = omega in
+        elim side [
+          inl low ↦ absurd (ne (fh.2 low))
+        | inr high ↦
+            let i1 : ind (ltb t (shift f.2)) ≡ 1 = ap ind (ltb-true t (shift f.2) high) in
+            omega (r, i1) ] ] in
+  ( ih.0
+  , omega (step, ih.1)
+  , (λ x y xn yn q. ih.2 x y xn yn (keeps-equal n M f.0 f.1 x y w xn yn q))
+  , (λ i e ge. go i e ge (ih.2 f.0 f.1 fh.0 fh.1 (joins n M f.0 f.1 w fh.0 fh.1)) ih.3) )
+  where
+    go : (i : ℕ) (e : ℕ × ℕ × ℤ) → get_elem? (f ∷ es) i ≡ Some e
+        → lab (apply M (f ∷ es)) f.0 ≡ lab (apply M (f ∷ es)) f.1
+        → ((i2 : ℕ) (e2 : ℕ × ℕ × ℤ) → get_elem? es i2 ≡ Some e2 → lab (apply M (f ∷ es)) e2.0 ≡ lab (apply M (f ∷ es)) e2.1)
+        → lab (apply M (f ∷ es)) e.0 ≡ lab (apply M (f ∷ es)) e.1
+    go zero e ge first rest =
+      let q : f ≡ e = cc ge in
+      subst (λ z. lab (apply M (f ∷ es)) z.0 ≡ lab (apply M (f ∷ es)) z.1) q first
+    go (suc i) e ge first rest = rest i e ge
+
+pub ones-low : (d m : ℕ) → m ≤ d → ones d m ≡ m
+unfolding ones
+ones-low d zero l = refl
+ones-low d (suc m) l =
+  let i : ind (ltb m d) ≡ 1 = ap ind (ltb-true m d (omega l)) in
+  omega (ones-low d m (omega l), i)
+
+pub ones-high : (d m : ℕ) → d ≤ m → ones d m ≡ d
+unfolding ones
+ones-high d zero l = omega l
+ones-high d (suc m) l =
+  let t : (d ≤ m) ⊎ (d ≡ suc m) = omega l in
+  elim t [
+    inl a ↦
+      let i : ind (ltb m d) ≡ 0 = ap ind (ltb-false m d a) in
+      omega (ones-high d m a, i)
+  | inr q ↦
+      let i : ind (ltb m d) ≡ 1 = ap ind (ltb-true m d (omega q)) in
+      omega (ones-low d m (omega q), i, q) ]
+
+pub tsum-sum : (es : List (ℕ × ℕ × ℤ)) (m : ℕ)
+    → ((i : ℕ) (e : ℕ × ℕ × ℤ) → get_elem? es i ≡ Some e → shift e.2 ≤ m) → tsum es m ≡ sumS es
+tsum-sum [] m h = tsum-nil m
+tsum-sum (x ∷ es) m h =
+  let ih = tsum-sum es m (λ i e ge. h (suc i) e ge) in
+  let c = tsum-cons x es m in
+  let o = ones-high (shift x.2) m (h 0 x refl) in
+  omega (ih, c, o)
+
+pub total-sum : (es : List (ℕ × ℕ × ℤ)) → ((i : ℕ) (e : ℕ × ℕ × ℤ) → get_elem? es i ≡ Some e → pos 0 -ℤ pos 100000 ≤ℤ e.2)
+    → total_weight es +ℤ pos (length es * 100000) ≡ pos (sumS es)
+total-sum [] h = refl
+total-sum (x ∷ es) h =
+  let ih = total-sum es (λ i e ge. h (suc i) e ge) in
+  let a = shift-is x.2 (h 0 x refl) in
+  grind (ih, a)
+
+pub finish : (g : List (List (ℕ × ℤ))) (s es : List (ℕ × ℕ × ℤ)) (C : List ℕ) (k : ℕ)
+    → 0 < length g → well_formed g → weights_bounded g → graph_is_connected g
+    → are_valid_edges g s → Done g s (length g) 0 → length s ≤ k → Inv g s es C k → is_mst g es
+finish g s es C k pos_ wf wb conn vs d over inv =
+  let n = length g in
+  let ends = ends-of g s wf vs in
+  let entry : (u v : ℕ) (w : ℤ) → has_edge g u v w → Mem s (u, v, w) = λ u v w he.
+    d u he.0 he.2 v w he.1 he.3 (inl (get-row g u he.0 he.1)) in
+  let processed : (i : ℕ) (f : ℕ × ℕ × ℤ) → get_elem? s i ≡ Some f → i < k = λ i f gf.
+    omega (get-lt s i f gf, over) in
+  let step : (x y : ℕ) → graph_step g x y → lab C x ≡ lab C y = λ x y h.
+    let m = entry x y h.0 h.1 in
+    inv.4 m.0 (x, y, h.0) m.1 (processed m.0 (x, y, h.0) m.1) in
+  let allC : (x y : ℕ) → x < n → y < n → lab C x ≡ lab C y = λ x y xn yn.
+    let p = conn x y xn yn in
+    path-same (lab C) p.0 x y (λ i a b ga gb. step a b (p.4 i a b ga gb)) p.2 p.3 in
+  let spanning : is_spanning g es = λ x y xn yn.
+    let c = inv.2 x y xn yn (allC x y xn yn) in
+    walk-connected (edge_in_set es) x c.0 y c.1 in
+  let one : roots C n ≡ 1 =
+    let up = roots-same n C (lab C 0) (λ x xn. allC x 0 xn pos_) n omega in
+    let low = roots-pos C (lab C 0) ((inv.0).2 0 pos_) n ((inv.0).1 0 pos_) in
+    let i : ind (ltb (lab C 0) n) ≡ 1 = ap ind (ltb-true (lab C 0) n ((inv.0).1 0 pos_)) in
+    omega (up, low, i) in
+  let size : length es + 1 ≡ n = omega (one, inv.3) in
+  ( (inv.1, spanning, size)
+  , (λ other st.
+      let ov = st.0 in
+      let cuts : (t : ℕ) → cnt t es ≤ cnt t other = λ t.
+        let c = inv.6 t in
+        let M = c.0 in
+        let light : Light n t M other = λ i e ge.
+          let he = ov i e ge in
+          let m = entry e.0 e.1 e.2 he in
+          let back : (e.0, e.1, e.2) ≡ e = refl in
+          let gm : get_elem? s m.0 ≡ Some e = m.1 ∙ ap (λ z. Some z) back in
+          let ee = ends m.0 e gm in
+          (ee.0, ee.1, λ sh. c.3 m.0 e gm (processed m.0 e gm) sh) in
+        let a = applied n t other M c.1 light in
+        let same : (x y : ℕ) → x < n → y < n → lab (apply M other) x ≡ lab (apply M other) y = λ x y xn yn.
+          let p = st.1 x y xn yn in
+          path-same (lab (apply M other)) p.0 x y
+            (λ i x2 y2 ga gb.
+              let h = p.4 i x2 y2 ga gb in
+              let q = a.3 h.0 h.1 h.2 in
+              elim h.3 [
+                inl l ↦ sym (ap (lab (apply M other)) l.0) ∙ q ∙ ap (lab (apply M other)) l.1
+              | inr r ↦ sym (ap (lab (apply M other)) r.1) ∙ sym q ∙ ap (lab (apply M other)) r.0 ])
+            p.2 p.3 in
+        let up = roots-same n (apply M other) (lab (apply M other) 0) (λ x xn. same x 0 xn pos_) n omega in
+        let i : ind (ltb (lab (apply M other) 0) n) ≡ 1 =
+          ap ind (ltb-true (lab (apply M other) 0) n ((a.0).1 0 pos_)) in
+        omega (up, i, a.1, c.2, size) in
+      let we = weights-of g es wb inv.1 in
+      let wo = weights-of g other wb ov in
+      let s1 : tsum es 200000 ≡ sumS es =
+        tsum-sum es 200000 (λ i e ge. shift-top e.2 (we i e ge).0 (we i e ge).1) in
+      let s2 : tsum other 200000 ≡ sumS other =
+        tsum-sum other 200000 (λ i e ge. shift-top e.2 (wo i e ge).0 (wo i e ge).1) in
+      let le : sumS es ≤ sumS other =
+        let m = tsum-mono es other cuts 200000 in
+        omega (m, s1, s2) in
+      let lens : length es ≡ length other = omega (size, st.2) in
+      let t1 = total-sum es (λ i e ge. (we i e ge).0) in
+      let t2 = total-sum other (λ i e ge. (wo i e ge).0) in
+      let t3 : total_weight other +ℤ pos (length es * 100000) ≡ pos (sumS other) =
+        ap (λ z. total_weight other +ℤ pos (z * 100000)) lens ∙ t2 in
+      grind (t1, t3, le)) )
+
+-- glue for the program's steps
+pub get-none : (xs : List (ℕ × ℕ × ℤ)) (i : ℕ) → length xs ≤ i → get_elem? xs i ≡ None
+get-none [] i l = refl
+get-none (x ∷ xs) zero l = absurd (omega l)
+get-none (x ∷ xs) (suc i) l = get-none xs i (omega l)
+
+pub push-prefix : (next s : List (ℕ × ℕ × ℤ)) (x : ℕ × ℕ × ℤ) (t : ℕ) → length next ≡ t → get_elem? s t ≡ Some x
+    → ((i : ℕ) → i < t → get_elem? next i ≡ get_elem? s i)
+    → (i : ℕ) → i < t + 1 → get_elem? (next ++ [ x ]) i ≡ get_elem? s i
+push-prefix next s x t len gs h i l =
+  let c : (i < t) ⊎ (i ≡ t) = omega l in
+  elim c [
+    inl a ↦
+      let at = get-has next i (omega (a, len)) in
+      app-left next [ x ] i at.0 at.1 ∙ sym at.1 ∙ h i a
+  | inr q ↦
+      let last : get_elem? (next ++ [ x ]) i ≡ Some x =
+        ap (λ z. get_elem? (next ++ [ x ]) z) (q ∙ sym len) ∙ app-last next x in
+      last ∙ sym gs ∙ ap (λ z. get_elem? s z) (sym q) ]
+
+pub app-keep : (next : List (ℕ × ℕ × ℤ)) (x : ℕ × ℕ × ℤ) (i : ℕ) → i < length next → get_elem? (next ++ [ x ]) i ≡ get_elem? next i
+app-keep next x i l =
+  let at = get-has next i l in
+  app-left next [ x ] i at.0 at.1 ∙ sym at.1
+
+pub nat-lt : (xs : List ℕ) (i v : ℕ) → get_elem? xs i ≡ Some v → i < length xs
+nat-lt [] i v g = absurd (cc g)
+nat-lt (x ∷ xs) zero v g = omega
+nat-lt (x ∷ xs) (suc i) v g = omega (nat-lt xs i v g)
+
+pub nat-left : (xs ys : List ℕ) (i v : ℕ) → get_elem? xs i ≡ Some v → get_elem? (xs ++ ys) i ≡ Some v
+nat-left [] ys i v g = absurd (cc g)
+nat-left (x ∷ xs) ys zero v g = g
+nat-left (x ∷ xs) ys (suc i) v g = nat-left xs ys i v g
+
+pub nat-last : (xs : List ℕ) (x : ℕ) → get_elem? (xs ++ [ x ]) (length xs) ≡ Some x
+nat-last [] x = refl
+nat-last (y ∷ xs) x = nat-last xs x
+
+pub push-each : (labels out : List ℕ) (a b i c v : ℕ) → length out ≡ i → get_elem? labels i ≡ Some c → v ≡ sw a b c
+    → ((t x : ℕ) → t < i → get_elem? labels t ≡ Some x → get_elem? out t ≡ Some (sw a b x))
+    → (t x : ℕ) → t < i + 1 → get_elem? labels t ≡ Some x → get_elem? (out ++ [ v ]) t ≡ Some (sw a b x)
+push-each labels out a b i c v len gc sv h t x l g =
+  let cases : (t < i) ⊎ (t ≡ i) = omega l in
+  elim cases [
+    inl lt ↦ nat-left out [ v ] t (sw a b x) (h t x lt g)
+  | inr q ↦
+      let g2 : get_elem? labels i ≡ Some x = sym (ap (λ z. get_elem? labels z) q) ∙ g in
+      let same : x ≡ c = cc (g2, gc) in
+      ap (λ z. get_elem? (out ++ [ v ]) z) (q ∙ sym len) ∙ nat-last out v ∙ ap (λ z. Some z) (sv ∙ ap (sw a b) (sym same)) ]
+
+pub count-push : (comp : List ℕ) (x : ℕ) → length comp ≡ x → ((i : ℕ) → i < x → get_elem? comp i ≡ Some i)
+    → (i : ℕ) → i < x + 1 → get_elem? (comp ++ [ x ]) i ≡ Some i
+count-push comp x len h i l =
+  let c : (i < x) ⊎ (i ≡ x) = omega l in
+  elim c [
+    inl a ↦ nat-left comp [ x ] i i (h i a)
+  | inr q ↦ ap (λ z. get_elem? (comp ++ [ x ]) z) (q ∙ sym len) ∙ nat-last comp x ∙ ap (λ z. Some z) (sym q) ]
+
+pub relabeled : (comp out : List ℕ) (a b : ℕ) → length out ≡ length comp
+    → ((t x : ℕ) → get_elem? comp t ≡ Some x → get_elem? out t ≡ Some (sw a b x)) → out ≡ merge a b comp
+relabeled comp out a b len h =
+  let ml = length-merge a b comp in
+  lists-by-get out (merge a b comp) (len ∙ sym ml) (λ i il.
+    let ic : i < length comp = omega (il, ml) in
+    h i (lab comp i) (lab-get comp i ic)
+      ∙ ap (λ z. Some z) (sym (lab-merge a b comp i ic))
+      ∙ sym (lab-get (merge a b comp) i il))

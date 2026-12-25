@@ -1,0 +1,58 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_or };
+ghost { from Rattle.sort_common.specs use Keeps, Sorted };
+
+//! Quick sort on `i32`, shared by `quick_sort` and `k_smallest`: the last element as pivot (Lomuto).
+
+#[total]
+fn partition(v: &mut [i32], lo: usize, hi: usize) -> usize
+    requires range { lo < hi }
+    requires inside { hi ≤ length v.old }
+    ensures low { lo ≤ result }
+    ensures high { result < hi }
+    ensures kept { Keeps v.old v.new lo hi }
+    ensures below {
+        (m : ℕ) → lo ≤ m → m < result → get_or v.new m (pos 0) ≤ℤ get_or v.new result (pos 0)
+    }
+    ensures above {
+        (m : ℕ) → result < m → m < hi → get_or v.new result (pos 0) ≤ℤ get_or v.new m (pos 0)
+    }
+{
+    let pivot = v[hi - 1];
+    let mut store = lo;
+    let mut i = lo;
+    while i < hi - 1 {
+        if v[i] < pivot {
+            v.swap(i, store);
+            store += 1;
+        }
+        i += 1;
+    }
+    v.swap(store, hi - 1);
+    store
+}
+
+#[total]
+fn sort_range(v: &mut [i32], lo: usize, hi: usize)
+    requires range { lo ≤ hi }
+    requires inside { hi ≤ length v.old }
+    ensures kept { Keeps v.old v.new lo hi }
+    ensures sorted { Sorted v.new lo hi }
+{
+    if hi - lo < 2 {
+        return;
+    }
+    let p = partition(v, lo, hi);
+    sort_range(v, lo, p);
+    sort_range(v, p + 1, hi);
+}
+
+#[total]
+pub fn sort(v: &mut [i32])
+    ensures kept { Keeps v.old v.new 0 (length v.old) }
+    ensures sorted { Sorted v.new 0 (length v.old) }
+{
+    let n = v.len();
+    sort_range(v, 0, n);
+}

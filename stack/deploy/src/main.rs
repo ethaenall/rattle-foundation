@@ -3,8 +3,9 @@
 //! `deploy HOST NAME IMAGE`: writes the deploy file for HOST (`fly`,
 //! `cloud-run`, `container-apps`, `kubernetes`, `ecs`, `oci-container`,
 //! `iac-gcp`, `iac-aws`, `iac-azure` or `iac-oci`) to standard output.
-//! `deploy cloud-scheduler NAME PROJECT CRON URL`: writes a Google Cloud
-//! Scheduler v1 Job JSON to standard output.
+//! `deploy cloud-scheduler NAME PROJECT CRON URL [SERVICE_ACCOUNT]`: writes a
+//! Google Cloud Scheduler v1 Job JSON to standard output; with a service
+//! account the job calls with its identity token.
 //! `deploy eventbridge NAME CRON TARGET_ARN ROLE_ARN` and `deploy cloudfront
 //! NAME`: the input of EventBridge Scheduler and the CloudFormation template of
 //! a static site.
@@ -16,10 +17,15 @@ use deploy::{App, EventBridgeSchedule, Schedule};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if let [host, name, project, cron, url] = args.as_slice()
+    if let [host, name, project, cron, url, account @ ..] = args.as_slice()
         && host == "cloud-scheduler"
+        && account.len() <= 1
     {
-        let job = match Schedule::new(name, project, cron, url) {
+        let job = Schedule::new(name, project, cron, url).and_then(|job| match account.first() {
+            Some(account) => job.oidc(account),
+            None => Ok(job),
+        });
+        let job = match job {
             Ok(job) => job,
             Err(e) => {
                 eprintln!("deploy: {e:?}");
@@ -58,7 +64,7 @@ fn main() {
         }
         _ => {
             eprintln!("usage: deploy fly|cloud-run|container-apps|kubernetes|ecs|oci-container|iac-gcp|iac-aws|iac-azure|iac-oci NAME IMAGE");
-            eprintln!("       deploy cloud-scheduler NAME PROJECT CRON URL");
+            eprintln!("       deploy cloud-scheduler NAME PROJECT CRON URL [SERVICE_ACCOUNT]");
             eprintln!("       deploy eventbridge NAME CRON TARGET_ARN ROLE_ARN");
             eprintln!("       deploy cloudfront NAME");
             eprintln!("       deploy ecs|iac-aws|kubernetes NAME IMAGE DATA_DIR");

@@ -1,0 +1,155 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Defs
+pub mod Lemmas
+from Rattle.longest_increasing_subsequence.crate.proofs.Lemmas use none, one, extend, table-push, most-push, read
+from Rattle.longest_increasing_subsequence.crate.proofs.Defs use Ends, Table, Most, Here
+from Rattle.longest_increasing_subsequence.specs use is_valid_is
+from Rattle.longest_increasing_subsequence.crate.needs use longest_increasing_subsequence-loop-j-init-goal, longest_increasing_subsequence-overflow_add-deref-goal, longest_increasing_subsequence-overflow_add-here-goal, longest_increasing_subsequence-loop-j-preserved-goal, longest_increasing_subsequence-loop-i-preserved-goal, longest_increasing_subsequence-returns-clause-upper-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub longest_increasing_subsequence-loop-j-init {𝓁} : longest_increasing_subsequence-loop-j-init-goal {𝓁}
+longest_increasing_subsequence-loop-j-init known =
+  let lt : known.loop-i.i < length known.args.seq.now =
+    grind (known.loop-i-test.is, known.len.ensures.value) in
+  ( grind
+  , ( one known.args.seq.now known.loop-i.i lt
+    , grind
+    , grind
+    , (λ p lo x y hx hy xy. absurd (grind (lo))) ) )
+
+pub longest_increasing_subsequence-overflow_add-deref {𝓁} : longest_increasing_subsequence-overflow_add-deref-goal {𝓁}
+longest_increasing_subsequence-overflow_add-deref known =
+  let best = known.loop-i.best in
+  let j = known.loop-j.j in
+  let v = known.element-value.value in
+  let same : known.deref.result.now ≡ best = grind (known.deref.ensures.value) in
+  let got = read known.deref.result.now best j v same known.element-value.is in
+  let small = known.loop-i.invariant.1.2 j known.loop-j-test.is in
+  grind (got, small, known.loop-j-test.is, known.loop-i-test.is, known.len.ensures.value, known.requires.short)
+
+pub longest_increasing_subsequence-overflow_add-here {𝓁} : longest_increasing_subsequence-overflow_add-here-goal {𝓁}
+longest_increasing_subsequence-overflow_add-here known =
+  let best = known.loop-i.best in
+  let j = known.loop-j.j in
+  let v = known.element-value-2.value in
+  let same : known.deref-then-deref-here.result.now ≡ best =
+    grind (known.deref-then-deref-here.ensures.value) in
+  let got = read known.deref-then-deref-here.result.now best j v same known.element-value-2.is in
+  let small = known.loop-i.invariant.1.2 j known.loop-j-test.is in
+  grind (got, small, known.loop-j-test.is, known.loop-i-test.is, known.len.ensures.value, known.requires.short)
+
+pub longest_increasing_subsequence-loop-j-preserved {𝓁} : longest_increasing_subsequence-loop-j-preserved-goal {𝓁}
+longest_increasing_subsequence-loop-j-preserved known =
+  let inv = known.loop-j.invariant in
+  let s = known.args.seq.now in
+  let best = known.loop-i.best in
+  let i = known.loop-i.i in
+  let j = known.loop-j.j in
+  let here = known.loop-j.here in
+  let next = known.after-if-seq-seq.here in
+  let table = known.loop-i.invariant.1 in
+  let ji : j < i = known.loop-j-test.is in
+  let il : i < length s = grind (known.loop-i-test.is, known.len.ensures.value) in
+  let facts : (here ≤ next) × (Ends s i next) × (next ≤ j + 2)
+        × ((x y : ℤ) → get_elem? s j ≡ Some x → get_elem? s i ≡ Some y → x <ℤ y → get_or best j 0 + 1 ≤ next) =
+    elim known.after-if-seq-seq.branch [
+      inl way ↦
+        let same : way.deref-then-deref-here.result.now ≡ best =
+          grind (way.deref-then-deref-here.ensures.value) in
+        let got = read way.deref-then-deref-here.result.now best j way.element-value-2.value same
+                    way.element-value-2.is in
+        let same1 : way.deref.result.now ≡ best = grind (way.deref.ensures.value) in
+        let got1 = read way.deref.result.now best j way.element-value.value same1 way.element-value.is in
+        let e : next ≡ get_or best j 0 + 1 = grind (way.here-is, way.here.is, got) in
+        let up : here < next = grind (e, got, got1, way.if-deref-here.is) in
+        let ends : Ends s i (get_or best j 0 + 1) =
+          extend s j (get_or best j 0) i (table.1 j ji) ji il known.element-seq.value known.element-seq-2.value
+            known.element-seq.is known.element-seq-2.is way.if-seq-seq.is in
+        ( grind (up)
+        , subst (λ n. Ends s i n) (sym e) ends
+        , grind (e, table.2 j ji)
+        , (λ x y hx hy xy. grind (e)) )
+    | inr way ↦
+        let e : next ≡ here = way.here-is in
+        ( grind (e)
+        , subst (λ n. Ends s i n) (sym e) inv.1.0
+        , grind (e, inv.1.2)
+        , (λ x y hx hy xy.
+            elim way.not-then-seq-seq.branch [
+              inl w ↦
+                let a : known.element-seq.value ≡ x = cc (known.element-seq.is, hx) in
+                let b : known.element-seq-2.value ≡ y = cc (known.element-seq-2.is, hy) in
+                absurd (grind (a, b, xy, w.if-seq-seq.is))
+            | inr w ↦
+                let same1 : w.deref.result.now ≡ best = grind (w.deref.ensures.value) in
+                let got1 = read w.deref.result.now best j w.element-value.value same1 w.element-value.is in
+                grind (e, got1, w.if-deref-here.is) ]) ) ] in
+  let jn : known.j.result ≡ j + 1 = known.j.is in
+  ( grind (jn, ji)
+  , ( facts.1
+  , grind (facts.0, inv.1.1)
+  , grind (facts.2, jn)
+  , (λ p lt x y hx hy xy.
+      let cs : (p < j) ⊎ (p ≡ j) = grind (lt, jn) in
+      elim cs [
+        inl lo ↦ grind (inv.1.3 p lo x y hx hy xy, facts.0)
+      | inr eq ↦
+          let hx' : get_elem? s j ≡ Some x = ap (λ k. get_elem? s k) (sym eq) ∙ hx in
+          let at : get_or best p 0 ≡ get_or best j 0 = ap (λ k. get_or best k 0) eq in
+          grind (at, facts.3 x y hx' hy xy) ]) ) )
+
+pub longest_increasing_subsequence-loop-i-preserved {𝓁} : longest_increasing_subsequence-loop-i-preserved-goal {𝓁}
+longest_increasing_subsequence-loop-i-preserved known =
+  let inv = known.loop-i.invariant in
+  let lin = known.loop-j.invariant in
+  let s = known.args.seq.now in
+  let best = known.loop-i.best in
+  let i = known.loop-i.i in
+  let here = known.loop-j.here in
+  let result = known.loop-i.result in
+  let top = known.if-here-result.result in
+  let j : known.loop-j.j ≡ i = grind (lin.0, known.loop-j-test.is) in
+  let h : Here s best i i here = subst (λ k. Here s best i k here) j lin.1 in
+  let new : known.borrow-push.new ≡ best ++ [ here ] = known.push.ensures.value in
+  let c : (result ≤ top) × (here ≤ top) × ((top ≡ result) ⊎ (top ≡ here)) =
+    elim known.if-here-result.branch [
+      inl way ↦ (grind (way.result-is, way.if-here-result.is), grind (way.result-is), inr (way.result-is))
+    | inr way ↦ (grind (way.result-is), grind (way.result-is, way.if-here-result.is), inl (way.result-is)) ] in
+  let tb = table-push s best known.borrow-push.new i here inv.1 h new in
+  let mo = most-push s best known.borrow-push.new i here result top inv.1.0 inv.2 h new c.0 c.1 c.2 in
+  let ni : known.i.result ≡ i + 1 = known.i.is in
+  ( grind (ni, known.loop-i-test.is, known.len.ensures.value)
+  , subst (λ k. Table s known.borrow-push.new k) (sym ni) tb
+  , subst (λ k. Most s known.borrow-push.new k top) (sym ni) mo )
+
+pub longest_increasing_subsequence-returns-clause-upper {𝓁} : longest_increasing_subsequence-returns-clause-upper-goal {𝓁}
+longest_increasing_subsequence-returns-clause-upper known sub valid ne =
+  let inv = known.loop-i.invariant in
+  let s = known.args.seq.now in
+  let best = known.loop-i.best in
+  let i = known.loop-i.i in
+  let iend : i ≡ length s = grind (inv.0, known.loop-i-test.is, known.len.ensures.value) in
+  let k = length sub - 1 in
+  let got = has_some sub k (grind (ne)) in
+  let a = got.0 in
+  let al : a < i = grind (valid.1 k a got.1, iend) in
+  let up = inv.1.3 sub valid k a got.1 al in
+  let top = inv.2.0 a al in
+  grind (up, top, ne)

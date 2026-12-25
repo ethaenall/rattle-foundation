@@ -1177,3 +1177,141 @@ fn responses_fit_the_clients_frame_size_and_windows() {
     conn.go_away();
     assert_eq!(frames_of(&conn.take_output()), vec![goaway(ErrorCode::NO_ERROR, 1)]);
 }
+
+/// The Huffman decoder as it was in meaning, and in nothing else: one bit at a time against the codes of RFC 7541
+/// Appendix B, with no table and no tree of the crate's own.
+fn huffman_reference(input: &[u8]) -> Result<Vec<u8>, Error> {
+    use std::collections::HashMap;
+    let codes: HashMap<(u32, u8), usize> = CODES.iter().enumerate().map(|(sym, &(code, len))| ((code, len), sym)).collect();
+    let mut out = Vec::new();
+    let (mut code, mut len) = (0u32, 0u8);
+    for &byte in input {
+        for shift in (0..8).rev() {
+            code = code << 1 | u32::from(byte >> shift & 1);
+            len += 1;
+            if let Some(&sym) = codes.get(&(code, len)) {
+                if sym == 256 {
+                    return Err(Error::HuffmanEos);
+                }
+                out.push(sym as u8);
+                (code, len) = (0, 0);
+            }
+        }
+    }
+    // What is left is padding: at most 7 bits, all ones (section 5.2).
+    if len > 7 || code != (1 << len) - 1 {
+        return Err(Error::InvalidHuffmanPadding);
+    }
+    Ok(out)
+}
+
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, n: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % n
+    }
+}
+
+#[test]
+fn the_table_decoder_says_what_the_bit_by_bit_decoder_says_on_every_short_input() {
+    // Every input of one byte and of two, and a spread of three.
+    for a in 0..=255u8 {
+        assert_eq!(huffman::decode(&[a]), huffman_reference(&[a]), "{a:02x}");
+        for b in 0..=255u8 {
+            assert_eq!(huffman::decode(&[a, b]), huffman_reference(&[a, b]), "{a:02x} {b:02x}");
+        }
+    }
+    for a in (0..=255u8).step_by(5) {
+        for b in (0..=255u8).step_by(3) {
+            for c in 0..=255u8 {
+                assert_eq!(huffman::decode(&[a, b, c]), huffman_reference(&[a, b, c]), "{a:02x} {b:02x} {c:02x}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_table_decoder_says_what_the_bit_by_bit_decoder_says_on_random_and_broken_input() {
+    let mut random = Random(0x2545_f491_4f6c_dd1d);
+    let (mut good, mut padding, mut eos) = (0, 0, 0);
+    for case in 0..100_000 {
+        let input: Vec<u8> = match case % 4 {
+            // Bytes that favour ones: long runs of them are padding or the EOS code.
+            0 => (0..random.below(40)).map(|_| [0xff, 0xff, 0xfe, 0xfc, 0xf8, 0x80, 0x00, random.below(256) as u8][random.below(8) as usize]).collect(),
+            // Plain noise, long and short.
+            1 => (0..random.below(70)).map(|_| random.below(256) as u8).collect(),
+            // What an encoder writes, broken at the end or in the middle.
+            _ => {
+                let text: Vec<u8> = (0..random.below(50)).map(|_| if random.below(3) == 0 { random.below(256) as u8 } else { 32 + random.below(95) as u8 }).collect();
+                let mut out = Vec::new();
+                huffman::encode(&text, &mut out);
+                match random.below(6) {
+                    0 => {}
+                    1 => out.push(0xff),
+                    2 => out.extend([0xff; 4]),
+                    3 => {
+                        if let Some(last) = out.last_mut() {
+                            *last &= !(1 << random.below(8));
+                        }
+                    }
+                    4 => {
+                        if !out.is_empty() {
+                            let at = random.below(out.len() as u64) as usize;
+                            out[at] ^= 1 << random.below(8);
+                        }
+                    }
+                    _ => out.truncate(random.below(out.len() as u64 + 1) as usize),
+                }
+                out
+            }
+        };
+        let result = huffman::decode(&input);
+        assert_eq!(result, huffman_reference(&input), "{input:02x?}");
+        match result {
+            Ok(_) => good += 1,
+            Err(Error::InvalidHuffmanPadding) => padding += 1,
+            Err(_) => eos += 1,
+        }
+    }
+    assert!(good > 5_000 && padding > 5_000 && eos > 500, "{good} decoded, {padding} bad padding, {eos} EOS");
+}
+
+#[test]
+fn every_padding_that_rfc_7541_forbids_is_refused_and_each_that_it_allows_is_not() {
+    let mut random = Random(77);
+    for _ in 0..2_000 {
+        let text: Vec<u8> = (0..1 + random.below(30)).map(|_| random.below(256) as u8).collect();
+        let mut whole = Vec::new();
+        huffman::encode(&text, &mut whole);
+        assert_eq!(huffman::decode(&whole).unwrap(), text);
+        // A byte of ones more is a padding of over seven bits.
+        let mut more = whole.clone();
+        more.push(0xff);
+        assert_eq!(huffman::decode(&more), Err(Error::InvalidHuffmanPadding), "a byte of padding more");
+        // Padding of 1 to 7 bits that has a zero in it, wherever.
+        let used: usize = text.iter().map(|&b| usize::from(CODES[usize::from(b)].1)).sum();
+        let pad = (8 - used % 8) % 8;
+        for zero in 0..pad {
+            let mut bad = whole.clone();
+            *bad.last_mut().unwrap() &= !(1 << zero);
+            // Refused, unless the changed bits make a code of their own: then that is one symbol more.
+            match huffman::decode(&bad) {
+                Err(error) => assert_eq!(error, Error::InvalidHuffmanPadding, "padding of {pad} bits with a zero at {zero}"),
+                Ok(longer) => assert!(longer.len() > text.len() && longer.starts_with(&text), "padding of {pad} bits with a zero at {zero}"),
+            }
+            assert_eq!(huffman::decode(&bad), huffman_reference(&bad));
+        }
+        // The EOS code, after the text and before it.
+        let mut eos = whole.clone();
+        eos.extend([0xff, 0xff, 0xff, 0xff]);
+        assert_eq!(huffman::decode(&eos), huffman_reference(&eos));
+        assert!(huffman::decode(&eos).is_err());
+        let mut inside = vec![0xff, 0xff, 0xff, 0xfc];
+        inside.extend(&whole);
+        assert_eq!(huffman::decode(&inside), Err(Error::HuffmanEos));
+    }
+}

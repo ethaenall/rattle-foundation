@@ -1,0 +1,35 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.algorithms.crate.given use linear_search_lower_bound-given
+from Rattle.algorithms.specs use Before, Tree, empty, node
+from RattleOwnership.References use RefValue, MutValue
+from RattleGenerated.Prelude use List, length, ℕ, ℤ, ◌+◌, ◌-◌, ◌≤◌
+
+abbrev pub linear_search_lower_bound {𝓁} : linear_search_lower_bound-given {𝓁, _}
+linear_search_lower_bound = record {
+  loop-index = λ now. (now.index ≤ length now.items.now)
+      × Before now.items.now now.target now.index;
+  loop-index-measure = λ now. length now.items - now.index;
+}
+
+abbrev pub size : Tree → ℕ
+size empty = 0
+size (node _ left right) = size left + size right + 1
+
+abbrev pub bst_search-size : RefValue Tree → ℤ → ℕ
+bst_search-size tree _ = size tree.now
+
+abbrev pub pass-size : MutValue ℤ → MutValue (List ℤ) → ℕ
+pass-size _ rest = length rest.old
+
+abbrev pub bubble-size : MutValue (List ℤ) → ℕ
+bubble-size items = length items.old
+
+abbrev pub insert-size : MutValue ℤ → MutValue (List ℤ) → ℕ
+insert-size _ rest = length rest.old
+
+abbrev pub insertion-size : MutValue (List ℤ) → ℕ
+insertion-size items = length items.old

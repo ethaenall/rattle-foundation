@@ -150,7 +150,9 @@ pub(crate) const fn lt(a: &Limbs, b: &Limbs) -> u64 {
 /// All ones if `x` is 0, else all zeros.
 pub(crate) const fn zero_mask(x: u64) -> u64 {
     // `x | -x` has its top bit set exactly when x is not 0.
-    ((x | x.wrapping_neg()) >> 63).wrapping_sub(1)
+    let zero = ((x | x.wrapping_neg()) >> 63).wrapping_sub(1);
+    // Best effort, not a promise of `black_box`.
+    core::hint::black_box(zero)
 }
 
 /// All ones if the number is 0, else all zeros.
@@ -247,6 +249,7 @@ impl Modulus {
 
     /// The Montgomery product `a * b / R mod m`, for `a < m` and any `b < 2^256`.
     /// The module doc argues every step.
+    #[inline(always)]
     pub(crate) const fn mul(&self, a: &Limbs, b: &Limbs) -> Limbs {
         let m = &self.m;
         let mut t = [0u64; 5];
@@ -295,13 +298,23 @@ impl Modulus {
     }
 
     /// `a^e` for `a < m` in Montgomery form and an exponent `e` that is **public**:
-    /// it looks at the bits of `e`. The same squarings run for every `a`.
+    /// it looks at the 4-bit digits of `e` (a zero digit skips its multiplication, and the
+    /// digit chooses a power of `a` from the table `a^0` to `a^15`). The same squarings run for
+    /// every `a`, and the table is read only at the public digit, never at an index made from `a`.
     pub(crate) fn pow(&self, a: &Limbs, e: &Limbs) -> Limbs {
+        // a^0 to a^15, for four bits of the exponent at a time.
+        let mut powers = [self.one; 16];
+        for i in 1..16 {
+            powers[i] = self.mul(&powers[i - 1], a);
+        }
         let mut r = self.one;
-        for i in (0..256).rev() {
-            r = self.mul(&r, &r);
-            if (e[i / 64] >> (i % 64)) & 1 == 1 {
-                r = self.mul(&r, a);
+        for window in (0..64).rev() {
+            for _ in 0..4 {
+                r = self.mul(&r, &r);
+            }
+            let digit = (e[window / 16] >> (4 * (window % 16))) & 15;
+            if digit != 0 {
+                r = self.mul(&r, &powers[digit as usize]);
             }
         }
         r

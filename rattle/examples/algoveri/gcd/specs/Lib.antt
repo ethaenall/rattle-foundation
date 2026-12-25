@@ -1,0 +1,21 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- AlgoVeri gcd, preamble: divides and is_gcd. The benchmark states `res == spec_gcd(a, b)`, where
+-- spec_gcd is 0 for (0, 0) and otherwise the chosen `g` with `is_gcd g a b`. Only one `g` has that
+-- property, so the two clauses of the contract say the same.
+abbrev pub divides : ℕ → ℕ → Type 0
+divides d n = (k : ℕ) × (d * k ≡ n)
+abbrev pub is_gcd : ℕ → ℕ → ℕ → Type 0
+is_gcd g a b = divides g a × divides g b × ((d : ℕ) → divides d a → divides d b → d ≤ g)

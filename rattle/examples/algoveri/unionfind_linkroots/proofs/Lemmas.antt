@@ -1,0 +1,181 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.uf_common.specs use valid, spec_find
+from Rattle.uf_common.specs.Lemmas.Forest use is-root, spec_find-step, spec_find-root, set-same, set-other, read
+from Rattle.common.specs.Lemmas.Lists use pushed-old, pushed-new
+from Rattle.unionfind_linkroots.crate.proofs.Defs use Dest, Built
+from native.List use length-set, length-append
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub Post : List ℕ → List ℕ → List ℕ → ℕ → ℕ → Type 0
+Post par new rank ri rj = valid new rank × (length new ≡ length par) × (spec_find new ri ≡ spec_find new rj)
+    × ((k : ℕ) → k ≢ ri → k ≢ rj → k < length new → get_or par k 0 ≡ k → get_or new k 0 ≡ k)
+
+pub same-or : (a b : ℕ) → (a ≡ b) ⊎ (a ≢ b)
+same-or a b = grind
+
+-- hang the root c under the root r, whose rank may have grown
+pub attach : (par rank new high : List ℕ) (c r : ℕ) → valid par rank → c < length par → r < length par
+    → c ≢ r → get_or par c 0 ≡ c → get_or par r 0 ≡ r → new ≡ set par c r → length high ≡ length rank
+    → ((j : ℕ) → j ≢ r → get_or high j 0 ≡ get_or rank j 0) → get_or rank r 0 ≤ get_or high r 0
+    → get_or high r 0 < length par → get_or high c 0 < get_or high r 0
+    → valid new high × (length new ≡ length par) × (spec_find new c ≡ spec_find new r)
+      × ((k : ℕ) → k ≢ c → get_or new k 0 ≡ get_or par k 0)
+attach par rank new high c r v cl rl ne croot rroot en lh keep grow top lower =
+  let len : length new ≡ length par = ap length en ∙ length-set par c r in
+  let at-c : get_or new c 0 ≡ r = ap (λ l. get_or l c 0) en ∙ set-same par c r cl in
+  let at-o : (k : ℕ) → k ≢ c → get_or new k 0 ≡ get_or par k 0 =
+    λ k no-c. ap (λ l. get_or l k 0) en ∙ set-other par c k r no-c in
+  let vn : valid new high =
+    ( len ∙ v.0 ∙ sym lh
+    , (λ i il.
+        let ip : i < length par = grind (il, len) in
+        let at = v.1 i ip in
+        let small : get_or high i 0 < length par =
+          elim (same-or i r) [
+            inl here ↦ grind (ap (λ k. get_or high k 0) here, top)
+          | inr other ↦ grind (keep i other, at.1) ] in
+        let inside : (get_or new i 0 < length par) × (get_or new i 0 ≢ i → get_or high i 0 < get_or high (get_or new i 0) 0) =
+          elim (same-or i c) [
+            inl here ↦
+              let e : get_or new i 0 ≡ r = ap (λ k. get_or new k 0) here ∙ at-c in
+              ( grind (e, rl)
+              , (λ _. grind (ap (λ k. get_or high k 0) e, ap (λ k. get_or high k 0) here, lower)) )
+          | inr other ↦
+              let e : get_or new i 0 ≡ get_or par i 0 = at-o i other in
+              ( grind (e, at.0)
+              , (λ up.
+                  let up' : get_or par i 0 ≢ i = λ q. up (e ∙ q) in
+                  let not-r : i ≢ r = λ q. up' (ap (λ k. get_or par k 0) q ∙ rroot ∙ sym q) in
+                  let p = get_or par i 0 in
+                  let higher = at.2 up' in
+                  let bigger : get_or rank p 0 ≤ get_or high p 0 =
+                    elim (same-or p r) [
+                      inl q ↦ grind (ap (λ k. get_or rank k 0) q, ap (λ k. get_or high k 0) q, grow)
+                    | inr o ↦ grind (keep p o) ] in
+                  grind (ap (λ k. get_or high k 0) e, keep i not-r, higher, bigger)) ) ] in
+        ( grind (inside.0, len), grind (small, len), inside.1 )) ) in
+  let still : get_or new r 0 ≡ r = at-o r (λ q. ne (sym q)) ∙ rroot in
+  let up : get_or new c 0 ≢ c = λ q. ne (sym q ∙ at-c) in
+  let joined : spec_find new c ≡ spec_find new r =
+    spec_find-step new high c vn (grind (cl, len)) up ∙ ap (λ k. spec_find new k) at-c in
+  (vn, len, joined, at-o)
+
+pub flat : (par rank np nr : List ℕ) (ri rj n : ℕ) → valid par rank → n ≡ length par → ri < n → rj < n
+    → ri ≢ rj → get_or par ri 0 ≡ ri → get_or par rj 0 ≡ rj → Built par ri rj np nr n
+    → ((m : ℕ) → m < n → (spec_find par m < n) × (get_or par (spec_find par m) 0 ≡ spec_find par m))
+    → Post par np nr ri rj
+flat par rank np nr ri rj n v ln il jl ne iroot jroot b roots =
+  let sfi : spec_find par ri ≡ ri = spec_find-root par ri iroot in
+  let sfj : spec_find par rj ≡ rj = spec_find-root par rj jroot in
+  -- a root that is not rj stays where it is
+  let fixed : (k : ℕ) → k < n → k ≢ rj → get_or par k 0 ≡ k → get_or np k 0 ≡ k =
+    λ k kl kj kroot.
+      let s : spec_find par k ≡ k = spec_find-root par k kroot in
+      let f : eqb (spec_find par k) rj ≡ false = grind (s, kj) in
+      let d : Dest par ri rj k ≡ k = ap (λ t. cond t ri (spec_find par k)) f ∙ s in
+      (b.2 k kl).0 ∙ d in
+  -- every node points at such a root
+  let target : (i : ℕ) → i < n
+      → (get_or np i 0 < n) × (get_or par (get_or np i 0) 0 ≡ get_or np i 0) × (get_or np i 0 ≢ rj) =
+    λ i ilt.
+      let e : get_or np i 0 ≡ Dest par ri rj i = (b.2 i ilt).0 in
+      let r = roots i ilt in
+      elim (same-or (spec_find par i) rj) [
+        inl yes-rj ↦
+          let t : eqb (spec_find par i) rj ≡ true = grind (yes-rj) in
+          let d : get_or np i 0 ≡ ri = e ∙ ap (λ x. cond x ri (spec_find par i)) t in
+          (grind (d, il), ap (λ k. get_or par k 0) d ∙ iroot ∙ sym d, λ q. ne (sym d ∙ q))
+      | inr not-rj ↦
+          let f : eqb (spec_find par i) rj ≡ false = grind (not-rj) in
+          let d : get_or np i 0 ≡ spec_find par i = e ∙ ap (λ x. cond x ri (spec_find par i)) f in
+          (grind (d, r.0), ap (λ k. get_or par k 0) d ∙ r.1 ∙ sym d, λ q. not-rj (sym d ∙ q)) ] in
+  let flag : (i : ℕ) → i < n → (get_or np i 0 ≡ i → get_or nr i 0 ≡ 1) × (get_or np i 0 ≢ i → get_or nr i 0 ≡ 0) =
+    λ i ilt.
+      let e = (b.2 i ilt).1 in
+      ( (λ q. let t : eqb (get_or np i 0) i ≡ true = grind (q) in e ∙ ap (λ x. cond x 1 0) t)
+      , (λ q. let f : eqb (get_or np i 0) i ≡ false = grind (q) in e ∙ ap (λ x. cond x 1 0) f) ) in
+  let two : 1 < n = omega (il, jl, ne) in
+  let vn : valid np nr =
+    ( b.0 ∙ sym b.1
+    , (λ i ilt.
+        let ip : i < n = grind (ilt, b.0) in
+        let t = target i ip in
+        let fl = flag i ip in
+        let small : get_or nr i 0 < n =
+          elim (same-or (get_or np i 0) i) [
+            inl q ↦ grind (fl.0 q, two)
+          | inr q ↦ grind (fl.1 q, two) ] in
+        ( grind (t.0, b.0)
+        , grind (small, b.0)
+        , (λ up.
+            let p = get_or np i 0 in
+            let pp : get_or np p 0 ≡ p = fixed p t.0 t.2 t.1 in
+            let high : get_or nr p 0 ≡ 1 = (flag p t.0).0 pp in
+            grind (fl.1 up, high)) )) ) in
+  let at-i : get_or np ri 0 ≡ ri = fixed ri il ne iroot in
+  let at-j : get_or np rj 0 ≡ ri =
+    let t : eqb (spec_find par rj) rj ≡ true = grind (sfj) in
+    (b.2 rj jl).0 ∙ ap (λ x. cond x ri (spec_find par rj)) t in
+  let up : get_or np rj 0 ≢ rj = λ q. ne (sym at-j ∙ q) in
+  let step : spec_find np rj ≡ spec_find np ri =
+    spec_find-step np nr rj vn (grind (jl, b.0)) up ∙ ap (λ k. spec_find np k) at-j in
+  ( vn
+  , b.0 ∙ ln
+  , sym step
+  , (λ k ki kj kl kroot. fixed k (grind (kl, b.0)) kj kroot) )
+
+pub push-built : (par np nr new-p new-r : List ℕ) (ri rj k top flag : ℕ) → Built par ri rj np nr k
+    → top ≡ Dest par ri rj k → flag ≡ cond (eqb top k) 1 0 → new-p ≡ np ++ [ top ] → new-r ≡ nr ++ [ flag ]
+    → Built par ri rj new-p new-r (k + 1)
+push-built par np nr new-p new-r ri rj k top flag b et ef ep er =
+  let lp : length (np ++ [ top ]) ≡ length np + 1 = length-append np [ top ] in
+  let lr : length (nr ++ [ flag ]) ≡ length nr + 1 = length-append nr [ flag ] in
+  ( grind (ep, lp, b.0)
+  , grind (er, lr, b.1)
+  , (λ m ml.
+      let cs : (m < k) ⊎ (m ≡ k) = grind (ml) in
+      elim cs [
+        inl lo ↦
+          let a : get_or new-p m 0 ≡ get_or np m 0 =
+            ap (λ l. get_or l m 0) ep ∙ pushed-old np top m (grind (lo, b.0)) in
+          let c : get_or new-r m 0 ≡ get_or nr m 0 =
+            ap (λ l. get_or l m 0) er ∙ pushed-old nr flag m (grind (lo, b.1)) in
+          ( a ∙ (b.2 m lo).0
+          , c ∙ (b.2 m lo).1 ∙ sym (ap (λ x. cond (eqb x m) 1 0) a) )
+      | inr here ↦
+          let a : get_or new-p m 0 ≡ top =
+            ap (λ l. get_or l m 0) ep ∙ pushed-new np top m (here ∙ sym b.0) in
+          let c : get_or new-r m 0 ≡ flag =
+            ap (λ l. get_or l m 0) er ∙ pushed-new nr flag m (here ∙ sym b.1) in
+          ( a ∙ et ∙ sym (ap (λ j. Dest par ri rj j) here)
+          , c ∙ ef ∙ sym (ap (λ j. cond (eqb top j) 1 0) here ) ∙ sym (ap (λ x. cond (eqb x m) 1 0) a) ) ]) )
+
+pub roots : (par rank : List ℕ) → valid par rank → (d m : ℕ) → m < length par
+    → length par - get_or rank m 0 ≤ d
+    → (spec_find par m < length par) × (get_or par (spec_find par m) 0 ≡ spec_find par m)
+roots par rank v zero m ml le = absurd (omega (le, (v.1 m ml).1))
+roots par rank v (suc d) m ml le =
+  elim (is-root par m) [
+    inl root ↦
+      let s : spec_find par m ≡ m = spec_find-root par m root in
+      (grind (s, ml), ap (λ k. get_or par k 0) s ∙ root ∙ sym s)
+  | inr up ↦
+      let at = v.1 m ml in
+      let p = get_or par m 0 in
+      let r = roots par rank v d p at.0 (omega (le, at.2 up, (v.1 p at.0).1)) in
+      let s : spec_find par m ≡ spec_find par p = spec_find-step par rank m v ml up in
+      (grind (s, r.0), ap (λ k. get_or par k 0) s ∙ r.1 ∙ sym s) ]

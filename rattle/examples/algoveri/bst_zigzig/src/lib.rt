@@ -1,0 +1,44 @@
+use core::marker::Model;
+
+#[derive(Drop)]
+#[total]
+pub enum Tree {
+    Empty,
+    Node(u64, Box<Tree>, Box<Tree>),
+}
+
+impl Model for Tree {
+    ghost Value = { specs.Tree };
+    ghost Empty = { specs.empty };
+    ghost Node = { λ val left right. specs.node val left right };
+}
+
+#[total]
+pub fn zig_zig(g: Tree) -> Tree
+    requires is_node { specs.is_node g }
+    requires left_is_node { specs.is_node (specs.left g) }
+    requires left_left_is_node { specs.is_node (specs.left (specs.left g)) }
+    requires is_bst { specs.is_bst g }
+    ensures is_bst { specs.is_bst result }
+    ensures view { (x : ℕ) → (specs.mem x result → specs.mem x g) × (specs.mem x g → specs.mem x result) }
+    ensures root { specs.val result ≡ specs.val (specs.left (specs.left g)) }
+{
+    match g {
+        Tree::Node(g_val, left, g_right) => match *left {
+            Tree::Node(p_val, p_left, p_right) => match *p_left {
+                Tree::Node(x_val, x_left, x_right) => Tree::Node(
+                    x_val,
+                    x_left,
+                    Box::new(Tree::Node(
+                        p_val,
+                        x_right,
+                        Box::new(Tree::Node(g_val, p_right, g_right)),
+                    )),
+                ),
+                Tree::Empty => Tree::Empty,
+            },
+            Tree::Empty => Tree::Empty,
+        },
+        Tree::Empty => Tree::Empty,
+    }
+}

@@ -1,0 +1,93 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.house_robber.specs use total_loot, is_valid_robbery
+from Rattle.house_robber.crate.proofs.Defs use From, Most
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub weaken : (len k k' : ℕ) (h : List ℕ) → k' ≤ k → From len k h → From len k' h
+weaken len k k' [] le f = tt
+weaken len k k' (x ∷ rest) le f = (grind (le, f.0), f.1, f.2)
+
+pub elim-at : (len k x : ℕ) (rest : List ℕ) → From len k (x ∷ rest) → is_valid_robbery rest len
+    → (i a : ℕ) → get_elem? (x ∷ rest) i ≡ Some a → a < len
+elim-at len k x rest f ih zero a e =
+  let same : a ≡ x = cc (e) in
+  grind (same, f.1)
+elim-at len k x rest f ih (suc i) a e = ih.0 i a e
+
+pub next-at : (len k x : ℕ) (rest : List ℕ) → From len k (x ∷ rest) → is_valid_robbery rest len
+    → (i a b : ℕ) → get_elem? (x ∷ rest) i ≡ Some a → get_elem? (x ∷ rest) (suc i) ≡ Some b → a + 2 ≤ b
+next-at len k x rest f ih (suc i) a b e e' = ih.1 i a b e e'
+next-at len k x [] f ih zero a b e e' = absurd (cc e')
+next-at len k x (y ∷ more) f ih zero a b e e' =
+  let same : a ≡ x = cc (e) in
+  let next : b ≡ y = cc (e') in
+  grind (same, next, f.2.0)
+
+pub to-valid : (len k : ℕ) (h : List ℕ) → From len k h → is_valid_robbery h len
+to-valid len k [] f =
+  ((λ i a e. absurd (cc e)), (λ i a b e e'. absurd (cc e)))
+to-valid len k (x ∷ rest) f =
+  let ih = to-valid len (x + 2) rest f.2 in
+  ( (λ i a e. elim-at len k x rest f ih i a e)
+  , (λ i a b e e'. next-at len k x rest f ih i a b e e') )
+
+pub from-valid : (len k : ℕ) (h : List ℕ) → is_valid_robbery h len
+    → ((a : ℕ) → get_elem? h 0 ≡ Some a → k ≤ a) → From len k h
+from-valid len k [] v first = tt
+from-valid len k (x ∷ rest) v first =
+  ( first x refl
+  , v.0 0 x refl
+  , from-valid len (x + 2) rest
+      ((λ i a e. v.0 (suc i) a e), (λ i a b e e'. v.1 (suc i) a b e e'))
+      (λ a e. v.1 0 x a refl e) )
+
+pub none : (nums : List ℕ) (k : ℕ) (h : List ℕ) → length nums ≤ k → From (length nums) k h → total_loot h nums ≤ 0
+none nums k [] le f = omega
+none nums k (x ∷ rest) le f = absurd (grind (le, f.0, f.1))
+
+pub most-end : (nums : List ℕ) (k : ℕ) → length nums ≤ k → Most nums k 0
+most-end nums k le =
+  ( (λ h f. none nums k h le f)
+  , ([], tt, refl) )
+
+pub upper : (nums : List ℕ) (i v after best next : ℕ) (h : List ℕ) → get_or nums i 0 ≡ v
+    → Most nums (i + 1) best → Most nums (i + 2) after → best ≤ next → v + after ≤ next
+    → From (length nums) i h → total_loot h nums ≤ next
+upper nums i v after best next [] hv b a le1 le2 f = omega
+upper nums i v after best next (x ∷ rest) hv b a le1 le2 f =
+  let cs : (x ≡ i) ⊎ (i + 1 ≤ x) = grind (f.0) in
+  elim cs [
+    inl here ↦
+      let tail = weaken (length nums) (x + 2) (i + 2) rest (grind (here)) f.2 in
+      let s = a.0 rest tail in
+      let at : get_or nums x 0 ≡ v = ap (λ k. get_or nums k 0) here ∙ hv in
+      grind (at, s, le2)
+  | inr later ↦
+      let s = b.0 (x ∷ rest) (later, f.1, f.2) in
+      grind (s, le1) ]
+
+pub most-step : (nums : List ℕ) (i v after best next : ℕ) → get_or nums i 0 ≡ v → i < length nums
+    → Most nums (i + 1) best → Most nums (i + 2) after → best ≤ next → v + after ≤ next
+    → (next ≡ best) ⊎ (next ≡ v + after) → Most nums i next
+most-step nums i v after best next hv lt b a le1 le2 which =
+  ( (λ h f. upper nums i v after best next h hv b a le1 le2 f)
+  , elim which [
+      inl old ↦ (b.1.0, weaken (length nums) (i + 1) i b.1.0 omega b.1.1, b.1.2 ∙ sym old)
+    | inr new ↦
+        ( i ∷ a.1.0
+        , (grind, lt, a.1.1)
+        , grind (hv, a.1.2, new) ) ] )

@@ -1,0 +1,18 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Wrong on purpose: it counts the spaces and adds 1, so two spaces in a row and an empty text each give a word too
+/// many.
+#[total]
+pub fn count_words(text: &str) -> usize
+    ensures { result ≡ specs.word_count text.now }
+{
+    let mut count = 1;
+    for byte in text.bytes() {
+        let is_space = byte == b' ' || byte == b'\t' || byte == b'\n' || byte == b'\r';
+        if is_space {
+            count += 1;
+        }
+    }
+    count
+}

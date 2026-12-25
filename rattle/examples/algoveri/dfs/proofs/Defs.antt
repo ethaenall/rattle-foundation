@@ -1,0 +1,42 @@
+from Rattle.common.specs.Lemmas.Lists use count
+from Rattle.dfs.specs use path_from_to
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- Every seen node has a path from the start.
+abbrev pub Sound : List (List ℕ) → ℕ → List Bool → Type 0
+Sound g s seen = (v : ℕ) → get_elem? seen v ≡ Some true → (p : List ℕ) × path_from_to g p s v
+
+abbrev pub D : List (List ℕ) → ℕ → ℕ → List Bool → List ℕ → ℕ → ℕ → Type 0
+D g s n seen stack size done =
+    (length seen ≡ n) × (length stack ≡ n) × (length g ≡ n) × Sound g s seen × (get_elem? seen s ≡ Some true)
+    × (size + done ≡ count seen)
+    × ((j q : ℕ) → j < size → get_elem? stack j ≡ Some q → get_elem? seen q ≡ Some true)
+
+abbrev pub Done : List (List ℕ) → List Bool → ℕ → Type 0
+Done g seen u = (idx v : ℕ) (row : List ℕ) → get_elem? g u ≡ Some row → get_elem? row idx ≡ Some v
+    → get_elem? seen v ≡ Some true
+
+abbrev pub OnStack : List ℕ → ℕ → ℕ → Type 0
+OnStack stack size u = (j : ℕ) × (j < size) × (get_elem? stack j ≡ Some u)
+
+-- A seen node is still to be looked at, or all its neighbors are seen.
+abbrev pub Closure : List (List ℕ) → List Bool → List ℕ → ℕ → Type 0
+Closure g seen stack size = (w : ℕ) → get_elem? seen w ≡ Some true → OnStack stack size w ⊎ Done g seen w
+
+abbrev pub Inner : List (List ℕ) → List Bool → List ℕ → ℕ → ℕ → ℕ → Type 0
+Inner g seen stack size u i =
+    ((w : ℕ) → get_elem? seen w ≡ Some true → (w ≡ u) ⊎ (OnStack stack size w ⊎ Done g seen w))
+    × ((idx v : ℕ) (row : List ℕ) → idx < i → get_elem? g u ≡ Some row → get_elem? row idx ≡ Some v
+        → get_elem? seen v ≡ Some true)

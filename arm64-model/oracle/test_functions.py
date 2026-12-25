@@ -175,12 +175,13 @@ BUGS = [
 
 
 def plant():
-    for title, before, after, expected in BUGS:
-        with tempfile.TemporaryDirectory() as tmp:
-            copy = Path(tmp) / "arm64-model"
-            shutil.copytree(HERE.parent, copy, ignore=shutil.ignore_patterns(".lake", "__pycache__"))
-            source = copy / "A64/Exec.lean"
-            text = source.read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / "arm64-model"
+        # With what is built: each bug then rebuilds only the files that depend on it. Lake compares contents.
+        shutil.copytree(HERE.parent, copy, ignore=shutil.ignore_patterns("__pycache__"))
+        source = copy / "A64/Exec.lean"
+        text = source.read_text(encoding="utf-8")
+        for title, before, after, expected in BUGS:
             if text.count(before) != 1:
                 sys.exit(f"cannot plant {title}: expected exactly one match")
             source.write_text(text.replace(before, after), encoding="utf-8")

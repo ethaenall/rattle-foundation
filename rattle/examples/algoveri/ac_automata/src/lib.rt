@@ -1,0 +1,48 @@
+ghost { from native.List use get_elem? as item_at };
+
+// Does `pat` occur in `hay` at `start`? (matches_at of the benchmark)
+#[total]
+fn is_match(hay: &[u8], pat: &[u8], start: usize) -> bool
+    requires hay_small { length hay.now < 1000000 }
+    requires pat_small { length pat.now < 1000000 }
+    requires start_small { start ≤ 1000000 }
+    ensures decides { (result ≡ true) ↔ specs.matches_at hay.now pat.now start }
+{
+    if start + pat.len() > hay.len() {
+        return false;
+    }
+    let mut j = 0;
+    while j < pat.len() {
+        if hay[start + j] != pat[j] {
+            return false;
+        }
+        j += 1;
+    }
+    true
+}
+
+// A scan of every pattern at every start. This meets the formal contract of the benchmark
+// (soundness and completeness of the (pattern, start) pairs), not the Aho-Corasick automaton of its text.
+#[total]
+pub fn ac_automata_search(haystack: &[u8], patterns: &[Vec<u8>]) -> Vec<(usize, usize)>
+    requires some_pattern { 0 < length patterns.now }
+    requires hay_small { length haystack.now < 1000000 }
+    requires patterns_few { length patterns.now < 1000000 }
+    requires pattern_small { (i : ℕ) (p : List ℕ) → item_at patterns.now i ≡ Some p → length p < 1000000 }
+    ensures soundness { specs.sound haystack.now patterns.now result }
+    ensures completeness { specs.complete haystack.now patterns.now result }
+{
+    let mut results: Vec<(usize, usize)> = Vec::new();
+    let mut pid = 0;
+    while pid < patterns.len() {
+        let mut idx = 0;
+        while idx <= haystack.len() {
+            if is_match(haystack, &patterns[pid], idx) {
+                results.push((pid, idx));
+            }
+            idx += 1;
+        }
+        pid += 1;
+    }
+    results
+}

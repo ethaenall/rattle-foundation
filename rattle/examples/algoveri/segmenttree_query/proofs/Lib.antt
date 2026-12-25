@@ -1,0 +1,100 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lemmas
+from Rattle.seg_common.specs use Seg, leaf, inner, val, low, high, view, is_segment_tree
+from Rattle.segmenttree_query.crate.proofs.Lemmas use Met, whole, from-left, from-right
+from Rattle.seg_common.specs.Lemmas.Tree use left-of, right-of
+from Rattle.segmenttree_query.crate.needs use query-returns-clause-met-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub query-returns-clause-met {𝓁} : query-returns-clause-met-goal {𝓁}
+query-returns-clause-met known =
+  let t = known.args.node.now in
+  let w = known.requires.shape in
+  let ql = known.args.ql in
+  let qr = known.args.qr in
+  let goal : Met t ql qr known.match-node.value =
+    elim known.match-node.branch [
+      inl way ↦
+        let f = way.in-Leaf in
+        let e : t ≡ leaf f.field-0 f.field-1 f.field-2 = f.is in
+        let wl : is_segment_tree (leaf f.field-0 f.field-1 f.field-2) = subst (λ s. is_segment_tree s) e w in
+        let lo : low t ≡ f.field-1 = ap low e in
+        let hi : high t ≡ f.field-2 = ap high e in
+        let vv : val t ≡ f.field-0 = ap val e in
+        whole t w ql qr known.match-node.value
+          (grind (known.requires.from, known.requires.to, known.requires.order, lo, hi, wl.1))
+          (grind (known.requires.from, known.requires.to, known.requires.order, lo, hi, wl.1))
+          (vv ∙ sym way.value-is)
+    | inr way ↦
+        let f = way.in-Inner in
+        let v = f.field-0 in
+        let lo = f.field-1 in
+        let hi = f.field-2 in
+        let top : known.match-node.value ≡ way.after-if-ql-lo.value = way.value-is in
+        let sh : t ≡ inner v lo hi (left-of t) (right-of t) =
+          f.is ∙ sym (ap (λ s. inner v lo hi (left-of s) (right-of s)) f.is) in
+        subst (λ r. Met t ql qr r) (sym top)
+          (elim way.after-if-ql-lo.branch [
+            inl full ↦
+              let e = f.is in
+              let lq : low t ≡ lo = ap low e in
+              let hq : high t ≡ hi = ap high e in
+              let vq : val t ≡ v = ap val e in
+              whole t w ql qr way.after-if-ql-lo.value
+                (grind (lq, full.if-ql-lo.is)) (grind (hq, full.if-hi-qr.is)) (vq ∙ sym full.value-is)
+          | inr part ↦
+              let mid = part.mid.result in
+              let me : mid ≡ (lo + hi) / 2 =
+                let wi = subst (λ s. is_segment_tree s) f.is w in
+                grind (part.mid.is, wi.0) in
+              subst (λ r. Met t ql qr r) (sym part.value-is)
+                (elim part.if-qr-mid.branch [
+                  inl go-left ↦
+                    subst (λ r. Met t ql qr r) (sym go-left.value-is)
+                      (from-left t w v lo hi (left-of t) (right-of t) sh ql qr go-left.query.result qr
+                        (grind (go-left.if-qr-mid.is, me)) omega
+                        (subst (λ s. Met s ql qr go-left.query.result) {x = go-left.deref-left.result.now} {y = left-of t}
+                           (grind (go-left.deref-left.ensures.value, sh)) go-left.query.ensures.met))
+                | inr other ↦
+                    subst (λ r. Met t ql qr r) (sym other.value-is)
+                      (elim other.if-mid-ql.branch [
+                        inl go-right ↦
+                          subst (λ r. Met t ql qr r) (sym go-right.value-is)
+                            (from-right t w v lo hi (left-of t) (right-of t) sh ql qr go-right.query-then-mid-ql.result ql
+                              (grind (go-right.if-mid-ql.is, me)) omega
+                              (subst (λ s. Met s ql qr go-right.query-then-mid-ql.result) {x = go-right.deref-right.result.now} {y = right-of t}
+                                 (grind (go-right.deref-right.ensures.value, sh))
+                                 go-right.query-then-mid-ql.ensures.met))
+                      | inr both ↦
+                          let a : Met t ql qr both.query-a.result =
+                            from-left t w v lo hi (left-of t) (right-of t) sh ql qr both.query-a.result mid (grind (me))
+                              (grind (both.if-mid-ql.is, other.if-qr-mid.is))
+                              (subst (λ s. Met s ql mid both.query-a.result) {x = both.deref-left-else-mid-ql.result.now} {y = left-of t}
+                                 (grind (both.deref-left-else-mid-ql.ensures.value, sh)) both.query-a.ensures.met) in
+                          let b : Met t ql qr both.query-b.result =
+                            from-right t w v lo hi (left-of t) (right-of t) sh ql qr both.query-b.result mid (grind (me))
+                              (grind (both.if-mid-ql.is))
+                              (subst (λ s. Met s mid qr both.query-b.result) {x = both.deref-right-else-mid-ql.result.now} {y = right-of t}
+                                 (grind (both.deref-right-else-mid-ql.ensures.value, sh)) both.query-b.ensures.met) in
+                          subst (λ r. Met t ql qr r) (sym both.value-is)
+                            (elim both.if-a-b.branch [
+                              inl first ↦ subst (λ r. Met t ql qr r) (sym first.value-is) a
+                            | inr second ↦ subst (λ r. Met t ql qr r) (sym second.value-is) b ]) ]) ]) ]) ] in
+  goal

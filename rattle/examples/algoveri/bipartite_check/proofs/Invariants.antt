@@ -1,0 +1,33 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.bipartite_check.crate.given use check_bipartite-given
+from Rattle.bipartite_check.crate.proofs.Defs use Base, Closed, ClosedAll, sumL
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub check_bipartite {𝓁} : check_bipartite-given {𝓁, _}
+check_bipartite = record {
+  loop-k = λ now. (now.k ≤ now.n) × (length now.label ≡ now.k) × ((v : ℕ) → v < now.k → get_elem? now.label v ≡ Some v);
+  loop-k-measure = λ now. now.n - now.k;
+  loop-changed = λ now. Base now.adj.now now.n now.label now.mark × (now.changed ≡ false → ClosedAll now.adj.now now.label now.mark);
+  loop-changed-measure = λ now. 2 * sumL now.label + cond now.changed 1 0;
+  loop-u = λ now. Base now.adj.now now.n now.label now.mark × (now.u ≤ now.n)
+    × (now.changed ≡ false → Closed now.adj.now now.label now.mark now.u 0) × (sumL now.label ≤ sumL now.before.1) × (now.changed ≡ true → sumL now.label < sumL now.before.1);
+  loop-u-measure = λ now. now.n - now.u;
+  loop-i = λ now. Base now.adj.now now.n now.label now.mark × (now.u < now.n)
+    × ((row : List ℕ) × (get_elem? now.adj.now now.u ≡ Some row) × (now.i ≤ length row))
+    × (now.changed ≡ false → Closed now.adj.now now.label now.mark now.u now.i) × (sumL now.label ≤ sumL now.before.1) × (now.changed ≡ true → sumL now.label < sumL now.before.1);
+  loop-i-measure = λ now. length (get_or now.adj now.u []) - now.i;
+}

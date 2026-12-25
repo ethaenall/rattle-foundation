@@ -1,0 +1,60 @@
+from Rattle.common.specs.Lemmas.Shared use one-part, parts-bound
+from Rattle.polymul_naive.specs use conv, coeffs_bounded
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+from RattleIntegers.Integer use positive_part, negative_part, negsuc
+from RattleIntegers.Proofs.Integer use positive_part-mul, negative_part-mul
+
+pub at-or-end : (s : List ℤ) (i : ℕ) → (get_elem? s i ≡ Some (get_or s i (pos 0))) ⊎ (get_or s i (pos 0) ≡ pos 0)
+at-or-end [] i = inr grind
+at-or-end (a ∷ r) zero = inl grind
+at-or-end (a ∷ r) (suc i) =
+  elim (at-or-end r i) [ inl w ↦ inl (grind (w)) | inr e ↦ inr (grind (e)) ]
+
+pub get-small : (s : List ℤ) → coeffs_bounded s → (i : ℕ) → (pos 0 -ℤ pos 1000000 ≤ℤ get_or s i (pos 0)) × (get_or s i (pos 0) ≤ℤ pos 1000000)
+get-small s h i =
+  elim (at-or-end s i) [
+    inl w ↦ h i (get_or s i (pos 0)) w
+  | inr e ↦ subst (λ z. (pos 0 -ℤ pos 1000000 ≤ℤ z) × (z ≤ℤ pos 1000000)) (sym e) (omega, omega) ]
+
+pub term-small : (x y : ℤ) → pos 0 -ℤ pos 1000000 ≤ℤ x → x ≤ℤ pos 1000000 → pos 0 -ℤ pos 1000000 ≤ℤ y → y ≤ℤ pos 1000000
+    → (pos 0 -ℤ pos 1000000000000 ≤ℤ x *ℤ y) × (x *ℤ y ≤ℤ pos 1000000000000)
+term-small x y a b c d =
+  let zx = one-part x in
+  let zy = one-part y in
+  let h = parts-bound x y 1000000 (omega only (b, zx)) (omega only (a, zx)) (omega only (d, zy)) (omega only (c, zy)) in
+  let e : 1000000 * 1000000 ≡ 1000000000000 = refl in
+  (omega only (h.1, e), omega only (h.0, e))
+
+pub conv-small : (a b : List ℤ) → coeffs_bounded a → coeffs_bounded b → (k c : ℕ) → c ≤ 1000
+    → (pos 0 -ℤ pos (c * 1000000000000) ≤ℤ conv a b k c) × (conv a b k c ≤ℤ pos (c * 1000000000000))
+conv-small a b ha hb k zero h = (omega, omega)
+conv-small a b ha hb k (suc c) h =
+  let ih = conv-small a b ha hb k c (omega only h) in
+  let x = get-small a ha c in
+  let y = get-small b hb (k - c) in
+  let t = term-small (get_or a c (pos 0)) (get_or b (k - c) (pos 0)) x.0 x.1 y.0 y.1 in
+  let e2 : suc c * 1000000000000 ≡ c * 1000000000000 + 1000000000000 = omega in
+  let lo : pos 0 -ℤ pos (suc c * 1000000000000) ≤ℤ (get_or a c (pos 0) *ℤ get_or b (k - c) (pos 0)) +ℤ conv a b k c =
+    grind (ih.0, t.0, e2) in
+  let hi : (get_or a c (pos 0) *ℤ get_or b (k - c) (pos 0)) +ℤ conv a b k c ≤ℤ pos (suc c * 1000000000000) =
+    grind (ih.1, t.1, e2) in
+  (lo, hi)
+
+pub conv-step : (a b : List ℤ) (k i : ℕ) → conv a b k (i + 1) ≡ (get_or a i (pos 0) *ℤ get_or b (k - i) (pos 0)) +ℤ conv a b k i
+conv-step a b k i =
+  let e : i + 1 ≡ suc i = omega in
+  ap (conv a b k) e

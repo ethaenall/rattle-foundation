@@ -1,0 +1,26 @@
+from Rattle.jump_game.specs use steps
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- a path from 0 to p
+abbrev pub To : List ℕ → ℕ → Type 0
+To nums p = (path : List ℕ) × (1 ≤ length path) × (get_elem? path 0 ≡ Some 0)
+    × (get_elem? path (length path - 1) ≡ Some p)
+    × ((i : ℕ) (a : ℕ) → get_elem? path i ≡ Some a → a < length nums)
+    × steps nums path
+
+abbrev pub Within : List ℕ → ℕ → ℕ → Type 0
+Within nums i reach = (i ≤ reach + 1)
+    × ((p : ℕ) → p ≤ reach → p < length nums → To nums p)
+    × ((a : ℕ) → a < i → (x : ℕ) → get_elem? nums a ≡ Some x → a + x ≤ reach)

@@ -34,10 +34,10 @@ pub struct Limits {
     pub max_bytes: usize,
 }
 
-/// What a value costs besides its bytes: an `Option<Vec<u8>>` is 24 bytes whatever it holds. Without it a row
-/// of 4,000 NULLs, 16 KB on the wire, is 96 KB in memory and counts as nothing, and a million of them fill
+/// What a value counts besides its bytes: twice the 12 that a `Row` keeps for one, whatever it holds. Without it
+/// a row of 4,000 NULLs, 16 KB on the wire, is 48 KB in memory and counts as nothing, and a million of them fill
 /// the memory of the machine before any limit is reached.
-pub const CELL_BYTES: usize = std::mem::size_of::<Option<Vec<u8>>>();
+pub const CELL_BYTES: usize = 24;
 
 enum State {
     ParseComplete,
@@ -104,16 +104,16 @@ impl Exchange {
                 self.columns = columns;
                 State::Rows
             }
-            (State::Rows, Backend::DataRow(values)) => {
-                if values.len() != self.columns.len() {
+            (State::Rows, Backend::DataRow(row)) => {
+                if row.len() != self.columns.len() {
                     return Err(Error::Protocol("a row has a different number of columns than its description"));
                 }
                 if self.rows.len() >= self.limits.max_rows {
                     return Err(Error::TooLarge("the number of rows"));
                 }
-                let size: usize = values.iter().map(|v| CELL_BYTES + v.as_ref().map_or(0, Vec::len)).sum();
+                let size = CELL_BYTES * row.len() + row.size();
                 self.bytes = self.bytes.checked_add(size).filter(|&b| b <= self.limits.max_bytes).ok_or(Error::TooLarge("the size of the result"))?;
-                self.rows.push(Row::new(values));
+                self.rows.push(row);
                 State::Rows
             }
             (State::Rows | State::Tag, Backend::CommandComplete(tag)) => {

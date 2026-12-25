@@ -1,0 +1,89 @@
+#![targets("x86_64-linux")]
+
+use uf_common::UnionFind;
+
+ghost { from Rattle.uf_common.specs use valid, spec_find };
+ghost { from native.List use get_or };
+
+// Union by rank. When both ranks are equal and already as high as the structure allows (which only ranks
+// that no sequence of unions gives can be), the whole forest is flattened instead.
+#[total]
+pub fn link_roots(uf: &mut UnionFind, root_i: usize, root_j: usize)
+    requires wf { valid uf.old.parent uf.old.rank }
+    requires node_i { root_i < length uf.old.parent }
+    requires node_j { root_j < length uf.old.parent }
+    requires is_root_i { get_or uf.old.parent root_i 0 ≡ root_i }
+    requires is_root_j { get_or uf.old.parent root_j 0 ≡ root_j }
+    ensures kept { valid uf.new.parent uf.new.rank }
+    ensures size { length uf.new.parent ≡ length uf.old.parent }
+    ensures joined { spec_find uf.new.parent root_i ≡ spec_find uf.new.parent root_j }
+    ensures frame {
+        (k : ℕ) → k ≢ root_i → k ≢ root_j → k < length uf.new.parent → get_or uf.old.parent k 0 ≡ k →
+          get_or uf.new.parent k 0 ≡ k
+    }
+{
+    if root_i == root_j {
+        return;
+    }
+    let n = uf.parent.len();
+    let a = uf.rank[root_i];
+    let b = uf.rank[root_j];
+    if a < b {
+        uf.parent[root_i] = root_j;
+    } else if b < a {
+        uf.parent[root_j] = root_i;
+    } else if a + 1 < n {
+        uf.parent[root_j] = root_i;
+        uf.rank[root_i] = a + 1;
+    } else {
+        flatten(uf, root_i, root_j);
+    }
+}
+
+#[total]
+fn root_of(uf: &UnionFind, k: usize) -> usize
+    requires wf { valid uf.now.parent uf.now.rank }
+    requires node { k < length uf.now.parent }
+    ensures found { result ≡ spec_find uf.now.parent k }
+    ensures inside { result < length uf.now.parent }
+    ensures is_root { get_or uf.now.parent result 0 ≡ result }
+{
+    let mut x = k;
+    while uf.parent[x] != x {
+        x = uf.parent[x];
+    }
+    x
+}
+
+#[total]
+fn flatten(uf: &mut UnionFind, root_i: usize, root_j: usize)
+    requires wf { valid uf.old.parent uf.old.rank }
+    requires node_i { root_i < length uf.old.parent }
+    requires node_j { root_j < length uf.old.parent }
+    requires is_root_i { get_or uf.old.parent root_i 0 ≡ root_i }
+    requires is_root_j { get_or uf.old.parent root_j 0 ≡ root_j }
+    requires differ { root_i ≢ root_j }
+    ensures kept { valid uf.new.parent uf.new.rank }
+    ensures size { length uf.new.parent ≡ length uf.old.parent }
+    ensures joined { spec_find uf.new.parent root_i ≡ spec_find uf.new.parent root_j }
+    ensures frame {
+        (k : ℕ) → k ≢ root_i → k ≢ root_j → k < length uf.new.parent → get_or uf.old.parent k 0 ≡ k →
+          get_or uf.new.parent k 0 ≡ k
+    }
+{
+    let n = uf.parent.len();
+    let mut parent: Vec<usize> = Vec::new();
+    let mut rank: Vec<usize> = Vec::new();
+    let mut k = 0;
+    while k < n {
+        let mut top = root_of(uf, k);
+        if top == root_j {
+            top = root_i;
+        }
+        parent.push(top);
+        rank.push(if top == k { 1 } else { 0 });
+        k += 1;
+    }
+    uf.parent = parent;
+    uf.rank = rank;
+}

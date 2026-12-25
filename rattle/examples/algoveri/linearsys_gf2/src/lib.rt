@@ -1,0 +1,87 @@
+#![targets("x86_64-linux")]
+
+// AlgoVeri linearsys_gf2. Gauss-Jordan elimination on the augmented matrix over GF(2).
+#[total]
+pub fn solve_linear_system_gf2(matrix: Vec<Vec<u64>>, b: Vec<u64>) -> Option<Vec<u64>>
+    requires rows_some { 0 < length matrix }
+    requires cols_some { 0 < length (specs.first_row matrix) }
+    requires same_len { length matrix ≡ length b }
+    requires few_rows { length matrix ≤ 100 }
+    requires few_cols { length (specs.first_row matrix) ≤ 100 }
+    requires binary_m { specs.is_binary_matrix matrix (length matrix) (length (specs.first_row matrix)) }
+    requires binary_b { specs.is_binary_vector b }
+    ensures found { (x : List ℕ) → result ≡ Some x → specs.is_solution matrix b x }
+    ensures missing {
+        result ≡ None → (x : List ℕ) → length x ≡ length (specs.first_row matrix) → specs.is_binary_vector x
+            → specs.is_solution matrix b x → ⊥
+    }
+{
+    let m = matrix.len();
+    let n = matrix[0].len();
+    let mut a: Vec<Vec<u64>> = Vec::new();
+    let mut i = 0;
+    while i < m {
+        let mut row: Vec<u64> = Vec::new();
+        let mut j = 0;
+        while j < n {
+            row.push(matrix[i][j]);
+            j += 1;
+        }
+        row.push(b[i]);
+        a.push(row);
+        i += 1;
+    }
+    let mut piv: Vec<usize> = Vec::new();
+    let mut rank = 0;
+    let mut col = 0;
+    while col < n {
+        let mut found = false;
+        let mut p = 0;
+        let mut s = rank;
+        while s < m {
+            if !found && a[s][col] == 1 {
+                found = true;
+                p = s;
+            }
+            s += 1;
+        }
+        if found {
+            a.swap(rank, p);
+            let mut t = 0;
+            while t < m {
+                if t != rank && a[t][col] == 1 {
+                    let mut next: Vec<u64> = Vec::new();
+                    let mut q = 0;
+                    while q <= n {
+                        next.push(a[t][q] ^ a[rank][q]);
+                        q += 1;
+                    }
+                    a[t] = next;
+                }
+                t += 1;
+            }
+            piv.push(col);
+            rank += 1;
+        }
+        col += 1;
+    }
+    let mut c = rank;
+    while c < m {
+        if a[c][n] == 1 {
+            return None;
+        }
+        c += 1;
+    }
+    let mut x: Vec<u64> = Vec::new();
+    let mut z = 0;
+    while z < n {
+        x.push(0);
+        z += 1;
+    }
+    let mut k = 0;
+    while k < rank {
+        x[piv[k]] = a[k][n];
+        k += 1;
+    }
+    Some(x)
+}

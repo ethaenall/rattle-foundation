@@ -98,6 +98,7 @@ again Err(AddrInUse)
 read-only true
 removed true
 open Err(PermissionDenied)
+folder Ok(()) false
 exit=0
 == pipes
 true true

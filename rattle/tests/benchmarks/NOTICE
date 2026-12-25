@@ -1,0 +1,11 @@
+Contracts in src/lib.rt and definitions in specs/Lib.antt adapted to
+Rattle and AnTT from the formal specifications in AlgoVeri by Haoyu
+Zhao et al. (Apache License 2.0, see ../../../LICENSE).
+
+https://github.com/haoyuzhao123/algoveri
+Commit 8e313b0e8110a781009d4b67ca93b3771b5dc9db
+algoveri_data/{bubble_sort,insertion_sort,linear_search,stack_pop,bst_search}
+Files in each folder: dafny_spec.dfy, verus_spec.rs, lean_spec.lean.
+
+The types, representation of permutation and tree membership, code and
+proofs here are specific to Rattle. The original has no NOTICE file.

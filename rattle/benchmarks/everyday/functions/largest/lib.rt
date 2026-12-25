@@ -1,0 +1,26 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+ghost { from native.List use get_elem? };
+
+/// The largest number of a list: the warmest day, the highest bid.
+///
+/// The contract in words: an empty list has no largest number, and only an empty one gives `None`. Otherwise the
+/// answer is in the list, and no number in the list is larger.
+#[total]
+pub fn largest(numbers: &[i32]) -> Option<i32>
+    ensures empty { result ≡ None ↔ numbers.now ≡ [] }
+    ensures in_list { (most : ℤ) → result ≡ Some most → (i : ℕ) × (get_elem? numbers.now i ≡ Some most) }
+    ensures no_larger { (most n : ℤ) (i : ℕ) → result ≡ Some most → get_elem? numbers.now i ≡ Some n → n ≤ℤ most }
+{
+    if numbers.is_empty() {
+        return None;
+    }
+    let mut most = numbers[0];
+    for &n in numbers {
+        if n > most {
+            most = n;
+        }
+    }
+    Some(most)
+}

@@ -7,6 +7,7 @@ ghost { from native.List use get_elem? };
 pub extern "C" fn frame_len(data: &[u8]) -> usize
     ensures fits { result ≢ 0 → result ≤ length data.now }
     ensures value { (a : ℕ) → get_elem? data.now 0 ≡ Some a → result ≢ 0 → result ≡ a + 1 }
+    ensures whole { (a : ℕ) → get_elem? data.now 0 ≡ Some a → a < length data.now → result ≢ 0 }
     ensures cut { length data.now < 1 → result ≡ 0 }
 {
     if data.len() < 1 {

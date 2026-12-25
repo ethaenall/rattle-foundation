@@ -1,0 +1,296 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.splaytree_splay.specs use
+    Tree, empty, is_bst, is_node, mem, node, rl, rr, size, sp, spl, spr, val
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff, ltb-eq-false_iff, ltb-eq-true_iff
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+pub cond-true : {A : Type 0} (b : Bool) (x y : A) → b ≡ true → cond b x y ≡ x
+cond-true b x y e = ap (λ z. cond z x y) e
+
+pub cond-false : {A : Type 0} (b : Bool) (x y : A) → b ≡ false → cond b x y ≡ y
+cond-false b x y e = ap (λ z. cond z x y) e
+
+pub tri : (a b : ℕ) → (a < b) ⊎ ((a ≡ b) ⊎ (b < a))
+tri a b = omega
+
+pub ltb-true : (a b : ℕ) → a < b → ltb a b ≡ true
+ltb-true a b l = (ltb-eq-true_iff a b).1 l
+
+pub ltb-false : (a b : ℕ) → b ≤ a → ltb a b ≡ false
+ltb-false a b l = (ltb-eq-false_iff a b).1 l
+
+-- which of the three ways a comparison goes
+pub take-lt : {A : Type 0} (a b : ℕ) (x y : A) → a < b → cond (ltb a b) x y ≡ x
+take-lt a b x y h = cond-true (ltb a b) x y (ltb-true a b h)
+
+pub take-ge : {A : Type 0} (a b : ℕ) (x y : A) → b ≤ a → cond (ltb a b) x y ≡ y
+take-ge a b x y h = cond-false (ltb a b) x y (ltb-false a b h)
+
+abbrev pub Same : Tree → Tree → Type 0
+Same t u = (x : ℕ) → (mem x u → mem x t) × (mem x t → mem x u)
+
+abbrev pub Good : Tree → Tree → Type 0
+Good t u = is_bst u × Same t u
+
+pub same-trans : (t u w : Tree) → Same t u → Same u w → Same t w
+same-trans t u w a b x = ((λ m. (a x).0 ((b x).0 m)), (λ m. (b x).1 ((a x).1 m)))
+
+pub same-rr : (t : Tree) → Same t (rr t)
+same-rr empty x = ((λ m. m), (λ m. m))
+same-rr (node v empty r) x = ((λ m. m), (λ m. m))
+same-rr (node v (node w a b) r) x =
+  ( (λ m. elim m [
+        inl m1 ↦ elim m1 [
+            inl ia ↦ inl (inl (inl (inl ia)))
+          | inr n ↦ elim n [
+                inl n1 ↦ elim n1 [ inl ib ↦ inl (inl (inl (inr ib))) | inr ir ↦ inl (inr ir) ]
+              | inr ev ↦ inr ev ] ]
+      | inr ew ↦ inl (inl (inr ew)) ])
+  , (λ m. elim m [
+        inl m1 ↦ elim m1 [
+            inl n ↦ elim n [
+                inl n1 ↦ elim n1 [ inl ia ↦ inl (inl ia) | inr ib ↦ inl (inr (inl (inl ib))) ]
+              | inr ew ↦ inr ew ]
+          | inr ir ↦ inl (inr (inl (inr ir))) ]
+      | inr ev ↦ inl (inr (inr ev)) ]) )
+
+pub same-rl : (t : Tree) → Same t (rl t)
+same-rl empty x = ((λ m. m), (λ m. m))
+same-rl (node v l empty) x = ((λ m. m), (λ m. m))
+same-rl (node v l (node w a b)) x =
+  ( (λ m. elim m [
+        inl m1 ↦ elim m1 [
+            inl n ↦ elim n [
+                inl n1 ↦ elim n1 [ inl il ↦ inl (inl il) | inr ia ↦ inl (inr (inl (inl ia))) ]
+              | inr ev ↦ inr ev ]
+          | inr ib ↦ inl (inr (inl (inr ib))) ]
+      | inr ew ↦ inl (inr (inr ew)) ])
+  , (λ m. elim m [
+        inl m1 ↦ elim m1 [
+            inl il ↦ inl (inl (inl (inl il)))
+          | inr n ↦ elim n [
+                inl n1 ↦ elim n1 [ inl ia ↦ inl (inl (inl (inr ia))) | inr ib ↦ inl (inr ib) ]
+              | inr ew ↦ inr ew ] ]
+      | inr ev ↦ inl (inl (inr ev)) ]) )
+
+pub bst-rr : (t : Tree) → is_bst t → is_bst (rr t)
+bst-rr empty h = h
+bst-rr (node v empty r) h = h
+bst-rr (node v (node w a b) r) h =
+  let below : (x : ℕ) → mem x a → x < w = h.0.1.0.0 in
+  let mid : (x : ℕ) → mem x b → w < x = h.0.1.1.0 in
+  let wv : w < v = h.0.0 w (inr refl) in
+  let bv : (x : ℕ) → mem x b → x < v = λ x m. h.0.0 x (inl (inr m)) in
+  let above : (x : ℕ) → mem x (node v b r) → w < x = λ x m. elim m [
+        inl m1 ↦ elim m1 [ inl ib ↦ mid x ib | inr ir ↦ omega (h.1.0 x ir, wv) ]
+      | inr ev ↦ omega (ev, wv) ] in
+  ((below, h.0.1.0.1), (above, ((bv, h.0.1.1.1), (h.1.0, h.1.1))))
+
+pub bst-rl : (t : Tree) → is_bst t → is_bst (rl t)
+bst-rl empty h = h
+bst-rl (node v l empty) h = h
+bst-rl (node v l (node w a b) ) h =
+  let mid : (x : ℕ) → mem x a → x < w = h.1.1.0.0 in
+  let beyond : (x : ℕ) → mem x b → w < x = h.1.1.1.0 in
+  let vw : v < w = h.1.0 w (inr refl) in
+  let va : (x : ℕ) → mem x a → v < x = λ x m. h.1.0 x (inl (inl m)) in
+  let below : (x : ℕ) → mem x (node v l a) → x < w = λ x m. elim m [
+        inl m1 ↦ elim m1 [ inl il ↦ omega (h.0.0 x il, vw) | inr ia ↦ mid x ia ]
+      | inr ev ↦ omega (ev, vw) ] in
+  ((below, ((h.0.0, h.0.1), (va, h.1.1.0.1))), (beyond, h.1.1.1.1))
+
+pub good-rr : (t u : Tree) → Good t u → Good t (rr u)
+good-rr t u g = (bst-rr u g.0, same-trans t u (rr u) g.1 (same-rr u))
+
+pub good-rl : (t u : Tree) → Good t u → Good t (rl u)
+good-rl t u g = (bst-rl u g.0, same-trans t u (rl u) g.1 (same-rl u))
+
+pub good-refl : (t : Tree) → is_bst t → Good t t
+good-refl t h = (h, λ x. ((λ m. m), (λ m. m)))
+
+-- a child is replaced by a tree with the same keys
+pub good-left : (v : ℕ) (l l2 r : Tree) → is_bst (node v l r) → Good l l2 → Good (node v l r) (node v l2 r)
+good-left v l l2 r h g =
+  ( (((λ x m. h.0.0 x ((g.1 x).0 m)), g.0), (h.1.0, h.1.1))
+  , λ x. ( (λ m. elim m [
+                inl m1 ↦ elim m1 [ inl il ↦ inl (inl ((g.1 x).0 il)) | inr ir ↦ inl (inr ir) ]
+              | inr ev ↦ inr ev ])
+         , (λ m. elim m [
+                inl m1 ↦ elim m1 [ inl il ↦ inl (inl ((g.1 x).1 il)) | inr ir ↦ inl (inr ir) ]
+              | inr ev ↦ inr ev ]) ) )
+
+pub good-right : (v : ℕ) (l r r2 : Tree) → is_bst (node v l r) → Good r r2 → Good (node v l r) (node v l r2)
+good-right v l r r2 h g =
+  ( ((h.0.0, h.0.1), ((λ x m. h.1.0 x ((g.1 x).0 m)), g.0))
+  , λ x. ( (λ m. elim m [
+                inl m1 ↦ elim m1 [ inl il ↦ inl (inl il) | inr ir ↦ inl (inr ((g.1 x).0 ir)) ]
+              | inr ev ↦ inr ev ])
+         , (λ m. elim m [
+                inl m1 ↦ elim m1 [ inl il ↦ inl (inl il) | inr ir ↦ inl (inr ((g.1 x).1 ir)) ]
+              | inr ev ↦ inr ev ]) ) )
+
+-- what splaying gives for a search tree
+abbrev pub Splayed : ℕ → Tree → Type 0
+Splayed v t = Good t (sp v t) × (mem v t → val (sp v t) ≡ v)
+
+-- the key sits at the root of the splayed grandchild: two rotations bring it up
+pub up-zigzig : (v x y : ℕ) (s b r : Tree) → mem v s → val s ≡ v → val (rr (rr (node x (node y s b) r))) ≡ v
+up-zigzig v x y empty b r m h = absurd m
+up-zigzig v x y (node z p q) b r m h = h
+
+pub up-zigzag : (v x y : ℕ) (a s r : Tree) → mem v s → val s ≡ v → val (rr (node x (rl (node y a s)) r)) ≡ v
+up-zigzag v x y a empty r m h = absurd m
+up-zigzag v x y a (node z p q) r m h = h
+
+pub up-zagzag : (v x y : ℕ) (l a s : Tree) → mem v s → val s ≡ v → val (rl (rl (node x l (node y a s)))) ≡ v
+up-zagzag v x y l a empty m h = absurd m
+up-zagzag v x y l a (node z p q) m h = h
+
+pub up-zagzig : (v x y : ℕ) (l s b : Tree) → mem v s → val s ≡ v → val (rl (node x l (rr (node y s b)))) ≡ v
+up-zagzig v x y l empty b m h = absurd m
+up-zagzig v x y l (node z p q) b m h = h
+
+mutual
+  pub splayed : (v : ℕ) (t : Tree) → is_bst t → Splayed v t
+  splayed v empty h = (good-refl empty h, λ m. absurd m)
+  splayed v (node x l r) h =
+    elim (tri v x) [
+        inl lt ↦
+          let e : sp v (node x l r) ≡ spl v x l r = take-lt v x (spl v x l r) (cond (ltb x v) (spr v x l r) (node x l r)) lt in
+          let got = splayed-left v x l r h lt in
+          (subst (Good (node x l r)) (sym e) got.0, λ m. ap val e ∙ got.1 m)
+      | inr o ↦ elim o [
+            inl q ↦
+              let e : sp v (node x l r) ≡ node x l r =
+                take-ge v x (spl v x l r) (cond (ltb x v) (spr v x l r) (node x l r)) (omega (q))
+                  ∙ take-ge x v (spr v x l r) (node x l r) (omega (q)) in
+              (subst (Good (node x l r)) (sym e) (good-refl (node x l r) h), λ m. ap val e ∙ sym q)
+          | inr gt ↦
+              let e : sp v (node x l r) ≡ spr v x l r =
+                take-ge v x (spl v x l r) (cond (ltb x v) (spr v x l r) (node x l r)) (omega (gt))
+                  ∙ take-lt x v (spr v x l r) (node x l r) gt in
+              let got = splayed-right v x l r h gt in
+              (subst (Good (node x l r)) (sym e) got.0, λ m. ap val e ∙ got.1 m) ] ]
+
+  pub splayed-left : (v x : ℕ) (l r : Tree) → is_bst (node x l r) → v < x
+      → Good (node x l r) (spl v x l r) × (mem v (node x l r) → val (spl v x l r) ≡ v)
+  splayed-left v x empty r h lt =
+    ( good-refl (node x empty r) h
+    , λ m. absurd (elim m [
+          inl m1 ↦ elim m1 [ inl a ↦ a | inr c ↦ absurd (omega (h.1.0 v c, lt)) ]
+        | inr q ↦ absurd (omega (q, lt)) ]) )
+  splayed-left v x (node y a b) r h lt =
+    let t = node x (node y a b) r in
+    let hl : is_bst (node y a b) = h.0.1 in
+    let into : mem v t → mem v (node y a b) = λ m. elim m [
+          inl m1 ↦ elim m1 [ inl il ↦ il | inr ir ↦ absurd (omega (h.1.0 v ir, lt)) ]
+        | inr q ↦ absurd (omega (q, lt)) ] in
+    let first = rr (rr (node x (node y (sp v a) b) r)) in
+    let second = rr (node x (rl (node y a (sp v b))) r) in
+    let third = rr t in
+    elim (tri v y) [
+        inl vy ↦
+          let e : spl v x (node y a b) r ≡ first =
+            take-lt v y first (cond (ltb y v) second third) vy in
+          let ih = splayed v a hl.0.1 in
+          let under = good-left y a (sp v a) b hl ih.0 in
+          let whole = good-left x (node y a b) (node y (sp v a) b) r h under in
+          ( subst (Good t) (sym e) (good-rr t (rr (node x (node y (sp v a) b) r)) (good-rr t (node x (node y (sp v a) b) r) whole))
+          , λ m.
+              let ma : mem v a = elim (into m) [
+                    inl m1 ↦ elim m1 [ inl ia ↦ ia | inr ib ↦ absurd (omega (hl.1.0 v ib, vy)) ]
+                  | inr q ↦ absurd (omega (q, vy)) ] in
+              ap val e ∙ up-zigzig v x y (sp v a) b r ((ih.0.1 v).1 ma) (ih.1 ma) )
+      | inr o ↦ elim o [
+            inl q ↦
+              let e : spl v x (node y a b) r ≡ third =
+                take-ge v y first (cond (ltb y v) second third) (omega (q))
+                  ∙ take-ge y v second third (omega (q)) in
+              ( subst (Good t) (sym e) (good-rr t t (good-refl t h))
+              , λ m. ap val e ∙ sym q )
+          | inr yv ↦
+              let e : spl v x (node y a b) r ≡ second =
+                take-ge v y first (cond (ltb y v) second third) (omega (yv))
+                  ∙ take-lt y v second third yv in
+              let ih = splayed v b hl.1.1 in
+              let under = good-rl (node y a b) (node y a (sp v b)) (good-right y a b (sp v b) hl ih.0) in
+              let whole = good-left x (node y a b) (rl (node y a (sp v b))) r h under in
+              ( subst (Good t) (sym e) (good-rr t (node x (rl (node y a (sp v b))) r) whole)
+              , λ m.
+                  let mb : mem v b = elim (into m) [
+                        inl m1 ↦ elim m1 [ inl ia ↦ absurd (omega (hl.0.0 v ia, yv)) | inr ib ↦ ib ]
+                      | inr q ↦ absurd (omega (q, yv)) ] in
+                  ap val e ∙ up-zigzag v x y a (sp v b) r ((ih.0.1 v).1 mb) (ih.1 mb) ) ] ]
+
+  pub splayed-right : (v x : ℕ) (l r : Tree) → is_bst (node x l r) → x < v
+      → Good (node x l r) (spr v x l r) × (mem v (node x l r) → val (spr v x l r) ≡ v)
+  splayed-right v x l empty h gt =
+    ( good-refl (node x l empty) h
+    , λ m. absurd (elim m [
+          inl m1 ↦ elim m1 [ inl a ↦ absurd (omega (h.0.0 v a, gt)) | inr c ↦ c ]
+        | inr q ↦ absurd (omega (q, gt)) ]) )
+  splayed-right v x l (node y a b) h gt =
+    let t = node x l (node y a b) in
+    let hr : is_bst (node y a b) = h.1.1 in
+    let into : mem v t → mem v (node y a b) = λ m. elim m [
+          inl m1 ↦ elim m1 [ inl il ↦ absurd (omega (h.0.0 v il, gt)) | inr ir ↦ ir ]
+        | inr q ↦ absurd (omega (q, gt)) ] in
+    let first = rl (rl (node x l (node y a (sp v b)))) in
+    let second = rl (node x l (rr (node y (sp v a) b))) in
+    let third = rl t in
+    elim (tri v y) [
+        inr o ↦ elim o [
+            inl q ↦
+              let e : spr v x l (node y a b) ≡ third =
+                take-ge y v first (cond (ltb v y) second third) (omega (q))
+                  ∙ take-ge v y second third (omega (q)) in
+              ( subst (Good t) (sym e) (good-rl t t (good-refl t h))
+              , λ m. ap val e ∙ sym q )
+          | inr yv ↦
+              let e : spr v x l (node y a b) ≡ first =
+                take-lt y v first (cond (ltb v y) second third) yv in
+              let ih = splayed v b hr.1.1 in
+              let under = good-right y a b (sp v b) hr ih.0 in
+              let whole = good-right x l (node y a b) (node y a (sp v b)) h under in
+              ( subst (Good t) (sym e) (good-rl t (rl (node x l (node y a (sp v b)))) (good-rl t (node x l (node y a (sp v b))) whole))
+              , λ m.
+                  let mb : mem v b = elim (into m) [
+                        inl m1 ↦ elim m1 [ inl ia ↦ absurd (omega (hr.0.0 v ia, yv)) | inr ib ↦ ib ]
+                      | inr q ↦ absurd (omega (q, yv)) ] in
+                  ap val e ∙ up-zagzag v x y l a (sp v b) ((ih.0.1 v).1 mb) (ih.1 mb) ) ]
+      | inl vy ↦
+          let e : spr v x l (node y a b) ≡ second =
+            take-ge y v first (cond (ltb v y) second third) (omega (vy))
+              ∙ take-lt v y second third vy in
+          let ih = splayed v a hr.0.1 in
+          let under = good-rr (node y a b) (node y (sp v a) b) (good-left y a (sp v a) b hr ih.0) in
+          let whole = good-right x l (node y a b) (rr (node y (sp v a) b)) h under in
+          ( subst (Good t) (sym e) (good-rl t (node x l (rr (node y (sp v a) b))) whole)
+          , λ m.
+              let ma : mem v a = elim (into m) [
+                    inl m1 ↦ elim m1 [ inl ia ↦ ia | inr ib ↦ absurd (omega (hr.1.0 v ib, vy)) ]
+                  | inr q ↦ absurd (omega (q, vy)) ] in
+              ap val e ∙ up-zagzig v x y l (sp v a) b ((ih.0.1 v).1 ma) (ih.1 ma) ) ]
+
+pub node-of-mem : (x : ℕ) (t : Tree) → mem x t → is_node t
+node-of-mem x empty m = m
+node-of-mem x (node v l r) m = tt
+
+pub root-mem : (t : Tree) → is_node t → mem (val t) t
+root-mem empty h = absurd h
+root-mem (node v l r) h = inr refl

@@ -16,7 +16,7 @@ mod tests {
     use crate::plaintext::ContentType;
     use crate::record::Sealer;
     use crate::recordlayer::{Event, RecordLayer};
-    use crate::schedule::{EarlySecret, TrafficSecret};
+    use crate::schedule::{EarlySecret, Suite, TrafficSecret};
     use crate::schedule::{HandshakeSecret, MainSecret};
     use crate::server;
     use crate::AlertDescription as A;
@@ -58,6 +58,8 @@ mod tests {
         events: String,
         alpn: Option<Vec<u8>>,
         done: bool,
+        /// The suite that the server has to choose; for AES-128-GCM the client offers no other.
+        suite: u16,
         /// The `legacy_session_id_echo` of the ServerHello.
         echoed_id: Vec<u8>,
         /// The session id of the last hello that this client sent.
@@ -94,6 +96,7 @@ mod tests {
                 events: String::new(),
                 alpn: None,
                 done: false,
+                suite: 0x1303,
                 echoed_id: Vec::new(),
                 sent_id: Vec::new(),
                 app_client: None,
@@ -101,11 +104,19 @@ mod tests {
             }
         }
 
+        /// A client that offers AES-128-GCM alone.
+        fn aes() -> Client {
+            Client { suite: 0x1301, ..Client::new() }
+        }
+
         /// The hello message of the test client: its own share, the given session id and ALPN names.
         fn hello_message(&self, session_id: &[u8], alpn: &[&[u8]]) -> Hello {
             let public = crypto::x25519::public_key(&self.secret);
             let mut h = Hello::tls13();
             h.session_id = session_id.to_vec();
+            if self.suite == 0x1301 {
+                h.suites = vec![0x13, 0x01];
+            }
             h.set(types::ALPN, extension::write_alpn(alpn).unwrap());
             let entry = KeyShareEntry { group: X25519, key_exchange: &public };
             h.set(types::KEY_SHARE, extension::write_key_share_client(&[entry]).unwrap());
@@ -180,7 +191,8 @@ mod tests {
             match m.msg_type() {
                 2 => {
                     let hello = server::ServerHello::parse_message(message).unwrap();
-                    assert_eq!(hello.cipher_suite, 0x1303);
+                    assert_eq!(hello.cipher_suite, self.suite);
+                    self.layer.set_suite(Suite::from_code(self.suite).unwrap());
                     self.echoed_id = hello.legacy_session_id_echo.to_vec();
                     if hello.is_hello_retry_request() {
                         // Section 4.2.4: a request for X25519, once. Section 4.4.1: the transcript becomes
@@ -655,6 +667,95 @@ mod tests {
             feed(&mut conn, &rec(22, &second.message()), 1 << 20).unwrap_err().alert.description,
             A::UnexpectedMessage
         );
+    }
+
+    // ----- AES-128-GCM -----
+
+    fn connected_in_aes(c: ServerConfig) -> (ServerConnection, Client) {
+        let mut conn = connection(c);
+        let mut client = Client::aes();
+        let hello = client.hello();
+        feed(&mut conn, &hello, 7).unwrap();
+        run(&mut conn, &mut client, 7);
+        assert!(client.done);
+        (conn, client)
+    }
+
+    #[test]
+    fn a_client_with_aes_128_gcm_alone_is_served_in_it_across_key_updates_both_ways() {
+        let mut c = config();
+        c.limits.rekey_after = 2;
+        let (mut conn, mut client) = connected_in_aes(c);
+        for round in 0..5u8 {
+            send_data(&mut conn, &mut client, &[round; 10]);
+            conn.write(&[round; 20]).unwrap();
+            client.process(&conn.output(), 1 << 20);
+        }
+        assert_eq!((client.data.len(), client.events.as_str()), (100, "DDKDDKD"));
+        let asked = client.key_update(1);
+        feed(&mut conn, &asked, 1 << 20).unwrap();
+        client.process(&conn.output(), 1 << 20);
+        send_data(&mut conn, &mut client, b"new keys");
+    }
+
+    #[test]
+    fn a_retry_request_and_the_server_hello_after_it_name_aes_128_gcm_and_a_second_hello_without_it_is_refused() {
+        let mut conn = connection(config());
+        let mut client = Client::aes();
+        let hello = client.hello_for_retry(&[0xaa; 32]);
+        feed(&mut conn, &hello, 1 << 20).unwrap();
+        // (the client holds both messages to its suite)
+        client.process(&conn.output(), 1 << 20);
+        run(&mut conn, &mut client, 1 << 20);
+        assert!(client.done);
+        assert_eq!(client.types, [2, 2, 8, 11, 15, 20]);
+        let mut conn = connection(config());
+        let mut client = Client::aes();
+        let hello = client.hello_for_retry(&[0xaa; 32]);
+        feed(&mut conn, &hello, 1 << 20).unwrap();
+        conn.output();
+        let mut second = client.second.clone().unwrap();
+        second.suites = vec![0x13, 0x03];
+        let failed = feed(&mut conn, &rec(22, &second.message()), 1 << 20).unwrap_err();
+        assert_eq!(failed.alert.description, A::IllegalParameter);
+    }
+
+    #[test]
+    fn an_aes_gcm_key_of_the_server_is_changed_before_its_last_record() {
+        // Two records are left on each key, and `rekey_after` is far off.
+        let near = |conn: &mut ServerConnection, client: &mut Client, left: u64| {
+            let sequence = crate::record::AES_GCM_RECORDS - left;
+            conn.layer_mut().skip_to(Some(sequence), None);
+            client.layer.skip_to(None, Some(sequence));
+        };
+        let (mut conn, mut client) = connected_in_aes(config());
+        near(&mut conn, &mut client, 2);
+        for piece in [b"a", b"b", b"c", b"d"] {
+            assert_eq!(conn.write(piece), Ok(1));
+            client.process(&conn.output(), 1 << 20);
+        }
+        assert_eq!((client.data.as_slice(), client.events.as_str()), (&b"abcd"[..], "DKDDD"));
+        // A write of several records that would not leave room for the update changes the key first.
+        let (mut conn, mut client) = connected_in_aes(config());
+        near(&mut conn, &mut client, 3);
+        let data = vec![7u8; 3 * (1 << 14)];
+        assert_eq!(conn.write(&data), Ok(data.len()));
+        client.process(&conn.output(), 1 << 20);
+        assert_eq!((client.data.len(), client.events.as_str()), (data.len(), "KDDD"));
+    }
+
+    #[test]
+    fn a_tampered_aes_gcm_record_and_a_wrong_tag_are_bad_record_mac() {
+        // The last byte is of the tag, the sixth of the ciphertext.
+        for at in [None, Some(5)] {
+            let (mut conn, mut client) = connected_in_aes(config());
+            let mut sent = client.protected(ContentType::ApplicationData, b"hello");
+            let at = at.unwrap_or(sent.len() - 1);
+            sent[at] ^= 1;
+            let failed = feed(&mut conn, &sent, 1 << 20).unwrap_err();
+            assert_eq!(failed.alert.description, A::BadRecordMac, "byte {at}");
+            assert_eq!(conn.read(100), b"");
+        }
     }
 
     // ----- KeyUpdate -----

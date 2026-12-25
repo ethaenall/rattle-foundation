@@ -105,11 +105,11 @@ lessons:
   fmt-checked-one-crate:
     cause: A pull request edited antt/crates/antt/tests/cli_flags.rs but cargo fmt --check ran only on antt-cli; it landed without waiting for CI, and devloop's fmt step kept main red until it was noticed
     prevention: Check the whole workspace (cargo fmt --all --check) before pushing any antt/ Rust change
-    guards: [tools/hooks/pre-push runs cargo fmt --all --check when the push touches antt/*.rs; no workflow here checks it for a pull request, so a push made without the hook is not caught]
+    guards: [tools/hooks/pre-push runs cargo fmt --all --check when the push touches antt/*.rs; the job stage1-rust of ci.yml runs it for every pull request that selects an antt crate]
   workflow-group-not-stopped:
     cause: stack-cloud.yml was added with no entry in pr-closed.yml, and x86-run.yml (fd21adf04) with no concurrency group at all, so test_pr_closed.py failed the repo checks on main
     prevention: Give every workflow that runs on pull requests a concurrency group that keeps one run per pull request
-    guards: [.github/scripts/workflow_limits.py --check and its tests in ci.yml]
+    guards: [tools/ci/workflow_rules.py and tools/ci/test_workflow_rules.py in ci.yml]
   three-dot-diff-hides-merge-result:
     cause: The auto-merge gate, trusted-base and the antt path filter judged a PR by a three-dot diff, which reads from one merge base; with two (a criss-cross history) a merge commit could revert a trusted file that the real merge changes yet the diff never shows
     prevention: Judge what the merge itself makes (git merge-tree --write-tree, then a two-dot diff from the base to that tree) and treat a conflict as unreadable, never a three-dot diff
@@ -129,11 +129,11 @@ lessons:
   key-in-repo:
     cause: The maintainers asked for a guarantee that no key (Cloudflare, Oracle, GitHub, others) can reach the public repo, even by accident; a key in any commit of a PR is public for good
     prevention: Keys live only in the maintainers' environment; every commit of every PR is scanned for key shapes and key files, and GitHub push protection is on
-    guards: [tools/hooks/pre-commit runs .github/scripts/no_secrets.py; CI runs only its unit tests until the first stage of the new CI lands]
+    guards: [.github/scripts/no_secrets.py, run on every pull request by ci.yml and description.yml, and by tools/hooks/pre-commit]
   ci-queue-grew-unbounded:
     cause: Every push to main had its own concurrency group and ran every heavy job whatever it changed, code scanning started six jobs for each pull request and push, and pr-closed.yml needed six runners of its own to stop a closed pull request's runs, each of which then still waited for a runner for its always() job; 434 runs stood in the queue and no run of main finished
-    prevention: Give every workflow a concurrency group so that a new push replaces the run it makes stale, let a pull request run only what its change needs (stack_scope.py, platform_lanes.py), and start nothing on a push to a branch other than main
-    guards: [.github/scripts/workflow_limits.py --check, test_stack_scope.py and test_platform_lanes.py in ci.yml; nothing here cancels the runs of a closed pull request, since the workflows that did are not in this tree]
+    prevention: Give every workflow a concurrency group so that a new push replaces the run it makes stale, let a pull request run only what its change needs (tools/ci/plan.py and stack_scope.py), and start nothing on a push to a branch other than main
+    guards: [tools/ci/workflow_rules.py, test_plan.py and test_stack_scope.py in ci.yml; nothing here cancels the runs of a closed pull request, since the workflows that did are not in this tree]
   invented-name:
     cause: The package manager shipped as Buzztail, a nickname of a small rattlesnake, so newcomers could not tell what it was; the maintainers asked to follow Rust, and it became cargo rattle, crates and Rattle.json (21 Dec 2026)
     prevention: Take Rust's word, or a plain English one, for every tool, file, folder, crate and command; a stack/ folder or rattle/bazel/*.bzl word must be in NAMING.yaml's Words table, and a retired name may not come back
@@ -141,7 +141,7 @@ lessons:
   job-without-time-limit:
     cause: Seven jobs (claim, pages, release-stale-claims, upstream-sync, two in welcome, x86-run) had no timeout-minutes, so a hung one would hold a free runner for GitHub's six-hour default, and claim.yml had no concurrency group, so two /claim comments on one issue could race (21 Dec 2026)
     prevention: Give every job timeout-minutes a few times its usual run, and every workflow a concurrency group at the top or on every job
-    guards: [.github/scripts/workflow_limits.py --check in the ci.yml job, .github/scripts/test_workflow_limits.py]
+    guards: [tools/ci/workflow_rules.py in the ci.yml job, tools/ci/test_workflow_rules.py]
   test-port-picked-then-dropped:
     cause: stack/tls's two OpenSSL tests each bound port 0, read the number, dropped the listener and handed it to openssl s_server; run at once, both could end on one port, one server took both clients and reset one (Connection reset by peer), so main's antt run failed and the automerge bot held every PR as main-red
     prevention: Never pass a port from a dropped listener; keep the listener, or let the server bind port 0 itself and read back the port it prints (s_server prints ACCEPT host:port without -quiet); a test that wants a closed port holds one (closed-port-by-dropping-a-listener)
@@ -149,24 +149,24 @@ lessons:
   owner-paths-judged-by-author:
     cause: The ruleset lets the core team merge any PR past code-owner review, but trusted_base.py held a PR to the paths of the lead only when its author was a core maintainer, so a core maintainer could merge a second account's PR, or push to the lead's own PR, that rewrote .github/workflows, CODEOWNERS or MAINTAINERS (21 Dec 2026)
     prevention: Judge the files, never the author; a PR touching a path whose CODEOWNERS line lacks the core team fails for everyone, the lead included, and only the lead's admin merge lands it; widen the core team's paths in CODEOWNERS instead of trusting who wrote the PR
-    guards: [.github/scripts/test_trusted_base.py test_the_owners_paths_fail_whoever_wrote_the_pr, run by the unit-test step of ci.yml; no workflow here runs trusted_base.py on a pull request]
+    guards: [.github/scripts/trusted_base.py, run on every pull request by description.yml; its tests run in ci.yml]
   vague-model-declaration:
     cause: Contributors disclosed AI help as a bare tool name such as Antigravity or Cursor, which runs many models, or a model with no version, so no one could tell which model wrote a change (21 Dec 2026)
     prevention: Every disclosure is Harness (exact model), such as Claude Code (claude-opus-5-5) or Antigravity (gemini-4-neon), in the PR's LLM box and in an Assisted-by trailer on each commit, and an AI Co-authored-by needs one too
-    guards: [.github/scripts/test_model_declaration.py in ci.yml; no workflow here runs model_declaration.py on a pull request]
+    guards: [.github/scripts/model_declaration.py, run on every pull request by description.yml; its tests run in ci.yml]
   codeql-in-the-repo:
     cause: GitHub's CodeQL default setup scanned eight languages, C, C++, Java and Kotlin among them, on every pull request ref; its dynamic runs cannot be cancelled through the API, so 335 of them, 204 for PRs already merged, sat in the queue ahead of every PR's checks on the free runners (21 Dec 2026)
     prevention: Code scanning is a workflow in the repo, reviewed like any workflow; it scans the languages the repo is written in, on push to main and weekly, never on a pull request, one scan at a time with only the newest push waiting; default setup stays off
-    guards: [.github/scripts/workflow_limits.py --check and its tests in ci.yml, which refuse a codeql.yml that runs on pull requests; this tree has no codeql.yml yet]
+    guards: [.github/workflows/codeql.yml, which scans a pull request only for workflows and Python, and tools/ci/workflow_rules.py, which holds it to its permissions]
   workflow-lint-only-in-ci:
     cause: 'A pull request and the platform gate split $CRATES and $LABELS into words on purpose, unquoted; actionlint''s shellcheck runs only in the ci.yml job, which nobody ran before landing, so main failed repo checks and every open pull request with it (22 Dec 2026)'
     prevention: deliberate splitting carries a shellcheck disable=SC2086 line that says why; the pre-commit hook runs actionlint on any staged workflow when actionlint is installed
     guards: [actionlint step of ci.yml, tools/hooks/pre-commit]
   build-output-committed:
     cause: 'A pull request was committed with `git add -A` in a checkout where the macOS bootstrap had left build/rattle and build/libantt_facade.dylib, so main took about 110 MB of binaries; removing them does not shrink a clone, since the history keeps them (found 22 Dec 2026 while merging another pull request)'
-    prevention: tracked_binaries.py refuses, in the index, any ELF, Mach-O, PE or ar file over 64 KiB and any file over 8 MB; the pre-commit hook runs it, CI runs only its tests until the new CI lands, and the macOS bootstrap's build/ folder is ignored
-    guards: [tools/hooks/pre-commit runs .github/scripts/tracked_binaries.py; ci.yml runs .github/scripts/test_tracked_binaries.py]
+    prevention: tracked_binaries.py refuses, in the index, any ELF, Mach-O, PE or ar file over 64 KiB and any file over 8 MB; the pre-commit hook and the first stage of ci.yml run it, and the macOS bootstrap's build/ folder is ignored
+    guards: [.github/scripts/tracked_binaries.py and its tests in ci.yml, and tools/hooks/pre-commit]
   stack-controls-run-whole-on-every-pr:
     cause: every pull request touching stack/ ran all 1484 negative controls on five runners, each also rebuilding and testing every crate (about an hour of runners), whatever one crate it changed; with only so many runners at once core could not merge (22 Dec 2026)
     prevention: stack_scope.py gives a pull request the controls of the crates it changes and every crate built on them, on one part for every 300 of them; a shared stack file, the workflow or the scope script runs everything, and so does every run on main; the crate tests run once, on the first part
-    guards: [.github/scripts/test_stack_scope.py in ci.yml, ci_controls.py control on stack_scope.py]
+    guards: [tools/ci/test_stack_scope.py in ci.yml, the planted bugs on stack_scope.py in tools/ci/controls.py]

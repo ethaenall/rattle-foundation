@@ -1,0 +1,1043 @@
+from Rattle.common.specs.Lemmas.Shared use M, Mat, Row, Sq, dec-lt, dz-lt, gor-get, gor-set-other, gor-set-same, ind, nat-mul-le, only, rweight, upd, upd-other, upd-same, upd-sq
+from Rattle.push_relabel.specs use CG, well_formed, has_capacity, capacities_bounded, FlowMap, sum_below, has_max_flow_of_value
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append, length-set
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+from Rattle.push_relabel.crate.proofs.Theory use cap, Uniq, uniq-tail, rweight-found, cap-bounds
+from Rattle.push_relabel.crate.proofs.Sums use sum-ext, sum-point, sum-bound, sum-nonneg
+
+from RattleIntegers.Integer use positive_part, negative_part, negsuc
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff, ltb-eq-false_iff, ltb-eq-true_iff
+from Rattle.push_relabel.crate.proofs.Sums use sum-add, sum-zero, sum-sub, sum-swap, sum-le, sum-point
+from Rattle.push_relabel.crate.proofs.Theory use witness, Uniq
+from Rattle.core.specs.Lemmas.Numbers.Integers.Ring use +ℤ-zero, +ℤ_assoc, +ℤ_comm, -ℤ_self
+from RattleIntegers.Integer use neg_ℤ
+from Rattle.push_relabel.specs use capacities_bounded, well_formed, has_max_flow_of_value
+
+abbrev pub rs : Mat → ℕ → ℕ → ℤ
+rs r n u = sum_below n (λ v. M r u v)
+
+abbrev pub cs : CG → ℕ → ℕ → ℤ
+cs g n u = sum_below n (λ v. cap g u v)
+
+abbrev pub St : CG → ℕ → Mat → Type 0
+St g n r = Sq r n × ((u v : ℕ) → u < n → v < n → pos 0 ≤ℤ M r u v)
+    × ((u v : ℕ) → u < n → v < n → M r u v +ℤ M r v u ≡ cap g u v +ℤ cap g v u)
+
+pub upd-rs : (r : Mat) (n : ℕ) → Sq r n → (u v : ℕ) (x : ℤ) → u < n → v < n → (a : ℕ)
+    → rs (upd r u v x) n a ≡ rs r n a +ℤ cond (eqb a u) (x -ℤ M r u v) (pos 0)
+upd-rs r n sq u v x l lv a =
+  elim (same_or_not a u) [
+    inl q ↦
+      let p = sum-point n (λ b. M r u b) (λ b. M (upd r u v x) u b) v lv
+                (λ b bl ne. sym (upd-other r n sq u v x l lv u b (λ _ e. ne e))) in
+      let s = upd-same r n sq u v x l lv in
+      grind (q, p, s)
+  | inr na ↦
+      let e : rs r n a ≡ rs (upd r u v x) n a = sum-ext n (λ b. M r a b) (λ b. M (upd r u v x) a b)
+                (λ b bl. sym (upd-other r n sq u v x l lv a b (λ q _. na q))) in
+      grind (e, na) ]
+
+-- both residues of one edge of the path change
+pub push-step : (g : CG) (r : Mat) (n s q w : ℕ) (d : ℤ) → St g n r → q < n → w < n → q ≢ w
+    → pos 0 ≤ℤ d → d ≤ℤ M r q w
+    → (r' : Mat) → r' ≡ upd (upd r q w (M r q w -ℤ d)) w q (M r w q +ℤ d)
+    → St g n r'
+      × ((x : ℕ) → rs r' n x ≡ rs r n x +ℤ cond (eqb x w) d (pos 0) -ℤ cond (eqb x q) d (pos 0))
+      × ((a b : ℕ) → (a ≡ q → b ≡ w → ⊥) → (a ≡ w → b ≡ q → ⊥) → M r' a b ≡ M r a b)
+push-step g r n s q w d st ql wl ne d0 dle r' er =
+  let r1 = upd r q w (M r q w -ℤ d) in
+  let r2 = upd r1 w q (M r w q +ℤ d) in
+  let sq1 : Sq r1 n = upd-sq r n st.0 q w (M r q w -ℤ d) ql in
+  let sq2 : Sq r2 n = upd-sq r1 n sq1 w q (M r w q +ℤ d) wl in
+  let other : (a b : ℕ) → (a ≡ q → b ≡ w → ⊥) → (a ≡ w → b ≡ q → ⊥) → M r2 a b ≡ M r a b = λ a b n1 n2.
+    upd-other r1 n sq1 w q (M r w q +ℤ d) wl ql a b n2 ∙ upd-other r n st.0 q w (M r q w -ℤ d) ql wl a b n1 in
+  let atwq : M r2 w q ≡ M r w q +ℤ d = upd-same r1 n sq1 w q (M r w q +ℤ d) wl ql in
+  let r1wq : M r1 w q ≡ M r w q = upd-other r n st.0 q w (M r q w -ℤ d) ql wl w q (λ e _. ne (sym e)) in
+  let atqw : M r2 q w ≡ M r q w -ℤ d =
+    upd-other r1 n sq1 w q (M r w q +ℤ d) wl ql q w (λ e _. ne e) ∙ upd-same r n st.0 q w (M r q w -ℤ d) ql wl in
+  let kind : (a b : ℕ) → ((a ≡ q) × (b ≡ w)) ⊎ (((a ≡ w) × (b ≡ q)) ⊎ ((a ≡ q → b ≡ w → ⊥) × (a ≡ w → b ≡ q → ⊥))) = λ a b.
+    elim (same_or_not a q) [
+      inl aq ↦ elim (same_or_not b w) [
+        inl bw ↦ inl (aq, bw)
+      | inr nb ↦ inr (inr ((λ _ e. nb e), (λ e _. absurd (ne (grind (e, aq)))))) ]
+    | inr na ↦ elim (same_or_not a w) [
+        inl aw ↦ elim (same_or_not b q) [
+          inl bq ↦ inr (inl (aw, bq))
+        | inr nb ↦ inr (inr ((λ e _. na e), (λ _ e. nb e))) ]
+      | inr nw ↦ inr (inr ((λ e _. na e), (λ e _. nw e))) ] ] in
+  let nonneg : (a b : ℕ) → a < n → b < n → pos 0 ≤ℤ M r2 a b = λ a b al bl.
+    elim (kind a b) [
+      inl c ↦ grind (c.0, c.1, atqw, dle)
+    | inr rest ↦ elim rest [
+        inl c ↦ grind (c.0, c.1, atwq, st.1 w q wl ql, d0)
+      | inr c ↦ grind (other a b c.0 c.1, st.1 a b al bl) ] ] in
+  let skew : (a b : ℕ) → a < n → b < n → M r2 a b +ℤ M r2 b a ≡ cap g a b +ℤ cap g b a = λ a b al bl.
+    elim (kind a b) [
+      inl c ↦
+        let e1 : M r2 a b ≡ M r q w -ℤ d = grind (c.0, c.1, atqw) in
+        let e2 : M r2 b a ≡ M r w q +ℤ d = grind (c.0, c.1, atwq) in
+        grind (e1, e2, c.0, c.1, st.2 q w ql wl)
+    | inr rest ↦ elim rest [
+        inl c ↦
+          let e1 : M r2 a b ≡ M r w q +ℤ d = grind (c.0, c.1, atwq) in
+          let e2 : M r2 b a ≡ M r q w -ℤ d = grind (c.0, c.1, atqw) in
+          grind (e1, e2, c.0, c.1, st.2 w q wl ql)
+      | inr c ↦
+          let e1 = other a b c.0 c.1 in
+          let e2 = other b a (λ x y. c.1 y x) (λ x y. c.0 y x) in
+          grind (e1, e2, st.2 a b al bl) ] ] in
+  let sums : (x : ℕ) → rs r2 n x ≡ rs r n x +ℤ cond (eqb x w) d (pos 0) -ℤ cond (eqb x q) d (pos 0) = λ x.
+    let a = upd-rs r1 n sq1 w q (M r w q +ℤ d) wl ql x in
+    let b = upd-rs r n st.0 q w (M r q w -ℤ d) ql wl x in
+    grind (a, b, r1wq) in
+  let st2 : St g n r2 = (sq2, nonneg, skew) in
+  ( rw er st2, λ x. rw er (sums x), λ a b n1 n2. rw er (other a b n1 n2) )
+
+pub rweight-take : (row : Row) → Uniq row → (i v : ℕ) (c : ℤ) → get_elem? row i ≡ Some (v, c) → (b : ℕ)
+    → rweight (take (i + 1) row) b ≡ cond (eqb v b) c (rweight (take i row) b)
+rweight-take [] uq i v c h b = absurd (grind (at_bound [] i h))
+rweight-take (e ∷ rest) uq zero v c h b = grind (h)
+rweight-take (e ∷ rest) uq (suc i) v c h b =
+  let ih = rweight-take rest (uniq-tail e rest uq) i v c h b in
+  let ne : e.0 ≢ v = uq 0 (suc i) e (v, c) refl h omega in
+  grind (ih, ne)
+
+-- heights and excess
+abbrev pub H : List ℕ → ℕ → ℕ
+H h x = get_or h x 0
+
+abbrev pub X : List ℤ → ℕ → ℤ
+X e x = get_or e x (pos 0)
+
+abbrev pub Valid : ℕ → Mat → List ℕ → Type 0
+Valid n r h = (u v : ℕ) → u < n → v < n → pos 0 <ℤ M r u v → H h u ≤ H h v + 1
+
+-- what the source sent out when its edges were saturated counts for it
+abbrev pub only_at : ℕ → ℕ → ℤ → ℤ
+only_at x s K = cond (eqb x s) K (pos 0)
+
+abbrev pub Cons : CG → ℕ → ℕ → Mat → List ℤ → ℤ → Type 0
+Cons g n s r e K = (x : ℕ) → x < n → (rs r n x +ℤ only_at x s K ≡ cs g n x +ℤ X e x) × (pos 0 ≤ℤ X e x)
+
+abbrev pub Flow : CG → ℕ → ℕ → Mat → List ℤ → Type 0
+Flow g n s r e = (K : ℤ) × (pos 0 ≤ℤ K) × (K ≤ℤ cs g n s) × Cons g n s r e K
+
+abbrev pub I : CG → ℕ → ℕ → ℕ → Mat → List ℕ → List ℤ → Type 0
+I g n s t r h e = St g n r × (length h ≡ n) × (length e ≡ n) × (H h s ≡ n) × (H h t ≡ 0) × Valid n r h
+    × Flow g n s r e × ((x : ℕ) → H h x ≤ n + n)
+
+-- while the edges out of the source are saturated
+abbrev pub Sat : CG → ℕ → ℕ → ℕ → Mat → List ℕ → List ℤ → ℕ → Type 0
+Sat g n s t r h e v = St g n r × (length h ≡ n) × (length e ≡ n) × (H h s ≡ n) × ((x : ℕ) → x ≢ s → H h x ≡ 0)
+    × (pos 0 ≤ℤ cs g n s -ℤ rs r n s) × Cons g n s r e (cs g n s -ℤ rs r n s)
+    × ((y : ℕ) → y < v → y ≢ s → M r s y ≡ pos 0)
+
+abbrev pub Idle : ℕ → ℕ → ℕ → List ℤ → Type 0
+Idle n s t e = (x : ℕ) → x < n → x ≢ s → x ≢ t → X e x ≡ pos 0
+
+-- the termination measure
+abbrev pub nsum : ℕ → (ℕ → ℕ) → ℕ
+nsum zero f = 0
+nsum (suc n) f = nsum n f + f n
+
+abbrev pub slack : ℕ → List ℕ → ℕ
+slack n h = nsum n (λ x. (n + n) - H h x)
+
+abbrev pub phi : ℕ → List ℕ → List ℤ → ℕ
+phi n h e = nsum n (λ x. positive_part (X e x) * H h x)
+
+abbrev pub msr : ℕ → List ℕ → List ℤ → ℕ
+msr n h e = slack n h * 1000000000000000 + phi n h e
+
+pub nsum-ext : (n : ℕ) (f h : ℕ → ℕ) → ((i : ℕ) → i < n → f i ≡ h i) → nsum n f ≡ nsum n h
+nsum-ext zero f h e = refl
+nsum-ext (suc n) f h e =
+  let a = nsum-ext n f h (λ i l. e i (omega only (l))) in
+  let b = e n (omega) in
+  omega only (a, b)
+
+pub ne-lt : (a b : ℕ) → (a ≡ b → ⊥) → (a < b) ⊎ (b < a)
+ne-lt a b ne =
+  let c : (a < b) ⊎ (a ≡ b) ⊎ (b < a) = omega in
+  elim c [ inl l ↦ inl l | inr r ↦ elim r [ inl q ↦ absurd (ne q) | inr g ↦ inr g ] ]
+
+pub nsum-point : (n : ℕ) (f h : ℕ → ℕ) (k : ℕ) → k < n → ((i : ℕ) → i < n → i ≢ k → f i ≡ h i)
+    → nsum n h + f k ≡ nsum n f + h k
+nsum-point zero f h k l e = absurd (omega only l)
+nsum-point (suc n) f h k l e =
+  elim (same_or_not k n) [
+    inl q ↦
+      let rest = nsum-ext n f h (λ i li. e i (omega only (li)) (λ p. absurd (omega only (p, q, li)))) in
+      let a : f k ≡ f n = ap f q in
+      let b : h k ≡ h n = ap h q in
+      omega only (rest, a, b)
+  | inr ne ↦
+      let kl : k < n = omega only (l, ne-lt k n ne) in
+      let ih = nsum-point n f h k kl (λ i li ne2. e i (omega only (li)) ne2) in
+      let at : f n ≡ h n = e n (omega) (λ q. ne (sym q)) in
+      omega only (ih, at) ]
+
+pub nsum-bound : (n : ℕ) (f : ℕ → ℕ) (b : ℕ) → ((i : ℕ) → i < n → f i ≤ b) → nsum n f ≤ n * b
+nsum-bound zero f b h = omega
+nsum-bound (suc n) f b h =
+  let ih = nsum-bound n f b (λ i l. h i (omega only (l))) in
+  let a = h n (omega) in
+  let e : suc n * b ≡ n * b + b = grind in
+  omega only (ih, a, e)
+
+pub nsum-miss1 : (n : ℕ) (f : ℕ → ℕ) (a : ℕ) → ((i : ℕ) → i < n → f i ≤ 1) → a < n → f a ≡ 0 → nsum n f + 1 ≤ n
+nsum-miss1 zero f a b l z = absurd (omega only l)
+nsum-miss1 (suc n) f a b l z =
+  elim (same_or_not a n) [
+    inl q ↦
+      let r = nsum-bound n f 1 (λ i il. b i (omega only (il))) in
+      let e : n * 1 ≡ n = omega in
+      let c : f n ≡ 0 = ap f (sym q) ∙ z in
+      omega only (r, e, c)
+  | inr ne ↦
+      let ih = nsum-miss1 n f a (λ i il. b i (omega only (il))) (omega only (l, ne-lt a n ne)) z in
+      let c = b n (omega) in
+      omega only (ih, c) ]
+
+pub nsum-miss2 : (n : ℕ) (f : ℕ → ℕ) (a c : ℕ) → ((i : ℕ) → i < n → f i ≤ 1) → a < n → c < n → (a ≡ c → ⊥)
+    → f a ≡ 0 → f c ≡ 0 → nsum n f + 2 ≤ n
+nsum-miss2 zero f a c b l m ne z w = absurd (omega only l)
+nsum-miss2 (suc n) f a c b l m ne z w =
+  let b2 : (i : ℕ) → i < n → f i ≤ 1 = λ i il. b i (omega only (il)) in
+  elim (same_or_not a n) [
+    inl q ↦
+      let cl : c < n = omega only (m, ne-lt c n (λ p. ne (q ∙ sym p))) in
+      let r = nsum-miss1 n f c b2 cl w in
+      let at : f n ≡ 0 = ap f (sym q) ∙ z in
+      omega only (r, at)
+  | inr na ↦
+      let al : a < n = omega only (l, ne-lt a n na) in
+      elim (same_or_not c n) [
+        inl q ↦
+          let r = nsum-miss1 n f a b2 al z in
+          let at : f n ≡ 0 = ap f (sym q) ∙ w in
+          omega only (r, at)
+      | inr nc ↦
+          let ih = nsum-miss2 n f a c b2 al (omega only (m, ne-lt c n nc)) ne z w in
+          let at = b n (omega) in
+          omega only (ih, at) ] ]
+
+-- a height that no node has
+pub dec-at : (f : ℕ → ℕ) (g n : ℕ) → ((x : ℕ) × (x < n) × (f x ≡ g)) ⊎ ((x : ℕ) → x < n → f x ≢ g)
+dec-at f g zero = inr (λ x l. absurd (omega only l))
+dec-at f g (suc n) =
+  elim (dec-at f g n) [
+    inl w ↦ inl (w.0, omega only (w.1), w.2)
+  | inr none ↦ elim (same_or_not (f n) g) [
+      inl q ↦ inl (n, omega, q)
+    | inr ne ↦ inr (λ x l. elim (same_or_not x n) [
+          inl p ↦ λ q. ne (ap f (sym p) ∙ q)
+        | inr np ↦ none x (omega only (l, ne-lt x n np)) ]) ] ]
+
+abbrev pub at : ℕ → ℕ → ℕ
+at a b = ind (eqb a b)
+
+pub at-same : (a b : ℕ) → a ≡ b → at a b ≡ 1
+at-same a b q = ap ind ((eqb-eq-true_iff a b).1 q)
+
+pub at-other : (a b : ℕ) → (a ≡ b → ⊥) → at a b ≡ 0
+at-other a b ne = ap ind ((eqb-eq-false_iff a b).1 ne)
+
+-- how many of lo, lo+1, .. lo+m-1 equal v
+abbrev pub hits : ℕ → ℕ → ℕ → ℕ
+hits v lo m = nsum m (λ j. at v (lo + j))
+
+pub hits-none : (v lo m : ℕ) → ((j : ℕ) → j < m → v ≢ lo + j) → hits v lo m ≡ 0
+hits-none v lo zero h = refl
+hits-none v lo (suc m) h =
+  let a = hits-none v lo m (λ j l. h j (omega only (l))) in
+  let b = at-other v (lo + m) (h m (omega)) in
+  let d : hits v lo (suc m) ≡ hits v lo m + at v (lo + m) = refl in
+  omega only (a, b, d)
+
+pub hits-one : (v lo m : ℕ) → hits v lo m ≤ 1
+hits-one v lo zero = omega
+hits-one v lo (suc m) =
+  let d : hits v lo (suc m) ≡ hits v lo m + at v (lo + m) = refl in
+  elim (same_or_not v (lo + m)) [
+    inl q ↦
+      let a = hits-none v lo m (λ j l p. absurd (omega only (p, q, l))) in
+      let b = at-same v (lo + m) q in
+      omega only (a, b, d)
+  | inr ne ↦
+      let a = hits-one v lo m in
+      let b = at-other v (lo + m) ne in
+      omega only (a, b, d) ]
+
+pub nsum-add : (n : ℕ) (f h : ℕ → ℕ) → nsum n (λ i. f i + h i) ≡ nsum n f + nsum n h
+nsum-add zero f h = refl
+nsum-add (suc n) f h =
+  let a = nsum-add n f h in
+  let d1 : nsum (suc n) (λ i. f i + h i) ≡ nsum n (λ i. f i + h i) + (f n + h n) = refl in
+  let d2 : nsum (suc n) f ≡ nsum n f + f n = refl in
+  let d3 : nsum (suc n) h ≡ nsum n h + h n = refl in
+  omega only (a, d1, d2, d3)
+
+pub nsum-zero : (n : ℕ) → nsum n (λ i. 0) ≡ 0
+nsum-zero zero = refl
+nsum-zero (suc n) =
+  let a = nsum-zero n in
+  let d : nsum (suc n) (λ i. 0) ≡ nsum n (λ i. 0) + 0 = refl in
+  omega only (a, d)
+
+pub nsum-ge1 : (n : ℕ) (f : ℕ → ℕ) (k : ℕ) → k < n → 1 ≤ f k → 1 ≤ nsum n f
+nsum-ge1 zero f k l h = absurd (omega only l)
+nsum-ge1 (suc n) f k l h =
+  let d : nsum (suc n) f ≡ nsum n f + f n = refl in
+  elim (same_or_not k n) [
+    inl q ↦
+      let e : f k ≡ f n = ap f q in
+      omega only (d, e, h)
+  | inr ne ↦
+      let ih = nsum-ge1 n f k (omega only (l, ne-lt k n ne)) h in
+      omega only (d, ih) ]
+
+pub le-of : (a : ℕ) → a ≡ 1 → 1 ≤ a
+le-of a q = omega only (q)
+
+-- either a height in the range is free, or the range is no larger than the number of nodes in it
+pub search : (f : ℕ → ℕ) (n lo m : ℕ) → ((j : ℕ) × (j < m) × ((x : ℕ) → x < n → f x ≢ lo + j))
+    ⊎ (m ≤ nsum n (λ x. hits (f x) lo m))
+search f n lo zero = inr (omega)
+search f n lo (suc m) =
+  elim (search f n lo m) [
+    inl w ↦ inl (w.0, omega only (w.1), w.2)
+  | inr count ↦ elim (dec-at f (lo + m) n) [
+      inr none ↦ inl (m, omega, none)
+    | inl w ↦
+        let split : nsum n (λ x. hits (f x) lo (suc m)) ≡ nsum n (λ x. hits (f x) lo m) + nsum n (λ x. at (f x) (lo + m)) =
+          nsum-add n (λ x. hits (f x) lo m) (λ x. at (f x) (lo + m)) in
+        let one = nsum-ge1 n (λ x. at (f x) (lo + m)) w.0 w.1 (le-of (at (f w.0) (lo + m)) (at-same (f w.0) (lo + m) w.2)) in
+        inr (omega only (count, split, one)) ] ]
+
+pub gap : (f : ℕ → ℕ) (n lo m a c : ℕ) → a < n → c < n → (a ≡ c → ⊥) → n < m + 2
+    → ((j : ℕ) → j < m → f a ≢ lo + j) → ((j : ℕ) → j < m → f c ≢ lo + j)
+    → (j : ℕ) × (j < m) × ((x : ℕ) → x < n → f x ≢ lo + j)
+gap f n lo m a c al cl ne big na nc =
+  elim (search f n lo m) [
+    inl w ↦ w
+  | inr count ↦
+      let few = nsum-miss2 n (λ x. hits (f x) lo m) a c (λ x _. hits-one (f x) lo m) al cl ne
+          (hits-none (f a) lo m na) (hits-none (f c) lo m nc) in
+      absurd (omega only (count, few, big)) ]
+
+-- sums over the integers
+pub half : (x : ℤ) → x +ℤ x ≡ pos 0 → x ≡ pos 0
+half (pos m) h = grind (h)
+half (negsuc m) h = absurd (grind (h))
+
+pub anti : (n : ℕ) (G : ℕ → ℕ → ℤ) → ((u v : ℕ) → u < n → v < n → G u v +ℤ G v u ≡ pos 0)
+    → sum_below n (λ u. sum_below n (λ v. G u v)) ≡ pos 0
+anti n G skew =
+  let S = sum_below n (λ u. sum_below n (λ v. G u v)) in
+  let T = sum_below n (λ u. sum_below n (λ v. G v u)) in
+  let same : S ≡ T = sum-swap n n G in
+  let both : sum_below n (λ u. sum_below n (λ v. G u v) +ℤ sum_below n (λ v. G v u)) ≡ pos 0 =
+    sum-zero n (λ u. sum_below n (λ v. G u v) +ℤ sum_below n (λ v. G v u))
+      (λ u ul. sym (sum-add n (λ v. G u v) (λ v. G v u))
+        ∙ sum-zero n (λ v. G u v +ℤ G v u) (λ v vl. skew u v ul vl)) in
+  let two : S +ℤ T ≡ pos 0 = sym (sum-add n (λ u. sum_below n (λ v. G u v)) (λ u. sum_below n (λ v. G v u))) ∙ both in
+  half S (ap (λ z. S +ℤ z) same ∙ two)
+
+pub sum-two : (n : ℕ) (f : ℕ → ℤ) (a c : ℕ) → a < n → c < n → (a ≡ c → ⊥)
+    → ((i : ℕ) → i < n → i ≢ a → i ≢ c → f i ≡ pos 0) → sum_below n f ≡ f a +ℤ f c
+sum-two n f a c al cl ne z =
+  let fa : ℕ → ℤ = λ i. cond (eqb i a) (pos 0) (f i) in
+  let at_a : fa a ≡ pos 0 = ap (λ b. cond b (pos 0) (f a)) ((eqb-eq-true_iff a a).1 refl) in
+  let off : (i : ℕ) → i ≢ a → fa i ≡ f i = λ i ni. ap (λ b. cond b (pos 0) (f i)) ((eqb-eq-false_iff i a).1 ni) in
+  let p = sum-point n fa f a al (λ i il ni. off i ni) in
+  let fc : ℕ → ℤ = λ i. pos 0 in
+  let ca : c ≢ a = λ q. ne (sym q) in
+  let q = sum-point n fc fa c cl (λ i il ni. elim (same_or_not i a) [
+      inl ia ↦ sym (ap fa ia ∙ at_a)
+    | inr na ↦ sym (off i na ∙ z i il na ni) ]) in
+  let zz : sum_below n fc ≡ pos 0 = sum-zero n fc (λ i il. refl) in
+  let cz : fc c ≡ pos 0 = refl in
+  let fac : fa c ≡ f c = off c ca in
+  grind (p, q, zz, at_a, fac, cz)
+
+-- the flow that the residues stand for
+abbrev pub Fl : CG → Mat → ℕ → ℕ → ℤ
+Fl g r u v = cap g u v -ℤ M r u v
+
+pub fl-skew : (g : CG) (r : Mat) (n : ℕ) → St g n r → (u v : ℕ) → u < n → v < n → Fl g r u v +ℤ Fl g r v u ≡ pos 0
+fl-skew g r n st u v ul vl =
+  let q = st.2 u v ul vl in
+  grind (q)
+
+pub fl-sum : (g : CG) (r : Mat) (n u : ℕ) → sum_below n (Fl g r u) ≡ cs g n u -ℤ rs r n u
+fl-sum g r n u = sum-sub n (λ v. cap g u v) (λ v. M r u v)
+
+abbrev pub pick : Bool → ℤ → ℤ
+pick true x = x
+pick false x = pos 0
+
+abbrev pub skip : Bool → ℤ → ℤ
+skip true x = pos 0
+skip false x = x
+
+pub pick-skip : (b : Bool) (x : ℤ) → pick b x +ℤ skip b x ≡ x
+pick-skip true x = grind
+pick-skip false x = grind
+
+pub pick-skew : (b c : Bool) (x y : ℤ) → x +ℤ y ≡ pos 0 → pick b (pick c x) +ℤ pick c (pick b y) ≡ pos 0
+pick-skew true true x y h = h
+pick-skew true false x y h = grind
+pick-skew false true x y h = grind
+pick-skew false false x y h = grind
+
+pub ltb-yes : (a b : ℕ) → a < b → ltb a b ≡ true
+ltb-yes a b l = (ltb-eq-true_iff a b).1 l
+
+pub ltb-no : (a b : ℕ) → b ≤ a → ltb a b ≡ false
+ltb-no a b l = (ltb-eq-false_iff a b).1 l
+
+pub dec-gt : (g v : ℕ) → (g < v) ⊎ (v ≤ g)
+dec-gt g v = omega
+
+-- no residue leaves the nodes above a free height
+pub closed : (n : ℕ) (r : Mat) (h : List ℕ) (g : ℕ) → Valid n r h → ((x : ℕ) → x < n → H h x ≢ g)
+    → (u v : ℕ) → u < n → v < n → g < H h u → H h v ≤ g → pos 0 <ℤ M r u v → ⊥
+closed n r h g valid free u v ul vl up down pos_ =
+  let a = valid u v ul vl pos_ in
+  elim (ne-lt (H h v) g (free v vl)) [
+    inl l ↦ absurd (omega only (a, l, up))
+  | inr l ↦ absurd (omega only (l, down)) ]
+
+pub zero-of : (x : ℤ) → pos 0 ≤ℤ x → (pos 0 <ℤ x → ⊥) → x ≡ pos 0
+zero-of x a b = elim (dz-lt x) [ inl p ↦ absurd (b p) | inr q ↦ grind (q, a) ]
+
+pub le-zero : (a : ℤ) → a ≤ℤ a
+le-zero a = omega
+
+pub pick-zero : (b : Bool) → pick b (pos 0) ≡ pos 0
+pick-zero true = refl
+pick-zero false = refl
+
+pub split-row : (n : ℕ) (b : Bool) (S : ℕ → Bool) (f : ℕ → ℤ)
+    → pick b (sum_below n f) ≡ sum_below n (λ v. pick b (pick (S v) (f v))) +ℤ sum_below n (λ v. pick b (skip (S v) (f v)))
+split-row n true S f =
+  sum-ext n f (λ v. pick (S v) (f v) +ℤ skip (S v) (f v)) (λ v vl. sym (pick-skip (S v) (f v)))
+    ∙ sum-add n (λ v. pick (S v) (f v)) (λ v. skip (S v) (f v))
+split-row n false S f =
+  let a : sum_below n (λ v. pick false (pick (S v) (f v))) ≡ pos 0 = sum-zero n (λ v. pick false (pick (S v) (f v))) (λ i il. refl) in
+  let b : sum_below n (λ v. pick false (skip (S v) (f v))) ≡ pos 0 = sum-zero n (λ v. pick false (skip (S v) (f v))) (λ i il. refl) in
+  let d : pick false (sum_below n f) ≡ pos 0 = refl in
+  grind (a, b, d)
+
+pub flow-off : (g : CG) (n s : ℕ) (r : Mat) (e : List ℤ) → Flow g n s r e → (x : ℕ) → x < n → x ≢ s
+    → (rs r n x ≡ cs g n x +ℤ X e x) × (pos 0 ≤ℤ X e x)
+flow-off g n s r e fl x xl ne =
+  let k = fl.3 x xl in
+  let v : only_at x s fl.0 ≡ pos 0 = ap (λ b. cond b fl.0 (pos 0)) ((eqb-eq-false_iff x s).1 ne) in
+  (sym (+ℤ-zero (rs r n x)) ∙ ap (λ z. rs r n x +ℤ z) (sym v) ∙ k.0, k.1)
+
+-- an active node is below twice the number of nodes
+pub low : (g : CG) (n s t : ℕ) (r : Mat) (h : List ℕ) (e : List ℤ) → capacities_bounded g → I g n s t r h e
+    → s < n → t < n → s ≢ t → (u : ℕ) → u < n → u ≢ s → pos 0 <ℤ X e u → H h u < n + n
+low g n s t r h e bd inv sl tl st u ul us act =
+  elim (dec-lt (H h u) (n + n)) [
+    inl l ↦ l
+  | inr big ↦
+      let w = gap (λ x. H h x) n (n + 1) (n - 1) s t sl tl st (omega only (sl))
+          (λ j jl q. absurd (omega only (q, inv.3))) (λ j jl q. absurd (omega only (q, inv.4))) in
+      let c = n + 1 + w.0 in
+      let S : ℕ → Bool = λ x. ltb c (H h x) in
+      let F = Fl g r in
+      let A : ℕ → ℕ → ℤ = λ x v. pick (S x) (pick (S v) (F x v)) in
+      let B : ℕ → ℕ → ℤ = λ x v. pick (S x) (skip (S v) (F x v)) in
+      let zA : sum_below n (λ x. sum_below n (λ v. A x v)) ≡ pos 0 =
+        anti n A (λ x v xl vl. pick-skew (S x) (S v) (F x v) (F v x) (fl-skew g r n inv.0 x v xl vl)) in
+      let nB : pos 0 ≤ℤ sum_below n (λ x. sum_below n (λ v. B x v)) =
+        sum-nonneg n (λ x. sum_below n (λ v. B x v)) (λ x xl. sum-nonneg n (λ v. B x v) (λ v vl.
+          elim (dec-gt c (H h x)) [
+            inr lo ↦
+              let q : B x v ≡ pos 0 = ap (λ b. pick b (skip (S v) (F x v))) (ltb-no c (H h x) lo) in
+              subst (λ z. pos 0 ≤ℤ z) (sym q) (le-zero (pos 0))
+          | inl up ↦ elim (dec-gt c (H h v)) [
+              inl upv ↦
+                let q : B x v ≡ pos 0 = ap (λ b. pick (S x) (skip b (F x v))) (ltb-yes c (H h v) upv) ∙ pick-zero (S x) in
+                subst (λ z. pos 0 ≤ℤ z) (sym q) (le-zero (pos 0))
+            | inr lov ↦
+                let none : M r x v ≡ pos 0 = zero-of (M r x v) (inv.0.1 x v xl vl) (closed n r h c inv.5 w.2 x v xl vl up lov) in
+                let q : B x v ≡ F x v =
+                  ap (λ b. pick b (skip (S v) (F x v))) (ltb-yes c (H h x) up) ∙ ap (λ b. skip b (F x v)) (ltb-no c (H h v) lov) in
+                let cp = (cap-bounds g bd x v).0 in
+                let fp : pos 0 ≤ℤ F x v = grind (cp, none) in
+                subst (λ z. pos 0 ≤ℤ z) (sym q) fp ] ])) in
+      let part : ℕ → ℤ = λ x. pick (S x) (sum_below n (F x)) in
+      let rows : sum_below n part ≡ sum_below n (λ x. sum_below n (λ v. A x v)) +ℤ sum_below n (λ x. sum_below n (λ v. B x v)) =
+        sum-ext n part (λ x. sum_below n (λ v. A x v) +ℤ sum_below n (λ v. B x v))
+          (λ x xl. split-row n (S x) S (F x))
+        ∙ sum-add n (λ x. sum_below n (λ v. A x v)) (λ x. sum_below n (λ v. B x v)) in
+      let other : (x : ℕ) → x < n → part x ≤ℤ pos 0 = λ x xl.
+        elim (dec-gt c (H h x)) [
+          inr lo ↦
+            let q : part x ≡ pos 0 = ap (λ b. pick b (sum_below n (F x))) (ltb-no c (H h x) lo) in
+            subst (λ z. z ≤ℤ pos 0) (sym q) (le-zero (pos 0))
+        | inl up ↦
+            let xs : x ≢ s = λ q. absurd (omega only (up, ap (H h) q, inv.3)) in
+            let k = flow-off g n s r e inv.6 x xl xs in
+            let q : part x ≡ cs g n x -ℤ rs r n x = ap (λ b. pick b (sum_below n (F x))) (ltb-yes c (H h x) up) ∙ fl-sum g r n x in
+            let le : cs g n x -ℤ rs r n x ≤ℤ pos 0 = grind (k.0, k.1) in
+            subst (λ z. z ≤ℤ pos 0) (sym q) le ] in
+      let cu : c < H h u = omega only (big, w.1, sl) in
+      let only-u : ℕ → ℤ = λ x. cond (eqb x u) (part u) (pos 0) in
+      let le : sum_below n part ≤ℤ sum_below n only-u = sum-le n part only-u (λ x xl.
+        elim (same_or_not x u) [
+          inl q ↦
+            let v : only-u x ≡ part u = ap (λ b. cond b (part u) (pos 0)) ((eqb-eq-true_iff x u).1 q) in
+            subst (λ z. part x ≤ℤ z) (sym v) (subst (λ z. part x ≤ℤ z) (ap part q) (le-zero (part x)))
+        | inr nq ↦
+            let v : only-u x ≡ pos 0 = ap (λ b. cond b (part u) (pos 0)) ((eqb-eq-false_iff x u).1 nq) in
+            subst (λ z. part x ≤ℤ z) (sym v) (other x xl) ]) in
+      let su : sum_below n only-u ≡ part u =
+        let zs : ℕ → ℤ = λ x. pos 0 in
+        let p = sum-point n zs only-u u ul (λ i il ni. sym (ap (λ b. cond b (part u) (pos 0)) ((eqb-eq-false_iff i u).1 ni))) in
+        let zz : sum_below n zs ≡ pos 0 = sum-zero n zs (λ i il. refl) in
+        let at_u : only-u u ≡ part u = ap (λ b. cond b (part u) (pos 0)) ((eqb-eq-true_iff u u).1 refl) in
+        let z0 : zs u ≡ pos 0 = refl in
+        grind (p, zz, at_u, z0) in
+      let pu : part u ≡ cs g n u -ℤ rs r n u = ap (λ b. pick b (sum_below n (F u))) (ltb-yes c (H h u) cu) ∙ fl-sum g r n u in
+      let k = flow-off g n s r e inv.6 u ul us in
+      let neg : sum_below n part <ℤ pos 0 = grind (le, su, pu, k.0, act) in
+      absurd (grind (neg, rows, zA, nB)) ]
+
+-- bounds
+pub res-le : (g : CG) (r : Mat) (n : ℕ) → capacities_bounded g → St g n r → (u v : ℕ) → u < n → v < n → M r u v ≤ℤ pos 200000
+res-le g r n bd st u v ul vl =
+  let q = st.2 u v ul vl in
+  let a = st.1 v u vl ul in
+  let b = (cap-bounds g bd u v).1 in
+  let c = (cap-bounds g bd v u).1 in
+  grind (q, a, b, c)
+
+pub le-pos : (a b : ℕ) → a ≤ b → pos a ≤ℤ pos b
+le-pos a b h = grind (h)
+
+pub excess-le : (g : CG) (r : Mat) (n s : ℕ) (e : List ℤ) → n ≡ length g → capacities_bounded g → St g n r → Flow g n s r e
+    → s < n → (x : ℕ) → x < n → X e x ≤ℤ pos 300000000
+excess-le g r n s e en bd st fl sl x xl =
+  let up = sum-bound n (λ v. M r x v) 200000 (λ v vl. res-le g r n bd st x v xl vl) in
+  let down = sum-nonneg n (λ v. M r s v) (λ v vl. st.1 s v sl vl) in
+  let top = sum-bound n (λ v. cap g s v) 100000 (λ v vl. (cap-bounds g bd s v).1) in
+  let k = (fl.3 x xl).0 in
+  let nl : n * 200000 ≤ 200000000 = omega only (bd.0, en) in
+  let nl2 : n * 100000 ≤ 100000000 = omega only (bd.0, en) in
+  let a : rs r n x ≤ℤ pos (n * 200000) = up in
+  let b : cs g n s ≤ℤ pos (n * 100000) = top in
+  let c : pos 0 ≤ℤ cs g n x = sum-nonneg n (λ v. cap g x v) (λ v vl. (cap-bounds g bd x v).0) in
+  let K = fl.0 in
+  let kk : K ≤ℤ pos 100000000 = grind (fl.2, b, nl2) in
+  let o : only_at x s K ≤ℤ pos 100000000 = elim (same_or_not x s) [
+      inl q ↦
+        let v : only_at x s K ≡ K = ap (λ b. cond b K (pos 0)) ((eqb-eq-true_iff x s).1 q) in
+        subst (λ z. z ≤ℤ pos 100000000) (sym v) kk
+    | inr nq ↦
+        let v : only_at x s K ≡ pos 0 = ap (λ b. cond b K (pos 0)) ((eqb-eq-false_iff x s).1 nq) in
+        subst (λ z. z ≤ℤ pos 100000000) (sym v) (le-pos 0 100000000 omega) ] in
+  grind (a, k, o, c, nl)
+
+-- the source gets no bound from conservation, but it has no height to spare either: it is never read
+pub cap-le : (g : CG) → capacities_bounded g → length g ≤ 1000
+cap-le g bd = bd.0
+
+pub pp-le : (x : ℤ) (b : ℕ) → x ≤ℤ pos b → positive_part x ≤ b
+pp-le (pos m) b h = grind (h)
+pp-le (negsuc m) b h =
+  let e : positive_part (negsuc m) ≡ 0 = refl in
+  omega only (e)
+
+pub part-le : (x : ℤ) (h n : ℕ) → x ≤ℤ pos 200000000 → h ≤ n + n → n ≤ 1000 → positive_part x * h ≤ 400000000000
+part-le x h n a b c =
+  let p : positive_part x ≤ 200000000 = pp-le x 200000000 a in
+  let q : h ≤ 2000 = omega only (b, c) in
+  let m = nat-mul-le (positive_part x) h 200000000 2000 p q in
+  let k : 200000000 * 2000 ≡ 400000000000 = refl in
+  omega only (m, k)
+
+pub get-set : {A : Type 0} (l : List A) (i j : ℕ) (x d : A) → i < length l → (j ≡ i → ⊥) → get_or (set l i x) j d ≡ get_or l j d
+get-set l i j x d a b = gor-set-other l i j x d a b
+
+-- the two excess writes of a push
+pub excess-after : (e e2 : List ℤ) (n u w : ℕ) (d : ℤ) → length e ≡ n → u < n → w < n → (u ≡ w → ⊥)
+    → e2 ≡ set (set e u (X e u -ℤ d)) w (X (set e u (X e u -ℤ d)) w +ℤ d)
+    → (length e2 ≡ n) × (X e2 u ≡ X e u -ℤ d) × (X e2 w ≡ X e w +ℤ d)
+      × ((x : ℕ) → (x ≡ u → ⊥) → (x ≡ w → ⊥) → X e2 x ≡ X e x)
+excess-after e e2 n u w d len ul wl ne q =
+  let e1 = set e u (X e u -ℤ d) in
+  let le : u < length e = omega only (ul, len) in
+  let l1 : length e1 ≡ n = grind (length-set e u (X e u -ℤ d), len) in
+  let lw : w < length e1 = omega only (wl, l1) in
+  let v = X e1 w +ℤ d in
+  let l2 : length (set e1 w v) ≡ n = grind (length-set e1 w v, l1) in
+  let keep : X e1 w ≡ X e w = get-set e u w (X e u -ℤ d) (pos 0) le (λ p. ne (sym p)) in
+  let at_u : X (set e1 w v) u ≡ X e u -ℤ d =
+    get-set e1 w u v (pos 0) lw ne ∙ gor-set-same e u (X e u -ℤ d) (pos 0) le in
+  let at_w : X (set e1 w v) w ≡ X e w +ℤ d = gor-set-same e1 w v (pos 0) lw ∙ ap (λ z. z +ℤ d) keep in
+  let other : (x : ℕ) → (x ≡ u → ⊥) → (x ≡ w → ⊥) → X (set e1 w v) x ≡ X e x = λ x a b.
+    get-set e1 w x v (pos 0) lw b ∙ get-set e u x (X e u -ℤ d) (pos 0) le a in
+  ( ap length q ∙ l2
+  , ap (λ l. X l u) q ∙ at_u
+  , ap (λ l. X l w) q ∙ at_w
+  , λ x a b. ap (λ l. X l x) q ∙ other x a b )
+
+pub only-same : (s : ℕ) (K : ℤ) → only_at s s K ≡ K
+only-same s K = ap (λ b. cond b K (pos 0)) ((eqb-eq-true_iff s s).1 refl)
+
+pub only-other : (x s : ℕ) (K : ℤ) → (x ≡ s → ⊥) → only_at x s K ≡ pos 0
+only-other x s K ne = ap (λ b. cond b K (pos 0)) ((eqb-eq-false_iff x s).1 ne)
+
+pub eqb-t : (a b : ℕ) → a ≡ b → eqb a b ≡ true
+eqb-t a b q = (eqb-eq-true_iff a b).1 q
+
+pub eqb-f : (a b : ℕ) → (a ≡ b → ⊥) → eqb a b ≡ false
+eqb-f a b q = (eqb-eq-false_iff a b).1 q
+
+-- conservation at one node after d moved from u to w
+pub swap-add : (x y k : ℤ) → (x +ℤ y) +ℤ k ≡ (x +ℤ k) +ℤ y
+swap-add x y k = +ℤ_assoc x y k ∙ ap (λ z. x +ℤ z) (+ℤ_comm y k) ∙ sym (+ℤ_assoc x k y)
+
+pub cons-add : (rsx rsx' csx ex ex' k p m : ℤ) → rsx' ≡ rsx +ℤ p -ℤ m → rsx +ℤ k ≡ csx +ℤ ex → ex' ≡ ex +ℤ p -ℤ m
+    → rsx' +ℤ k ≡ csx +ℤ ex'
+cons-add rsx rsx' csx ex ex' k p m a b c =
+  let e1 : ((rsx +ℤ p) -ℤ m) +ℤ k ≡ ((rsx +ℤ k) +ℤ p) -ℤ m =
+    swap-add (rsx +ℤ p) (neg_ℤ m) k ∙ ap (λ z. z +ℤ neg_ℤ m) (swap-add rsx p k) in
+  let e2 : ((csx +ℤ ex) +ℤ p) -ℤ m ≡ csx +ℤ ((ex +ℤ p) -ℤ m) =
+    ap (λ z. z +ℤ neg_ℤ m) (+ℤ_assoc csx ex p) ∙ +ℤ_assoc csx (ex +ℤ p) (neg_ℤ m) in
+  ap (λ z. z +ℤ k) a ∙ e1 ∙ ap (λ z. (z +ℤ p) -ℤ m) b ∙ e2 ∙ ap (λ z. csx +ℤ z) (sym c)
+
+pub cons-move : (rsx rsx' csx ex ex' k d : ℤ) (bu bw : Bool)
+    → rsx' ≡ rsx +ℤ cond bw d (pos 0) -ℤ cond bu d (pos 0) → rsx +ℤ k ≡ csx +ℤ ex
+    → ex' ≡ ex +ℤ cond bw d (pos 0) -ℤ cond bu d (pos 0) → rsx' +ℤ k ≡ csx +ℤ ex'
+cons-move rsx rsx' csx ex ex' k d bu bw a b c =
+  cons-add rsx rsx' csx ex ex' k (cond bw d (pos 0)) (cond bu d (pos 0)) a b c
+
+pub shape-u : (a d : ℤ) → a -ℤ d ≡ a +ℤ cond false d (pos 0) -ℤ cond true d (pos 0)
+shape-u a d = grind
+
+pub shape-w : (a d : ℤ) → a +ℤ d ≡ a +ℤ cond true d (pos 0) -ℤ cond false d (pos 0)
+shape-w a d = grind
+
+pub shape-o : (a d : ℤ) → a ≡ a +ℤ cond false d (pos 0) -ℤ cond false d (pos 0)
+shape-o a d = grind
+
+pub flow-move : (g : CG) (n s : ℕ) (r r2 : Mat) (e e2 : List ℤ) (u w : ℕ) (d : ℤ) (K : ℤ) → Cons g n s r e K
+    → u < n → w < n → (u ≡ w → ⊥) → pos 0 ≤ℤ d → d ≤ℤ X e u
+    → ((x : ℕ) → rs r2 n x ≡ rs r n x +ℤ cond (eqb x w) d (pos 0) -ℤ cond (eqb x u) d (pos 0))
+    → (X e2 u ≡ X e u -ℤ d) → (X e2 w ≡ X e w +ℤ d) → ((x : ℕ) → (x ≡ u → ⊥) → (x ≡ w → ⊥) → X e2 x ≡ X e x)
+    → Cons g n s r2 e2 K
+flow-move g n s r r2 e e2 u w d K cons ul wl ne d0 dle sums xu xw xo x xl =
+  let k = cons x xl in
+  elim (same_or_not x u) [
+    inl q ↦
+      let nw : x ≡ w → ⊥ = λ p. ne (sym q ∙ p) in
+      let ex : X e2 x ≡ X e x -ℤ d = ap (X e2) q ∙ xu ∙ ap (λ z. X e z -ℤ d) (sym q) in
+      let c : X e2 x ≡ X e x +ℤ cond (eqb x w) d (pos 0) -ℤ cond (eqb x u) d (pos 0) =
+        ex ∙ shape-u (X e x) d ∙ ap (λ b. X e x +ℤ cond b d (pos 0) -ℤ cond true d (pos 0)) (sym (eqb-f x w nw))
+          ∙ ap (λ b. X e x +ℤ cond (eqb x w) d (pos 0) -ℤ cond b d (pos 0)) (sym (eqb-t x u q)) in
+      let nn : pos 0 ≤ℤ X e2 x =
+        let le : d ≤ℤ X e x = subst (λ z. d ≤ℤ X e z) (sym q) dle in
+        grind (ex, le) in
+      (cons-move (rs r n x) (rs r2 n x) (cs g n x) (X e x) (X e2 x) (only_at x s K) d (eqb x u) (eqb x w) (sums x) k.0 c, nn)
+  | inr nu ↦ elim (same_or_not x w) [
+      inl q ↦
+        let ex : X e2 x ≡ X e x +ℤ d = ap (X e2) q ∙ xw ∙ ap (λ z. X e z +ℤ d) (sym q) in
+        let c : X e2 x ≡ X e x +ℤ cond (eqb x w) d (pos 0) -ℤ cond (eqb x u) d (pos 0) =
+          ex ∙ shape-w (X e x) d ∙ ap (λ b. X e x +ℤ cond b d (pos 0) -ℤ cond false d (pos 0)) (sym (eqb-t x w q))
+            ∙ ap (λ b. X e x +ℤ cond (eqb x w) d (pos 0) -ℤ cond b d (pos 0)) (sym (eqb-f x u nu)) in
+        let nn : pos 0 ≤ℤ X e2 x = grind (ex, k.1, d0) in
+        (cons-move (rs r n x) (rs r2 n x) (cs g n x) (X e x) (X e2 x) (only_at x s K) d (eqb x u) (eqb x w) (sums x) k.0 c, nn)
+    | inr nw ↦
+        let ex : X e2 x ≡ X e x = xo x nu nw in
+        let c : X e2 x ≡ X e x +ℤ cond (eqb x w) d (pos 0) -ℤ cond (eqb x u) d (pos 0) =
+          ex ∙ shape-o (X e x) d ∙ ap (λ b. X e x +ℤ cond b d (pos 0) -ℤ cond false d (pos 0)) (sym (eqb-f x w nw))
+            ∙ ap (λ b. X e x +ℤ cond (eqb x w) d (pos 0) -ℤ cond b d (pos 0)) (sym (eqb-f x u nu)) in
+        let nn : pos 0 ≤ℤ X e2 x = subst (λ z. pos 0 ≤ℤ z) (sym ex) k.1 in
+        (cons-move (rs r n x) (rs r2 n x) (cs g n x) (X e x) (X e2 x) (only_at x s K) d (eqb x u) (eqb x w) (sums x) k.0 c, nn) ] ]
+
+pub pp-move : (x d : ℤ) → pos 0 ≤ℤ d → d ≤ℤ x → positive_part (x -ℤ d) + positive_part d ≡ positive_part x
+pp-move x d a b = grind (a, b)
+
+pub pp-add : (x d : ℤ) → pos 0 ≤ℤ d → pos 0 ≤ℤ x → positive_part (x +ℤ d) ≡ positive_part x + positive_part d
+pp-add x d a b = grind (a, b)
+
+pub pp-one : (d : ℤ) → pos 1 ≤ℤ d → 1 ≤ positive_part d
+pp-one d h = grind (h)
+
+pub dist : (a b c k : ℕ) → a + b ≡ c → a * k + b * k ≡ c * k
+dist a b c k h =
+  let e : (a + b) * k ≡ a * k + b * k = grind in
+  sym e ∙ ap (λ z. z * k) h
+
+pub dist2 : (a b c k : ℕ) → c ≡ a + b → c * k ≡ a * k + b * k
+dist2 a b c k h =
+  let e : (a + b) * k ≡ a * k + b * k = grind in
+  ap (λ z. z * k) h ∙ e
+
+pub times-suc : (a b : ℕ) → a * (b + 1) ≡ a * b + a
+times-suc a b = grind
+
+-- one unit of height less for what moves
+pub phi-push : (n : ℕ) (h : List ℕ) (e e2 : List ℤ) (u w : ℕ) (d : ℤ) → u < n → w < n → (u ≡ w → ⊥)
+    → H h u ≡ H h w + 1 → pos 1 ≤ℤ d → d ≤ℤ X e u → pos 0 ≤ℤ X e w
+    → (X e2 u ≡ X e u -ℤ d) → (X e2 w ≡ X e w +ℤ d) → ((x : ℕ) → (x ≡ u → ⊥) → (x ≡ w → ⊥) → X e2 x ≡ X e x)
+    → phi n h e2 + 1 ≤ phi n h e
+phi-push n h e e2 u w d ul wl ne down d1 dle ew xu xw xo =
+  let f : ℕ → ℕ = λ x. positive_part (X e x) * H h x in
+  let g : ℕ → ℕ = λ x. positive_part (X e2 x) * H h x in
+  let mid : ℕ → ℕ = λ x. cond (eqb x u) (g u) (f x) in
+  let p = nsum-point n f mid u ul (λ i il ni. sym (ap (λ b. cond b (g u) (f i)) (eqb-f i u ni))) in
+  let q = nsum-point n mid g w wl (λ i il ni. elim (same_or_not i u) [
+      inl iu ↦ ap (λ b. cond b (g u) (f i)) (eqb-t i u iu) ∙ ap g (sym iu)
+    | inr nu ↦ ap (λ b. cond b (g u) (f i)) (eqb-f i u nu) ∙ ap (λ z. positive_part z * H h i) (sym (xo i nu ni)) ]) in
+  let mu : mid u ≡ g u = ap (λ b. cond b (g u) (f u)) (eqb-t u u refl) in
+  let mw : mid w ≡ f w = ap (λ b. cond b (g u) (f w)) (eqb-f w u (λ z. ne (sym z))) in
+  let d0 : pos 0 ≤ℤ d = grind (d1) in
+  let pd = positive_part d in
+  let a = positive_part (X e2 u) in
+  let pa : a + pd ≡ positive_part (X e u) = ap (λ z. positive_part z + pd) xu ∙ pp-move (X e u) d d0 dle in
+  let pb : positive_part (X e2 w) ≡ positive_part (X e w) + pd = ap positive_part xw ∙ pp-add (X e w) d d0 ew in
+  let gu : g u + pd * H h u ≡ f u = dist a pd (positive_part (X e u)) (H h u) pa in
+  let gw : g w ≡ f w + pd * H h w = dist2 (positive_part (X e w)) pd (positive_part (X e2 w)) (H h w) pb in
+  let lv : pd * H h u ≡ pd * H h w + pd = ap (λ z. pd * z) down ∙ times-suc pd (H h w) in
+  let one = pp-one d d1 in
+  let d2 : phi n h e2 ≡ nsum n g = refl in
+  let d3 : phi n h e ≡ nsum n f = refl in
+  omega only (p, q, mu, mw, gu, gw, lv, one, d2, d3)
+
+pub phi-le : (g : CG) (n s : ℕ) (r : Mat) (h : List ℕ) (e : List ℤ) → n ≡ length g → capacities_bounded g → St g n r
+    → Flow g n s r e → s < n → ((x : ℕ) → H h x ≤ n + n) → phi n h e + 1 ≤ 1000000000000000
+phi-le g n s r h e en bd st fl sl top =
+  let each : (x : ℕ) → x < n → positive_part (X e x) * H h x ≤ 600000000000 = λ x xl.
+    let p : positive_part (X e x) ≤ 300000000 = pp-le (X e x) 300000000 (excess-le g r n s e en bd st fl sl x xl) in
+    let q : H h x ≤ 2000 = omega only (top x, bd.0, en) in
+    let m = nat-mul-le (positive_part (X e x)) (H h x) 300000000 2000 p q in
+    let k : 300000000 * 2000 ≡ 600000000000 = refl in
+    omega only (m, k) in
+  let all = nsum-bound n (λ x. positive_part (X e x) * H h x) 600000000000 each in
+  let le : n * 600000000000 ≤ 600000000000000 = omega only (bd.0, en) in
+  let d : phi n h e ≡ nsum n (λ x. positive_part (X e x) * H h x) = refl in
+  omega only (all, le, d)
+
+pub msr-less : (a b p q : ℕ) → a + 1 ≤ b → p + 1 ≤ 1000000000000000 → a * 1000000000000000 + p + 1 ≤ b * 1000000000000000 + q
+msr-less a b p q h k = omega only (h, k)
+
+pub step-push : (g : CG) (n s t : ℕ) (r : Mat) (h : List ℕ) (e : List ℤ) (u w : ℕ) (d : ℤ) → I g n s t r h e
+    → u < n → w < n → H h u ≡ H h w + 1 → pos 1 ≤ℤ d → d ≤ℤ X e u → d ≤ℤ M r u w → (u ≡ s → ⊥)
+    → (r2 : Mat) → r2 ≡ upd (upd r u w (M r u w -ℤ d)) w u (M r w u +ℤ d)
+    → (e2 : List ℤ) → e2 ≡ set (set e u (X e u -ℤ d)) w (X (set e u (X e u -ℤ d)) w +ℤ d)
+    → I g n s t r2 h e2 × (msr n h e2 + 1 ≤ msr n h e)
+step-push g n s t r h e u w d inv ul wl down d1 du dr us r2 er e2 ee =
+  let ne : u ≡ w → ⊥ = λ q. absurd (omega only (down, ap (H h) q)) in
+  let d0 : pos 0 ≤ℤ d = grind (d1) in
+  let ps = push-step g r n s u w d inv.0 ul wl ne d0 dr r2 er in
+  let ex = excess-after e e2 n u w d inv.2 ul wl ne ee in
+  let fl = inv.6 in
+  let cons2 : Cons g n s r2 e2 fl.0 =
+    flow-move g n s r r2 e e2 u w d fl.0 fl.3 ul wl ne d0 du ps.1 ex.1 ex.2 ex.3 in
+  let valid : Valid n r2 h = λ a b al bl pos_.
+    elim (same_or_not a w) [
+      inl aw ↦ elim (same_or_not b u) [
+        inl bu ↦ omega only (down, ap (H h) aw, ap (H h) bu)
+      | inr nb ↦
+          let q : M r2 a b ≡ M r a b = ps.2 a b (λ p _. ne (sym p ∙ aw)) (λ _ p. nb p) in
+          inv.5 a b al bl (subst (λ z. pos 0 <ℤ z) q pos_) ]
+    | inr na ↦ elim (same_or_not a u) [
+        inl au ↦ elim (same_or_not b w) [
+          inl bw ↦ omega only (down, ap (H h) au, ap (H h) bw)
+        | inr nb ↦
+            let q : M r2 a b ≡ M r a b = ps.2 a b (λ _ p. nb p) (λ p _. na p) in
+            inv.5 a b al bl (subst (λ z. pos 0 <ℤ z) q pos_) ]
+      | inr nu ↦
+          let q : M r2 a b ≡ M r a b = ps.2 a b (λ p _. nu p) (λ p _. na p) in
+          inv.5 a b al bl (subst (λ z. pos 0 <ℤ z) q pos_) ] ] in
+  let ew = (fl.3 w wl).1 in
+  let less = phi-push n h e e2 u w d ul wl ne down d1 du ew ex.1 ex.2 ex.3 in
+  ( (ps.0, inv.1, ex.0, inv.3, inv.4, valid, (fl.0, fl.1, fl.2, cons2), inv.7)
+  , omega only (less) )
+
+pub step-relabel : (g : CG) (n s t : ℕ) (r : Mat) (h : List ℕ) (e : List ℤ) (u : ℕ) → n ≡ length g
+    → capacities_bounded g → s < n → t < n → (s ≡ t → ⊥) → I g n s t r h e
+    → u < n → (u ≡ s → ⊥) → (u ≡ t → ⊥) → pos 0 <ℤ X e u
+    → ((v : ℕ) → v < n → pos 0 <ℤ M r u v → H h u ≡ H h v + 1 → ⊥)
+    → (h2 : List ℕ) → h2 ≡ set h u (H h u + 1)
+    → I g n s t r h2 e × (msr n h2 e + 1 ≤ msr n h e)
+step-relabel g n s t r h e u en bd sl tl st inv ul us ut act stuck h2 eh =
+  let lu : u < length h = omega only (ul, inv.1) in
+  let below : H h u < n + n = low g n s t r h e bd inv sl tl st u ul us act in
+  let at_u : H h2 u ≡ H h u + 1 = ap (λ l. H l u) eh ∙ gor-set-same h u (H h u + 1) 0 lu in
+  let off : (x : ℕ) → (x ≡ u → ⊥) → H h2 x ≡ H h x = λ x ne.
+    ap (λ l. H l x) eh ∙ get-set h u x (H h u + 1) 0 lu ne in
+  let len : length h2 ≡ n = ap length eh ∙ grind (length-set h u (H h u + 1), inv.1) in
+  let hs : H h2 s ≡ n = off s (λ q. us (sym q)) ∙ inv.3 in
+  let ht : H h2 t ≡ 0 = off t (λ q. ut (sym q)) ∙ inv.4 in
+  let top : (x : ℕ) → H h2 x ≤ n + n = λ x.
+    elim (same_or_not x u) [
+      inl q ↦ omega only (ap (H h2) q, at_u, below)
+    | inr nq ↦ omega only (off x nq, inv.7 x) ] in
+  let up : (x : ℕ) → H h x ≤ H h2 x = λ x.
+    elim (same_or_not x u) [
+      inl q ↦ omega only (ap (H h2) q, at_u, ap (H h) q)
+    | inr nq ↦ omega only (off x nq) ] in
+  let valid : Valid n r h2 = λ a b al bl pos_.
+    let old = inv.5 a b al bl pos_ in
+    elim (same_or_not a u) [
+      inl au ↦
+        let pos_u : pos 0 <ℤ M r u b = subst (λ z. pos 0 <ℤ M r z b) au pos_ in
+        let old_u : H h u ≤ H h b + 1 = inv.5 u b ul bl pos_u in
+        let strict : H h u ≤ H h b = elim (same_or_not (H h u) (H h b + 1)) [
+            inl q ↦ absurd (stuck b bl pos_u q)
+          | inr nq ↦ omega only (old_u, ne-lt (H h u) (H h b + 1) nq) ] in
+        let a2 : H h2 a ≡ H h u + 1 = ap (H h2) au ∙ at_u in
+        omega only (a2, strict, up b)
+    | inr na ↦ omega only (off a na, old, up b) ] in
+  let sl1 : slack n h2 + 1 ≤ slack n h =
+    let f : ℕ → ℕ = λ x. (n + n) - H h x in
+    let f2 : ℕ → ℕ = λ x. (n + n) - H h2 x in
+    let p = nsum-point n f f2 u ul (λ i il ni. ap (λ z. (n + n) - z) (sym (off i ni))) in
+    let a : f2 u + 1 ≡ f u = omega only (at_u, below) in
+    let d2 : slack n h2 ≡ nsum n f2 = refl in
+    let d1 : slack n h ≡ nsum n f = refl in
+    omega only (p, a, d2, d1) in
+  let small : phi n h2 e + 1 ≤ 1000000000000000 = phi-le g n s r h2 e en bd inv.0 inv.6 sl top in
+  let less = msr-less (slack n h2) (slack n h) (phi n h2 e) (phi n h e) sl1 small in
+  let m2 : msr n h2 e ≡ slack n h2 * 1000000000000000 + phi n h2 e = refl in
+  let m1 : msr n h e ≡ slack n h * 1000000000000000 + phi n h e = refl in
+  ( (inv.0, len, inv.2, hs, ht, valid, inv.6, top)
+  , subst (λ z. msr n h2 e + 1 ≤ z) (sym m1) (subst (λ z. z + 1 ≤ slack n h * 1000000000000000 + phi n h e) (sym m2) less) )
+
+pub solve : (a c k x : ℤ) → a +ℤ k ≡ c +ℤ x → c -ℤ a ≡ k -ℤ x
+solve a c k x h = grind (h)
+
+pub solve2 : (K xs xt ns nt : ℤ) → ns ≡ K -ℤ xs → nt ≡ pos 0 -ℤ xt → ns +ℤ nt ≡ pos 0 → K -ℤ xs ≡ xt
+solve2 K xs xt ns nt a b c = grind (a, b, c)
+
+pub le-sub : (c m : ℤ) → pos 0 ≤ℤ m → c -ℤ m ≤ℤ c
+le-sub c m h = grind (h)
+
+pub sub-zero : (c : ℤ) → c -ℤ pos 0 ≡ c
+sub-zero c = grind
+
+-- at the end: nothing but the source and the sink holds excess
+pub finish : (g : CG) → well_formed g → capacities_bounded g → (s t n : ℕ) → n ≡ length g → s < n → t < n → (s ≡ t → ⊥)
+    → (r : Mat) (h : List ℕ) (e : List ℤ) → I g n s t r h e → Idle n s t e
+    → has_max_flow_of_value g s t (X e t)
+finish g wf bd s t n en sl tl st r h e inv idle =
+  let w = gap (λ x. H h x) n 1 (n - 1) s t sl tl st (omega only (sl))
+      (λ j jl q. absurd (omega only (q, inv.3, jl))) (λ j jl q. absurd (omega only (q, inv.4))) in
+  let c = 1 + w.0 in
+  let S : ℕ → Bool = λ x. ltb c (H h x) in
+  let F = Fl g r in
+  let ss : S s ≡ true = ltb-yes c (H h s) (omega only (w.1, inv.3)) in
+  let st_ : S t ≡ false = ltb-no c (H h t) (omega only (inv.4)) in
+  let K = inv.6.0 in
+  let cons = inv.6.3 in
+  let fs : (x : ℕ) → x < n → sum_below n (F x) ≡ only_at x s K -ℤ X e x = λ x xl.
+    let a = (cons x xl).0 in
+    fl-sum g r n x ∙ solve (rs r n x) (cs g n x) (only_at x s K) (X e x) a in
+  let zero : sum_below n (λ x. sum_below n (λ v. F x v)) ≡ pos 0 =
+    anti n F (λ u v ul vl. fl-skew g r n inv.0 u v ul vl) in
+  let net : ℕ → ℤ = λ x. only_at x s K -ℤ X e x in
+  let total : sum_below n net ≡ pos 0 = sum-ext n net (λ x. sum_below n (F x)) (λ x xl. sym (fs x xl)) ∙ zero in
+  let two : sum_below n net ≡ net s +ℤ net t = sum-two n net s t sl tl st (λ i il ns nt.
+    ap (λ z. z -ℤ X e i) (only-other i s K ns) ∙ ap (λ z. pos 0 -ℤ z) (idle i il ns nt) ∙ refl) in
+  let ns : net s ≡ K -ℤ X e s = ap (λ z. z -ℤ X e s) (only-same s K) in
+  let nt : net t ≡ pos 0 -ℤ X e t = ap (λ z. z -ℤ X e t) (only-other t s K (λ q. st (sym q))) in
+  let value : sum_below n (F s) ≡ X e t =
+    fs s sl ∙ ns ∙ solve2 K (X e s) (X e t) (net s) (net t) ns nt (sym two ∙ total) in
+  witness g wf bd s t n en sl tl st F (X e t) S
+    (λ u v ul vl. fl-skew g r n inv.0 u v ul vl)
+    (λ u v ul vl. le-sub (cap g u v) (M r u v) (inv.0.1 u v ul vl))
+    (λ u ul ns_ nt_. fs u ul ∙ ap (λ z. z -ℤ X e u) (only-other u s K ns_) ∙ ap (λ z. pos 0 -ℤ z) (idle u ul ns_ nt_) ∙ refl)
+    value ss st_
+    (λ u v ul vl a b.
+      let up : c < H h u = (ltb-eq-true_iff c (H h u)).0 a in
+      let lo : H h v ≤ c = (ltb-eq-false_iff c (H h v)).0 b in
+      let none : M r u v ≡ pos 0 = zero-of (M r u v) (inv.0.1 u v ul vl) (closed n r h c inv.5 w.2 u v ul vl up lo) in
+      ap (λ z. cap g u v -ℤ z) none ∙ sub-zero (cap g u v))
+
+pub push-zero : {A : Type 0} (l : List A) (d : A) → ((x : ℕ) → get_or l x d ≡ d) → (x : ℕ) → get_or (l ++ [ d ]) x d ≡ d
+push-zero [] d h zero = refl
+push-zero [] d h (suc x) = refl
+push-zero (a ∷ r) d h zero = h zero
+push-zero (a ∷ r) d h (suc x) = push-zero r d (λ y. h (suc y)) x
+
+-- an entry of a row of the matrix
+pub at-row : (r : Mat) (u v : ℕ) (row : List ℤ) (x : ℤ) → get_elem? r u ≡ Some row → get_elem? row v ≡ Some x → M r u v ≡ x
+at-row r u v row x a b =
+  ap (λ l. get_or l v (pos 0)) (gor-get r u row [] a) ∙ gor-get row v x (pos 0) b
+
+pub pair-le : (g : CG) (r : Mat) (n : ℕ) → capacities_bounded g → St g n r → (u v : ℕ) → u < n → v < n
+    → M r u v +ℤ M r v u ≤ℤ pos 200000
+pair-le g r n bd st u v ul vl =
+  let q = st.2 u v ul vl in
+  let b = (cap-bounds g bd u v).1 in
+  let c = (cap-bounds g bd v u).1 in
+  grind (q, b, c)
+
+-- excess is at most what the residues of a node sum to
+pub excess-res : (g : CG) (r : Mat) (n : ℕ) (x : ℕ) (ex : ℤ) → n ≡ length g → capacities_bounded g → St g n r → x < n
+    → rs r n x ≡ cs g n x +ℤ ex → ex ≤ℤ pos 200000000
+excess-res g r n x ex en bd st xl k =
+  let up = sum-bound n (λ v. M r x v) 200000 (λ v vl. res-le g r n bd st x v xl vl) in
+  let down = sum-nonneg n (λ v. cap g x v) (λ v vl. (cap-bounds g bd x v).0) in
+  let nl : n * 200000 ≤ 200000000 = omega only (bd.0, en) in
+  let a : rs r n x ≤ℤ pos (n * 200000) = up in
+  let b : pos 0 ≤ℤ cs g n x = down in
+  grind (a, b, k, nl)
+
+pub sat-start : (g : CG) (n s t : ℕ) (r : Mat) (h0 h : List ℕ) (e : List ℤ) → capacities_bounded g → St g n r
+    → ((a b : ℕ) → a < n → b < n → M r a b ≡ cap g a b) → s < n → t < n → (s ≡ t → ⊥)
+    → length h0 ≡ n → length e ≡ n → ((x : ℕ) → H h0 x ≡ 0) → ((x : ℕ) → X e x ≡ pos 0) → h ≡ set h0 s n
+    → Sat g n s t r h e 0
+sat-start g n s t r h0 h e bd st full sl tl ne lh le hz ez eh =
+  let ls : s < length h0 = omega only (sl, lh) in
+  let len : length h ≡ n = ap length eh ∙ grind (length-set h0 s n, lh) in
+  let hs : H h s ≡ n = ap (λ l. H l s) eh ∙ gor-set-same h0 s n 0 ls in
+  let off : (x : ℕ) → x ≢ s → H h x ≡ 0 = λ x nx. ap (λ l. H l x) eh ∙ get-set h0 s x n 0 ls nx ∙ hz x in
+  let same : (x : ℕ) → x < n → rs r n x ≡ cs g n x = λ x xl.
+    sum-ext n (λ v. M r x v) (λ v. cap g x v) (λ v vl. full x v xl vl) in
+  let zk : cs g n s -ℤ rs r n s ≡ pos 0 = ap (λ z. cs g n s -ℤ z) (same s sl) ∙ -ℤ_self (cs g n s) in
+  let cons : Cons g n s r e (cs g n s -ℤ rs r n s) = λ x xl.
+    let o : only_at x s (cs g n s -ℤ rs r n s) ≡ pos 0 = elim (same_or_not x s) [
+        inl q ↦ ap (λ b. cond b (cs g n s -ℤ rs r n s) (pos 0)) (eqb-t x s q) ∙ zk
+      | inr nq ↦ only-other x s (cs g n s -ℤ rs r n s) nq ] in
+    ( ap (λ z. rs r n x +ℤ z) o ∙ +ℤ-zero (rs r n x) ∙ same x xl ∙ sym (+ℤ-zero (cs g n x)) ∙ ap (λ z. cs g n x +ℤ z) (sym (ez x))
+    , subst (λ z. pos 0 ≤ℤ z) (sym (ez x)) (le-zero (pos 0)) ) in
+  ( st, len, le, hs, off
+  , subst (λ z. pos 0 ≤ℤ z) (sym zk) (le-zero (pos 0))
+  , cons
+  , λ y yl. absurd (omega only (yl)) )
+
+pub move4 : (a p m k : ℤ) → ((a +ℤ p) -ℤ m) +ℤ (k +ℤ m) ≡ (a +ℤ k) +ℤ p
+move4 a p m k = grind
+
+pub sat-cons : (rsx rsx' csx ex ex' k k' p m : ℤ) → rsx' ≡ rsx +ℤ p -ℤ m → rsx +ℤ k ≡ csx +ℤ ex → ex' ≡ ex +ℤ p
+    → k' ≡ k +ℤ m → rsx' +ℤ k' ≡ csx +ℤ ex'
+sat-cons rsx rsx' csx ex ex' k k' p m a b c d =
+  let e1 : ((rsx +ℤ p) -ℤ m) +ℤ (k +ℤ m) ≡ (rsx +ℤ k) +ℤ p = move4 rsx p m k in
+  let e2 : (csx +ℤ ex) +ℤ p ≡ csx +ℤ (ex +ℤ p) = +ℤ_assoc csx ex p in
+  ap (λ z. z +ℤ k') a ∙ ap (λ z. ((rsx +ℤ p) -ℤ m) +ℤ z) d ∙ e1 ∙ ap (λ z. z +ℤ p) b ∙ e2 ∙ ap (λ z. csx +ℤ z) (sym c)
+
+pub sub-sub : (c a d : ℤ) → c -ℤ (a -ℤ d) ≡ (c -ℤ a) +ℤ d
+sub-sub c a d = grind
+
+pub add-pos : (a b : ℤ) → pos 0 ≤ℤ a → pos 0 ≤ℤ b → pos 0 ≤ℤ a +ℤ b
+add-pos a b x y = grind (x, y)
+
+pub cond-pos : (b : Bool) (d : ℤ) → pos 0 ≤ℤ d → pos 0 ≤ℤ cond b d (pos 0)
+cond-pos true d h = h
+cond-pos false d h = le-zero (pos 0)
+
+-- one edge out of the source is saturated, or left as it is
+pub sat-push : (g : CG) (n s t : ℕ) (r : Mat) (h : List ℕ) (e : List ℤ) (v : ℕ) (d : ℤ) → Sat g n s t r h e v
+    → s < n → v < n → (v ≡ s → ⊥) → d ≡ M r s v → pos 0 ≤ℤ d
+    → (r2 : Mat) → r2 ≡ upd (upd r s v (M r s v -ℤ d)) v s (M r v s +ℤ d)
+    → (e2 : List ℤ) → e2 ≡ set e v (X e v +ℤ d)
+    → Sat g n s t r2 h e2 (v + 1)
+sat-push g n s t r h e v d sat sl vl ne dm d0 r2 er e2 ee =
+  let st = sat.0 in
+  let sn : s ≡ v → ⊥ = λ q. ne (sym q) in
+  let ps = push-step g r n s s v d st sl vl sn d0 (subst (λ z. z ≤ℤ M r s v) (sym dm) (le-zero (M r s v))) r2 er in
+  let lv : v < length e = omega only (vl, sat.2) in
+  let len : length e2 ≡ n = ap length ee ∙ grind (length-set e v (X e v +ℤ d), sat.2) in
+  let at_v : X e2 v ≡ X e v +ℤ d = ap (λ l. X l v) ee ∙ gor-set-same e v (X e v +ℤ d) (pos 0) lv in
+  let off : (x : ℕ) → (x ≡ v → ⊥) → X e2 x ≡ X e x = λ x nx.
+    ap (λ l. X l x) ee ∙ get-set e v x (X e v +ℤ d) (pos 0) lv nx in
+  let K = cs g n s -ℤ rs r n s in
+  let K2 = cs g n s -ℤ rs r2 n s in
+  let cons = sat.6 in
+  let srs : rs r2 n s ≡ rs r n s -ℤ d =
+    ps.1 s ∙ ap (λ b. rs r n s +ℤ cond b d (pos 0) -ℤ cond (eqb s s) d (pos 0)) (eqb-f s v sn)
+      ∙ ap (λ b. rs r n s +ℤ pos 0 -ℤ cond b d (pos 0)) (eqb-t s s refl) ∙ ap (λ z. z -ℤ d) (+ℤ-zero (rs r n s)) in
+  let kk : K2 ≡ K +ℤ d = ap (λ z. cs g n s -ℤ z) srs ∙ sub-sub (cs g n s) (rs r n s) d in
+  let kpos : pos 0 ≤ℤ K2 = subst (λ z. pos 0 ≤ℤ z) (sym kk) (add-pos K d sat.5 d0) in
+  let cons2 : Cons g n s r2 e2 K2 = λ x xl.
+    let k = cons x xl in
+    let ex : X e2 x ≡ X e x +ℤ cond (eqb x v) d (pos 0) = elim (same_or_not x v) [
+        inl q ↦ ap (X e2) q ∙ at_v ∙ ap (λ z. X e z +ℤ d) (sym q) ∙ ap (λ b. X e x +ℤ cond b d (pos 0)) (sym (eqb-t x v q))
+      | inr nq ↦ off x nq ∙ sym (+ℤ-zero (X e x)) ∙ ap (λ b. X e x +ℤ cond b d (pos 0)) (sym (eqb-f x v nq)) ] in
+    let kx : only_at x s K2 ≡ only_at x s K +ℤ cond (eqb x s) d (pos 0) = elim (same_or_not x s) [
+        inl q ↦
+          let b = eqb-t x s q in
+          ap (λ b. cond b K2 (pos 0)) b ∙ kk ∙ ap (λ b. cond b K (pos 0) +ℤ cond b d (pos 0)) (sym b)
+      | inr nq ↦
+          let b = eqb-f x s nq in
+          only-other x s K2 nq ∙ sym (+ℤ-zero (pos 0)) ∙ ap (λ b. cond b K (pos 0) +ℤ cond b d (pos 0)) (sym b) ] in
+    let nn : pos 0 ≤ℤ X e2 x = subst (λ z. pos 0 ≤ℤ z) (sym ex) (add-pos (X e x) (cond (eqb x v) d (pos 0)) k.1 (cond-pos (eqb x v) d d0)) in
+    ( sat-cons (rs r n x) (rs r2 n x) (cs g n x) (X e x) (X e2 x) (only_at x s K) (only_at x s K2)
+        (cond (eqb x v) d (pos 0)) (cond (eqb x s) d (pos 0)) (ps.1 x) k.0 ex kx
+    , nn ) in
+  let done : (y : ℕ) → y < v + 1 → y ≢ s → M r2 s y ≡ pos 0 = λ y yl ny.
+    elim (same_or_not y v) [
+      inl q ↦
+        let sq1 : Sq (upd r s v (M r s v -ℤ d)) n = upd-sq r n st.0 s v (M r s v -ℤ d) sl in
+        let a : M r2 s v ≡ M (upd r s v (M r s v -ℤ d)) s v =
+          ap (λ m. M m s v) er ∙ upd-other (upd r s v (M r s v -ℤ d)) n sq1 v s (M r v s +ℤ d) vl sl s v (λ p _. sn p) in
+        let b = upd-same r n st.0 s v (M r s v -ℤ d) sl vl in
+        ap (M r2 s) q ∙ a ∙ b ∙ ap (λ z. M r s v -ℤ z) dm ∙ -ℤ_self (M r s v)
+    | inr nq ↦
+        let same : M r2 s y ≡ M r s y = ps.2 s y (λ _ p. nq p) (λ p _. sn p) in
+        same ∙ sat.7 y (omega only (yl, ne-lt y v nq)) ny ] in
+  (ps.0, sat.1, len, sat.3, sat.4, kpos, cons2, done)
+
+pub sat-skip : (g : CG) (n s t : ℕ) (r : Mat) (h : List ℕ) (e : List ℤ) (v : ℕ) → Sat g n s t r h e v → s < n → v < n
+    → ((v ≡ s → ⊥) → M r s v ≡ pos 0) → Sat g n s t r h e (v + 1)
+sat-skip g n s t r h e v sat sl vl z =
+  (sat.0, sat.1, sat.2, sat.3, sat.4, sat.5, sat.6
+  , λ y yl ny. elim (same_or_not y v) [
+      inl q ↦ ap (M r s) q ∙ z (λ p. ny (q ∙ p))
+    | inr nq ↦ sat.7 y (omega only (yl, ne-lt y v nq)) ny ])
+
+pub not-pos : (x : ℤ) → x ≡ pos 0 → pos 0 <ℤ x → ⊥
+not-pos x q p = absurd (grind (q, p))
+
+pub sat-done : (g : CG) (n s t : ℕ) (r : Mat) (h : List ℕ) (e : List ℤ) (v : ℕ) → Sat g n s t r h e v → s < n → t < n
+    → (s ≡ t → ⊥) → n ≤ v → I g n s t r h e
+sat-done g n s t r h e v sat sl tl ne done =
+  let st = sat.0 in
+  let K = cs g n s -ℤ rs r n s in
+  let nn = sum-nonneg n (λ b. M r s b) (λ b bl. st.1 s b sl bl) in
+  let top : K ≤ℤ cs g n s = le-sub (cs g n s) (rs r n s) nn in
+  let ht : H h t ≡ 0 = sat.4 t (λ q. ne (sym q)) in
+  let hb : (x : ℕ) → H h x ≤ n + n = λ x.
+    elim (same_or_not x s) [
+      inl q ↦ omega only (ap (H h) q, sat.3)
+    | inr nq ↦ omega only (sat.4 x nq) ] in
+  let valid : Valid n r h = λ a b al bl pos_.
+    elim (same_or_not a s) [
+      inl q ↦ elim (same_or_not b s) [
+          inl p ↦ omega only (ap (H h) q, ap (H h) p)
+        | inr np ↦
+            let z : M r a b ≡ pos 0 = ap (λ x. M r x b) q ∙ sat.7 b (omega only (bl, done)) np in
+            absurd (not-pos (M r a b) z pos_) ]
+    | inr nq ↦ omega only (sat.4 a nq) ] in
+  (st, sat.1, sat.2, sat.3, ht, valid, (K, sat.5, top, sat.6), hb)
+
+abbrev pub bit : Bool → ℕ
+bit b = cond b 1 0
+
+pub bit-false : (b : Bool) → b ≡ false → bit b ≡ 0
+bit-false b q = ap bit q
+
+pub bit-true : (b : Bool) → b ≡ true → bit b ≡ 1
+bit-true b q = ap bit q

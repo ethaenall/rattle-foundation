@@ -12,7 +12,7 @@ The [OpenSSF Open Source Project Security Baseline](https://baseline.openssf.org
 | OSPS-BR-01.03 | Untrusted code gets no privileged credentials | Met | The pull request check runs on `pull_request`, with read-only `contents` and no secrets. Keep it so when workflows are added. |
 | OSPS-BR-03.01 | Official channels use encrypted URIs | Met | The listed channels are the GitHub repository and the Discord invitation, both HTTPS. |
 | OSPS-BR-03.02 | Distribution channels are authenticated | Not applicable yet | There is no release and no download. It applies when the first one is published. |
-| OSPS-BR-07.01 | No secrets in version control | Met | GitHub's push protection for secrets is on. `no_secrets.py` also refuses a key before a commit, but only for someone who ran `tools/hooks/install.sh`; today CI runs only its unit tests, not the check on a change. The first stage of the new CI (branch `ci-first-stage`, not merged) runs it on every pull request. |
+| OSPS-BR-07.01 | No secrets in version control | Met | GitHub's push protection for secrets is on. `no_secrets.py` also refuses a key in any commit of a pull request (`ci.yml` and `description.yml`), and before a commit for someone who ran `tools/hooks/install.sh`. |
 | OSPS-DO-01.01 | User guides for the basic functions | Not applicable yet | Applies with the first release. The [guide](../../rattle/docs/GUIDE.md) and [first proof](../../antt/docs/first-proof.md) exist. |
 | OSPS-DO-02.01 | A guide for reporting defects | Met | [CONTRIBUTING](../../CONTRIBUTING.md), the issue templates and [SECURITY](../../SECURITY.md). |
 | OSPS-GV-02.01 | A way to discuss proposed changes | Met | Issues, pull requests, RFCs and Discord. |
@@ -25,8 +25,8 @@ The [OpenSSF Open Source Project Security Baseline](https://baseline.openssf.org
 | OSPS-QA-01.02 | Public record of every change | Met | The Git history, kept whole, back to Anthropic's Rattle. |
 | OSPS-QA-02.01 | A list of direct dependencies | Met | `Cargo.toml` and `Cargo.lock` in `antt/` and `stack/`, `Rattle.json` for Rattle crates. |
 | OSPS-QA-04.01 | Several repositories are listed | Met | Two: this one, and [.github](https://github.com/rattle-foundation/.github) with the organization's front page. |
-| OSPS-QA-05.01 | No generated executables in version control | Partly met | `tracked_binaries.py` refuses them in the pre-commit hook, but only for someone who ran `tools/hooks/install.sh`; today CI runs only its unit tests. Met when the first stage of the new CI (branch `ci-first-stage`, not merged) runs it on every pull request. |
-| OSPS-QA-05.02 | No unreviewable binaries | Partly met | The same check, so the same gap. The few binary files that are tracked are pictures that can be looked at. |
+| OSPS-QA-05.01 | No generated executables in version control | Met | `tracked_binaries.py` refuses them on every pull request (the first stage of `ci.yml`), and in the pre-commit hook. |
+| OSPS-QA-05.02 | No unreviewable binaries | Met | The same check. The few binary files that are tracked are pictures that can be looked at. |
 | OSPS-VM-02.01 | Security contacts are published | Met | [SECURITY](../../SECURITY.md): GitHub's private vulnerability reporting of this repository. |
 
-16 of 24 are met, 2 are partly met, 2 are not met and 4 are not applicable yet. The two that are not met matter most: direct pushes to `main` are not blocked until the new CI is in, and the organization does not require two-factor sign-in yet (every member has it).
+18 of 24 are met, 2 are not met and 4 are not applicable yet. The two that are not met matter most: direct pushes to `main` are not blocked until the new CI is in, and the organization does not require two-factor sign-in yet (every member has it).

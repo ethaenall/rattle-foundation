@@ -1,0 +1,32 @@
+#![targets("x86_64-linux")]
+
+#[total]
+pub fn longest_increasing_subsequence(seq: &[i32]) -> u64
+    requires short { length seq.now ≤ 9223372036854775807 }
+    ensures upper {
+        (sub : List ℕ) → specs.is_valid_is seq.now sub → 0 < length sub → length sub ≤ result
+    }
+    ensures attained {
+        (sub : List ℕ) × specs.is_valid_is seq.now sub × (length sub ≡ result)
+    }
+{
+    let mut best: Vec<u64> = Vec::new();
+    let mut result = 0u64;
+    let mut i = 0;
+    while i < seq.len() {
+        let mut here = 1u64;
+        let mut j = 0;
+        while j < i {
+            if seq[j] < seq[i] && best[j] + 1 > here {
+                here = best[j] + 1;
+            }
+            j += 1;
+        }
+        best.push(here);
+        if here > result {
+            result = here;
+        }
+        i += 1;
+    }
+    result
+}

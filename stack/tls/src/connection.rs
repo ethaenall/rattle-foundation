@@ -1,4 +1,5 @@
-//! The server side of one TLS 1.3 connection (RFC 9846) with `TLS_CHACHA20_POLY1305_SHA256`, X25519 and one
+//! The server side of one TLS 1.3 connection (RFC 9846) with `TLS_CHACHA20_POLY1305_SHA256` or
+//! `TLS_AES_128_GCM_SHA256` (the order and the reasons: [`negotiate`](crate::negotiate)), X25519 and one
 //! signature key, as a state machine: bytes in, bytes out, application data both ways. No socket, no clock, no
 //! randomness of its own: the caller gives bytes and a [`Random`], and the key signs through a [`Signer`].
 //!
@@ -29,7 +30,9 @@
 //! and an `update_requested` is answered once, however many came in one `receive`, before any application data of
 //! ours. Our own update (`update_not_requested`) is sent before a write that would be the `rekey_after`-th record
 //! or later under one key (2^24: far below 2^64, a margin and not a need, since section 5.5 gives ChaCha20-Poly1305
-//! no earlier limit); a write of several records counts all of them. At 2^48 - 1 updates of ours nothing more is
+//! no earlier limit; an AES-GCM key seals 2^24 records at most, and the update also goes before a write that would
+//! leave no room for it under such a key, whatever `rekey_after` says); a write of several records counts all of
+//! them. At 2^48 - 1 updates of ours nothing more is
 //! sent: no update of our own and no answer. `close()` before the handshake is done ends it (nothing more is read,
 //! no flight is written); after the peer's `close_notify` everything is dropped; after ours no `KeyUpdate` is sent.
 //! `abort()` ends it with the alert `internal_error`: for data that stops short of its end.
@@ -86,7 +89,7 @@ use crate::extension::{self, types, Extension, KeyShareEntry};
 use crate::handshake::{self, types as handshake_types, Message};
 use crate::negotiate::{self, Choice, Outcome, Policy};
 use crate::recordlayer::{Event, RecordLayer};
-use crate::schedule::{EarlySecret, FinishedKey, Hash, TrafficSecret, Transcript};
+use crate::schedule::{EarlySecret, FinishedKey, Hash, Suite, TrafficSecret, Transcript};
 use crate::server::{self, CertificateEntryOut, ServerHelloOut};
 
 /// A source of random bytes, per connection (see [`SystemRandom`]; the tests script one).
@@ -363,8 +366,10 @@ impl ServerConnection {
         let n = data.len().min(room);
         if n > 0 {
             // Our own update, before the key has written `rekey_after` records (a write of several records may
-            // pass that by at most `write_queue / 2^14`).
-            if self.sent_records >= self.config.limits.rekey_after {
+            // pass that by at most `write_queue / 2^14`), or while this write and it both still fit under an AES-GCM
+            // key: the update is itself a record under the old key.
+            let records = n.div_ceil(MAX_RECORD) as u64;
+            if self.sent_records >= self.config.limits.rekey_after || self.layer.records_left() <= records {
                 if let Err(error) = self.send_update() {
                     return Err(self.fail(error));
                 }
@@ -375,6 +380,12 @@ impl ServerConnection {
             self.sent_records += n.div_ceil(MAX_RECORD) as u64;
         }
         Ok(n)
+    }
+
+    /// The record layer, for the tests of the limit of a key.
+    #[cfg(test)]
+    pub(crate) fn layer_mut(&mut self) -> &mut RecordLayer {
+        &mut self.layer
     }
 
     /// Ends our side: queues `close_notify` (section 6.1) and takes no more `write`. Reading goes on.
@@ -580,8 +591,8 @@ impl ServerConnection {
     fn retry(&mut self, message: &Message, hello: &ClientHello<'_>, group: u16) -> Result<()> {
         let mut transcript = Transcript::after_retry_of(message.as_bytes())
             .map_err(|_| internal("the transcript refused a ClientHello"))?;
-        let request =
-            server::write_hello_retry_request(hello.legacy_session_id, negotiate::CIPHER_SUITE, Some(group), None)?;
+        let suite = negotiate::cipher_suite(hello).ok_or_else(|| internal("a retry with no suite"))?;
+        let request = server::write_hello_retry_request(hello.legacy_session_id, suite, Some(group), None)?;
         transcript.add(&request).map_err(|_| internal("the transcript refused a HelloRetryRequest"))?;
         self.layer.write_handshake(&request)?;
         if !hello.legacy_session_id.is_empty() {
@@ -655,6 +666,8 @@ impl ServerConnection {
 
         // Writing: the hello in the clear, the compatibility record if the client asked for that mode, then the
         // rest under the handshake keys, then the application keys.
+        let suite = Suite::from_code(choice.cipher_suite).ok_or_else(|| internal("a suite with no cipher"))?;
+        self.layer.set_suite(suite);
         self.layer.set_read_keys(&client_secret)?;
         self.layer.write_handshake(&server_hello)?;
         if !hello.legacy_session_id.is_empty() && !self.ccs_written {

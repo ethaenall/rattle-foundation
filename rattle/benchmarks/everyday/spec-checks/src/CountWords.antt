@@ -1,0 +1,105 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- A second spec for `count_words`: split the text at the four ASCII bytes that
+-- separate words, then count the pieces that are not empty. Unlike `First.word_count`,
+-- it keeps no `in_word` flag. `specs_agree` proves that both give the same count
+-- for every list of bytes. Which bytes separate words is the same in both.
+
+pub mod First
+from First use word_count, words_starting
+from Prim.Native.Nat use ℕ, ◌+◌
+from native.Bool use eqb
+from native.Nat use zero-add
+from std.Bool use Bool, cond, false, not, true, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- The four ASCII bytes that separate words: space (32), tab (9), line feed (10), carriage return (13).
+abbrev pub breaks_word : (byte : ℕ) → Bool
+breaks_word byte = eqb byte 32 || eqb byte 9 || eqb byte 10 || eqb byte 13
+
+-- Prepend one non-space byte to the first piece of a split text.
+abbrev pub attach : (byte : ℕ) (pieces : List (List ℕ)) → List (List ℕ)
+attach byte [] = [ [ byte ] ]
+attach byte (first ∷ more) = (byte ∷ first) ∷ more
+
+-- Split a text into the pieces between separator bytes.
+-- Adjacent, leading or trailing separators leave empty pieces `[]`.
+abbrev pub split_words : (text : List ℕ) → List (List ℕ)
+split_words [] = [ [] ]
+split_words (byte ∷ rest) =
+    cond (breaks_word byte) ([] ∷ split_words rest) (attach byte (split_words rest))
+
+-- Count the pieces that hold at least one byte.
+abbrev pub count_non_empty : (pieces : List (List ℕ)) → ℕ
+count_non_empty [] = 0
+count_non_empty ([] ∷ more) = count_non_empty more
+count_non_empty ((_ ∷ _) ∷ more) = 1 + count_non_empty more
+
+-- Second spec: split at the four space bytes, then count the non-empty pieces.
+abbrev pub piece_count : (text : List ℕ) → ℕ
+piece_count text = count_non_empty (split_words text)
+
+-- Non-empty pieces after the first piece. When the first spec is already inside a word
+-- (`in_word = true`), the first piece of the remaining text continues that word, so only
+-- the non-empty pieces after it start new words.
+abbrev after_first : (pieces : List (List ℕ)) → ℕ
+after_first [] = 0
+after_first (_ ∷ more) = count_non_empty more
+
+abbrev expected : (in_word : Bool) (pieces : List (List ℕ)) → ℕ
+expected false pieces = count_non_empty pieces
+expected true pieces = after_first pieces
+
+count_attach : (byte : ℕ) (pieces : List (List ℕ))
+    → count_non_empty (attach byte pieces) ≡ 1 + after_first pieces
+count_attach _ [] = refl
+count_attach _ (_ ∷ _) = refl
+
+after_first_attach :
+    (byte : ℕ) (pieces : List (List ℕ)) → after_first (attach byte pieces) ≡ after_first pieces
+after_first_attach _ [] = refl
+after_first_attach _ (_ ∷ _) = refl
+
+words_starting_eq : (in_word : Bool) (text : List ℕ)
+    → words_starting in_word text ≡ expected in_word (split_words text)
+words_starting_eq false [] = refl
+words_starting_eq true [] = refl
+words_starting_eq in_word (byte ∷ rest) =
+    step in_word (breaks_word byte) (words_starting_eq false rest) (words_starting_eq true rest)
+  where
+    step : (in_w sep : Bool)
+        → words_starting false rest ≡ count_non_empty (split_words rest)
+        → words_starting true rest ≡ after_first (split_words rest)
+        → cond (sep || in_w) 0 1 + words_starting (not sep) rest
+          ≡ expected in_w (cond sep ([] ∷ split_words rest) (attach byte (split_words rest)))
+    step false true ih_out _ = zero-add (words_starting false rest) ∙ ih_out
+    step true true ih_out _ = zero-add (words_starting false rest) ∙ ih_out
+    step false false _ ih_in = ap (λ n. 1 + n) ih_in ∙ sym (count_attach byte (split_words rest))
+    step true false _ ih_in =
+        zero-add (words_starting true rest)
+        ∙ ih_in
+        ∙ sym (after_first_attach byte (split_words rest))
+
+pub specs_agree : (text : List ℕ) → word_count text ≡ piece_count text
+specs_agree text = words_starting_eq false text
+
+-- What the second spec gives for a few texts. By `specs_agree` the first one gives the same.
+split_two_spaces : split_words [ 97, 32, 32, 98 ] ≡ [ [ 97 ], [], [ 98 ] ]
+split_two_spaces = refl
+
+count_empty : piece_count [] ≡ 0
+count_empty = refl
+
+count_only_spaces : piece_count [ 32, 9, 10, 13 ] ≡ 0
+count_only_spaces = refl
+
+count_two_spaces : piece_count [ 116, 119, 111, 32, 32, 119, 111, 114, 100, 115 ] ≡ 2
+count_two_spaces = refl
+
+count_edges_and_tab : piece_count [ 32, 97, 9, 98, 10 ] ≡ 2
+count_edges_and_tab = refl
+
+count_no_break_space : piece_count [ 97, 194, 160, 98 ] ≡ 1
+count_no_break_space = refl

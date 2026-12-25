@@ -1,0 +1,112 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as item_at };
+ghost { from Rattle.max_matching.specs use Holds, Free, Grows, Closed, Fresh };
+
+// Kuhn's augmenting paths, in rounds that share one `seen`, until a round finds nothing. The last round's
+// `seen` is the certificate that no matching is larger.
+
+#[total]
+fn is_free(has: &[bool], who: &[usize], u: usize) -> bool
+    requires same { length who.now ≡ length has.now }
+    ensures yes { result ≡ true → Free has.now who.now u }
+    ensures no {
+        result ≡ false → (v : ℕ) × (item_at has.now v ≡ Some true) × (item_at who.now v ≡ Some u)
+    }
+{
+    let mut v = 0;
+    while v < has.len() {
+        if has[v] && who[v] == u {
+            return false;
+        }
+        v += 1;
+    }
+    true
+}
+
+// An augmenting path from the unmatched left node `u` through right nodes that aren't in `seen`.
+#[total]
+fn augment(adj: &[Vec<usize>], has: &mut Vec<bool>, who: &mut Vec<usize>, seen: &mut Vec<bool>, u: usize) -> bool
+    requires rows {
+        (w : ℕ) (row : List ℕ) → item_at adj.now w ≡ Some row → (i v : ℕ) → item_at row i ≡ Some v →
+          v < length has.old
+    }
+    requires who_len { length who.old ≡ length has.old }
+    requires seen_len { length seen.old ≡ length has.old }
+    requires matching { Holds adj.now has.old who.old }
+    requires left { u < length adj.now }
+    requires free { Free has.old who.old u }
+    ensures who_len_after { length who.new ≡ length who.old }
+    ensures has_len_after { length has.new ≡ length has.old }
+    ensures seen_after { Grows seen.old seen.new }
+    ensures matching_after { Holds adj.now has.new who.new }
+    ensures frame {
+        (v : ℕ) → item_at seen.old v ≡ Some true →
+          (item_at has.new v ≡ item_at has.old v) × (item_at who.new v ≡ item_at who.old v)
+    }
+    ensures found {
+        result ≡ true →
+          (specs.count has.new ≡ specs.count has.old + 1) × Fresh has.old who.old has.new who.new u
+    }
+    ensures failed {
+        result ≡ false →
+          (has.new ≡ has.old) × (who.new ≡ who.old)
+          × ((v : ℕ) → specs.has_edge adj.now u v → item_at seen.new v ≡ Some true)
+          × Closed adj.now has.old who.old seen.old seen.new
+    }
+{
+    let mut i = 0;
+    while i < adj[u].len() {
+        let v = adj[u][i];
+        if !seen[v] {
+            seen[v] = true;
+            if !has[v] {
+                has[v] = true;
+                who[v] = u;
+                return true;
+            }
+            let w = who[v];
+            has[v] = false;
+            if augment(adj, has, who, seen, w) {
+                has[v] = true;
+                who[v] = u;
+                return true;
+            }
+            has[v] = true;
+        }
+        i += 1;
+    }
+    false
+}
+
+#[total]
+pub fn max_bipartite_matching(left_size: usize, right_size: usize, adj: &[Vec<usize>]) -> usize
+    requires wf { specs.well_formed left_size right_size adj.now }
+    requires small_left { left_size ≤ 1000 }
+    requires small_right { right_size ≤ 1000 }
+    ensures maximum {
+        (m : List (ℕ × ℕ)) × specs.is_max_matching adj.now m × (length m ≡ result)
+    }
+{
+    let mut has: Vec<bool> = vec![false; right_size];
+    let mut who: Vec<usize> = vec![0; right_size];
+    let mut seen: Vec<bool> = vec![false; right_size];
+    let mut size = 0;
+    let mut again = true;
+    while again {
+        again = false;
+        seen = vec![false; right_size];
+        let start = size;
+        let mut u = 0;
+        while u < left_size {
+            if is_free(&has, &who, u) {
+                if augment(adj, &mut has, &mut who, &mut seen, u) {
+                    size += 1;
+                    again = true;
+                }
+            }
+            u += 1;
+        }
+    }
+    size
+}

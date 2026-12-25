@@ -1,0 +1,93 @@
+from Rattle.knapsack_01.specs use total_weight, total_value, is_valid_strategy
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+abbrev pub larger : ℕ → ℕ → ℕ
+larger a b = cond (leb a b) b a
+
+-- the best value of the items in the two lists within capacity c
+abbrev pub opt : List ℕ → List ℕ → ℕ → ℕ
+opt [] _ c = 0
+opt (w ∷ ws) [] c = 0
+opt (w ∷ ws) (v ∷ vs) c = cond (leb w c) (larger (opt ws vs c) (v + opt ws vs (c - w))) (opt ws vs c)
+
+pub opt-upper : (ws vs : List ℕ) (sel : List Bool) (c : ℕ) → length vs ≡ length ws → length sel ≡ length ws
+    → total_weight sel ws ≤ c → total_value sel vs ≤ opt ws vs c
+opt-upper [] vs [] c lv ls tw = grind
+opt-upper [] vs (b ∷ s) c lv ls tw = absurd (grind (ls))
+opt-upper (w ∷ ws) [] sel c lv ls tw = absurd (grind (lv))
+opt-upper (w ∷ ws) (v ∷ vs) [] c lv ls tw = absurd (grind (ls))
+opt-upper (w ∷ ws) (v ∷ vs) (false ∷ s) c lv ls tw =
+  let ih = opt-upper ws vs s c (grind (lv)) (grind (ls)) (grind (tw)) in
+  grind (ih)
+opt-upper (w ∷ ws) (v ∷ vs) (true ∷ s) c lv ls tw =
+  let wc : w ≤ c = grind (tw) in
+  let ih = opt-upper ws vs s (c - w) (grind (lv)) (grind (ls)) (grind (tw)) in
+  grind (ih, wc)
+
+pub opt-attained : (ws vs : List ℕ) (c : ℕ) → length vs ≡ length ws
+    → (sel : List Bool) × is_valid_strategy sel ws c × (total_value sel vs ≡ opt ws vs c)
+opt-attained [] vs c lv = ([], (refl, grind), grind)
+opt-attained (w ∷ ws) [] c lv = absurd (grind (lv))
+opt-attained (w ∷ ws) (v ∷ vs) c lv =
+  let skip = opt-attained ws vs c (grind (lv)) in
+  let skipped : (opt (w ∷ ws) (v ∷ vs) c ≡ opt ws vs c) → (sel : List Bool) × is_valid_strategy sel (w ∷ ws) c × (total_value sel (v ∷ vs) ≡ opt (w ∷ ws) (v ∷ vs) c) =
+    λ e. (false ∷ skip.0, (grind (skip.1.0), grind (skip.1.1)), grind (skip.2, e)) in
+  let fits : (w ≤ c) ⊎ (c < w) = omega in
+  elim fits [
+    inr big ↦ skipped (grind (big))
+  | inl wc ↦
+      let better : (v + opt ws vs (c - w) ≤ opt ws vs c) ⊎ (opt ws vs c < v + opt ws vs (c - w)) = omega in
+      elim better [
+        inl nope ↦ skipped (grind (wc, nope))
+      | inr more ↦
+          let take = opt-attained ws vs (c - w) (grind (lv)) in
+          let e : opt (w ∷ ws) (v ∷ vs) c ≡ v + opt ws vs (c - w) = grind (wc, more) in
+          (true ∷ take.0, (grind (take.1.0), grind (take.1.1, wc)), grind (take.2, e)) ] ]
+
+pub opt-bound : (ws vs : List ℕ) (c : ℕ) → ((i : ℕ) → i < length vs → get_or vs i 0 ≤ 1000) → length vs ≡ length ws
+    → opt ws vs c ≤ 1000 * length ws
+opt-bound [] vs c h lv = grind
+opt-bound (w ∷ ws) [] c h lv = absurd (grind (lv))
+opt-bound (w ∷ ws) (v ∷ vs) c h lv =
+  let vb : v ≤ 1000 = grind (h 0 (grind)) in
+  let t : (i : ℕ) → i < length vs → get_or vs i 0 ≤ 1000 = λ i l. grind (h (suc i) (grind (l))) in
+  let a = opt-bound ws vs c t (grind (lv)) in
+  let b = opt-bound ws vs (c - w) t (grind (lv)) in
+  grind (a, b, vb)
+
+pub drop-step : (l : List ℕ) (i : ℕ) → i < length l → drop i l ≡ get_or l i 0 ∷ drop (i + 1) l
+drop-step [] i h = absurd (grind (h))
+drop-step (a ∷ r) zero h = grind
+drop-step (a ∷ r) (suc i) h = grind (drop-step r i (grind (h)))
+
+pub drop-all : (l : List ℕ) (i : ℕ) → length l ≤ i → drop i l ≡ []
+drop-all [] i h = grind
+drop-all (a ∷ r) zero h = absurd (grind (h))
+drop-all (a ∷ r) (suc i) h = grind (drop-all r i (grind (h)))
+
+pub drop-length : (l : List ℕ) (i : ℕ) → length (drop i l) ≡ length l - i
+drop-length [] i = grind
+drop-length (a ∷ r) zero = grind
+drop-length (a ∷ r) (suc i) = grind (drop-length r i)
+
+pub drop-get : (l : List ℕ) (i j : ℕ) → get_or (drop i l) j 0 ≡ get_or l (i + j) 0
+drop-get [] i j = grind
+drop-get (a ∷ r) zero j = grind
+drop-get (a ∷ r) (suc i) j = grind (drop-get r i j)
+
+pub drop-bound : (l : List ℕ) (i : ℕ) → ((j : ℕ) → j < length l → get_or l j 0 ≤ 1000)
+    → (j : ℕ) → j < length (drop i l) → get_or (drop i l) j 0 ≤ 1000
+drop-bound l i h j lt = grind (h (i + j) (grind (lt, drop-length l i)), drop-get l i j)

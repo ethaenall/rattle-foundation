@@ -1,0 +1,32 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.merge_sort.specs use is_sorted, is_permutation
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.merge_sort.crate.given use merge-given
+from RattleOwnership.References use RefValue
+
+abbrev pub sorted_range-size : {A : Type 0} → A → ℕ → ℕ → ℕ
+sorted_range-size _ lo hi = hi - lo
+
+abbrev pub merge {𝓁} : merge-given {𝓁, _}
+merge = record {
+  loop-i = λ now. (now.i ≤ length now.args.l.now) × (now.j ≤ length now.args.r.now) × is_sorted now.out
+    × ((p k : ℕ) (a b : ℤ) → get_elem? now.out p ≡ Some a → now.i ≤ k → get_elem? now.args.l.now k ≡ Some b → a ≤ℤ b)
+    × ((p k : ℕ) (a b : ℤ) → get_elem? now.out p ≡ Some a → now.j ≤ k → get_elem? now.args.r.now k ≡ Some b → a ≤ℤ b)
+    × ((rest : List ℤ) → is_permutation (drop now.i now.args.l.now ++ drop now.j now.args.r.now) rest
+         → is_permutation (now.args.l.now ++ now.args.r.now) (now.out ++ rest));
+  loop-i-measure = λ now. (length now.args.l - now.i) + (length now.args.r - now.j);
+}

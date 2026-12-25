@@ -1,0 +1,24 @@
+#![targets("x86_64-linux")]
+
+use seg_common::Seg;
+
+ghost { from Rattle.seg_common.specs use val, low, high, view, is_segment_tree, size };
+
+#[total]
+pub fn build(l: u64, r: u64) -> Seg
+    requires order { l < r }
+    ensures shape { is_segment_tree result }
+    ensures from { low result ≡ l }
+    ensures to { high result ≡ r }
+    ensures top { val result ≡ 0 }
+    ensures zeros { (k : ℕ) → l ≤ k → k < r → view result k ≡ Some 0 }
+{
+    if r - l == 1 {
+        Seg::Leaf(0, l, r)
+    } else {
+        let mid = l + (r - l) / 2;
+        let left = build(l, mid);
+        let right = build(mid, r);
+        Seg::Inner(0, l, r, Box::new(left), Box::new(right))
+    }
+}

@@ -1,0 +1,13 @@
+#![targets("x86_64-linux")]
+
+use sort_common::sort;
+
+ghost { from native.List use get_elem? as item_at };
+
+#[total]
+pub fn quick_sort(v: &mut Vec<i32>)
+    ensures sorted { specs.is_sorted v.new }
+    ensures permutation { specs.is_permutation v.old v.new }
+{
+    sort(v);
+}

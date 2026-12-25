@@ -1,0 +1,93 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Counterexamples. The negative cases derive contradictions from single clauses.
+
+from Rattle.algorithms.specs use
+    After, Before, IsSearchTree, Last, Rest, Sorted, Tree, contains, empty, node
+from RattleGenerated.Prelude use
+    [], false, length, pos, refl, true, ℕ, ℤ, ◌+◌, ◌∷◌, ◌≡◌, ◌≤◌
+from RattleIntegers.Integer use positive_part
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from native.List use Perm-length-eq
+from std.List use Perm
+use std.List.Perm
+
+unchanged : Sorted [ pos 2, pos 1 ] → ⊥
+unchanged ordered = ordered 0 1 (pos 2) (pos 1) omega refl refl refl
+
+one_pass : Sorted [ pos 2, pos 1, pos 3 ] → ⊥
+one_pass ordered = ordered 0 1 (pos 2) (pos 1) omega refl refl refl
+
+drop_last : Perm [ pos 1, pos 1 ] [ pos 1 ] → ⊥
+drop_last p = omega (Perm-length-eq p)
+
+constant : Perm [ pos 1 ] [] → ⊥
+constant p = omega (Perm-length-eq p)
+
+-- Permutations preserve the sum of positive parts, here 4 versus 5.
+overwrite : Perm [ pos 1, pos 1, pos 2 ] [ pos 1, pos 2, pos 2 ] → ⊥
+overwrite p =
+    let sum : ℤ → ℕ → ℕ = λ x n. positive_part x + n in
+    let clash : ◌≡◌ {A = ℕ} 4 5 = Perm.foldr-eq hlevel sum (λ _ _ _. omega) p 0 in
+    omega
+
+abbrev sample : Tree
+sample = node (pos 2) (node (pos 1) empty empty) (node (pos 3) empty empty)
+
+valid_sample : IsSearchTree sample
+valid_sample = (λ x found. grind, (λ _ h. grind, tt, λ _ h. grind, tt),
+    λ x found. grind, (λ _ h. grind, tt, λ _ h. grind, tt))
+
+empty_hit : true ≡ contains empty (pos 0) → ⊥
+empty_hit e = grind
+
+miss_root : false ≡ contains sample (pos 2) → ⊥
+miss_root e = grind
+
+miss_left : false ≡ contains sample (pos 1) → ⊥
+miss_left e = grind
+
+miss_right : false ≡ contains sample (pos 3) → ⊥
+miss_right e = grind
+
+-- The lower bound examples only use sorted inputs.
+sorted_empty : Sorted []
+sorted_empty i j a b lt left right = absurd (omega (at_bound [] j right))
+
+sorted_single : Sorted [ pos 1 ]
+sorted_single i j a b lt left right = absurd (omega (at_bound [ pos 1 ] j right))
+
+sorted_pair : Sorted [ pos 2, pos 2 ]
+sorted_pair i j a b lt left right = grind (at_bound [ pos 2, pos 2 ] j right)
+
+-- Indices given to the two implications have a successful lookup.
+zero_cut : After [ pos 1 ] (pos 2) 0 → ⊥
+zero_cut after = omega ((after 0 (pos 1) omega refl).by_parts)
+
+end_cut : Before [ pos 1 ] (pos 1) 1 → ⊥
+end_cut before = omega ((before 0 (pos 1) omega refl).by_parts)
+
+upper_bound : Before [ pos 2, pos 2 ] (pos 2) 2 → ⊥
+upper_bound before = omega ((before 0 (pos 2) omega refl).by_parts)
+
+past : 1 ≤ length {A = ℤ} [] → ⊥
+past e = omega
+
+first : Last [ pos 1, pos 2 ] (pos 1) → ⊥
+first e = grind
+
+kept : Rest [ pos 1 ] [ pos 1 ] → ⊥
+kept e = grind
+
+two : Rest [ pos 1, pos 2 ] [] → ⊥
+two e = grind
+
+reordered : Rest [ pos 1, pos 2, pos 3 ] [ pos 2, pos 1 ] → ⊥
+reordered e = grind
+
+zero_value : Last [ pos 1 ] (pos 0) → ⊥
+zero_value e = grind
+
+-- Local comparisons would permit 3 under 1 on the left of 2.
+bad_descendant :
+    IsSearchTree (node (pos 2) (node (pos 1) empty (node (pos 3) empty empty)) empty) → ⊥
+bad_descendant tree = omega ((tree.0 (pos 3) refl).by_parts)

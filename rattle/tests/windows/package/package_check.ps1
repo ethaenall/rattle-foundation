@@ -1,7 +1,7 @@
 # Copyright 2026 Open Rattle contributors
 # SPDX-License-Identifier: Apache-2.0
 #
-# package_check.ps1: tests the Windows package as a user has it: the files of std\ and what build.cmd makes of two programs, with
+# package_check.ps1: tests the Windows package as a user has it: the files of std\ and what build.cmd makes of three programs, with
 # --baseline and with -O3. Windows PowerShell 5.1.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File package_check.ps1 -Package DIR [-Work DIR] [-Plant NAME]
@@ -9,7 +9,7 @@
 # DIR is the unpacked package (rattle.exe, build.cmd and std\). Each step prints one line. The exit code is the number of the
 # first step that failed, 0 if none. -O3 reserves about 9 GB of memory that Windows can still promise, so run this alone.
 # The expected output is made by the quick build, so a wrong answer of -O3 is a difference between the two builds. Rust gives the same
-# output as the quick build (checked once, with rustc on the same machine); expected.txt holds it.
+# output as the quick build (checked once, with rustc on the same machine), but for the raw numbers in last_error; expected.txt holds it.
 # -Plant NAME breaks the test on purpose, so that a step that stays green is seen: missing (std\core.rtb is taken away: step 1),
 # expected (a wrong expected.txt: step 3).
 param(
@@ -52,7 +52,7 @@ Step 2 'build.cmd with a third argument that is no level says its usage and exit
     if ($r.Code -ne 2 -or $r.Text -notmatch 'usage: build.cmd') { return "exit $($r.Code): $($r.Text.Trim())" }
     ''
 }
-$programs = 'sums', 'text'
+$programs = 'sums', 'text', 'last_error'
 Step 3 'each program, built with --baseline and with -O3, prints what expected.txt says' {
     $bad = @()
     foreach ($p in $programs) {

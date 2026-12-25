@@ -37,14 +37,15 @@ pub const TAG_LEN: usize = 32;
 /// HMAC-SHA-256 that takes the message in pieces: `new(key)`, `update` any
 /// number of times, then `finish` or `verify`.
 ///
-/// It holds the hasher after the inner pad and the outer pad block, so it holds
-/// secret material. It has no `Debug`, so that a log line cannot print it.
+/// It holds the hashers after the inner and the outer pad block, so a copy of it
+/// starts past both. That is secret material: it has no `Debug`, so that a log
+/// line cannot print it.
 #[derive(Clone)]
 pub struct HmacSha256 {
     /// `H` after it has read `K xor ipad`.
     inner: Sha256,
-    /// `K xor opad`, read by the outer hash in `finish`.
-    outer_pad: [u8; BLOCK],
+    /// `H` after it has read `K xor opad`, for `finish`.
+    outer: Sha256,
 }
 
 impl HmacSha256 {
@@ -65,7 +66,9 @@ impl HmacSha256 {
         }
         let mut inner = Sha256::new();
         inner.update(&ipad);
-        HmacSha256 { inner, outer_pad }
+        let mut outer = Sha256::new();
+        outer.update(&outer_pad);
+        HmacSha256 { inner, outer }
     }
 
     /// Adds `data` to the message.
@@ -76,8 +79,7 @@ impl HmacSha256 {
     /// The tag of everything given to `update`.
     pub fn finish(self) -> [u8; TAG_LEN] {
         let inner_hash = self.inner.finish();
-        let mut outer = Sha256::new();
-        outer.update(&self.outer_pad);
+        let mut outer = self.outer;
         outer.update(&inner_hash);
         outer.finish()
     }
@@ -341,6 +343,54 @@ mod tests {
         }
     }
 
+    /// HMAC-SHA-256 as RFC 2104 writes it, from the hash alone: no `HmacSha256`, so that a fault in
+    /// `new`, `update` or `finish` cannot be in both sides.
+    fn reference_hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
+        let mut k = [0u8; 64];
+        if key.len() > 64 {
+            k[..32].copy_from_slice(&sha256(key));
+        } else {
+            k[..key.len()].copy_from_slice(key);
+        }
+        let mut inner = Sha256::new();
+        inner.update(&k.map(|b| b ^ 0x36));
+        inner.update(msg);
+        let mut outer = Sha256::new();
+        outer.update(&k.map(|b| b ^ 0x5c));
+        outer.update(&inner.finish());
+        outer.finish()
+    }
+
+    #[test]
+    fn hmac_pieces_of_a_thousand_bytes_and_more_in_several_splits() {
+        for key_len in [0, 5, 64, 65, 100] {
+            let key = pattern(key_len, 13, 2);
+            for len in [999, 1000, 1001, 1023, 1024, 1025, 2048, 2500, 5000] {
+                let msg = pattern(len, 7, 3);
+                let want = reference_hmac_sha256(&key, &msg);
+                assert_eq!(hmac_sha256(&key, &msg), want, "one shot, key {key_len}, message {len}");
+                // the cuts: none, in two, the first byte alone, the last byte alone, and pieces of 700
+                for cuts in [vec![], vec![len / 2], vec![1], vec![len - 1], (700..len).step_by(700).collect()] {
+                    let mut mac = HmacSha256::new(&key);
+                    let mut from = 0;
+                    for cut in cuts.iter().copied().chain([len]) {
+                        mac.update(&msg[from..cut]);
+                        from = cut;
+                    }
+                    assert_eq!(mac.finish(), want, "key {key_len}, message {len}, cuts {cuts:?}");
+                }
+                // a copy taken in the middle goes on with the rest and gives the same tag
+                let mut first = HmacSha256::new(&key);
+                first.update(&msg[..len / 3]);
+                let mut second = first.clone();
+                first.update(&msg[len / 3..]);
+                second.update(&msg[len / 3..]);
+                assert_eq!(first.finish(), want, "key {key_len}, message {len}, first of a copy");
+                assert_eq!(second.finish(), want, "key {key_len}, message {len}, second of a copy");
+            }
+        }
+    }
+
     #[test]
     fn a_copy_of_a_mac_goes_on_alone() {
         // HKDF keeps one keyed MAC and clones it for each block.
@@ -531,7 +581,8 @@ mod tests {
 mod proved {
     /// `hmac/src/hmac.rt` without what rustc can't read or reads elsewhere: its header (inner
     /// attributes, comments, `ghost` imports, `use` lines and blank lines), and each `requires` or
-    /// `ensures` clause, to the line where its braces close. A signature whose clauses go takes back
+    /// `ensures` clause, to the line where its braces close, and each `ghost` field of a struct that
+    /// ends in a comma. A signature whose clauses go takes back
     /// the `{` that followed them.
     fn without_clauses(rt: &str) -> Vec<String> {
         let header = |l: &str| {
@@ -552,6 +603,8 @@ mod proved {
                 after_clause = depth == 0;
             } else if text == "#[total]" || text == "#[never_panics]" {
                 // A mark for Rattle alone.
+            } else if text.starts_with("ghost ") && text.ends_with("},") {
+                // A ghost field of a struct: its type invariant, for Rattle alone.
             } else if ["requires ", "ensures ", "total_if ", "panics_only_if "].iter().any(|w| text.starts_with(w)) {
                 depth = braces;
                 after_clause = depth == 0;

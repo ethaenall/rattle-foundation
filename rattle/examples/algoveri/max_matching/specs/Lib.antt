@@ -1,0 +1,56 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub from Rattle.common.specs.Graph use has_edge
+pub from Rattle.common.specs.Lemmas.Lists use count
+
+abbrev pub well_formed : ℕ → ℕ → List (List ℕ) → Type 0
+well_formed left right g = (length g ≡ left)
+    × ((u : ℕ) (row : List ℕ) → get_elem? g u ≡ Some row → (i v : ℕ) → get_elem? row i ≡ Some v → v < right)
+
+-- AlgoVeri `Matching` is a set of pairs. A matching is finite, so it is written as a list of pairs; the
+-- disjointness clause makes the entries distinct, and the length is the set's size.
+abbrev pub is_matching : List (List ℕ) → List (ℕ × ℕ) → Type 0
+is_matching g m =
+    ((k : ℕ) (e : ℕ × ℕ) → get_elem? m k ≡ Some e → has_edge g e.0 e.1)
+    × ((i j : ℕ) → i < j → (a b : ℕ × ℕ) → get_elem? m i ≡ Some a → get_elem? m j ≡ Some b →
+         (a.0 ≢ b.0) × (a.1 ≢ b.1))
+
+abbrev pub is_max_matching : List (List ℕ) → List (ℕ × ℕ) → Type 0
+is_max_matching g m = is_matching g m × ((other : List (ℕ × ℕ)) → is_matching g other → length other ≤ length m)
+
+-- What the search keeps: `has v` says that right node v is matched, to `who v`.
+abbrev pub Holds : List (List ℕ) → List Bool → List ℕ → Type 0
+Holds g has who = (length who ≡ length has)
+    × ((v : ℕ) → get_elem? has v ≡ Some true → (u : ℕ) × (get_elem? who v ≡ Some u) × has_edge g u v)
+    × ((v w u : ℕ) → v < w → get_elem? has v ≡ Some true → get_elem? has w ≡ Some true
+         → get_elem? who v ≡ Some u → get_elem? who w ≡ Some u → ⊥)
+
+abbrev pub Free : List Bool → List ℕ → ℕ → Type 0
+Free has who u = (v : ℕ) → get_elem? has v ≡ Some true → get_elem? who v ≡ Some u → ⊥
+
+abbrev pub Grows : List Bool → List Bool → Type 0
+Grows old new = (length new ≡ length old) × ((v : ℕ) → get_elem? old v ≡ Some true → get_elem? new v ≡ Some true)
+    × (count old ≤ count new)
+
+-- every newly seen right node is matched, and its partner's neighbors are seen
+abbrev pub Closed : List (List ℕ) → List Bool → List ℕ → List Bool → List Bool → Type 0
+Closed g has who old new = (v : ℕ) → get_elem? new v ≡ Some true → get_elem? old v ≡ Some false
+    → (get_elem? has v ≡ Some true)
+      × ((w : ℕ) → get_elem? who v ≡ Some w → (x : ℕ) → has_edge g w x → get_elem? new x ≡ Some true)
+
+-- after a success, a matched left node is `u` or was matched before
+abbrev pub Fresh : List Bool → List ℕ → List Bool → List ℕ → ℕ → Type 0
+Fresh has who has' who' u = (v x : ℕ) → get_elem? has' v ≡ Some true → get_elem? who' v ≡ Some x
+    → (x ≡ u) ⊎ ((v' : ℕ) × (get_elem? has v' ≡ Some true) × (get_elem? who v' ≡ Some x))

@@ -1,0 +1,80 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.bst_search.specs use Tree, empty, node, mem, is_bst
+from Rattle.bst_search.crate.needs use search-returns-goal
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub mem-lt : (v val : ℕ) (l r : Tree) → is_bst (node val l r) → v < val
+    → (mem v (node val l r) → mem v l) × (mem v l → mem v (node val l r))
+mem-lt v val l r b lt =
+  ( (λ m. elim m [ inl m1 ↦ elim m1 [ inl a ↦ a | inr c ↦ absurd (omega only (b.1.0 v c, lt)) ]
+                 | inr e ↦ absurd (omega only (e, lt)) ])
+  , (λ a. inl (inl a)) )
+
+pub mem-gt : (v val : ℕ) (l r : Tree) → is_bst (node val l r) → val < v
+    → (mem v (node val l r) → mem v r) × (mem v r → mem v (node val l r))
+mem-gt v val l r b gt =
+  ( (λ m. elim m [ inl m1 ↦ elim m1 [ inl a ↦ absurd (omega only (b.0.0 v a, gt)) | inr c ↦ c ]
+                 | inr e ↦ absurd (omega only (e, gt)) ])
+  , (λ c. inl (inr c)) )
+
+pub step-lt : (t l' l r : Tree) (val v : ℕ) (res : Bool) → t ≡ node val l r → l' ≡ l → is_bst t → v < val
+    → ((res ≡ true) ↔ mem v l') → ((res ≡ true) ↔ mem v t)
+step-lt t l' l r val v res e e' bt lt ih =
+  let bt2 : is_bst (node val l r) = subst is_bst e bt in
+  let ih2 : (res ≡ true) ↔ mem v l = subst (λ x. (res ≡ true) ↔ mem v x) e' ih in
+  let ml = mem-lt v val l r bt2 lt in
+  subst (λ x. (res ≡ true) ↔ mem v x) (sym e) ((λ h. ml.1 (ih2.0 h)), (λ m. ih2.1 (ml.0 m)))
+
+pub step-gt : (t r' l r : Tree) (val v : ℕ) (res : Bool) → t ≡ node val l r → r' ≡ r → is_bst t → val < v
+    → ((res ≡ true) ↔ mem v r') → ((res ≡ true) ↔ mem v t)
+step-gt t r' l r val v res e e' bt gt ih =
+  let bt2 : is_bst (node val l r) = subst is_bst e bt in
+  let ih2 : (res ≡ true) ↔ mem v r = subst (λ x. (res ≡ true) ↔ mem v x) e' ih in
+  let ml = mem-gt v val l r bt2 gt in
+  subst (λ x. (res ≡ true) ↔ mem v x) (sym e) ((λ h. ml.1 (ih2.0 h)), (λ m. ih2.1 (ml.0 m)))
+
+pub step-eq : (t l r : Tree) (val v : ℕ) (res : Bool) → t ≡ node val l r → v ≡ val → res ≡ true
+    → ((res ≡ true) ↔ mem v t)
+step-eq t l r val v res e ev h =
+  subst (λ x. (res ≡ true) ↔ mem v x) (sym e) ((λ _. inr ev), (λ _. h))
+
+pub step-empty : (t : Tree) (v : ℕ) (res : Bool) → t ≡ empty → res ≡ false → ((res ≡ true) ↔ mem v t)
+step-empty t v res e h =
+  subst (λ x. (res ≡ true) ↔ mem v x) (sym e) ((λ q. absurd (cc (q, h))), (λ m. absurd m))
+
+pub search-returns {𝓁} : search-returns-goal {𝓁}
+search-returns known =
+  let t = known.args.tree.now in
+  elim known.match-tree.branch [
+    inl way ↦ subst (λ x. (x ≡ true) ↔ mem known.args.v t) (sym way.value-is)
+        (step-empty t known.args.v false way.in-Empty.is refl)
+  | inr way ↦
+      let n = way.in-Node in
+      let bst : is_bst t = known.requires in
+      elim way.if-v-val.branch [
+        inl w2 ↦ subst (λ x. (x ≡ true) ↔ mem known.args.v t) (sym (way.value-is ∙ w2.value-is))
+            (step-lt t w2.deref-left.result.now n.field-1 n.field-2 n.field-0 known.args.v w2.search.result n.is
+               w2.deref-left.ensures.value bst w2.if-v-val.is w2.search.ensures.value)
+      | inr w2 ↦ elim w2.if-val-v.branch [
+          inl w3 ↦ subst (λ x. (x ≡ true) ↔ mem known.args.v t) (sym (way.value-is ∙ w2.value-is ∙ w3.value-is))
+            (step-gt t w3.deref-right.result.now n.field-1 n.field-2 n.field-0 known.args.v w3.search-then-val-v.result n.is
+               w3.deref-right.ensures.value bst w3.if-val-v.is w3.search-then-val-v.ensures.value)
+        | inr w3 ↦ subst (λ x. (x ≡ true) ↔ mem known.args.v t) (sym (way.value-is ∙ w2.value-is ∙ w3.value-is))
+            (step-eq t n.field-1 n.field-2 n.field-0 known.args.v true n.is (omega only (w2.if-v-val.is, w3.if-val-v.is)) refl) ] ] ]

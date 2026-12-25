@@ -1,0 +1,253 @@
+from Rattle.common.specs.Lemmas.Shared use Uniq
+from Rattle.bellman_ford.specs use WG, well_formed, has_edge, connected, is_path, row_weight, edge_weight, path_weight, path_from_to, weights_and_size_bounded
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use get_elem?-eq-none, length-append
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+pub row-weight-found : (row : List (ℕ × ℤ)) → Uniq row → (i v : ℕ) (w : ℤ) → get_elem? row i ≡ Some (v, w) → row_weight row v ≡ w
+row-weight-found [] uq i v w h = absurd (grind (at_bound [] i h))
+row-weight-found (e ∷ rest) uq zero v w h = grind (h)
+row-weight-found (e ∷ rest) uq (suc i) v w h =
+  let ne : e.0 ≢ v = uq 0 (suc i) e (v, w) refl h omega in
+  let uq' : Uniq rest = λ i' j' e' f' h1 h2 ne'. uq (suc i') (suc j') e' f' h1 h2 (grind (ne')) in
+  grind (row-weight-found rest uq' i v w h, ne)
+
+-- A walk from s to t as a recursive predicate on the list of nodes (path_from_to g p s t, by recursion).
+abbrev pub WkFT : WG → List ℕ → ℕ → ℕ → Type 0
+WkFT g [] s t = ⊥
+WkFT g (a ∷ []) s t = (a ≡ s) × (a ≡ t)
+WkFT g (a ∷ (b ∷ r)) s t = (a ≡ s) × connected g a b × WkFT g (b ∷ r) b t
+
+pub wkft-ne : (g : WG) (p : List ℕ) (s t : ℕ) → WkFT g p s t → p ≢ []
+wkft-ne g [] s t h = absurd h
+wkft-ne g (a ∷ r) s t h = λ e. absurd (cc (e))
+
+-- the same weight, by clean recursion
+abbrev pub pw : WG → List ℕ → ℤ
+pw g [] = pos 0
+pw g (a ∷ []) = pos 0
+pw g (a ∷ (b ∷ r)) = edge_weight g a b +ℤ pw g (b ∷ r)
+
+pub pw-eq : (g : WG) (p : List ℕ) → path_weight g p ≡ pw g p
+pw-eq g [] = refl
+pw-eq g (a ∷ []) = refl
+pw-eq g (a ∷ (b ∷ r)) = grind (pw-eq g (b ∷ r))
+
+pub pw-join : (g : WG) (A : List ℕ) (x : ℕ) (B : List ℕ) → pw g (A ++ (x ∷ B)) ≡ pw g (A ++ [ x ]) +ℤ pw g (x ∷ B)
+pw-join g [] x B = grind
+pw-join g (a ∷ []) x B = grind
+pw-join g (a ∷ (c ∷ A)) x B = grind (pw-join g (c ∷ A) x B)
+
+pub wk-ends : (g : WG) (p : List ℕ) (s t : ℕ) → WkFT g p s t → (get_elem? p 0 ≡ Some s) × (get_elem? p (length p - 1) ≡ Some t)
+wk-ends g [] s t h = absurd h
+wk-ends g (a ∷ []) s t h = (grind (h.0), grind (h.1))
+wk-ends g (a ∷ (b ∷ r)) s t h = let ih = wk-ends g (b ∷ r) b t h.2 in (grind (h.0), grind (ih.1))
+
+pub wk-idx : (g : WG) (p : List ℕ) (s t : ℕ) → WkFT g p s t → (i x y : ℕ) → get_elem? p i ≡ Some x → get_elem? p (i + 1) ≡ Some y → connected g x y
+wk-idx g [] s t h i x y h1 h2 = absurd h
+wk-idx g (a ∷ []) s t h i x y h1 h2 = absurd (grind (at_bound (a ∷ []) (i + 1) h2))
+wk-idx g (a ∷ (b ∷ r)) s t h zero x y h1 h2 = grind (h.1, h1, h2)
+wk-idx g (a ∷ (b ∷ r)) s t h (suc i) x y h1 h2 = wk-idx g (b ∷ r) b t h.2 i x y (grind (h1)) (grind (h2))
+
+pub wk-pf : (g : WG) (p : List ℕ) (s t : ℕ) → WkFT g p s t → path_from_to g p s t
+wk-pf g p s t h = ((wkft-ne g p s t h, wk-idx g p s t h), (wk-ends g p s t h).0, (wk-ends g p s t h).1)
+
+pub pf-wk : (g : WG) (p : List ℕ) (s t : ℕ) → path_from_to g p s t → WkFT g p s t
+pf-wk g [] s t pf = absurd (pf.0.0 refl)
+pf-wk g (a ∷ []) s t pf = (grind (pf.1), grind (pf.2))
+pf-wk g (a ∷ (b ∷ r)) s t pf =
+  ( grind (pf.1)
+  , pf.0.1 0 a b refl (grind)
+  , pf-wk g (b ∷ r) b t ((λ e. absurd (cc (e)), λ i x y h1 h2. pf.0.1 (suc i) x y (grind (h1)) (grind (h2))), grind, grind) )
+
+abbrev pub In : ℕ → List ℕ → Type 0
+In x [] = ⊥
+In x (y ∷ r) = (x ≡ y) ⊎ In x r
+
+abbrev pub ND : List ℕ → Type 0
+ND [] = ⊤
+ND (a ∷ r) = (In a r → ⊥) × ND r
+
+pub in-dec : (x : ℕ) (l : List ℕ) → In x l ⊎ (In x l → ⊥)
+in-dec x [] = inr (λ h. h)
+in-dec x (y ∷ r) =
+  let e = same_or_not x y in
+  elim e [
+    inl eq ↦ inl (inl eq)
+  | inr ne ↦ elim (in-dec x r) [
+      inl h ↦ inl (inr h)
+    | inr nh ↦ inr (λ h. elim h [ inl eq ↦ ne eq | inr h2 ↦ nh h2 ]) ] ]
+
+pub in-split : (x : ℕ) (l : List ℕ) → In x l → (A : List ℕ) × (B : List ℕ) × (l ≡ A ++ (x ∷ B))
+in-split x [] h = absurd h
+in-split x (y ∷ r) h =
+  elim h [
+    inl eq ↦ ([], r, grind (eq))
+  | inr h2 ↦ let ih = in-split x r h2 in (y ∷ ih.0, ih.1, grind (ih.2)) ]
+
+pub wk-restart : (g : WG) (a : ℕ) (r : List ℕ) (s t : ℕ) → WkFT g (a ∷ r) s t → WkFT g (a ∷ r) a t
+wk-restart g a [] s t h = (refl, h.1)
+wk-restart g a (b ∷ r) s t h = (refl, h.1, h.2)
+
+pub wk-prefix : (g : WG) (A : List ℕ) (x : ℕ) (B : List ℕ) (s t : ℕ) → WkFT g (A ++ (x ∷ B)) s t → WkFT g (A ++ [ x ]) s x
+wk-prefix g [] x B s t h = (grind (wk-ends g (x ∷ B) s t h), refl)
+wk-prefix g (a ∷ []) x B s t h = (h.0, h.1, (refl, refl))
+wk-prefix g (a ∷ (c ∷ A)) x B s t h = (h.0, h.1, wk-prefix g (c ∷ A) x B c t h.2)
+
+pub wk-suffix : (g : WG) (A : List ℕ) (x : ℕ) (B : List ℕ) (s t : ℕ) → WkFT g (A ++ (x ∷ B)) s t → WkFT g (x ∷ B) x t
+wk-suffix g [] x B s t h = wk-restart g x B s t h
+wk-suffix g (a ∷ []) x B s t h = h.2
+wk-suffix g (a ∷ (c ∷ A)) x B s t h = wk-suffix g (c ∷ A) x B c t h.2
+
+pub nd-suffix : (A : List ℕ) (x : ℕ) (B : List ℕ) → ND (A ++ (x ∷ B)) → ND (x ∷ B)
+nd-suffix [] x B h = h
+nd-suffix (a ∷ A) x B h = nd-suffix A x B h.1
+
+pub wk-cons-gen : (g : WG) (a b : ℕ) (L : List ℕ) (t : ℕ) → connected g a b → WkFT g L b t → WkFT g (a ∷ L) a t
+wk-cons-gen g a b [] t c w = absurd w
+wk-cons-gen g a b (x ∷ []) t c w = (refl, rw w.0 c, (refl, w.1))
+wk-cons-gen g a b (x ∷ (y ∷ L)) t c w = (refl, rw w.0 c, (refl, w.1, w.2))
+
+pub pw-cons-head : (g : WG) (a b : ℕ) (L : List ℕ) (t : ℕ) → WkFT g L b t → pw g (a ∷ L) ≡ edge_weight g a b +ℤ pw g L
+pw-cons-head g a b [] t w = absurd w
+pw-cons-head g a b (x ∷ []) t w = grind (w.0)
+pw-cons-head g a b (x ∷ (y ∷ L)) t w = grind (w.0)
+
+-- a negative cycle: a closed walk with at least two nodes and negative weight
+abbrev pub NC : WG → Type 0
+NC g = (c : List ℕ) × (a : ℕ) × WkFT g c a a × (1 < length c) × (pw g c <ℤ pos 0)
+
+-- Loop removal, without excluded middle: a walk, or a negative cycle, or a repeat-free walk that is not heavier.
+pub lemma-S : (g : WG) (p : List ℕ) (s t : ℕ) → WkFT g p s t
+    → NC g ⊎ ((q : List ℕ) × WkFT g q s t × ND q × (pw g q ≤ℤ pw g p))
+lemma-S g [] s t h = absurd h
+lemma-S g (a ∷ []) s t h = inr ([ a ], h, ((λ x. x), tt), grind)
+lemma-S g (a ∷ (b ∷ r)) s t h =
+  elim (lemma-S g (b ∷ r) b t h.2) [
+    inl nc ↦ inl nc
+  | inr res ↦
+      let q = res.0 in
+      let wq = res.1 in
+      let ndq = res.2 in
+      let le = res.3 in
+      elim (in-dec a q) [
+        inr nin ↦
+          inr (a ∷ q, rw (← h.0) (wk-cons-gen g a b q t h.1 wq), (nin, ndq),
+               grind (pw-cons-head g a b q t wq, le))
+      | inl inq ↦
+          let sp = in-split a q inq in
+          let A = sp.0 in
+          let B = sp.1 in
+          let e : q ≡ A ++ (a ∷ B) = sp.2 in
+          let wq2 : WkFT g (A ++ (a ∷ B)) b t = rw (← e) wq in
+          let nd2 : ND (A ++ (a ∷ B)) = rw (← e) ndq in
+          let pre : WkFT g (A ++ [ a ]) b a = wk-prefix g A a B b t wq2 in
+          let cyc : WkFT g (a ∷ (A ++ [ a ])) a a = wk-cons-gen g a b (A ++ [ a ]) a h.1 pre in
+          let cw : pw g (a ∷ (A ++ [ a ])) ≡ edge_weight g a b +ℤ pw g (A ++ [ a ]) = pw-cons-head g a b (A ++ [ a ]) a pre in
+          let jn : pw g (A ++ (a ∷ B)) ≡ pw g (A ++ [ a ]) +ℤ pw g (a ∷ B) = pw-join g A a B in
+          let le2 : pw g (A ++ (a ∷ B)) ≤ℤ pw g (b ∷ r) = rw (← e) le in
+          let dc : (pw g (a ∷ (A ++ [ a ])) <ℤ pos 0) ⊎ (pos 0 ≤ℤ pw g (a ∷ (A ++ [ a ]))) = grind in
+          elim dc [
+            inl neg ↦ inl (a ∷ (A ++ [ a ]), a, cyc, grind (length-append A [ a ]), neg)
+          | inr nonneg ↦
+              inr (a ∷ B, rw (← h.0) (wk-suffix g A a B b t wq2), nd-suffix A a B nd2,
+                   grind (cw, jn, le2, nonneg)) ] ] ]
+
+-- Pigeonhole: a repeat-free list of nodes below n has at most n entries.
+abbrev pub erase : ℕ → List ℕ → List ℕ
+erase x [] = []
+erase x (y ∷ l) = cond (eqb x y) l (y ∷ erase x l)
+
+pub in-erase : (x y : ℕ) (B : List ℕ) → In y B → (y ≡ x → ⊥) → In y (erase x B)
+in-erase x y [] h ne = absurd h
+in-erase x y (z ∷ l) h ne = grind (in-erase x y l)
+
+pub len-erase : (x : ℕ) (B : List ℕ) → In x B → length (erase x B) + 1 ≡ length B
+len-erase x [] h = absurd h
+len-erase x (z ∷ l) h = elim (same_or_not x z) [
+    inl e ↦ grind (e)
+  | inr ne ↦ elim h [ inl e ↦ absurd (ne e) | inr h2 ↦ grind (len-erase x l h2, ne) ] ]
+
+pub nd-len : (p : List ℕ) → ND p → (B : List ℕ) → ((y : ℕ) → In y p → In y B) → length p ≤ length B
+nd-len [] nd B sub = omega
+nd-len (x ∷ r) nd B sub =
+  let inB : In x B = sub x (inl refl) in
+  let le = len-erase x B inB in
+  let ih = nd-len r nd.1 (erase x B) (λ y h. in-erase x y B (sub y (inr h)) (λ e. nd.0 (rw (← e) h))) in
+  grind (le, ih)
+
+abbrev pub rng : ℕ → List ℕ
+rng zero = []
+rng (suc n) = n ∷ rng n
+
+pub length-rng : (n : ℕ) → length (rng n) ≡ n
+length-rng zero = refl
+length-rng (suc n) = grind (length-rng n)
+
+pub in-rng : (n y : ℕ) → y < n → In y (rng n)
+in-rng zero y lt = absurd omega
+in-rng (suc n) y lt = elim (same_or_not y n) [ inl e ↦ inl e | inr ne ↦ inr (in-rng n y (grind (ne, lt))) ]
+
+pub nd-bound : (p : List ℕ) (n : ℕ) → ND p → ((y : ℕ) → In y p → y < n) → length p ≤ n
+nd-bound p n nd bd = grind (nd-len p nd (rng n) (λ y h. in-rng n y (bd y h)), length-rng n)
+
+-- every node of a walk lies below n when the start does and every edge target does
+pub wk-bnd : (g : WG) (p : List ℕ) (s t : ℕ) → WkFT g p s t → s < length g → well_formed g → (y : ℕ) → In y p → y < length g
+wk-bnd g [] s t h sl wf y i = absurd h
+wk-bnd g (a ∷ []) s t h sl wf y i = elim i [ inl e ↦ grind (e, h.0, sl) | inr f ↦ absurd f ]
+wk-bnd g (a ∷ (b ∷ r)) s t h sl wf y i =
+  elim i [
+    inl e ↦ grind (e, h.0, sl)
+  | inr rest ↦
+      let hb : b < length g = grind (wf.0 a h.1.1.0 h.1.1.1 h.1.1.2 (b, h.1.0) h.1.1.3) in
+      wk-bnd g (b ∷ r) b t h.2 hb wf y rest ]
+
+-- an edge of the graph has the weight that `edge_weight` reads (no parallel edges)
+pub edge-weight-has : (g : WG) → well_formed g → (u v : ℕ) (w : ℤ) → has_edge g u v w → edge_weight g u v ≡ w
+edge-weight-has g wf u v w he =
+  let row = he.0 in
+  let hrow = he.1 in
+  let lt : u < length g = grind (at_bound g u hrow) in
+  let go : get_or g u [] ≡ row = grind (get_elem?-eq-get_or g [] lt, hrow) in
+  rw go (row-weight-found row (wf.1 u row hrow) he.2 v w he.3)
+
+pub wk-snoc : (g : WG) (P : List ℕ) (s u v : ℕ) → WkFT g P s u → connected g u v → WkFT g (P ++ [ v ]) s v
+wk-snoc g [] s u v h c = absurd h
+wk-snoc g (a ∷ []) s u v h c = (h.0, rw h.1 c, (refl, refl))
+wk-snoc g (a ∷ (b ∷ r)) s u v h c = (h.0, h.1, wk-snoc g (b ∷ r) b u v h.2 c)
+
+pub pw-snoc : (g : WG) (P : List ℕ) (s u v : ℕ) → WkFT g P s u → pw g (P ++ [ v ]) ≡ pw g P +ℤ edge_weight g u v
+pw-snoc g [] s u v h = absurd h
+pw-snoc g (a ∷ []) s u v h = grind (h.1)
+pw-snoc g (a ∷ (b ∷ r)) s u v h = grind (pw-snoc g (b ∷ r) b u v h.2)
+
+pub wk-unsnoc : (g : WG) (P : List ℕ) (s v : ℕ) → WkFT g P s v → 2 ≤ length P
+    → (P' : List ℕ) × (u : ℕ) × (P ≡ P' ++ [ v ]) × WkFT g P' s u × connected g u v
+wk-unsnoc g [] s v h l = absurd h
+wk-unsnoc g (a ∷ []) s v h l = absurd (grind (l))
+wk-unsnoc g (a ∷ (b ∷ [])) s v h l = ([ a ], a, grind (h.2.1), (h.0, refl), rw (← h.2.1) h.1)
+wk-unsnoc g (a ∷ (b ∷ (c ∷ r))) s v h l =
+  let ih = wk-unsnoc g (b ∷ (c ∷ r)) b v h.2 (grind (l)) in
+  (a ∷ ih.0, ih.1, grind (ih.2), rw (← h.0) (wk-cons-gen g a b ih.0 ih.1 h.1 ih.3), ih.4)
+
+pub wk-bound : (g : WG) → well_formed g → weights_and_size_bounded g → (p : List ℕ) (s t : ℕ) → WkFT g p s t
+    → (pos 0 -ℤ pos (100000 * length p) ≤ℤ pw g p) × (pw g p ≤ℤ pos (100000 * length p))
+wk-bound g wf bd [] s t h = absurd h
+wk-bound g wf bd (a ∷ []) s t h = (grind, grind)
+wk-bound g wf bd (a ∷ (b ∷ r)) s t h =
+  let ih = wk-bound g wf bd (b ∷ r) b t h.2 in
+  let ew : edge_weight g a b ≡ h.1.0 = edge-weight-has g wf a b h.1.0 h.1.1 in
+  let eb = bd.1 a b h.1.0 h.1.1 in
+  (grind (ih.0, eb.0, ew), grind (ih.1, eb.1, ew))

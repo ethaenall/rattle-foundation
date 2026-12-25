@@ -1,0 +1,74 @@
+from Rattle.common.specs.Lemmas.Shared use le-mul, zero-or
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.fast_exponential.specs use spec_pow
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub pow-square : (b n : ℕ) → spec_pow (b * b) n ≡ spec_pow b n * spec_pow b n
+pow-square b zero = grind
+pow-square b (suc n) =
+  let ih = pow-square b n in
+  grind (ih)
+
+pub pow-add : (b m n : ℕ) → spec_pow b (m + n) ≡ spec_pow b m * spec_pow b n
+pow-add b zero n =
+  let z : zero + n ≡ n = omega in
+  grind (z)
+pow-add b (suc m) n =
+  let s : suc m + n ≡ suc (m + n) = omega in
+  let ih = pow-add b m n in
+  grind (s, ih)
+
+-- One step of squaring.
+pub pow-half : (b e : ℕ) → spec_pow b e ≡ spec_pow b (e % 2) * spec_pow (b * b) (e / 2)
+pow-half b e =
+  let split : e ≡ e % 2 + (e / 2 + e / 2) = omega in
+  let a1 = pow-add b (e % 2) (e / 2 + e / 2) in
+  let a2 = pow-add b (e / 2) (e / 2) in
+  let sq = pow-square b (e / 2) in
+  ap (λ k. spec_pow b k) split ∙ a1 ∙ ap (λ x. spec_pow b (e % 2) * x) (a2 ∙ sym sq)
+
+pub pow-pos : (b n : ℕ) → 1 ≤ b → 1 ≤ spec_pow b n
+pow-pos b zero h = omega
+pow-pos b (suc n) h =
+  let ih = pow-pos b n h in
+  let le = le-mul b (spec_pow b n) ih in
+  grind (le, h)
+
+-- A factor of a product with a positive rest is no larger than the product.
+pub factor-le : (r b n : ℕ) → r * b ≤ (r * b) * spec_pow (b * b) n
+factor-le r b n =
+  elim (zero-or b) [
+    inl z ↦ grind (z)
+  | inr p ↦
+      let bb : 1 ≤ b * b = grind (le-mul b b p, p) in
+      le-mul (r * b) (spec_pow (b * b) n) (pow-pos (b * b) n bb) ]
+
+pub square-le : (r b n : ℕ) → (1 ≤ r) ⊎ (b ≡ 0) → 1 ≤ n → b * b ≤ r * spec_pow (b * b) n
+square-le r b zero cs h = absurd omega
+square-le r b (suc n) cs h =
+  elim cs [
+    inl rp ↦
+      elim (zero-or b) [
+        inl z ↦ grind (z)
+      | inr p ↦
+          let bb : 1 ≤ b * b = grind (le-mul b b p, p) in
+          let tail : 1 ≤ r * spec_pow (b * b) n =
+            grind (le-mul r (spec_pow (b * b) n) (pow-pos (b * b) n bb), rp) in
+          let le = le-mul (b * b) (r * spec_pow (b * b) n) tail in
+          let e : (b * b) * (r * spec_pow (b * b) n) ≡ r * spec_pow (b * b) (suc n) = grind in
+          grind (le, e) ]
+  | inr z ↦ grind (z) ]

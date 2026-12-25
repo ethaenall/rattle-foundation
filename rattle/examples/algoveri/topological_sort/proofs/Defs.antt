@@ -1,0 +1,29 @@
+from Rattle.topological_sort.specs use has_edge, well_formed
+from Rattle.common.specs.Lemmas.Lists use count
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub State : List (List ℕ) → List Bool → List ℕ → Type 0
+State g placed order =
+    (length placed ≡ length g) × (length order ≡ count placed)
+    × ((v : ℕ) → get_elem? placed v ≡ Some true → (k : ℕ) × (get_elem? order k ≡ Some v))
+    × ((k v : ℕ) → get_elem? order k ≡ Some v → get_elem? placed v ≡ Some true)
+    × ((i j : ℕ) → i < j → (a : ℕ) → get_elem? order i ≡ Some a → get_elem? order j ≡ Some a → ⊥)
+    × ((j v w : ℕ) → get_elem? order j ≡ Some v → has_edge g w v → (i : ℕ) × (i < j) × (get_elem? order i ≡ Some w))
+
+abbrev pub NoPred : List (List ℕ) → List Bool → ℕ → Type 0
+NoPred g placed u = (w : ℕ) → get_elem? placed w ≡ Some false → has_edge g w u → ⊥
+
+abbrev pub Pred : List (List ℕ) → List Bool → ℕ → Type 0
+Pred g placed u = (w : ℕ) × (get_elem? placed w ≡ Some false) × has_edge g w u

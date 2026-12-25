@@ -1,0 +1,18 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+ghost { from native.List use get_elem? };
+
+/// Wrong on purpose: `<` in place of `<=`, so a password whose only digit is a 9 is refused.
+#[total]
+pub fn has_digit(password: &str) -> bool
+    ensures seen { (i c : ℕ) → get_elem? password.now i ≡ Some c → 48 ≤ c → c ≤ 57 → result ≡ true }
+    ensures there { result ≡ true → (i : ℕ) × (c : ℕ) × (get_elem? password.now i ≡ Some c) × (48 ≤ c) × (c ≤ 57) }
+{
+    for byte in password.bytes() {
+        if byte >= b'0' && byte < b'9' {
+            return true;
+        }
+    }
+    false
+}

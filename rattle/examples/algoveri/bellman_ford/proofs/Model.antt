@@ -1,0 +1,286 @@
+from Rattle.bellman_ford.specs use WG, well_formed, has_edge, connected, is_path, row_weight, edge_weight, path_weight, path_from_to, weights_and_size_bounded, has_negative_cycle, is_shortest_dist
+from Rattle.bellman_ford.crate.proofs.Walks use wk-bound, pf-wk, WkFT, pw, In, ND, NC, wk-snoc, pw-snoc, wk-unsnoc, edge-weight-has, wk-bound, wk-bnd, nd-bound, lemma-S, wk-pf, pw-eq, wk-ends
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append, length-replicate
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not, at_front, at_back
+from Rattle.core.specs.Lemmas.Lists use at_replicate
+
+abbrev pub WalkOK : WG → ℕ → ℕ → List (Option ℤ) → Type 0
+WalkOK g s k D = (v : ℕ) (d : ℤ) → get_elem? D v ≡ Some (Some d) → (P : List ℕ) × WkFT g P s v × (length P ≤ k + 1) × (pw g P ≡ d)
+
+abbrev pub Cover : WG → ℕ → ℕ → List (Option ℤ) → Type 0
+Cover g s k D = (v : ℕ) (P : List ℕ) → WkFT g P s v → length P ≤ k + 1 → (d : ℤ) × (get_elem? D v ≡ Some (Some d)) × (d ≤ℤ pw g P)
+
+-- next is nowhere above old, and nowhere empty where old is not
+abbrev pub Dom : List (Option ℤ) → List (Option ℤ) → Type 0
+Dom old next = (v : ℕ) (d : ℤ) → get_elem? old v ≡ Some (Some d) → (d' : ℤ) × (get_elem? next v ≡ Some (Some d')) × (d' ≤ℤ d)
+
+abbrev pub Before : ℕ → ℕ → ℕ → ℕ → Type 0
+Before u' j' u i = (u' < u) ⊎ ((u' ≡ u) × (j' < i))
+
+-- the edge at place j' of the row of u' has been looked at: next holds a value at most old[u'] + weight
+abbrev pub SatAt : WG → List (Option ℤ) → List (Option ℤ) → ℕ → ℕ → Type 0
+SatAt g old next u' j' = (v' : ℕ) (w' : ℤ) (row' : List (ℕ × ℤ)) → get_elem? g u' ≡ Some row' → get_elem? row' j' ≡ Some (v', w')
+    → (du : ℤ) → get_elem? old u' ≡ Some (Some du) → (x : ℤ) × (get_elem? next v' ≡ Some (Some x)) × (x ≤ℤ du +ℤ w')
+
+abbrev pub Sat : WG → List (Option ℤ) → List (Option ℤ) → ℕ → ℕ → Type 0
+Sat g old next u i = (u' j' : ℕ) → Before u' j' u i → SatAt g old next u' j'
+
+pub dom-refl : (D : List (Option ℤ)) → Dom D D
+dom-refl D v d h = (d, h, grind)
+
+pub dom-trans : (a b c : List (Option ℤ)) → Dom a b → Dom b c → Dom a c
+dom-trans a b c ab bc v d h =
+  let x = ab v d h in
+  let y = bc v x.0 x.1 in
+  (y.0, y.1, grind (x.2, y.2))
+
+pub walkok-mono : (g : WG) (s k : ℕ) (D : List (Option ℤ)) → WalkOK g s k D → WalkOK g s (k + 1) D
+walkok-mono g s k D w v d h = let r = w v d h in (r.0, r.1, grind (r.2), r.3)
+
+pub walkok-set : (g : WG) → well_formed g → (s k : ℕ) (old next : List (Option ℤ)) → WalkOK g s k old → WalkOK g s (k + 1) next
+    → (u v : ℕ) (du w : ℤ) → get_elem? old u ≡ Some (Some du) → has_edge g u v w → WalkOK g s (k + 1) (set next v (Some (du +ℤ w)))
+walkok-set g wf s k old next wo wn u v du w hu he v' d h =
+  elim (at_set next v v' (Some (du +ℤ w)) h) [
+    inl top ↦
+      let r = wo u du hu in
+      let P = r.0 in
+      ( P ++ [ v ], rw (top.0) (wk-snoc g P s u v r.1 (w, he)), grind (r.2, length-append P [ v ]),
+        grind (pw-snoc g P s u v r.1, edge-weight-has g wf u v w he, r.3, top.1) )
+  | inr rest ↦ wn v' d rest.1 ]
+
+pub dom-set : (old next : List (Option ℤ)) → Dom old next → (v : ℕ) (nd : ℤ)
+    → ((get_elem? next v ≡ Some None) ⊎ ((dv : ℤ) × (get_elem? next v ≡ Some (Some dv)) × (nd <ℤ dv)))
+    → Dom old (set next v (Some nd))
+dom-set old next dm v nd bt v' d h =
+  let x = dm v' d h in
+  elim (same_or_not v' v) [
+    inl e ↦
+      elim bt [
+        inl none ↦ absurd (grind (e, x.1, none))
+      | inr some ↦ (nd, grind (e, at_set_same next v (Some nd) (grind (at_bound next v some.1))), grind (e, x.1, some.1, some.2, x.2)) ]
+  | inr ne ↦ (x.0, grind (at_set_other next v v' (Some nd) ne, x.1), x.2) ]
+
+pub satat-dom : (g : WG) (old next next' : List (Option ℤ)) (u j : ℕ) → SatAt g old next u j → Dom next next' → SatAt g old next' u j
+satat-dom g old next next' u j sa dm v' w' row' hrow helem du hold =
+  let x = sa v' w' row' hrow helem du hold in
+  let y = dm v' x.0 x.1 in
+  (y.0, y.1, grind (x.2, y.2))
+
+pub sat-zero : (g : WG) (old next : List (Option ℤ)) → Sat g old next 0 0
+sat-zero g old next u' j' bf = elim bf [ inl lt ↦ absurd (grind (lt)) | inr c ↦ absurd (grind (c.1)) ]
+
+pub sat-extend : (g : WG) (old next next' : List (Option ℤ)) (u i : ℕ) → Sat g old next u i → Dom next next' → SatAt g old next' u i
+    → Sat g old next' u (i + 1)
+sat-extend g old next next' u i st dm sa u' j' bf =
+  elim bf [
+    inl lt ↦ satat-dom g old next next' u' j' (st u' j' (inl lt)) dm
+  | inr c ↦
+      elim (same_or_not j' i) [
+        inl ej ↦ rw (c.0, ej) sa
+      | inr nj ↦ satat-dom g old next next' u' j' (st u' j' (inr (c.0, grind (c.1, nj)))) dm ] ]
+
+pub sat-skip-row : (g : WG) (old next : List (Option ℤ)) (u : ℕ) → Sat g old next u 0 → get_elem? old u ≡ Some None → Sat g old next (u + 1) 0
+sat-skip-row g old next u st hn u' j' bf =
+  elim bf [
+    inl lt ↦
+      elim (same_or_not u' u) [
+        inl e ↦ λ v' w' row' hrow helem du hold. absurd (grind (e, hold, hn))
+      | inr ne ↦ st u' j' (inl (grind (lt, ne))) ]
+  | inr c ↦ absurd (grind (c.1)) ]
+
+pub sat-row-done : (g : WG) (old next : List (Option ℤ)) (u : ℕ) (row : List (ℕ × ℤ)) → Sat g old next u (length row)
+    → get_elem? g u ≡ Some row → Sat g old next (u + 1) 0
+sat-row-done g old next u row st hu u' j' bf =
+  elim bf [
+    inl lt ↦
+      elim (same_or_not u' u) [
+        inl e ↦ λ v' w' row' hrow helem du hold.
+          let er : row' ≡ row = grind (e, hrow, hu) in
+          st u' j' (inr (e, grind (at_bound row' j' helem, er))) v' w' row' hrow helem du hold
+      | inr ne ↦ st u' j' (inl (grind (lt, ne))) ]
+  | inr c ↦ absurd (grind (c.1)) ]
+
+pub cover-step : (g : WG) → well_formed g → (s k : ℕ) (old next : List (Option ℤ)) → Cover g s k old → Dom old next
+    → Sat g old next (length g) 0 → Cover g s (k + 1) next
+cover-step g wf s k old next cv dm st v P wk ln =
+  let split : (length P ≤ k + 1) ⊎ (k + 2 ≤ length P) = grind in
+  elim split [
+    inl short ↦
+      let c = cv v P wk short in
+      let d = dm v c.0 c.1 in
+      (d.0, d.1, grind (d.2, c.2))
+  | inr long ↦
+      let un = wk-unsnoc g P s v wk (grind (long)) in
+      let P' = un.0 in
+      let u = un.1 in
+      let e : P ≡ P' ++ [ v ] = un.2 in
+      let c = cv u P' un.3 (grind (e, long, ln, length-append P' [ v ])) in
+      let cn = un.4 in
+      let he = cn.1 in
+      let ulen : u < length g = grind (at_bound g u he.1) in
+      let sx = st u he.2 (inl ulen) v cn.0 he.0 he.1 he.3 c.0 c.1 in
+      let pwp : pw g P ≡ pw g P' +ℤ edge_weight g u v = rw e (pw-snoc g P' s u v un.3) in
+      (sx.0, sx.1, grind (sx.2, c.2, pwp, edge-weight-has g wf u v cn.0 he)) ]
+
+abbrev pub AllNone : List (Option ℤ) → Type 0
+AllNone D = (i : ℕ) (v : Option ℤ) → get_elem? D i ≡ Some v → v ≡ None
+
+abbrev pub Rnd : WG → ℕ → ℕ → ℕ → List (Option ℤ) → Type 0
+Rnd g s n k D = (length D ≡ n) × WalkOK g s k D × Cover g s k D
+
+pub init-walkok : (g : WG) (s : ℕ) (D : List (Option ℤ)) → s < length D → AllNone D → WalkOK g s 0 (set D s (Some (pos 0)))
+init-walkok g s D sl an v d h =
+  elim (at_set D s v (Some (pos 0)) h) [
+    inl top ↦ ([ s ], (refl, grind (top.0)), grind, grind (top.1))
+  | inr rest ↦ absurd (grind (an v (Some d) rest.1)) ]
+
+pub init-cover : (g : WG) (s : ℕ) (D : List (Option ℤ)) → s < length D → Cover g s 0 (set D s (Some (pos 0)))
+init-cover g s D sl v P wk ln =
+  elim P as (λ P. WkFT g P s v → length P ≤ 1 → (d : ℤ) × (get_elem? (set D s (Some (pos 0))) v ≡ Some (Some d)) × (d ≤ℤ pw g P)) [
+    [] ↦ λ w l. absurd w
+  | a ∷ [] ↦ λ w l. (pos 0, grind (w.0, w.1, at_set_same D s (Some (pos 0)) sl), grind)
+  | a ∷ (b ∷ r) ↦ λ w l. absurd (grind (l)) ] wk ln
+
+pub fix-lower : (g : WG) → well_formed g → (D : List (Option ℤ)) → Sat g D D (length g) 0
+    → (P : List ℕ) (a t : ℕ) → WkFT g P a t → (da : ℤ) → get_elem? D a ≡ Some (Some da)
+    → (x : ℤ) × (get_elem? D t ≡ Some (Some x)) × (x ≤ℤ da +ℤ pw g P)
+fix-lower g wf D st [] a t w da hda = absurd w
+fix-lower g wf D st (a' ∷ []) a t w da hda = (da, grind (w.0, w.1, hda), grind)
+fix-lower g wf D st (a' ∷ (b ∷ r)) a t w da hda =
+  let cn = w.1 in
+  let he = cn.1 in
+  let ulen : a' < length g = grind (at_bound g a' he.1) in
+  let sx = st a' he.2 (inl ulen) b cn.0 he.0 he.1 he.3 da (rw w.0 hda) in
+  let ih = fix-lower g wf D st (b ∷ r) b t w.2 sx.0 sx.1 in
+  (ih.0, ih.1, grind (ih.2, sx.2, edge-weight-has g wf a' b cn.0 he))
+
+pub nc-neg : (g : WG) → NC g → has_negative_cycle g
+nc-neg g nc =
+  let c = nc.0 in
+  let a = nc.1 in
+  let pf = wk-pf g c a a nc.2 in
+  ( c, pf.0, grind (nc.3)
+  , (λ x y h1 h2. grind (pf.1, pf.2, h1, h2))
+  , grind (pw-eq g c, nc.4) )
+
+pub fail-nc : (g : WG) → well_formed g → (s : ℕ) → s < length g → (D : List (Option ℤ)) → WalkOK g s (length g) D → Cover g s (length g) D
+    → (u v : ℕ) (w du : ℤ) → has_edge g u v w → get_elem? D u ≡ Some (Some du)
+    → ((get_elem? D v ≡ Some None) ⊎ ((dv : ℤ) × (get_elem? D v ≡ Some (Some dv)) × (du +ℤ w <ℤ dv))) → NC g
+fail-nc g wf s sl D wo cv u v w du he hu viol =
+  let r = wo u du hu in
+  let W = r.0 ++ [ v ] in
+  let wkW : WkFT g W s v = wk-snoc g r.0 s u v r.1 (w, he) in
+  let pwW : pw g W ≡ du +ℤ w = grind (pw-snoc g r.0 s u v r.1, edge-weight-has g wf u v w he, r.3) in
+  elim (lemma-S g W s v wkW) [
+    inl nc ↦ nc
+  | inr res ↦
+      let q = res.0 in
+      let lenq : length q ≤ length g = nd-bound q (length g) res.2 (λ y h. wk-bnd g q s v res.1 sl wf y h) in
+      let c = cv v q res.1 (grind (lenq)) in
+      elim viol [
+        inl none ↦ absurd (grind (none, c.1))
+      | inr some ↦ absurd (grind (some.1, some.2, c.1, c.2, res.3, pwW)) ] ]
+
+pub final-ok : (g : WG) → well_formed g → (s : ℕ) → s < length g → (D : List (Option ℤ)) → Rnd g s (length g) (length g) D → Sat g D D (length g) 0
+    → ((v : ℕ) → v < length g → (e : Option ℤ) → get_elem? D v ≡ Some e → (d : ℤ) → e ≡ Some d → is_shortest_dist g s v d)
+    × ((v : ℕ) → v < length g → get_elem? D v ≡ Some None → (p : List ℕ) → path_from_to g p s v → ⊥)
+final-ok g wf s sl D rn st =
+  let wo = rn.1 in
+  let cv = rn.2 in
+  let c0 = cv s [ s ] (refl, refl) (grind) in
+  ( λ v lt e he d ed.
+      let r = wo v d (grind (he, ed)) in
+      ( (r.0, wk-pf g r.0 s v r.1, grind (pw-eq g r.0, r.3))
+      , λ p pf.
+          let fl = fix-lower g wf D st p s v (pf-wk g p s v pf) c0.0 c0.1 in
+          grind (fl.1, fl.0, fl.2, c0.2, pw-eq g p, he, ed) )
+  , λ v lt hn p pf.
+      let fl = fix-lower g wf D st p s v (pf-wk g p s v pf) c0.0 c0.1 in
+      absurd (grind (fl.1, hn)) )
+
+pub single-at : (x y : Option ℤ) (j : ℕ) → get_elem? [ x ] j ≡ Some y → (j ≡ 0) × (y ≡ x)
+single-at x y zero h = (refl, grind (h))
+single-at x y (suc j) h = absurd (grind (at_bound [ x ] (suc j) h))
+
+pub at-snoc-back : (D : List (Option ℤ)) (x : Option ℤ) (i j : ℕ) → length D + j ≡ i → get_elem? (D ++ [ x ]) i ≡ get_elem? [ x ] j
+at-snoc-back D x i j ej = at_back D [ x ] i j (grind (ej))
+
+pub allnone-snoc : (D : List (Option ℤ)) (x : Option ℤ) → AllNone D → x ≡ None → AllNone (D ++ [ x ])
+allnone-snoc D x an ex i v h =
+  let sp : (i < length D) ⊎ (length D ≤ i) = grind in
+  elim sp [
+    inl lt ↦ an i v (grind (at_front D [ x ] i lt, h))
+  | inr ge ↦
+      let j = i - length D in
+      let ej : length D + j ≡ i = grind in
+      let h1 : get_elem? (D ++ [ x ]) i ≡ get_elem? [ x ] j = at-snoc-back D x i j ej in
+      let h2 : get_elem? [ x ] j ≡ Some v = grind (h1, h) in
+      grind (single-at x v j h2, ex) ]
+
+pub take-all : (D : List (Option ℤ)) (n : ℕ) → length D ≤ n → take n D ≡ D
+take-all [] n h = grind
+take-all (x ∷ r) zero h = absurd (grind (h))
+take-all (x ∷ r) (suc n) h = grind (take-all r n (grind (h)))
+
+pub dist-bound : (g : WG) → well_formed g → weights_and_size_bounded g → (s k : ℕ) (D : List (Option ℤ)) → k ≤ 100000 → WalkOK g s k D
+    → (u : ℕ) (du : ℤ) → get_elem? D u ≡ Some (Some du)
+    → (pos 0 -ℤ pos (100000 * 100001) ≤ℤ du) × (du ≤ℤ pos (100000 * 100001))
+dist-bound g wf bd s k D kl wo u du h =
+  let r = wo u du h in
+  let b = wk-bound g wf bd r.0 s u r.1 in
+  (grind (b.0, r.2, r.3, kl), grind (b.1, r.2, r.3, kl))
+
+pub row-ex : (g : WG) (u : ℕ) → u < length g → (row : List (ℕ × ℤ)) × (get_elem? g u ≡ Some row)
+row-ex [] u h = absurd (grind (h))
+row-ex (r ∷ rs) zero h = (r, refl)
+row-ex (r ∷ rs) (suc u) h = let ih = row-ex rs u (grind (h)) in (ih.0, grind (ih.1))
+
+abbrev pub CaseI : List (Option ℤ) → List (Option ℤ) → ℕ → ℤ → ℤ → Type 0
+CaseI next next' v du w =
+  ((dv : ℤ) × (get_elem? next v ≡ Some (Some dv)) × (dv ≤ℤ du +ℤ w) × (next' ≡ next))
+  ⊎ (((get_elem? next v ≡ Some None) ⊎ ((dv : ℤ) × (get_elem? next v ≡ Some (Some dv)) × (du +ℤ w <ℤ dv)))
+     × (next' ≡ set next v (Some (du +ℤ w))))
+
+pub step-i : (g : WG) → well_formed g → (s k : ℕ) (old next next' : List (Option ℤ)) (u i : ℕ) (du w : ℤ) (v : ℕ) (row : List (ℕ × ℤ))
+    → WalkOK g s k old → WalkOK g s (k + 1) next → Dom old next → Sat g old next u i
+    → get_elem? old u ≡ Some (Some du) → get_elem? g u ≡ Some row → get_elem? row i ≡ Some (v, w)
+    → CaseI next next' v du w
+    → WalkOK g s (k + 1) next' × Dom old next' × Sat g old next' u (i + 1)
+step-i g wf s k old next next' u i du w v row wo wn dm st hold hrow hel cs =
+  let he : has_edge g u v w = (row, hrow, i, hel) in
+  elim cs [
+    inl keep ↦
+      let sa : SatAt g old next u i = λ v' w' row' hrow' helem' du' hold'.
+        (keep.0, grind (keep.1, hrow, hrow', hel, helem'), grind (keep.2, hrow, hrow', hel, helem', hold, hold')) in
+      let nx : next' ≡ next = keep.3 in
+      ( rw nx wn, rw nx dm, rw nx (sat-extend g old next next u i st (dom-refl next) sa) )
+  | inr upd ↦
+      let bt = upd.0 in
+      let nx : next' ≡ set next v (Some (du +ℤ w)) = upd.1 in
+      let vl : v < length next = elim bt [ inl nn ↦ at_bound next v nn | inr sm ↦ at_bound next v sm.1 ] in
+      let dm2 : Dom old (set next v (Some (du +ℤ w))) = dom-set old next dm v (du +ℤ w) bt in
+      let dm3 : Dom next (set next v (Some (du +ℤ w))) = dom-set next next (dom-refl next) v (du +ℤ w) bt in
+      let sa : SatAt g old (set next v (Some (du +ℤ w))) u i = λ v' w' row' hrow' helem' du' hold'.
+        (du +ℤ w, grind (at_set_same next v (Some (du +ℤ w)) vl, hrow, hrow', hel, helem'), grind (hrow, hrow', hel, helem', hold, hold')) in
+      ( rw nx (walkok-set g wf s k old next wo wn u v du w hold he)
+      , rw nx dm2
+      , rw nx (sat-extend g old next (set next v (Some (du +ℤ w))) u i st dm3 sa) ) ]
+
+pub fail-case : (g : WG) → well_formed g → (s : ℕ) → s < length g → (D : List (Option ℤ)) → (n : ℕ) → n ≡ length g → Rnd g s n n D
+    → (u i v : ℕ) (w du : ℤ) (row : List (ℕ × ℤ)) → get_elem? g u ≡ Some row → get_elem? row i ≡ Some (v, w) → get_elem? D u ≡ Some (Some du)
+    → ((get_elem? D v ≡ Some None) ⊎ ((dv : ℤ) × (get_elem? D v ≡ Some (Some dv)) × (du +ℤ w <ℤ dv))) → has_negative_cycle g
+fail-case g wf s sl D n hn rn u i v w du row hrow hel hu viol =
+  nc-neg g (fail-nc g wf s sl D (rw (← hn) rn.1) (rw (← hn) rn.2) u v w du (row, hrow, i, hel) hu viol)

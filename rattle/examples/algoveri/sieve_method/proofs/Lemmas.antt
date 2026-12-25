@@ -1,0 +1,131 @@
+from Rattle.common.specs.Lemmas.Shared use multiple, split
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.sieve_method.crate.proofs.Defs use Good, Upto, Strike
+from Rattle.common.specs.Lemmas.Lists use snoc-cases, snoc-old, snoc-new
+from native.List use length-append, length-set
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub trans : (d i x : ℕ) → i % d ≡ 0 → x % i ≡ 0 → x % d ≡ 0
+trans d i x di ix =
+  let a : d * (i / d) ≡ i = split i d di in
+  let b : i * (x / i) ≡ x = split x i ix in
+  let e : ((i / d) * (x / i)) * d ≡ x =
+    let r : ((i / d) * (x / i)) * d ≡ (d * (i / d)) * (x / i) = grind in
+    r ∙ ap (λ v. v * (x / i)) a ∙ b in
+  ap (λ v. v % d) (sym e) ∙ multiple ((i / d) * (x / i)) d
+
+pub shift : (t i q : ℕ) → t < i → (t + i * q) % i ≡ t
+shift t i q lt = grind (lt)
+
+-- no multiple of i lies strictly between a multiple j and j + i
+pub between : (i j x : ℕ) → j % i ≡ 0 → j < x → x < j + i → x % i ≢ 0
+between i j x ji lo hi zero0 =
+  let t = x - j in
+  let q = j / i in
+  let e : x ≡ t + i * q = grind (split j i ji, lo) in
+  let small : t < i = omega (lo, hi) in
+  let r : x % i ≡ t = ap (λ v. v % i) e ∙ shift t i q small in
+  absurd (grind (r, zero0, lo))
+
+pub init : (primes : List Bool) (n : ℕ) → length primes ≡ n
+    → ((x : ℕ) → x < n → get_elem? primes x ≡ Some (leb 2 x)) → Upto primes n 2
+init primes n len vals =
+  ( len
+  , (λ x lt h.
+      let q : Some (leb 2 x) ≡ Some true = sym (vals x lt) ∙ h in
+      let two : 2 ≤ x = grind (q) in
+      (two, (λ d lo hi dx. absurd (grind (lo, hi)))))
+  , (λ x lt g. vals x lt ∙ ap (λ b. Some b) (grind (g.0))) )
+
+pub strike-start : (primes : List Bool) (n i j : ℕ) → Upto primes n i → j ≡ i + i → j % i ≡ 0
+    → 2 ≤ i → Strike primes n i j
+strike-start primes n i j u ej ji two =
+  ( u.0
+  , (λ x lt h.
+      let g = u.1 x lt h in
+      (g, (λ ix xj zero0.
+        let cs : j ≡ i + i = ej in
+        absurd (between i i x (grind (two)) ix (grind (xj, ej)) zero0))))
+  , (λ x lt g _. u.2 x lt g) )
+
+pub strike-step : (primes new : List Bool) (n i j j2 : ℕ) → Strike primes n i j → 2 ≤ i → i + i ≤ j → j < n
+    → j % i ≡ 0 → j2 ≡ j + i → new ≡ set primes j false → Strike new n i j2
+strike-step primes new n i j j2 s two big lt ji ej2 en =
+  let len : length (set primes j false) ≡ n = length-set primes j false ∙ s.0 in
+  ( ap length en ∙ len
+  , (λ x xn h.
+      let h' : get_elem? (set primes j false) x ≡ Some true = sym (ap (λ l. get_elem? l x) en) ∙ h in
+      let cs : (x ≡ j) ⊎ (x ≢ j) = omega in
+      elim cs [
+        inl here ↦
+          let at : get_elem? (set primes j false) x ≡ Some false =
+            ap (λ k. get_elem? (set primes j false) k) here
+            ∙ at_set_same primes j false (grind (lt, s.0)) in
+          absurd (grind (sym at ∙ h'))
+      | inr other ↦
+          let old : get_elem? primes x ≡ Some true =
+            sym (at_set_other primes j x false other) ∙ h' in
+          let g = s.1 x xn old in
+          (g.0, (λ ix xj2 zero0.
+            let side : (x < j) ⊎ (j < x) = grind (other) in
+            elim side [
+              inl lo ↦ g.1 ix lo zero0
+            | inr hi ↦ between i j x ji hi (grind (xj2, ej2)) zero0 ])) ])
+  , (λ x xn g clear.
+      let cs : (x ≡ j) ⊎ (x ≢ j) = omega in
+      elim cs [
+        inl here ↦
+          absurd (clear (grind (here, big, two)) (grind (here, ej2, two))
+                   (ap (λ k. k % i) here ∙ ji))
+      | inr other ↦
+          let old = s.2 x xn g (λ ix xj. clear ix (grind (xj, ej2))) in
+          ap (λ l. get_elem? l x) en ∙ at_set_other primes j x false other ∙ old ]) )
+
+pub strike-done : (primes : List Bool) (n i j i2 : ℕ) → Strike primes n i j → 2 ≤ i → n ≤ j → i2 ≡ i + 1
+    → Upto primes n i2
+strike-done primes n i j i2 s two past ei =
+  ( s.0
+  , (λ x xn h.
+      let g = s.1 x xn h in
+      (g.0.0, (λ d lo hi dx zero0.
+        let cs : (d < i) ⊎ (d ≡ i) = grind (hi, ei) in
+        elim cs [
+          inl low ↦ g.0.1 d lo low dx zero0
+        | inr eq ↦ g.1 (grind (eq, dx)) (grind (xn, past)) (ap (λ k. x % k) (sym eq) ∙ zero0) ])))
+  , (λ x xn g. s.2 x xn
+      (g.0, (λ d lo hi dx. g.1 d lo (grind (hi, ei)) dx))
+      (λ ix _ zero0. g.1 i two (grind (ei)) ix zero0)) )
+
+-- i is struck out already, so it has a smaller divisor, and that one has struck out its multiples
+pub skip : (primes : List Bool) (n i i2 : ℕ) → Upto primes n i → 2 ≤ i → i < n
+    → get_elem? primes i ≡ Some false → i2 ≡ i + 1 → Upto primes n i2
+skip primes n i i2 u two lt off ei =
+  ( u.0
+  , (λ x xn h.
+      let g = u.1 x xn h in
+      (g.0, (λ d lo hi dx zero0.
+        let cs : (d < i) ⊎ (d ≡ i) = grind (hi, ei) in
+        elim cs [
+          inl low ↦ g.1 d lo low dx zero0
+        | inr eq ↦
+            let ix : x % i ≡ 0 = ap (λ k. x % k) (sym eq) ∙ zero0 in
+            let own : Good i i =
+              (two, (λ e elo ei2 _ ie.
+                g.1 e elo ei2 (grind (ei2, eq, dx)) (trans e i x ie ix))) in
+            let on = u.2 i lt own in
+            absurd (grind (sym on ∙ off)) ])))
+  , (λ x xn g. u.2 x xn (g.0, (λ d lo hi dx. g.1 d lo (grind (hi, ei)) dx))) )

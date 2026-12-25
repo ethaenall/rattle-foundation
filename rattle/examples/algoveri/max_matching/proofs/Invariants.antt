@@ -1,0 +1,56 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.max_matching.crate.given use max_bipartite_matching-given
+from RattleOwnership.References use MutValue
+from Rattle.core.crate.declarations use slice-RefSlice-Value
+from Rattle.alloc.crate.declarations use vec-Vec-Value, alloc-Global-Value
+from Rattle.max_matching.crate.given use is_free-given, augment-given
+from Rattle.max_matching.specs use has_edge, count, Holds, Free, Grows, Closed
+from Rattle.max_matching.crate.proofs.Defs use Shut, Done, Cert, Sized
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub is_free {𝓁} : is_free-given {𝓁, _}
+is_free = record {
+  loop-v = λ now. (v : ℕ) → v < now.v → get_elem? now.has.now v ≡ Some true → get_elem? now.who.now v ≡ Some now.u → ⊥;
+  loop-v-measure = λ now. length now.has - now.v;
+}
+
+abbrev pub augment {𝓁} : augment-given {𝓁, _}
+augment = record {
+  loop-i = λ now. (now.has.old ≡ now.args.has.old) × (now.who.old ≡ now.args.who.old)
+    × Grows now.args.seen.old now.seen.old
+    × ((i v : ℕ) → i < now.i → (row : List ℕ) → get_elem? now.adj.now now.u ≡ Some row → get_elem? row i ≡ Some v
+         → get_elem? now.seen.old v ≡ Some true)
+    × Closed now.adj.now now.args.has.old now.args.who.old now.args.seen.old now.seen.old;
+  loop-i-measure = λ now. length (get_or now.adj now.u []) - now.i;
+}
+
+abbrev pub augment-size : slice-RefSlice-Value (vec-Vec-Value ℕ alloc-Global-Value) → MutValue (vec-Vec-Value Bool alloc-Global-Value)
+    → MutValue (vec-Vec-Value ℕ alloc-Global-Value) → MutValue (vec-Vec-Value Bool alloc-Global-Value) → ℕ → ℕ
+augment-size _ _ _ seen _ = length seen.old - count seen.old
+
+abbrev pub max_bipartite_matching {𝓁} : max_bipartite_matching-given {𝓁, _}
+max_bipartite_matching = record {
+  loop-again = λ now. Holds now.adj.now now.has now.who × Sized now.has now.size now.right_size
+    × (length now.seen ≡ now.right_size)
+    × (now.again ≡ false → Cert now.adj.now now.has now.who now.seen now.left_size);
+  loop-again-measure = λ now. (now.right_size - now.size) * 2 + cond now.again 1 0;
+  loop-u = λ now. Holds now.adj.now now.has now.who × Sized now.has now.size now.right_size
+    × (length now.seen ≡ now.right_size) × (now.start ≤ now.size)
+    × (now.again ≡ true → now.start + 1 ≤ now.size)
+    × (now.again ≡ false → Cert now.adj.now now.has now.who now.seen now.u);
+  loop-u-measure = λ now. now.left_size - now.u;
+}

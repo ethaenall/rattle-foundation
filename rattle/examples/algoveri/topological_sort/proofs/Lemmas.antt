@@ -1,0 +1,367 @@
+from Rattle.common.specs.Lemmas.Shared use some-inj
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.topological_sort.specs use has_edge, well_formed, is_path, is_cycle, graph_has_cycle, is_topological_ordering
+from Rattle.common.specs.Lemmas.Lists use count, count-le, count-set, count-false, snoc-cases, snoc-old, snoc-new
+from Rattle.topological_sort.crate.proofs.Defs use State, NoPred, Pred
+from native.List use length-set, length-append, length-replicate
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub same-or : (a b : ℕ) → (a ≡ b) ⊎ (a ≢ b)
+same-or a b = grind
+
+pub lt-or : (a b : ℕ) → (a < b) ⊎ (b ≤ a)
+lt-or a b = omega
+
+pub row-edge : (g : List (List ℕ)) (w u : ℕ) (row : List ℕ) → get_elem? g w ≡ Some row
+    → ((i : ℕ) → i < length row → get_elem? row i ≢ Some u) → has_edge g w u → ⊥
+row-edge g w u row at none e =
+  let same : e.0 ≡ row = some-inj e.0 row (sym e.1 ∙ at) in
+  let h : get_elem? row e.2 ≡ Some u = ap (λ r. get_elem? r e.2) (sym same) ∙ e.3 in
+  none e.2 (at_bound row e.2 h) h
+
+pub empty-none : (k v : ℕ) → get_elem? [] k ≡ Some v → ⊥
+empty-none k v h = absurd (grind (h))
+
+pub fresh-false : (n v : ℕ) → get_elem? (replicate n false) v ≡ Some true → ⊥
+unfolding replicate
+fresh-false zero v h = absurd (grind (h))
+fresh-false (suc n) zero h = absurd (grind (h))
+fresh-false (suc n) (suc v) h = fresh-false n v h
+
+pub start : (g : List (List ℕ)) → State g (replicate (length g) false) []
+start g =
+  ( length-replicate (length g) false
+  , sym (count-false (length g))
+  , (λ v h. absurd (fresh-false (length g) v h))
+  , (λ k v h. absurd (empty-none k v h))
+  , (λ i j _ a _ h. empty-none j a h)
+  , (λ j v w h _. absurd (empty-none j v h)) )
+
+pub step : (g : List (List ℕ)) (placed new : List Bool) (order grown : List ℕ) (u : ℕ) → well_formed g
+    → State g placed order → get_elem? placed u ≡ Some false → NoPred g placed u → new ≡ set placed u true
+    → grown ≡ order ++ [ u ] → State g new grown
+step g placed new order grown u wf s free np en eg =
+  let ul : u < length placed = at_bound placed u free in
+  let at-u : get_elem? new u ≡ Some true = ap (λ l. get_elem? l u) en ∙ at_set_same placed u true ul in
+  let off : (v : ℕ) → v ≢ u → get_elem? new v ≡ get_elem? placed v =
+    λ v ne. ap (λ l. get_elem? l v) en ∙ at_set_other placed u v true ne in
+  let keep : (v : ℕ) → get_elem? placed v ≡ Some true → get_elem? new v ≡ Some true =
+    λ v h. elim (same-or v u) [
+      inl q ↦ ap (λ k. get_elem? new k) q ∙ at-u
+    | inr ne ↦ off v ne ∙ h ] in
+  let lift : (k v : ℕ) → get_elem? order k ≡ Some v → get_elem? grown k ≡ Some v =
+    λ k v h. ap (λ l. get_elem? l k) eg ∙ snoc-old order u k v h in
+  let cases : (k v : ℕ) → get_elem? grown k ≡ Some v
+      → ((k < length order) × (get_elem? order k ≡ Some v)) ⊎ ((k ≡ length order) × (v ≡ u)) =
+    λ k v h. snoc-cases order u k v (sym (ap (λ l. get_elem? l k) eg) ∙ h) in
+  let last : get_elem? grown (length order) ≡ Some u =
+    ap (λ l. get_elem? l (length order)) eg ∙ snoc-new order u in
+  let cnt : count new ≡ count placed + 1 = ap count en ∙ (count-set placed u ul).0 free in
+  let len : length grown ≡ length order + 1 = ap length eg ∙ length-append order [ u ] in
+  ( ap length en ∙ length-set placed u true ∙ s.0
+  , grind (len, cnt, s.1)
+  , (λ v h.
+      elim (same-or v u) [
+        inl q ↦ (length order, last ∙ ap Some (sym q))
+      | inr ne ↦
+          let r = s.2 v (sym (off v ne) ∙ h) in
+          (r.0, lift r.0 v r.1) ])
+  , (λ k v h.
+      elim (cases k v h) [
+        inl old ↦ keep v (s.3 k v old.1)
+      | inr new' ↦ ap (λ x. get_elem? new x) new'.1 ∙ at-u ])
+  , (λ i j ij a hi hj.
+      elim (cases j a hj) [
+        inl old ↦
+          elim (cases i a hi) [
+            inl oi ↦ s.4 i j ij a oi.1 old.1
+          | inr ni ↦ absurd (omega (ij, ni.0, old.0)) ]
+      | inr nj ↦
+          elim (cases i a hi) [
+            inl oi ↦
+              let t : get_elem? placed u ≡ Some true = ap (λ x. get_elem? placed x) (sym nj.1) ∙ s.3 i a oi.1 in
+              absurd (grind (sym free ∙ t))
+          | inr ni ↦ absurd (omega (ij, ni.0, nj.0)) ] ])
+  , (λ j v w h e.
+      elim (cases j v h) [
+        inl old ↦
+          let r = s.5 j v w old.1 e in
+          (r.0, r.1, lift r.0 w r.2)
+      | inr nj ↦
+          let e' : has_edge g w u = subst (λ x. has_edge g w x) nj.1 e in
+          let wg : w < length g = at_bound g w e'.1 in
+          let wp : w < length placed = grind (wg, s.0) in
+          let has = has_some placed w wp in
+          let done : get_elem? placed w ≡ Some true =
+            elim has.0 as (λ x. get_elem? placed w ≡ Some x → get_elem? placed w ≡ Some true) [
+              true ↦ λ t. t
+            | false ↦ λ f. absurd (np w f e') ] has.1 in
+          let r = s.2 w done in
+          (r.0, grind (at_bound order r.0 r.1, nj.0), lift r.0 w r.1) ]) )
+
+pub all-true : (l : List Bool) → count l ≡ length l → (v : ℕ) → v < length l → get_elem? l v ≡ Some true
+all-true l full v lt =
+  let has = has_some l v lt in
+  elim has.0 as (λ x. get_elem? l v ≡ Some x → get_elem? l v ≡ Some true) [
+    true ↦ λ t. t
+  | false ↦ λ f.
+      let c : count (set l v true) ≡ count l + 1 = (count-set l v lt).0 f in
+      let b : count (set l v true) ≤ length (set l v true) = count-le (set l v true) in
+      absurd (grind (c, b, full, length-set l v true)) ] has.1
+
+pub some-false : (l : List Bool) → count l < length l → (v : ℕ) × (get_elem? l v ≡ Some false)
+some-false [] h = absurd (grind (h))
+some-false (false ∷ t) h = (zero, refl)
+some-false (true ∷ t) h =
+  let r = some-false t (grind (h)) in
+  (suc r.0, r.1)
+
+-- along a path, places in the order only go up
+pub climb : (g : List (List ℕ)) (placed : List Bool) (order : List ℕ) → State g placed order
+    → (a : ℕ) (rest : List ℕ) → is_path g (a ∷ rest) → (k z : ℕ) → get_elem? (a ∷ rest) (length rest) ≡ Some z
+    → get_elem? order k ≡ Some z → (i : ℕ) × (get_elem? order i ≡ Some a) × (i + length rest ≤ k)
+climb g placed order s a [] p k z last at =
+  let q : a ≡ z = some-inj a z last in
+  (k, at ∙ ap Some (sym q), grind)
+climb g placed order s a (b ∷ r) p k z last at =
+  let one : zero + 1 ≡ suc zero = omega in
+  let e : has_edge g a b =
+    p.1 zero a b refl (ap (λ n. get_elem? (a ∷ b ∷ r) n) one) in
+  let tail : is_path g (b ∷ r) =
+    ( (λ h. absurd (grind (h)))
+    , (λ i x y hx hy.
+        let n1 : suc i + 1 ≡ suc (suc i) = omega in
+        let n2 : i + 1 ≡ suc i = omega in
+        p.1 (suc i) x y hx
+          (ap (λ n. get_elem? (a ∷ b ∷ r) n) n1 ∙ sym (ap (λ n. get_elem? (b ∷ r) n) n2) ∙ hy)) ) in
+  let ih = climb g placed order s b r tail k z last at in
+  let prev = s.5 ih.0 b a ih.1 e in
+  (prev.0, prev.2, grind (prev.1, ih.2))
+
+pub no-cycle : (g : List (List ℕ)) (placed : List Bool) (order : List ℕ) → State g placed order
+    → ((v : ℕ) → v < length g → get_elem? placed v ≡ Some true) → (p : List ℕ) → is_cycle g p → ⊥
+no-cycle g placed order s all [] c = absurd (grind (c.1))
+no-cycle g placed order s all (a ∷ []) c = absurd (grind (c.1))
+no-cycle g placed order s all (a ∷ b ∷ r) c =
+  let one : zero + 1 ≡ suc zero = omega in
+  let e : has_edge g a b = c.0.1 zero a b refl (ap (λ n. get_elem? (a ∷ b ∷ r) n) one) in
+  let al : a < length g = at_bound g a e.1 in
+  let pos = s.2 a (all a al) in
+  let k = pos.0 in
+  let end = has_some (a ∷ b ∷ r) (suc (length r)) (grind) in
+  let back : a ≡ end.0 =
+    let n : length (a ∷ b ∷ r) - 1 ≡ suc (length r) = grind in
+    c.2 a end.0 refl (ap (λ m. get_elem? (a ∷ b ∷ r) m) n ∙ end.1) in
+  let up = climb g placed order s a (b ∷ r) c.0 k a (end.1 ∙ ap Some (sym back)) pos.1 in
+  let lt : up.0 < k = grind (up.2) in
+  s.4 up.0 k lt a up.1 pos.1
+
+pub acyclic : (g : List (List ℕ)) (placed : List Bool) (order : List ℕ) → State g placed order
+    → ((v : ℕ) → v < length g → get_elem? placed v ≡ Some true) → graph_has_cycle g → ⊥
+acyclic g placed order s all c = no-cycle g placed order s all c.0 c.1
+
+pub finished : (g : List (List ℕ)) (placed : List Bool) (order : List ℕ) → State g placed order
+    → length g ≤ length order → (graph_has_cycle g → ⊥) × is_topological_ordering g order
+finished g placed order s done =
+  let low : count placed ≤ length placed = count-le placed in
+  let full : count placed ≡ length placed = grind (low, s.0, s.1, done) in
+  let all : (v : ℕ) → v < length g → get_elem? placed v ≡ Some true =
+    λ v lt. all-true placed full v (grind (lt, s.0)) in
+  ( acyclic g placed order s all
+  , ( grind (full, s.0, s.1)
+    , (λ n lt. s.2 n (all n lt))
+    , (λ i j ij a b hi hj same. s.4 i j ij a hi (hj ∙ ap Some (sym same)))
+    , (λ i j ji a b hi hj e.
+        let r = s.5 j b a hj e in
+        s.4 r.0 i (omega (r.1, ji)) a r.2 hi) ) )
+
+-- ---- no node is ready: there is a cycle
+
+abbrev pub Chain : List (List ℕ) → List ℕ → Type 0
+Chain g [] = ⊤
+Chain g (a ∷ []) = ⊤
+Chain g (a ∷ b ∷ r) = has_edge g a b × Chain g (b ∷ r)
+
+pub chain-path : (g : List (List ℕ)) (p : List ℕ) → Chain g p → (i a b : ℕ) → get_elem? p i ≡ Some a
+    → get_elem? p (suc i) ≡ Some b → has_edge g a b
+chain-path g [] c i a b h1 h2 = absurd (grind (h1))
+chain-path g (x ∷ []) c zero a b h1 h2 = absurd (grind (h2))
+chain-path g (x ∷ []) c (suc i) a b h1 h2 = absurd (grind (h1))
+chain-path g (x ∷ y ∷ r) c zero a b h1 h2 =
+  subst (λ v. has_edge g a v) (some-inj y b h2) (subst (λ v. has_edge g v y) (some-inj x a h1) c.0)
+chain-path g (x ∷ y ∷ r) c (suc i) a b h1 h2 = chain-path g (y ∷ r) c.1 i a b h1 h2
+
+pub member : (l : List ℕ) (w : ℕ) → ((m : ℕ) × (get_elem? l m ≡ Some w)) ⊎ ((m : ℕ) → get_elem? l m ≡ Some w → ⊥)
+member [] w = inr (λ m h. absurd (grind (h)))
+member (x ∷ t) w =
+  elim (same-or x w) [
+    inl q ↦ inl (zero, ap Some q)
+  | inr ne ↦
+      elim (member t w) [
+        inl f ↦ inl (suc f.0, f.1)
+      | inr no-tail ↦
+          inr (λ m. elim m as (λ n. get_elem? (x ∷ t) n ≡ Some w → ⊥) [
+                   zero ↦ λ h. ne (some-inj x w h)
+                 | suc n ↦ λ h. no-tail n h ]) ] ]
+
+abbrev pub upto : ℕ → List ℕ → List ℕ
+upto _ [] = []
+upto zero (x ∷ _) = x ∷ []
+upto (suc m) (x ∷ r) = x ∷ upto m r
+
+pub chain-upto : (g : List (List ℕ)) (m : ℕ) (p : List ℕ) → Chain g p → Chain g (upto m p)
+chain-upto g zero [] c = tt
+chain-upto g (suc m) [] c = tt
+chain-upto g zero (x ∷ r) c = tt
+chain-upto g (suc zero) (x ∷ []) c = tt
+chain-upto g (suc (suc m)) (x ∷ []) c = tt
+chain-upto g (suc zero) (x ∷ y ∷ r) c = (c.0, tt)
+chain-upto g (suc (suc m)) (x ∷ y ∷ r) c = (c.0, chain-upto g (suc m) (y ∷ r) c.1)
+
+pub upto-ends : (m : ℕ) (p : List ℕ) (w : ℕ) → get_elem? p m ≡ Some w
+    → (length (upto m p) ≡ suc m) × (get_elem? (upto m p) m ≡ Some w)
+upto-ends m [] w h = absurd (grind (h))
+upto-ends zero (x ∷ r) w h = (refl, h)
+upto-ends (suc m) (x ∷ r) w h =
+  let ih = upto-ends m r w h in
+  (ap suc ih.0, ih.1)
+
+pub upto-head : (m : ℕ) (x : ℕ) (r : List ℕ) → get_elem? (upto m (x ∷ r)) 0 ≡ Some x
+upto-head zero x r = refl
+upto-head (suc m) x r = refl
+
+pub chain-with-head : (g : List (List ℕ)) (w h m : ℕ) (rest : List ℕ) → has_edge g w h
+    → Chain g (upto m (h ∷ rest)) → Chain g (w ∷ upto m (h ∷ rest))
+chain-with-head g w h zero rest e c = (e, c)
+chain-with-head g w h (suc m) rest e c = (e, c)
+
+-- an edge from a node of the chain back to its head closes a cycle
+pub close : (g : List (List ℕ)) (h : ℕ) (rest : List ℕ) (w m : ℕ) → Chain g (h ∷ rest) → has_edge g w h
+    → get_elem? (h ∷ rest) m ≡ Some w → graph_has_cycle g
+close g h rest w m c e at =
+  let cut = upto m (h ∷ rest) in
+  let ends = upto-ends m (h ∷ rest) w at in
+  let p = w ∷ cut in
+  let ch : Chain g p = chain-with-head g w h m rest e (chain-upto g m (h ∷ rest) c) in
+  ( p
+  , ( ( (λ q. absurd (grind (q)))
+    , (λ i a b h1 h2.
+        let n : i + 1 ≡ suc i = omega in
+        chain-path g p ch i a b h1 (sym (ap (λ j. get_elem? p j) n) ∙ h2)) )
+    , grind (ends.0)
+  , (λ a b h1 h2.
+      let n : length p - 1 ≡ suc m = grind (ends.0) in
+      let lastv : get_elem? p (length p - 1) ≡ Some w = ap (λ j. get_elem? p j) n ∙ ends.1 in
+      sym (some-inj w a h1) ∙ some-inj w b (sym lastv ∙ h2)) ) )
+
+-- distinct numbers below n are at most n: mark them one after another
+abbrev pub marks : ℕ → List ℕ → List Bool
+marks n [] = replicate n false
+marks n (x ∷ r) = set (marks n r) x true
+
+pub marks-facts : (n : ℕ) (p : List ℕ) → ((i v : ℕ) → get_elem? p i ≡ Some v → v < n)
+    → ((i j a : ℕ) → i < j → get_elem? p i ≡ Some a → get_elem? p j ≡ Some a → ⊥)
+    → (length (marks n p) ≡ n) × (count (marks n p) ≡ length p)
+      × ((v : ℕ) → get_elem? (marks n p) v ≡ Some true → (i : ℕ) × (get_elem? p i ≡ Some v))
+marks-facts n [] below distinct =
+  (length-replicate n false, count-false n, (λ v h. absurd (fresh-false n v h)))
+marks-facts n (x ∷ r) below distinct =
+  let ih = marks-facts n r (λ i v h. below (suc i) v h)
+             (λ i j a ij hi hj. distinct (suc i) (suc j) a (grind (ij)) hi hj) in
+  let xn : x < n = below zero x refl in
+  let xl : x < length (marks n r) = grind (xn, ih.0) in
+  let has = has_some (marks n r) x xl in
+  let free : get_elem? (marks n r) x ≡ Some false =
+    elim has.0 as (λ b. get_elem? (marks n r) x ≡ Some b → get_elem? (marks n r) x ≡ Some false) [
+      false ↦ λ f. f
+    | true ↦ λ t.
+        let f = ih.2 x t in
+        absurd (distinct zero (suc f.0) x (grind) refl f.1) ] has.1 in
+  let c : count (set (marks n r) x true) ≡ count (marks n r) + 1 = (count-set (marks n r) x xl).0 free in
+  ( length-set (marks n r) x true ∙ ih.0
+  , grind (c, ih.1)
+  , (λ v h.
+      elim (same-or v x) [
+        inl q ↦ (zero, ap Some (sym q))
+      | inr ne ↦
+          let h' : get_elem? (marks n r) v ≡ Some true =
+            sym (at_set_other (marks n r) x v true ne) ∙ h in
+          let f = ih.2 v h' in
+          (suc f.0, f.1) ]) )
+
+pub bounded : (n : ℕ) (p : List ℕ) → ((i v : ℕ) → get_elem? p i ≡ Some v → v < n)
+    → ((i j a : ℕ) → i < j → get_elem? p i ≡ Some a → get_elem? p j ≡ Some a → ⊥) → length p ≤ n
+bounded n p below distinct =
+  let m = marks-facts n p below distinct in
+  let c = count-le (marks n p) in
+  grind (c, m.0, m.1)
+
+abbrev pub Unplaced : List (List ℕ) → List Bool → List ℕ → Type 0
+Unplaced g placed p = (i v : ℕ) → get_elem? p i ≡ Some v → (v < length g) × (get_elem? placed v ≡ Some false)
+
+abbrev pub Distinct : List ℕ → Type 0
+Distinct p = (i j a : ℕ) → i < j → get_elem? p i ≡ Some a → get_elem? p j ≡ Some a → ⊥
+
+-- go backwards from node to node until one repeats
+pub walk : (g : List (List ℕ)) (placed : List Bool) → length placed ≡ length g
+    → ((u : ℕ) → get_elem? placed u ≡ Some false → Pred g placed u)
+    → (fuel h : ℕ) (rest : List ℕ) → Chain g (h ∷ rest) → Distinct (h ∷ rest) → Unplaced g placed (h ∷ rest)
+    → length g < fuel + length (h ∷ rest) → graph_has_cycle g
+walk g placed len stuck zero h rest c d un big =
+  let b = bounded (length g) (h ∷ rest) (λ i v hv. (un i v hv).0) d in
+  absurd (omega (b, big))
+walk g placed len stuck (suc fuel) h rest c d un big =
+  let pr = stuck h (un zero h refl).1 in
+  let w = pr.0 in
+  elim (member (h ∷ rest) w) [
+    inl found ↦ close g h rest w found.0 c pr.2 found.1
+  | inr fresh ↦
+      let wg : w < length g = grind (at_bound placed w pr.1, len) in
+      walk g placed len stuck fuel w (h ∷ rest) (pr.2, c)
+        (λ i j a. elim i as (λ n. n < j → get_elem? (w ∷ h ∷ rest) n ≡ Some a
+                              → get_elem? (w ∷ h ∷ rest) j ≡ Some a → ⊥) [
+           zero ↦ elim j as (λ m. zero < m → get_elem? (w ∷ h ∷ rest) zero ≡ Some a
+                              → get_elem? (w ∷ h ∷ rest) m ≡ Some a → ⊥) [
+             zero ↦ λ lt _ _. absurd (omega (lt))
+           | suc m ↦ λ _ h1 h2. fresh m (h2 ∙ sym h1) ]
+         | suc n ↦ elim j as (λ m. suc n < m → get_elem? (w ∷ h ∷ rest) (suc n) ≡ Some a
+                              → get_elem? (w ∷ h ∷ rest) m ≡ Some a → ⊥) [
+             zero ↦ λ lt _ _. absurd (omega (lt))
+           | suc m ↦ λ lt h1 h2. d n m a (grind (lt)) h1 h2 ] ])
+        (λ i v. elim i as (λ n. get_elem? (w ∷ h ∷ rest) n ≡ Some v
+                             → (v < length g) × (get_elem? placed v ≡ Some false)) [
+           zero ↦ λ hv.
+             let q : w ≡ v = some-inj w v hv in
+             (grind (q, wg), ap (λ x. get_elem? placed x) (sym q) ∙ pr.1)
+         | suc n ↦ λ hv. un n v hv ])
+        (grind (big)) ]
+
+pub stuck-cycle : (g : List (List ℕ)) (placed : List Bool) (order : List ℕ) → State g placed order
+    → length order < length g → ((u : ℕ) → get_elem? placed u ≡ Some false → Pred g placed u)
+    → graph_has_cycle g
+stuck-cycle g placed order s small stuck =
+  let lt : count placed < length placed = grind (s.0, s.1, small) in
+  let u = some-false placed lt in
+  let ug : u.0 < length g = grind (at_bound placed u.0 u.1, s.0) in
+  walk g placed s.0 stuck (length g) u.0 [] tt
+    (λ i j a ij hi hj. absurd (grind (at_bound [ u.0 ] j hj, ij)))
+    (λ i v. elim i as (λ n. get_elem? [ u.0 ] n ≡ Some v → (v < length g) × (get_elem? placed v ≡ Some false)) [
+       zero ↦ λ hv.
+         let q : u.0 ≡ v = some-inj u.0 v hv in
+         (grind (q, ug), ap (λ x. get_elem? placed x) (sym q) ∙ u.1)
+     | suc n ↦ λ hv. absurd (grind (hv)) ])
+    (grind)

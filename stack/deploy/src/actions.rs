@@ -80,6 +80,11 @@ impl CiDeploy {
     ///
     /// Defaults to the `"production"` GitHub Actions environment and the
     /// `"main"` branch.
+    ///
+    /// The workflows of Google Cloud and AWS deploy to the region of `app`. An
+    /// [`App`] starts in `iad`, a region that only Fly.io has, so give it one of
+    /// the cloud's own with [`App::region`] first, such as `us-central1` or
+    /// `us-east-1`.
     pub fn new(
         app: App,
         registry_host: &str,

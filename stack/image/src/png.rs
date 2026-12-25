@@ -59,6 +59,16 @@ const PALETTE: u8 = 3;
 const GREY_ALPHA: u8 = 4;
 const RGBA: u8 = 6;
 
+/// Samples in each pixel of a colour type.
+fn channels(colour: u8) -> usize {
+    match colour {
+        GREY | PALETTE => 1,
+        GREY_ALPHA => 2,
+        RGB => 3,
+        _ => 4,
+    }
+}
+
 /// What `IHDR` says.
 #[derive(Clone, Copy, Debug)]
 struct Header {
@@ -72,12 +82,7 @@ struct Header {
 impl Header {
     /// Samples in each pixel.
     fn channels(&self) -> usize {
-        match self.colour {
-            GREY | PALETTE => 1,
-            GREY_ALPHA => 2,
-            RGB => 3,
-            _ => 4,
-        }
+        channels(self.colour)
     }
 
     /// Bits in each pixel.
@@ -324,10 +329,25 @@ pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
         at += h * (len + 1);
         for (row_index, row) in rows.chunks_exact(len).enumerate() {
             let y = y0 + row_index * dy;
-            for i in 0..w {
-                let x = x0 + i * dx;
-                let out = &mut pixels[(y * head.width + x) * 4..][..4];
-                out.copy_from_slice(&pixel(&head, row, i, palette, transparency)?);
+            let line = &mut pixels[y * head.width * 4..][..head.width * 4];
+            let line = line[x0 * 4..].chunks_exact_mut(4).step_by(dx);
+            match (head.colour, head.depth, transparency) {
+                // The two most common layouts, without a look at the header for each pixel.
+                (RGB, 8, None) => {
+                    for (out, p) in line.zip(row.chunks_exact(3)) {
+                        out.copy_from_slice(&[p[0], p[1], p[2], 255]);
+                    }
+                }
+                (RGBA, 8, _) => {
+                    for (out, p) in line.zip(row.chunks_exact(4)) {
+                        out.copy_from_slice(p);
+                    }
+                }
+                _ => {
+                    for (i, out) in line.enumerate() {
+                        out.copy_from_slice(&pixel(&head, row, i, palette, transparency)?);
+                    }
+                }
             }
         }
     }
@@ -338,26 +358,55 @@ pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
 /// The rows of one pass with their filters undone: `data` is each row's
 /// filter type byte and then `len` bytes.
 fn unfilter(data: &[u8], len: usize, step: usize) -> Result<Vec<u8>, Error> {
-    let mut out: Vec<u8> = Vec::with_capacity(data.len() / (len + 1) * len);
-    for (r, row) in data.chunks_exact(len + 1).enumerate() {
+    // The row above the first is zeros.
+    let mut out = vec![0u8; len];
+    out.reserve(data.len() / (len + 1) * len);
+    for row in data.chunks_exact(len + 1) {
         let start = out.len();
-        let (kind, row) = (row[0], &row[1..]);
-        for (i, &byte) in row.iter().enumerate() {
-            let left = if i >= step { out[start + i - step] } else { 0 };
-            let up = if r > 0 { out[start - len + i] } else { 0 };
-            let corner = if r > 0 && i >= step { out[start - len + i - step] } else { 0 };
-            let guess = match kind {
-                0 => 0,
-                1 => left,
-                2 => up,
-                3 => ((left as u16 + up as u16) / 2) as u8,
-                4 => paeth(left, up, corner),
-                _ => return Err(Error::Invalid("a filter type that is not 0 to 4")),
-            };
-            out.push(byte.wrapping_add(guess));
+        out.extend_from_slice(&row[1..]);
+        let (above, line) = out.split_at_mut(start);
+        let up = &above[start - len..];
+        match row[0] {
+            0 => {}
+            1 => add_guess(line, up, step, |left, _, _| left),
+            2 => add_guess(line, up, step, |_, up, _| up),
+            3 => add_guess(line, up, step, average),
+            4 => add_guess(line, up, step, paeth),
+            _ => return Err(Error::Invalid("a filter type that is not 0 to 4")),
         }
     }
+    out.drain(..len);
     Ok(out)
+}
+
+/// Adds to each byte of `line` the `guess` from the bytes to its left, above
+/// it (in `up`) and above that left one, as they are once added to. The bytes
+/// of one pixel, `step` of them, are 1, 2, 3, 4, 6 or 8.
+fn add_guess(line: &mut [u8], up: &[u8], step: usize, guess: impl Fn(u8, u8, u8) -> u8) {
+    match step {
+        1 => add_guess_by::<1>(line, up, guess),
+        2 => add_guess_by::<2>(line, up, guess),
+        3 => add_guess_by::<3>(line, up, guess),
+        4 => add_guess_by::<4>(line, up, guess),
+        6 => add_guess_by::<6>(line, up, guess),
+        _ => add_guess_by::<8>(line, up, guess),
+    }
+}
+
+fn add_guess_by<const N: usize>(line: &mut [u8], up: &[u8], guess: impl Fn(u8, u8, u8) -> u8) {
+    let (mut left, mut corner) = ([0u8; N], [0u8; N]);
+    for (pixel, above) in line.chunks_exact_mut(N).zip(up.chunks_exact(N)) {
+        for k in 0..N {
+            pixel[k] = pixel[k].wrapping_add(guess(left[k], above[k], corner[k]));
+            left[k] = pixel[k];
+            corner[k] = above[k];
+        }
+    }
+}
+
+/// The guess of filter 3 (PNG section 9.3).
+fn average(left: u8, up: u8, _corner: u8) -> u8 {
+    ((left as u16 + up as u16) / 2) as u8
 }
 
 /// The Paeth predictor (PNG section 9.4): of left, up and corner, the one
@@ -443,8 +492,10 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
 struct Layout {
     colour: u8,
     depth: u8,
-    /// Each row's bytes, without filter bytes.
-    rows: Vec<Vec<u8>>,
+    /// The rows' bytes, one row after the other, without filter bytes.
+    rows: Vec<u8>,
+    /// Bytes in a row.
+    row_len: usize,
     palette: Vec<u8>,
     transparency: Vec<u8>,
 }
@@ -457,41 +508,52 @@ fn direct(image: &Image, grey: bool, opaque: bool) -> Layout {
         (false, true) => RGB,
         (false, false) => RGBA,
     };
-    let rows = image
-        .pixels()
-        .chunks_exact(image.width() as usize * 4)
-        .map(|row| {
-            row.chunks_exact(4)
-                .flat_map(|p| match colour {
-                    GREY => p[..1].to_vec(),
-                    GREY_ALPHA => vec![p[0], p[3]],
-                    RGB => p[..3].to_vec(),
-                    _ => p.to_vec(),
-                })
-                .collect()
-        })
-        .collect();
-    Layout { colour, depth: 8, rows, palette: Vec::new(), transparency: Vec::new() }
+    let pixels = image.pixels();
+    let channels = channels(colour);
+    let mut rows = Vec::with_capacity(pixels.len() / 4 * channels);
+    match colour {
+        GREY => rows.extend(pixels.chunks_exact(4).map(|p| p[0])),
+        GREY_ALPHA => pixels.chunks_exact(4).for_each(|p| rows.extend_from_slice(&[p[0], p[3]])),
+        RGB => pixels.chunks_exact(4).for_each(|p| rows.extend_from_slice(&[p[0], p[1], p[2]])),
+        _ => rows.extend_from_slice(pixels),
+    }
+    let row_len = image.width() as usize * channels;
+    Layout { colour, depth: 8, rows, row_len, palette: Vec::new(), transparency: Vec::new() }
 }
 
 /// A palette of the picture's pixels, if it has at most 256 different ones:
 /// those with alpha first, so `tRNS` can stop after them, each group in the
 /// order the pixels come in; and the fewest bits an index can take.
 fn indexed(image: &Image) -> Option<Layout> {
-    let mut seen: HashMap<[u8; 4], usize> = HashMap::new();
-    let mut order: Vec<[u8; 4]> = Vec::new();
+    let mut seen: HashMap<[u8; 4], u8> = HashMap::new();
+    let mut found: Vec<[u8; 4]> = Vec::new();
+    // Each pixel's place in `found`. Most pixels are the same as the one before.
+    let mut places: Vec<u8> = Vec::with_capacity(image.pixels().len() / 4);
+    let mut last = ([0u8; 4], 0u8);
     for p in image.pixels().chunks_exact(4) {
         let p = [p[0], p[1], p[2], p[3]];
-        if !seen.contains_key(&p) {
-            if order.len() == 256 {
-                return None;
-            }
-            seen.insert(p, order.len());
-            order.push(p);
+        if p != last.0 || found.is_empty() {
+            let place = match seen.get(&p) {
+                Some(&place) => place,
+                None if found.len() == 256 => return None,
+                None => {
+                    let place = found.len() as u8;
+                    seen.insert(p, place);
+                    found.push(p);
+                    place
+                }
+            };
+            last = (p, place);
         }
+        places.push(last.1);
     }
+    let mut order = found.clone();
     order.sort_by_key(|p| p[3] == 255);
-    let index: HashMap<[u8; 4], u8> = order.iter().enumerate().map(|(i, &p)| (p, i as u8)).collect();
+    // For each place in `found`, the place in `order`.
+    let mut index = [0u8; 256];
+    for (i, p) in order.iter().enumerate() {
+        index[seen[p] as usize] = i as u8;
+    }
     let depth = match order.len() {
         0..=2 => 1,
         3..=4 => 2,
@@ -499,21 +561,20 @@ fn indexed(image: &Image) -> Option<Layout> {
         _ => 8,
     };
     let per_byte = 8 / depth as usize;
-    let rows = image
-        .pixels()
-        .chunks_exact(image.width() as usize * 4)
-        .map(|row| {
-            let mut bytes = vec![0u8; (image.width() as usize).div_ceil(per_byte)];
-            for (x, p) in row.chunks_exact(4).enumerate() {
-                let i = index[&[p[0], p[1], p[2], p[3]]];
-                bytes[x / per_byte] |= i << (8 - depth as usize * (x % per_byte + 1));
+    let width = image.width() as usize;
+    let mut rows = Vec::with_capacity(width.div_ceil(per_byte) * image.height() as usize);
+    for row in places.chunks_exact(width) {
+        for some in row.chunks(per_byte) {
+            let mut byte = 0;
+            for (k, &place) in some.iter().enumerate() {
+                byte |= index[place as usize] << (8 - depth as usize * (k + 1));
             }
-            bytes
-        })
-        .collect();
+            rows.push(byte);
+        }
+    }
     let palette = order.iter().flat_map(|p| p[..3].to_vec()).collect();
     let transparency = order.iter().take_while(|p| p[3] != 255).map(|p| p[3]).collect();
-    Some(Layout { colour: PALETTE, depth, rows, palette, transparency })
+    Some(Layout { colour: PALETTE, depth, rows, row_len: width.div_ceil(per_byte), palette, transparency })
 }
 
 /// The filtered rows of a layout, each with its filter byte first. Rows of
@@ -521,50 +582,48 @@ fn indexed(image: &Image) -> Option<Layout> {
 /// 12.8); others take the filter whose output has the least sum of absolute
 /// values, read as signed bytes.
 fn filtered(layout: &Layout) -> Vec<u8> {
-    let channels = match layout.colour {
-        GREY | PALETTE => 1,
-        GREY_ALPHA => 2,
-        RGB => 3,
-        _ => 4,
-    };
-    let step = (channels * layout.depth as usize).div_ceil(8);
+    let step = (channels(layout.colour) * layout.depth as usize).div_ceil(8);
     let filter = layout.colour != PALETTE && layout.depth >= 8;
-    let mut out = Vec::new();
-    let empty = vec![0u8; layout.rows.first().map_or(0, Vec::len)];
-    for (r, row) in layout.rows.iter().enumerate() {
+    let mut out = Vec::with_capacity(layout.rows.len() + layout.rows.len() / layout.row_len);
+    let empty = vec![0u8; layout.row_len];
+    let mut up: &[u8] = &empty;
+    let (mut line, mut best) = (Vec::new(), Vec::new());
+    for row in layout.rows.chunks_exact(layout.row_len) {
         if !filter {
             out.push(0);
             out.extend_from_slice(row);
             continue;
         }
-        let up_row = if r > 0 { &layout.rows[r - 1] } else { &empty };
-        let mut best: Option<(u64, u8, Vec<u8>)> = None;
+        let mut least = (u64::MAX, 0);
         for kind in 0..=4u8 {
-            let line: Vec<u8> = (0..row.len())
-                .map(|i| {
-                    let left = if i >= step { row[i - step] } else { 0 };
-                    let corner = if i >= step { up_row[i - step] } else { 0 };
-                    let guess = match kind {
-                        0 => 0,
-                        1 => left,
-                        2 => up_row[i],
-                        3 => ((left as u16 + up_row[i] as u16) / 2) as u8,
-                        _ => paeth(left, up_row[i], corner),
-                    };
-                    row[i].wrapping_sub(guess)
-                })
-                .collect();
+            line.clear();
+            match kind {
+                0 => line.extend_from_slice(row),
+                1 => subtract_guess(row, up, step, &mut line, |left, _, _| left),
+                2 => subtract_guess(row, up, step, &mut line, |_, up, _| up),
+                3 => subtract_guess(row, up, step, &mut line, average),
+                _ => subtract_guess(row, up, step, &mut line, paeth),
+            }
             let cost = line.iter().map(|&b| (b as i8).unsigned_abs() as u64).sum();
-            if best.as_ref().is_none_or(|(c, _, _)| cost < *c) {
-                best = Some((cost, kind, line));
+            if cost < least.0 {
+                least = (cost, kind);
+                std::mem::swap(&mut line, &mut best);
             }
         }
-        if let Some((_, kind, line)) = best {
-            out.push(kind);
-            out.extend_from_slice(&line);
-        }
+        out.push(least.1);
+        out.extend_from_slice(&best);
+        up = row;
     }
     out
+}
+
+/// Appends to `out` each byte of `row` less the `guess` from the bytes to its
+/// left (`step` before it), above it (in `up`) and above that left one.
+fn subtract_guess(row: &[u8], up: &[u8], step: usize, out: &mut Vec<u8>, guess: impl Fn(u8, u8, u8) -> u8) {
+    out.extend(row[..step].iter().zip(up).map(|(&byte, &up)| byte.wrapping_sub(guess(0, up, 0))));
+    let before = row.iter().zip(up);
+    let here = row[step..].iter().zip(&up[step..]);
+    out.extend(here.zip(before).map(|((&byte, &up), (&left, &corner))| byte.wrapping_sub(guess(left, up, corner))));
 }
 
 fn write(image: &Image, layout: &Layout) -> Vec<u8> {

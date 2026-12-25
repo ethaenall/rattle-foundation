@@ -1,0 +1,85 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod Examples
+
+from Prim.Native.Nat use zero, suc
+from native.Bridge use le_prop
+from native.List use drop_of_length-le
+from std.List use append-nil
+from RattleGenerated.Prelude use List, inl, inr, refl, ℤ, ◌∷◌, ◌<ℤ◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.core.specs.Lemmas.Lists use moves_to
+from Rattle.algorithms.specs use Least, Sorted
+from std.List use Perm
+use std.List.Perm
+use Rattle.algorithms.crate.needs as needs
+
+-- A pass permutes the whole slice, a recursive sort only the tail.
+mod _ (x y : ℤ) (xs ys zs : List ℤ) where
+  pub pass_then_sort : Perm (x ∷ xs) (y ∷ ys) → Perm ys zs → Perm (x ∷ xs) (y ∷ zs)
+  pass_then_sort pass sort = Perm.trans pass (Perm.cons y sort)
+
+  pub sort_then_insert : Perm xs ys → Perm (x ∷ ys) (y ∷ zs) → Perm (x ∷ xs) (y ∷ zs)
+  sort_then_insert sort ins = Perm.trans (Perm.cons x sort) ins
+
+-- Bubble sort swaps after recursion. Insertion sort swaps before it.
+pub swap_after : (x y z : ℤ) (xs ys : List ℤ)
+    → Perm (y ∷ xs) (z ∷ ys) → Perm (x ∷ y ∷ xs) (z ∷ x ∷ ys)
+swap_after x y z xs ys pass = Perm.trans (Perm.cons x pass) (Perm.swap z x ys)
+
+pub swap_before : (x y : ℤ) (xs ys : List ℤ)
+    → Perm (x ∷ xs) ys → Perm (x ∷ y ∷ xs) (y ∷ ys)
+swap_before x y xs ys ins = Perm.trans (Perm.swap y x xs) (Perm.cons y ins)
+
+pub sorted_tail : (x : ℤ) (xs : List ℤ) → Sorted (x ∷ xs) → Sorted xs
+sorted_tail x xs order i j a b lt = order (suc i) (suc j) a b (omega)
+
+pub prepend : (x : ℤ) (xs : List ℤ) → Least x xs → Sorted xs → Sorted (x ∷ xs)
+prepend x xs least order zero zero a b lt = absurd omega
+prepend x xs least order zero (suc j) a b lt = λ first at. grind (auto, least j b at)
+prepend x xs least order (suc i) zero a b lt = absurd omega
+prepend x xs least order (suc i) (suc j) a b lt = order i j a b (omega)
+
+-- Trace an output index back through a permutation to recover its lower bound.
+pub least_moves : (x : ℤ) (xs ys : List ℤ) → Least x xs → Perm xs ys → Least x ys
+least_moves x xs ys least perm i v found =
+    ∥∥₁_rec (hlevel le_prop) (λ moves.
+      let (j, at) = moves_to moves i v found in least j v at) (Perm.symm perm)
+
+pub ruleset default_tactic = (auto, drop_of_length-le, append-nil, at_bound, Perm.refl, Perm.cons,
+    pass_then_sort, sort_then_insert, swap_before, swap_after, sorted_tail, prepend, least_moves)
+
+-- The first value of a sorted slice bounds every element of its tail.
+head_least : (x : ℤ) (xs : List ℤ) → Sorted (x ∷ xs) → Least x xs
+head_least x xs order i a at = grind (auto, order 0 (suc i) x a omega refl at)
+
+inserted : (x y : ℤ) (xs ys : List ℤ)
+    → Sorted (y ∷ xs) → y <ℤ x → Perm (x ∷ xs) ys → Sorted ys → Sorted (y ∷ ys)
+inserted x y xs ys sorted less perm order =
+    prepend y ys (least_moves y (x ∷ xs) ys lower perm) order
+  where
+    lower : Least y (x ∷ xs)
+    lower zero v at = grind auto
+    lower (suc i) v at = head_least y xs sorted i v at
+
+pub insert-insert-requires {𝓁} : needs.insert-insert-requires-goal {𝓁}
+insert-insert-requires known =
+    sorted_tail known.in-Some.field-0.0.old known.in-Some.field-0.1.old (grind auto)
+
+pub insert-returns-clause-order {𝓁} : needs.insert-returns-clause-order-goal {𝓁}
+insert-returns-clause-order known =
+    elim known.after-match-split_first_mut.branch [
+    | inl way ↦ elim way.if-next-first.branch [
+      | inl swapped ↦
+          let fact = inserted known.args.first.old way.in-Some.field-0.0.old
+                way.in-Some.field-0.1.old (way.in-Some.field-0.0.new ∷ swapped.borrow-insert.new)
+                (grind auto) swapped.if-next-first.is (grind auto) swapped.insert.ensures.order in
+          grind auto
+      | inr kept ↦ grind (auto, head_least, prepend)
+    ]
+    | inr done ↦ grind (auto, at_bound)
+    ]

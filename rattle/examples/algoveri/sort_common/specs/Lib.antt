@@ -1,0 +1,36 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+pub mod Lemmas
+pub from Rattle.common.specs use is_permutation, is_valid_index_permutation
+from native.List use get_or
+
+abbrev pub Sorted : List ℤ → ℕ → ℕ → Type 0
+Sorted v lo hi = (i j : ℕ) → lo ≤ i → i < j → j < hi → get_or v i (pos 0) ≤ℤ get_or v j (pos 0)
+
+abbrev pub AllLe : List ℤ → ℕ → ℕ → ℤ → Type 0
+AllLe v lo hi b = (m : ℕ) → lo ≤ m → m < hi → get_or v m (pos 0) ≤ℤ b
+
+abbrev pub AllGe : List ℤ → ℕ → ℕ → ℤ → Type 0
+AllGe v lo hi b = (m : ℕ) → lo ≤ m → m < hi → b ≤ℤ get_or v m (pos 0)
+
+-- only [lo, hi) was rearranged: same length, still a permutation, the rest untouched, bounds still hold
+abbrev pub Keeps : List ℤ → List ℤ → ℕ → ℕ → Type 0
+Keeps old new lo hi =
+    (length new ≡ length old)
+    × ((o : List ℤ) → is_permutation o old → is_permutation o new)
+    × ((m : ℕ) → (m < lo) ⊎ (hi ≤ m) → get_or new m (pos 0) ≡ get_or old m (pos 0))
+    × ((b : ℤ) → AllLe old lo hi b → AllLe new lo hi b)
+    × ((b : ℤ) → AllGe old lo hi b → AllGe new lo hi b)

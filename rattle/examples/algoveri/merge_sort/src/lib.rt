@@ -1,0 +1,61 @@
+#![targets("x86_64-linux")]
+
+// AlgoVeri merge_sort.
+#[total]
+fn merge(l: &Vec<i32>, r: &Vec<i32>) -> Vec<i32>
+    requires left_sorted { specs.is_sorted l.now }
+    requires right_sorted { specs.is_sorted r.now }
+    ensures ordered { specs.is_sorted result }
+    ensures same { specs.is_permutation (l.now ++ r.now) result }
+{
+    let mut out: Vec<i32> = Vec::new();
+    let mut i = 0;
+    let mut j = 0;
+    while i < l.len() || j < r.len() {
+        if i < l.len() {
+            if j < r.len() && r[j] < l[i] {
+                out.push(r[j]);
+                j += 1;
+            } else {
+                out.push(l[i]);
+                i += 1;
+            }
+        } else {
+            out.push(r[j]);
+            j += 1;
+        }
+    }
+    out
+}
+
+// The sorted copy of a[lo..hi].
+#[total]
+fn sorted_range(a: &Vec<i32>, lo: usize, hi: usize) -> Vec<i32>
+    requires order { lo ≤ hi }
+    requires inside { hi ≤ length a.now }
+    ensures ordered { specs.is_sorted result }
+    ensures same { specs.is_permutation (specs.sub a.now lo (hi - lo)) result }
+{
+    if hi - lo <= 1 {
+        let mut out: Vec<i32> = Vec::new();
+        if lo < hi {
+            out.push(a[lo]);
+        }
+        out
+    } else {
+        let mid = lo + (hi - lo) / 2;
+        let l = sorted_range(a, lo, mid);
+        let r = sorted_range(a, mid, hi);
+        merge(&l, &r)
+    }
+}
+
+#[total]
+pub fn merge_sort(v: &mut Vec<i32>)
+    ensures sorted { specs.is_sorted v.new }
+    ensures permuted { specs.is_permutation v.old v.new }
+{
+    let n = v.len();
+    let out = sorted_range(v, 0, n);
+    *v = out;
+}

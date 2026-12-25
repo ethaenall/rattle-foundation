@@ -1,7 +1,7 @@
 //! TLS 1.3 (RFC 9846) as pure code, in two halves. The formats: records, handshake messages, the
 //! `ClientHello` that a server reads and the messages that it writes, and alerts: bytes in, values
 //! out, and values in, bytes out. And the keys: the key schedule and the protection of records
-//! for `TLS_CHACHA20_POLY1305_SHA256` and `TLS_AES_128_GCM_SHA256` (the server side takes only the first).
+//! for `TLS_CHACHA20_POLY1305_SHA256` and `TLS_AES_128_GCM_SHA256` (the server takes the first if it is offered, else the second).
 //! No input or output.
 //!
 //! Plain Rust, tested and not proved. A grammar in AnTT with a theorem that

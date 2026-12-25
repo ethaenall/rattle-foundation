@@ -1,0 +1,16 @@
+{
+  "clamp": {"call": "clamp(15, 10, 20)", "right": "15", "wrong": "20"},
+  "count_words": {"call": "count_words(\"two  words\")", "right": "2", "wrong": "3"},
+  "day_of_year": {"call": "day_of_year(2000, 12, 31)", "right": "Some(366)", "wrong": "Some(365)"},
+  "has_digit": {"call": "has_digit(\"pass9\")", "right": "true", "wrong": "false"},
+  "largest": {"call": "largest(&[-7, -3, -12])", "right": "Some(-3)", "wrong": "Some(0)"},
+  "merge": {"call": "merge(&[1, 4], &[2, 5, 6])", "right": "[1, 2, 4, 5, 6]", "wrong": "[1, 2, 4]"},
+  "parse_number": {"call": "parse_number(\"\")", "right": "None", "wrong": "Some(0)"},
+  "reverse_text": {"call": "reverse_text(\"né\")", "right": "\"én\"", "wrong": "\"©Ãn\""},
+  "to_clock": {"call": "to_clock(3700)", "right": "(1, 1, 40)", "wrong": "(1, 61, 40)"},
+  "transfer": {
+    "call": "{ let (mut payer, mut payee) = (100, u64::MAX); (transfer(&mut payer, &mut payee, 30), payer, payee) }",
+    "right": "(Err(NoRoom), 100, 18446744073709551615)",
+    "wrong": "(Err(NoRoom), 70, 18446744073709551615)"
+  }
+}

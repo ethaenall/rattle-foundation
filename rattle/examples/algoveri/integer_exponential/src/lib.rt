@@ -1,0 +1,15 @@
+#![targets("x86_64-linux")]
+
+#[total]
+pub fn exponentiation(b: u64, e: u64) -> u64
+    requires fits { specs.spec_pow b e ≤ 18446744073709551615 }
+    ensures power { result ≡ specs.spec_pow b e }
+{
+    let mut result: u64 = 1;
+    let mut i = 0;
+    while i < e {
+        result = result * b;
+        i += 1;
+    }
+    result
+}

@@ -1,0 +1,30 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.string_search_naive.crate.given use naive_search-given
+from Rattle.string_search_naive.specs use matches_at
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub naive_search {𝓁} : naive_search-given {𝓁, _}
+naive_search = record {
+  loop-start = λ now. (now.start ≤ now.n + 1)
+    × ((i a : ℕ) → get_elem? now.indices i ≡ Some a → matches_at now.haystack.now now.needle.now a)
+    × ((a : ℕ) → a < now.start → matches_at now.haystack.now now.needle.now a
+         → (k : ℕ) × (get_elem? now.indices k ≡ Some a));
+  loop-start-measure = λ now. now.n + 1 - now.start;
+  loop-j = λ now. (now.j ≤ now.m) × (now.start + now.m ≤ now.n)
+    × ((i : ℕ) → i < now.j → get_or now.haystack.now (now.start + i) 0 ≡ get_or now.needle.now i 0);
+  loop-j-measure = λ now. now.m - now.j;
+}

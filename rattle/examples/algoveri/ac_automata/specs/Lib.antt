@@ -1,0 +1,29 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- AlgoVeri ac_automata, preamble. Bytes are ℕ; start_index >= 0 holds as it is a ℕ.
+abbrev pub matches_at : List ℕ → List ℕ → ℕ → Type 0
+matches_at haystack needle start_index =
+    (start_index + length needle ≤ length haystack)
+  × ((i : ℕ) → i < length needle → (a b : ℕ) → get_elem? haystack (start_index + i) ≡ Some a → get_elem? needle i ≡ Some b → a ≡ b)
+
+-- Soundness: every result returned is a valid match.
+abbrev pub sound : List ℕ → List (List ℕ) → List (ℕ × ℕ) → Type 0
+sound haystack patterns results = (k pid idx : ℕ) → get_elem? results k ≡ Some (pid, idx)
+    → (pid < length patterns) × ((p : List ℕ) → get_elem? patterns pid ≡ Some p → matches_at haystack p idx)
+
+-- Completeness for the patterns below `bound`, and any start.
+abbrev pub complete : List ℕ → List (List ℕ) → List (ℕ × ℕ) → Type 0
+complete haystack patterns results = (pid idx : ℕ) (p : List ℕ) → get_elem? patterns pid ≡ Some p
+    → matches_at haystack p idx → (k : ℕ) × (get_elem? results k ≡ Some (pid, idx))

@@ -10,7 +10,7 @@
 //! ```
 //!
 //! and `c` is `iterations`. The HMAC is keyed once and copied for each
-//! step, so a step costs three compression calls, not four. `iterations`
+//! step, so a step costs two compression calls, not four. `iterations`
 //! of 0 and an empty `out` are refused with an `Error`, and `out` is not
 //! touched then. Section 5.2, step 1, also refuses an `out` longer than
 //! `(2^32 - 1) * 32` bytes (128 GiB); this code does not check that length,

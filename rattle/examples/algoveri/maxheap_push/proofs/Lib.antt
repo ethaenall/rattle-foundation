@@ -1,0 +1,211 @@
+from Rattle.common.specs.Lemmas.Shared use gor-get, other, swap-at, swap-is
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.maxheap_push.crate.needs use push-loop-i-init-goal, push-in_bounds-value-2-goal, push-in_bounds-value-3-goal, push-swap-allowed-goal, push-loop-i-preserved-goal, push-returns-clause-still-goal, push-returns-clause-added-goal
+from Rattle.maxheap_push.specs use occurs, one, is_heap
+from Rattle.maxheap_push.crate.invariants use push
+from Rattle.maxheap_push.crate.proofs.Model use occ-set, occ-out, occ-succ, occ-swap, gor-set-same
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append, length-set
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub mod Model
+
+pub push-loop-i-init {𝓁} : push-loop-i-init-goal {𝓁}
+push-loop-i-init known =
+  let n = known.args.heap.old.len in
+  let old = known.args.heap.old.storage in
+  let v = known.args.v in
+  let s = known.deref_mut.result.new in
+  let ok = known.requires.heap_ok in
+  let sp = known.requires.space in
+  let eo : known.deref_mut.result.old ≡ old = grind (known.deref_mut.ensures.before) in
+  let es : known.borrow-deref_mut.new ≡ set old n v =
+    grind (known.deref_mut.ensures.after, known.deref_mut.ensures.before, known.end-value) in
+  let at : get_or (set old n v) n 0 ≡ v = gor-set-same old n v sp in
+  let ls : length (set old n v) ≡ length old = length-set old n v in
+  let oth : (j : ℕ) → j ≢ n → get_or (set old n v) j 0 ≡ get_or old j 0 = λ j ne. other old n v j ne in
+  let res : (n ≤ n) × (length (set old n v) ≡ length old) × (n < length (set old n v))
+      × ((x : ℕ) → occurs x (set old n v) (n + 1) ≡ occurs x old n + one x v)
+      × ((j : ℕ) → 1 ≤ j → j < n + 1 → j ≢ n → get_or (set old n v) j 0 ≤ get_or (set old n v) ((j - 1) / 2) 0)
+      × ((j : ℕ) → 1 ≤ j → j < n + 1 → (j - 1) / 2 ≡ n → 1 ≤ n → get_or (set old n v) j 0 ≤ get_or (set old n v) ((n - 1) / 2) 0) =
+    ( omega, ls, omega only (ls, sp)
+    , (λ x. occ-succ x (set old n v) n (omega only (ls, sp))
+          ∙ ap (λ q. q + one x (get_or (set old n v) n 0)) (occ-out x old n v n (omega))
+          ∙ ap (λ z. occurs x old n + one x z) at)
+    , (λ j j1 jn ne.
+        let jl : j < n = omega only (jn, ne) in
+        let le : get_or old j 0 ≤ get_or old ((j - 1) / 2) 0 = ok.2 j j1 jl in
+        subst (λ z. z ≤ get_or (set old n v) ((j - 1) / 2) 0) (sym (oth j ne))
+          (subst (λ z. get_or old j 0 ≤ z) (sym (oth ((j - 1) / 2) (λ e. absurd (omega only (e, jl))))) le))
+    , λ j j1 jn pj i1. absurd (omega only (pj, j1, jn)) ) in
+  ( res.0
+  , ap length es ∙ res.1
+  , omega only (ap length es, res.2)
+  , (λ x. ap (λ l. occurs x l (n + 1)) es ∙ res.3 x)
+  , (λ j j1 jn ne. subst (λ l. get_or l j 0 ≤ get_or l ((j - 1) / 2) 0) (sym es) (res.4 j j1 jn ne))
+  , λ j j1 jn pj i1. subst (λ l. get_or l j 0 ≤ get_or l ((n - 1) / 2) 0) (sym es) (res.5 j j1 jn pj i1) )
+
+pub push-in_bounds-value-2 {𝓁} : push-in_bounds-value-2-goal {𝓁}
+push-in_bounds-value-2 known =
+  let inv = known.loop-i.invariant in
+  grind (inv.0, inv.2, known.if-i-gt0.is, known.deref.ensures.value)
+
+pub push-in_bounds-value-3 {𝓁} : push-in_bounds-value-3-goal {𝓁}
+push-in_bounds-value-3 known =
+  let inv = known.loop-i.invariant in
+  grind (inv.0, inv.2, known.deref-then-i-gt0.ensures.value)
+
+pub push-swap-allowed {𝓁} : push-swap-allowed-goal {𝓁}
+push-swap-allowed known =
+  let inv = known.loop-i.invariant in
+  let i1 : 0 < known.loop-i.i = known.if-i-gt0.is in
+  let l : length known.deref_mut-then-deref-deref.result.old ≡ length known.loop-i.heap-storage =
+    grind (known.deref_mut-then-deref-deref.ensures.before) in
+  λ bad. elim bad [
+    inl a ↦ absurd (omega only (a, l, inv.0, inv.2, i1))
+  | inr b ↦ absurd (omega only (b, l, inv.0, inv.2)) ]
+
+pub push-loop-i-preserved {𝓁} : push-loop-i-preserved-goal {𝓁}
+push-loop-i-preserved known =
+  let n = known.args.heap.old.len in
+  let v = known.args.v in
+  let old = known.args.heap.old.storage in
+  let inv = known.loop-i.invariant in
+  let i = known.loop-i.i in
+  let p = (known.loop-i.i - 1) / 2 in
+  let s = known.loop-i.heap-storage in
+  let i1 : 0 < i = known.if-i-gt0.is in
+  let pi : p < i = omega only i1 in
+  let il : i < length s = omega only (inv.0, inv.2) in
+  let pl : p < length s = omega only (il, pi) in
+  let v2 : get_or s p 0 ≡ known.element-value-2.value =
+    gor-get s p known.element-value-2.value 0 (subst (λ l. get_elem? l p ≡ Some known.element-value-2.value) known.deref.ensures.value known.element-value-2.is) in
+  let v3 : get_or s i 0 ≡ known.element-value-3.value =
+    gor-get s i known.element-value-3.value 0 (subst (λ l. get_elem? l i ≡ Some known.element-value-3.value) known.deref-then-i-gt0.ensures.value known.element-value-3.is) in
+  let lt : get_or s p 0 < get_or s i 0 = omega only (v2, v3, known.if-deref-deref.is) in
+  let t = set (set s p (get_or s i 0)) i (get_or s p 0) in
+  let sw = swap-is known.deref_mut-then-deref-deref.result.old known.deref_mut-then-deref-deref.result.new p i known.swap.ensures.value in
+  let eo : known.deref_mut-then-deref-deref.result.old ≡ s = grind (known.deref_mut-then-deref-deref.ensures.before) in
+  let et : known.borrow-deref_mut-then-deref-deref.new ≡ t =
+    grind (known.deref_mut-then-deref-deref.ensures.after)
+      ∙ sw.2 ∙ ap (λ l. set (set l p (get_or l i 0)) i (get_or l p 0)) eo in
+  let at : (j : ℕ) → ((j ≡ p) × (get_or t j 0 ≡ get_or s i 0))
+      ⊎ (((j ≡ i) × (get_or t j 0 ≡ get_or s p 0)) ⊎ ((j ≢ p) × (j ≢ i) × (get_or t j 0 ≡ get_or s j 0))) =
+    λ j. swap-at s p i j pl il (λ e. absurd (omega only (e, pi))) in
+  let atp : get_or t p 0 ≡ get_or s i 0 = elim (at p) [
+      inl a ↦ a.1
+    | inr b ↦ elim b [ inl c ↦ absurd (omega only (c.0, pi)) | inr d ↦ absurd (d.0 refl) ] ] in
+  let ati : get_or t i 0 ≡ get_or s p 0 = elim (at i) [
+      inl a ↦ absurd (omega only (a.0, pi))
+    | inr b ↦ elim b [ inl c ↦ c.1 | inr d ↦ absurd (d.1 refl) ] ] in
+  let ato : (j : ℕ) → j ≢ p → j ≢ i → get_or t j 0 ≡ get_or s j 0 = λ j np ni. elim (at j) [
+      inl a ↦ absurd (np a.0)
+    | inr b ↦ elim b [ inl c ↦ absurd (ni c.0) | inr d ↦ d.2 ] ] in
+  let lt' : length t ≡ length s = length-set (set s p (get_or s i 0)) i (get_or s p 0) ∙ length-set s p (get_or s i 0) in
+  let up : (j : ℕ) → 1 ≤ j → j < n + 1 → j ≢ p → get_or t j 0 ≤ get_or t ((j - 1) / 2) 0 = λ j j1 jn np.
+    elim (same_or_not j i) [
+      inl q ↦
+        let a : get_or t j 0 ≡ get_or s p 0 = ap (λ z. get_or t z 0) q ∙ ati in
+        let b : get_or t ((j - 1) / 2) 0 ≡ get_or s i 0 = ap (λ z. get_or t ((z - 1) / 2) 0) q ∙ atp in
+        omega only (a, b, lt)
+    | inr ni ↦
+        let a : get_or t j 0 ≡ get_or s j 0 = ato j np ni in
+        let old-le : get_or s j 0 ≤ get_or s ((j - 1) / 2) 0 = inv.4 j j1 jn ni in
+        elim (same_or_not ((j - 1) / 2) i) [
+          inl q ↦
+            let ji : i < j = omega only (q, j1) in
+            let g : get_or s j 0 ≤ get_or s p 0 = inv.5 j j1 jn q (omega only i1) in
+            let b : get_or t ((j - 1) / 2) 0 ≡ get_or s p 0 = ap (λ z. get_or t z 0) q ∙ ati in
+            omega only (a, b, g)
+        | inr nqi ↦ elim (same_or_not ((j - 1) / 2) p) [
+              inl q ↦
+                let b : get_or t ((j - 1) / 2) 0 ≡ get_or s i 0 = ap (λ z. get_or t z 0) q ∙ atp in
+                let c : get_or s j 0 ≤ get_or s p 0 = subst (λ z. get_or s j 0 ≤ get_or s z 0) q old-le in
+                omega only (a, b, c, lt)
+            | inr nqp ↦
+                let b : get_or t ((j - 1) / 2) 0 ≡ get_or s ((j - 1) / 2) 0 = ato ((j - 1) / 2) nqp nqi in
+                omega only (a, b, old-le) ] ] ] in
+  let gc : (j : ℕ) → 1 ≤ j → j < n + 1 → (j - 1) / 2 ≡ p → 1 ≤ p → get_or t j 0 ≤ get_or t ((p - 1) / 2) 0 = λ j j1 jn pj p1.
+    let pp : (p - 1) / 2 < p = omega only p1 in
+    let top : get_or t ((p - 1) / 2) 0 ≡ get_or s ((p - 1) / 2) 0 =
+      ato ((p - 1) / 2) (λ e. absurd (omega only (e, pp))) (λ e. absurd (omega only (e, pp, pi))) in
+    let pn : p < n + 1 = omega only (pi, inv.0) in
+    let above : get_or s p 0 ≤ get_or s ((p - 1) / 2) 0 = inv.4 p p1 pn (λ e. absurd (omega only (e, pi))) in
+    elim (same_or_not j i) [
+      inl q ↦
+        let a : get_or t j 0 ≡ get_or s p 0 = ap (λ z. get_or t z 0) q ∙ ati in
+        omega only (a, top, above)
+    | inr ni ↦
+        let np : j ≢ p = λ e. absurd (omega only (e, pj, j1)) in
+        let a : get_or t j 0 ≡ get_or s j 0 = ato j np ni in
+        let b : get_or s j 0 ≤ get_or s p 0 = subst (λ z. get_or s j 0 ≤ get_or s z 0) pj (inv.4 j j1 jn ni) in
+        omega only (a, top, above, b) ] in
+  let occ : (x : ℕ) → occurs x t (n + 1) ≡ occurs x old n + one x v = λ x.
+    occ-swap x s p i (n + 1) (omega only (pi, inv.0)) (omega only inv.0) pl il (λ e. absurd (omega only (e, pi))) ∙ inv.3 x in
+  let res : (p ≤ n) × (length t ≡ length old) × (n < length t)
+      × ((x : ℕ) → occurs x t (n + 1) ≡ occurs x old n + one x v)
+      × ((j : ℕ) → 1 ≤ j → j < n + 1 → j ≢ p → get_or t j 0 ≤ get_or t ((j - 1) / 2) 0)
+      × ((j : ℕ) → 1 ≤ j → j < n + 1 → (j - 1) / 2 ≡ p → 1 ≤ p → get_or t j 0 ≤ get_or t ((p - 1) / 2) 0) =
+    ( omega only (pi, inv.0), lt' ∙ inv.1, omega only (lt', inv.2), occ, up, gc ) in
+  ( omega only (known.i.is, pi, inv.0)
+  , ap length et ∙ lt' ∙ inv.1
+  , omega only (ap length et, lt', inv.2)
+  , (λ x. ap (λ l. occurs x l (n + 1)) et ∙ occ x)
+  , (λ j j1 jn ne.
+      subst (λ l. get_or l j 0 ≤ get_or l ((j - 1) / 2) 0) (sym et) (up j j1 jn (λ e. ne (e ∙ sym known.i.is))))
+  , λ j j1 jn pj i1'.
+      let pj' : (j - 1) / 2 ≡ p = pj ∙ known.i.is in
+      let r : get_or t j 0 ≤ get_or t ((p - 1) / 2) 0 = gc j j1 jn pj' (omega only (i1', known.i.is)) in
+      subst (λ l. get_or l j 0 ≤ get_or l ((known.i.result - 1) / 2) 0) (sym et)
+        (subst (λ z. get_or t j 0 ≤ get_or t ((z - 1) / 2) 0) (sym known.i.is) r) )
+
+pub push-returns-clause-still {𝓁} : push-returns-clause-still-goal {𝓁}
+push-returns-clause-still known =
+  let n = known.args.heap.old.len in
+  let old = known.args.heap.old.storage in
+  let v = known.args.v in
+  let inv = known.loop-i.invariant in
+  let i = known.loop-i.i in
+  let s = known.loop-i.heap-storage in
+  let ok = known.requires.heap_ok in
+  let last : (1 ≤ i) → get_or s i 0 ≤ get_or s ((i - 1) / 2) 0 = λ i1. elim known.not-then-i-gt0.branch [
+      inl a ↦ absurd (omega only (a.if-i-gt0.is, i1))
+    | inr b ↦
+        let v2 : get_or s ((i - 1) / 2) 0 ≡ b.element-value-2.value =
+          gor-get s ((i - 1) / 2) b.element-value-2.value 0 (subst (λ l. get_elem? l ((i - 1) / 2) ≡ Some b.element-value-2.value) b.deref.ensures.value b.element-value-2.is) in
+        let v3 : get_or s i 0 ≡ b.element-value-3.value =
+          gor-get s i b.element-value-3.value 0 (subst (λ l. get_elem? l i ≡ Some b.element-value-3.value) b.deref-then-i-gt0.ensures.value b.element-value-3.is) in
+        omega only (v2, v3, b.if-deref-deref.is) ] in
+  let all : (j : ℕ) → 1 ≤ j → j < n + 1 → get_or s j 0 ≤ get_or s ((j - 1) / 2) 0 = λ j j1 jn.
+    elim (same_or_not j i) [
+      inl q ↦ subst (λ z. get_or s z 0 ≤ get_or s ((z - 1) / 2) 0) (sym q) (last (omega only (q, j1)))
+    | inr ne ↦ inv.4 j j1 jn ne ] in
+  let res : is_heap s (n + 1) = (omega only known.requires.room, omega only inv.2, all) in
+  subst (λ h. is_heap h.storage h.len) (sym known.end-heap) res
+
+pub push-returns-clause-added {𝓁} : push-returns-clause-added-goal {𝓁}
+push-returns-clause-added known =
+  let n = known.args.heap.old.len in
+  let old = known.args.heap.old.storage in
+  let v = known.args.v in
+  let inv = known.loop-i.invariant in
+  let i = known.loop-i.i in
+  let s = known.loop-i.heap-storage in
+  λ x. subst (λ h. occurs x h.storage h.len ≡ occurs x old n + one x v) (sym known.end-heap) (inv.3 x)

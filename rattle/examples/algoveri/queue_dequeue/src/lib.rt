@@ -1,0 +1,18 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as item_at, take, drop };
+
+pub struct Queue<T> {
+    pub data: Vec<T>,
+}
+
+impl<T> Queue<T> {
+    #[total]
+    pub fn dequeue(&mut self) -> T
+        requires nonempty { 0 < length self.old.data }
+        ensures front { item_at self.old.data 0 ≡ Some result }
+        ensures view { self.new.data ≡ drop 1 self.old.data }
+    {
+        self.data.remove(0)
+    }
+}

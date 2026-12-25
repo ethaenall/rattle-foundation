@@ -1,0 +1,27 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- the tree and its predicates, shared by the llrbt tasks
+pub from Rattle.llrbt_common.specs use
+    Tree, black_height, empty, fix1, fix2, fix3, fixup, flip, is_bst, is_llrbt, is_node, left, lift, meet, mem, node, red, red_props, right, rot_left, rot_right, size, toggle, val
+
+-- what the recursive insertion gives. The black height is kept unless the root is red with a red
+-- left child, which the predicate allows at the root alone.
+abbrev pub insert_post : Tree → ℕ → Tree → Type 0
+insert_post t v r = is_node r × is_bst r
+  × ((x : ℕ) → (mem x r → mem x t ⊎ (x ≡ v)) × (mem x t ⊎ (x ≡ v) → mem x r))
+  × (black_height r ≢ 0)
+  × ((red t ≡ true → red (left t) ≡ false) → black_height r ≡ black_height t)
+  × red_props r
+  × (red t ≡ false → red r ≡ true → red (left r) ≡ false)

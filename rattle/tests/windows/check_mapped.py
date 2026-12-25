@@ -9,7 +9,7 @@ and executable, entry in the code), the import directory (names in the lookup ta
 the address table first in the last section, where the runtime looks for it) and the relocation directory. With `--imports`, the
 imports are exactly that list, in that order (the runtime calls them by number). With `--uses`, the imports are the runtime's 13
 and exactly the functions of that list, once each, in the order of the closed list (see below). With `--entry`, the code at
-the entry point starts with those bytes.
+the entry point starts with those bytes. The first thread's stack has the size of `--stack` (default: 8 MiB).
 
 The table is the runtime's 13 functions first (the three of `api-ms-win-core-synch-l1-2-0.dll`, then ten of `kernel32.dll`), and then the program's, each DLL once, in the order of
 the closed list (`compiler/backend/windows/src/known_imports.rt`): its DLLs in the order of their first function there, and
@@ -53,6 +53,8 @@ dll = struct.unpack_from('<H', d, o + 70)[0]
 need(dll & 0x100, 'NX_COMPAT is missing')
 reserve, commit = struct.unpack_from('<QQ', d, o + 72)
 need(commit < reserve, 'stack commit is not below the reserve (Windows would round the reserve up)')
+stack = int(sys.argv[sys.argv.index('--stack') + 1]) if '--stack' in sys.argv else 8 << 20
+need(reserve == stack and commit == stack - 2 * PAGE, f'the stack is {reserve} bytes with {commit} committed, wanted {stack} and all but two pages')
 dirs = [struct.unpack_from('<II', d, o + 112 + 8 * i) for i in range(16)]
 secs = []
 for i in range(count):

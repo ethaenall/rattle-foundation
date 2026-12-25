@@ -1,7 +1,7 @@
 // Copyright 2026 Open Rattle contributors
 // SPDX-License-Identifier: Apache-2.0
 
-//! The modules of `std::os::windows` that the program runs (`consts`, `error`, `files/pure`, `handle`,
+//! The modules of `std::os::windows` that the program runs (`consts`, `error`, `files/pure`, `handle`, `kinds`,
 //! `net/descriptor`, `net/names`, `net/pure`, `types`, `paths/pure` and `wide`, copied here by the test), and a
 //! `kernel32` of its own, since the real one imports from Windows.
 
@@ -14,6 +14,7 @@ pub mod files {
     pub mod status;
 }
 pub mod handle;
+pub mod kinds;
 /// Only the plain parts of `std::os::windows::net` (`net/descriptor.rt`, `net/names.rt` and `net/pure.rt`, copied here
 /// by the test).
 pub mod net {

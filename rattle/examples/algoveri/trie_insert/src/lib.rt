@@ -1,0 +1,66 @@
+#![targets("x86_64-linux")]
+
+//! AlgoVeri trie_insert. The trie and its predicates are in `trie_common`.
+
+use trie_common::Trie;
+
+use core::mem::replace;
+
+/// 256 absent children.
+#[total]
+fn no_children() -> Vec<Trie>
+    ensures is { result ≡ specs.blanks 256 }
+{
+    let mut children: Vec<Trie> = Vec::new();
+    let mut n: usize = 0;
+    while n < 256 {
+        children.push(Trie::Empty);
+        n += 1;
+    }
+    children
+}
+
+/// Insert the bytes of `key` from position `i` on.
+#[total]
+fn insert_at(tree: Trie, key: &[u8], i: usize) -> Trie
+    requires bound { i ≤ length key.now }
+    requires well { specs.wf tree }
+    ensures is { result ≡ specs.ins (drop i key.now) tree }
+{
+    match tree {
+        Trie::Empty => {
+            let mut children = no_children();
+            if i < key.len() {
+                let c = key[i] as usize;
+                let child = insert_at(Trie::Empty, key, i + 1);
+                children[c] = child;
+                Trie::Node(false, children)
+            } else {
+                Trie::Node(true, children)
+            }
+        }
+        Trie::Node(is_end, mut children) => {
+            if i < key.len() {
+                let c = key[i] as usize;
+                let old = replace(&mut children[c], Trie::Empty);
+                let child = insert_at(old, key, i + 1);
+                children[c] = child;
+                Trie::Node(is_end, children)
+            } else {
+                Trie::Node(true, children)
+            }
+        }
+    }
+}
+
+/// AlgoVeri trie_insert: `insert`.
+#[total]
+pub fn insert(tree: Trie, key: &[u8]) -> Trie
+    requires valid { specs.valid tree }
+    ensures well_formed { specs.wf result }
+    ensures used { specs.useless result ≡ false }
+    ensures node { specs.is_empty result ≡ false }
+    ensures view { (k : List ℕ) → (specs.contains k result ≡ true → (specs.contains k tree ≡ true) ⊎ (k ≡ key.now)) × ((specs.contains k tree ≡ true) ⊎ (k ≡ key.now) → specs.contains k result ≡ true) }
+{
+    insert_at(tree, key, 0)
+}

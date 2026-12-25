@@ -1,0 +1,34 @@
+#![targets("x86_64-linux")]
+
+#[total]
+pub fn rod_cutting(n: usize, prices: &[u64]) -> u64
+    requires enough { n ≤ length prices.now }
+    requires short { n ≤ 1000 }
+    requires small { specs.all_small prices.now }
+    ensures upper {
+        (cuts : List ℕ) → specs.is_valid_strategy cuts n prices.now →
+          specs.calculate_revenue cuts prices.now ≤ result
+    }
+    ensures attained {
+        (cuts : List ℕ) × specs.is_valid_strategy cuts n prices.now
+          × (specs.calculate_revenue cuts prices.now ≡ result)
+    }
+{
+    let mut best: Vec<u64> = Vec::new();
+    best.push(0);
+    let mut len = 1;
+    while len <= n {
+        let mut top = 0u64;
+        let mut cut = 1;
+        while cut <= len {
+            let value = prices[cut - 1] + best[len - cut];
+            if value > top {
+                top = value;
+            }
+            cut += 1;
+        }
+        best.push(top);
+        len += 1;
+    }
+    best[n]
+}

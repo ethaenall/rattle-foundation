@@ -20,7 +20,7 @@ pub struct Refused {
 }
 
 pub fn decode(text: &str) -> Result<Value, Refused> {
-    let mut reader = Reader { bytes: text.as_bytes(), at: 0 };
+    let mut reader = Reader { text, bytes: text.as_bytes(), at: 0 };
     let value = reader.value(0)?;
     reader.space();
     if reader.at != reader.bytes.len() {
@@ -30,6 +30,7 @@ pub fn decode(text: &str) -> Result<Value, Refused> {
 }
 
 struct Reader<'a> {
+    text: &'a str,
     bytes: &'a [u8],
     at: usize,
 }
@@ -169,9 +170,15 @@ impl Reader<'_> {
                 return self.refuse("expected a digit in the exponent");
             }
         }
+        // Most numbers are short integers. Up to 15 digits fit an f64 exactly,
+        // and -0 keeps its sign.
+        let digits = &self.bytes[int_start..self.at];
+        if digits.len() <= 15 && digits.iter().all(u8::is_ascii_digit) {
+            let n = digits.iter().fold(0u64, |n, &d| n * 10 + u64::from(d - b'0')) as f64;
+            return Ok(Value::Number(if int_start > start { -n } else { n }));
+        }
         // The grammar above is a subset of what Rust's float parser takes.
-        let text = std::str::from_utf8(&self.bytes[start..self.at]).expect("ASCII");
-        let n: f64 = text.parse().expect("checked above");
+        let n: f64 = self.text[start..self.at].parse().expect("checked above");
         if !n.is_finite() {
             return Err(Refused { at: start, why: "number too large" });
         }
@@ -204,8 +211,7 @@ impl Reader<'_> {
                         }
                         self.at += 1;
                     }
-                    let run = std::str::from_utf8(&self.bytes[start..self.at]).expect("str input");
-                    out.push_str(run);
+                    out.push_str(&self.text[start..self.at]);
                 }
             }
         }

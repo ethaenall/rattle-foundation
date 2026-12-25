@@ -1,0 +1,16 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as item_at, take, drop };
+
+pub struct Stack<T> {
+    pub data: Vec<T>,
+}
+
+impl<T> Stack<T> {
+    #[total]
+    pub fn push(&mut self, value: T)
+        ensures view { self.new.data ≡ self.old.data ++ [ value ] }
+    {
+        self.data.push(value);
+    }
+}

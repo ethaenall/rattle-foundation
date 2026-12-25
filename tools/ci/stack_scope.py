@@ -27,6 +27,7 @@ the crates whose controls run (empty: every crate), whether any control is in sc
 and the matrix of parts.
 """
 import ast
+import functools
 import math
 import os
 import re
@@ -105,7 +106,13 @@ def load_controls(path):
     on a pull request's copy in a job whose answer decides what must pass, and a
     program that the pull request wrote must not give that answer (ast.literal_eval
     refuses anything that is not a plain literal)."""
-    tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    return controls_in(path, Path(path).read_text(encoding="utf-8"))
+
+
+@functools.lru_cache(maxsize=1)
+def controls_in(path, text):
+    """The list in `text`, the content of `path`. The last one is kept: the tests make a hundred plans from the same file."""
+    tree = ast.parse(text)
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "CONTROLS" for t in node.targets):
             return ast.literal_eval(node.value)

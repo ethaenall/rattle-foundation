@@ -7,7 +7,7 @@ Short version:
 - Every release has a package for Windows, `rattle-x86_64-windows.zip` on the [releases page](https://github.com/rattle-foundation/rattle/releases): `rattle.exe`, `rattle_host.dll`, the standard library, `cargo-rattle`, `build.cmd` and examples. There is no installer.
 - GitHub also builds that package from a commit once a week, and tests it on a Windows runner ([how](../../docs/ci.md#the-windows-package)). That zip is an artifact of the run, for testing, and not a release.
 - To build `rattle.exe` yourself takes a Linux x86-64 machine and a Windows x86-64 machine.
-- The programs it makes run on Windows. **Nothing about them is proved**: nothing models Windows yet, so the compiler refuses every proof step for it. A build with no proof [checks each index, sum, division and shift as the program runs](#bounds-and-overflow-checks).
+- The programs it makes run on Windows. **Nothing about them is proved**: [a model](../../win-model/win-user/README.md) of 88 Windows functions exists, but no proof uses it yet, so the compiler refuses every proof step for Windows. A build with no proof [checks each index, sum, division and shift as the program runs](#bounds-and-overflow-checks).
 - It is a preview. [`docs/project/FUNCTIONALITY-CHECKLIST.yaml`](../../docs/project/FUNCTIONALITY-CHECKLIST.yaml) lists "The Rattle compiler runs on Windows" and "Compile programs for Windows x86-64 and ARM64" ([#30](https://github.com/rattle-foundation/rattle/issues/30)) as `No`.
 
 ## Download `rattle.exe`
@@ -96,7 +96,7 @@ Build and run it:
         @built "app=hello.rt,$libraries"
     .\hello.exe
 
-The build prints a note that nothing models Windows, so nothing about the program is proved. The program prints `hello`.
+The build prints a note that nothing about the program is proved. The program prints `hello`.
 
 ### Bounds and overflow checks
 
@@ -145,6 +145,7 @@ systems with Rust is mostly right here too. These are the places where one that 
 | What the program does | Rust on Windows | Rattle on Windows |
 |---|---|---|
 | It reads `raw_os_error()`, or prints an error | Windows' number, and a text in the system's language | Linux's number and an English text: for a folder that isn't empty 39 and not 145. `kind()` is the same but for the rows below |
+| It calls Windows itself, and makes an error of `GetLastError()` or `WSAGetLastError()` with `io::Error::from_raw_os_error` | The right error | The number is read as Linux's, so `kind()` is wrong. `io::Error::last_os_error()` has Rust's `kind()`, but for three kinds that `ErrorKind` lacks (`TooManyOpenFiles`, `FilesystemLoop`, `InputOutputError`: `Uncategorized`), and a Linux number for `raw_os_error()` |
 | A socket's read runs into its timeout | `TimedOut` | `WouldBlock`. Ask for both, as Rust's documentation says |
 | It sets a socket's timeout to more than 24 days | Cut to 49 days | Cut to 24 days |
 | It receives a datagram into a buffer that is too small | An error | The part that fits. The rest is lost |
@@ -175,7 +176,7 @@ Taken from the pages named in each row. The numbers are those of the day they we
 | Gap | What is true today |
 |---|---|
 | An installer | None. The release has a zip, and GitHub builds one of the tree each week for testing. Neither is signed, so Windows may warn you |
-| Proofs | None for Windows. `--unproved` is required, and a step that makes or checks a proof refuses `--target x86_64-windows`, since nothing models Windows. A `rattle.exe` has no verdict. This is the roadmap's A2 level for a target: calls into the OS would be stated assumptions, and even that model is not written |
+| Proofs | None for Windows. `--unproved` is required, and a step that makes or checks a proof refuses `--target x86_64-windows`. A `rattle.exe` has no verdict. The roadmap aims at level A2 here: calls into the OS would be stated assumptions. [`win-model/win-user`](../../win-model/win-user/README.md) states them for 88 functions and is tested on one machine, but no proof uses it yet, and nothing models how Windows loads a program |
 | The compiler on Windows | A preview, built by cross-compiling. The checklist says `No` |
 | The standard library | Most system calls have no Windows body yet and answer `-38` (`ENOSYS`). Programs that reach one can fail to link and say which |
 | Programs | Of 441 test programs, 18 are not run on Windows (they say `#![targets("x86_64-linux")]`, or link C or Rust code, or need a signal). Of the 423 that run, 416 give the expected result and 7 are known to fail: raw socket options, `read_vectored` of a pipe, `dup2` onto descriptors 1 and 2, `TcpStream::try_clone`, `UnixStream::pair` and file attributes. Measured on `main` 54f640de4. [The list with each cause](../tests/windows/programs/README.md) |
@@ -186,7 +187,7 @@ Taken from the pages named in each row. The numbers are those of the day they we
 
 Other pieces that run on Windows:
 
-- **AnTT** is being ported. Its CI lanes build it on Windows and run its tests there every day (`platforms.yml`, `windows-tests.yml`). They are experimental and not required checks. The checklist lists "AnTT runs on Windows" as `No`. [How its cache tells builds apart on Windows](../../antt/docs/windows-build-id.md).
+- **AnTT** is being ported. Its CI lanes build it on Windows and run its tests there every day (`platforms.yml`). They are experimental and not required checks. The checklist lists "AnTT runs on Windows" as `No`. [How its cache tells builds apart on Windows](../../antt/docs/windows-build-id.md).
 - **`cargo rattle`** is a Python script. The package has `cargo-rattle.exe`, which Cargo finds on Windows and which starts the script with the Python on your machine; from a checkout, run it as `python path\to\cargo-rattle`. [Its README](../../stack/cargo-rattle/README.md#install) says how. Its `test` and `install` commands need Bazel and a Linux compiler.
 
 ## Where to read more

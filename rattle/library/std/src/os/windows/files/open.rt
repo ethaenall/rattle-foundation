@@ -17,7 +17,7 @@
 //! | `mode` of a new file | its owner's write bit: if it is 0, `FILE_ATTRIBUTE_READONLY`. The handle that creates the file can still write (measured; the file is read-only for the next open). Other bits have no meaning on Windows. |
 //! | `O_DIRECTORY` | Every open has `FILE_FLAG_BACKUP_SEMANTICS`: the page says that it is required "to obtain a handle to a directory". A handle that is not a directory is closed again and answers `ENOTDIR`. With `O_CREAT` or `O_TRUNC` it is `EINVAL`, so that nothing is created or cut before the kind is known. |
 //! | a directory, opened for writing | `EISDIR`, as Linux. |
-//! | `O_NOFOLLOW` | `FILE_FLAG_OPEN_REPARSE_POINT`: the page says that the link itself is opened. A handle whose reparse tag has the name-surrogate bit (a symbolic link or a junction) is closed again and answers `ELOOP`. A reparse point of another kind (a cloud placeholder, a compressed file) is the file itself, so it is opened again without the flag. With `O_TRUNC` it is `EOPNOTSUPP`. |
+//! | `O_NOFOLLOW` | `FILE_FLAG_OPEN_REPARSE_POINT`: the page says that the link itself is opened. A handle whose reparse tag has the name-surrogate bit (a symbolic link or a junction) is closed again and answers `ELOOP`. A reparse point of another kind (a cloud placeholder, a compressed file) is the file itself, so it is opened again without the flag. With `O_DIRECTORY`, one that is not a directory is `ENOTDIR` at once. With `O_TRUNC` it is `EOPNOTSUPP`. |
 //! | `O_CLOEXEC` and its absence | Nothing: a null `SECURITY_ATTRIBUTES` makes the handle not inheritable (the page: "cannot be inherited"), and `std` cannot start a process, so no open file is passed on. |
 //! | `O_DSYNC`, `O_SYNC` | `FILE_FLAG_WRITE_THROUGH` |
 //! | `O_DIRECT`, `O_ASYNC` | `EINVAL` |
@@ -105,6 +105,11 @@ pub unsafe fn openat(directory: u32, path: *const u8, flags: u32, mode: u32, pat
                             // Linux checks `O_DIRECTORY` first: a link is not a directory, so `ENOTDIR` (measured).
                             let errno = if plan.directory { ENOTDIR } else { ELOOP };
                             return -(errno as isize);
+                        }
+                        // A reparse point that is no directory is none when it is opened again either, and some files
+                        // Windows opens for nobody that way (a Unix socket's: `ERROR_CANT_ACCESS_FILE`).
+                        if plan.directory && !directory {
+                            return -(ENOTDIR as isize);
                         }
                         // Not a link: the file itself. Open it again, as a plain open does.
                         attributes &= !FILE_FLAG_OPEN_REPARSE_POINT;

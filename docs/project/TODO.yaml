@@ -22,8 +22,3 @@ items:
   done_when:
     command: test -d arm-model
   refs: [x86-model/x86/lean]
-- id: ci-first-stage
-  task: Merge the first stage of the new CI (branch ci-first-stage), so that tracked_binaries.py and no_secrets.py run on every pull request, then mark OSPS-QA-05.01, QA-05.02 and BR-07.01 met in SECURITY-BASELINE.md
-  done_when:
-    command: grep -q "tracked_binaries" tools/ci/steps.py
-  refs: [docs/project/SECURITY-BASELINE.md, tools/check.py]

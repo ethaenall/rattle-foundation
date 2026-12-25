@@ -1,0 +1,97 @@
+#![targets("x86_64-linux")]
+
+// AlgoVeri push_relabel. Push-relabel on a residual matrix: saturate the edges out of the source,
+// then take any node with excess and push along an edge one step downhill, or raise the node by one.
+#[total]
+pub fn max_flow_value(adj: &[Vec<(usize, i64)>], s: usize, t: usize) -> i64
+    requires wf { specs.well_formed adj.now }
+    requires bounded { specs.capacities_bounded adj.now }
+    requires s_in { s < length adj.now }
+    requires t_in { t < length adj.now }
+    requires distinct { s ≢ t }
+    ensures max { specs.has_max_flow_of_value adj.now s t result }
+{
+    let n = adj.len();
+    let mut r: Vec<Vec<i64>> = Vec::new();
+    let mut a = 0;
+    while a < n {
+        let mut row: Vec<i64> = Vec::new();
+        let mut b = 0;
+        while b < n {
+            row.push(0);
+            b += 1;
+        }
+        r.push(row);
+        a += 1;
+    }
+    let mut z = 0;
+    while z < n {
+        let mut i = 0;
+        while i < adj[z].len() {
+            let (v, c) = adj[z][i];
+            r[z][v] = c;
+            i += 1;
+        }
+        z += 1;
+    }
+    let mut height: Vec<usize> = Vec::new();
+    let mut excess: Vec<i64> = Vec::new();
+    let mut k = 0;
+    while k < n {
+        height.push(0);
+        excess.push(0);
+        k += 1;
+    }
+    height[s] = n;
+    let mut v = 0;
+    while v < n {
+        let d = r[s][v];
+        if v != s && d > 0 {
+            r[s][v] = r[s][v] - d;
+            r[v][s] = r[v][s] + d;
+            excess[v] = excess[v] + d;
+        }
+        v += 1;
+    }
+    let mut running = true;
+    while running {
+        // an active node: not the source, not the sink, with excess
+        let mut found = n;
+        let mut x = 0;
+        while x < n {
+            if x != s && x != t && excess[x] > 0 {
+                found = x;
+            }
+            x += 1;
+        }
+        if found == n {
+            running = false;
+        } else {
+            let u = found;
+            // an admissible edge: residue left, and one step downhill
+            let mut to = n;
+            let mut y = 0;
+            while y < n {
+                if r[u][y] > 0 && height[u] == height[y] + 1 {
+                    to = y;
+                }
+                y += 1;
+            }
+            if to == n {
+                // relabel
+                height[u] = height[u] + 1;
+            } else {
+                // push
+                let mut d: i64 = excess[u];
+                if r[u][to] < d {
+                    d = r[u][to];
+                }
+                r[u][to] = r[u][to] - d;
+                r[to][u] = r[to][u] + d;
+                excess[u] = excess[u] - d;
+                excess[to] = excess[to] + d;
+            }
+        }
+    }
+    excess[t]
+}

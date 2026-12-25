@@ -233,13 +233,14 @@ pub fn block_on<F: Future>(future: F) -> F::Output {
         panic!("runtime: block_on inside block_on");
     }
     let notify = Notify::new().expect("runtime: the reactor's wake pipe");
+    let reactor = Reactor::new(&notify).expect("runtime: the reactor");
     let shared = Arc::new(Shared { ready: Mutex::new(VecDeque::new()), notify });
     let core = Rc::new(Core {
         slots: RefCell::new(Vec::new()),
         free: RefCell::new(Vec::new()),
         shared: Arc::clone(&shared),
         timers: RefCell::new(Timers::default()),
-        reactor: RefCell::new(Reactor::default()),
+        reactor: RefCell::new(reactor),
         polls: std::cell::Cell::new(0),
         operations: std::cell::Cell::new(0),
     });

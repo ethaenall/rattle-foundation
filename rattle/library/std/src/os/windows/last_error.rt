@@ -1,0 +1,22 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! `io::Error::last_os_error`, for a program that calls Windows itself. It is in a file of its own, since `error.rt` is
+//! plain code that the tests also run on Linux.
+
+use crate::io::Error;
+use crate::os::windows::kernel32::GetLastError;
+use crate::os::windows::kinds::errno_of_kind;
+
+impl Error {
+    /// The error of the call of Windows that has just failed on this thread, Winsock's too. Call it right after that
+    /// one: any other call, also one that `std` makes, can change the error. Its `kind` is Rust's, but for the three
+    /// kinds that `ErrorKind` lacks (see `kinds.rt`). `raw_os_error` of it is a Linux number, as of every error of
+    /// `std`, and not the one that `GetLastError` gives, and several codes share one: match on `kind`. If no call has
+    /// failed, the last error may be 0, which gives `EIO`.
+    #[partial]
+    #[unconfined]
+    pub fn last_os_error() -> Error {
+        Error::from_raw_os_error(errno_of_kind(GetLastError()) as i32)
+    }
+}

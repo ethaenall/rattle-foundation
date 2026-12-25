@@ -196,7 +196,7 @@ pub struct AuthorizationRequest<'a> {
 /// `text` with every byte but a letter, a digit, `-`, `.`, `_` and `~`
 /// written as `%` and two capital hex digits (RFC 3986 sections 2.1 and
 /// 2.3). A space becomes `%20`, never `+`.
-fn percent_encode(text: &str) -> String {
+pub(crate) fn percent_encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for &b in text.as_bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
@@ -299,7 +299,7 @@ fn check_endpoint(endpoint: &str) -> Result<(), Refused> {
 
 /// A parameter value must fit in `MAX_VALUE` bytes, so a request stays
 /// within what a server reads.
-fn check_value(value: &str) -> Result<(), Refused> {
+pub(crate) fn check_value(value: &str) -> Result<(), Refused> {
     if value.len() > MAX_VALUE {
         return Err(Refused::TooLong);
     }
@@ -455,7 +455,7 @@ pub fn refresh_request_body(
     Ok(encode_form(&params))
 }
 
-fn encode_form(params: &[(&str, String)]) -> String {
+pub(crate) fn encode_form(params: &[(&str, String)]) -> String {
     params.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&")
 }
 

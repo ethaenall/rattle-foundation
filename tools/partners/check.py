@@ -33,11 +33,19 @@ Each target is built twice, each time from an empty Bazel output folder (the dow
 kept), and one line of JSON per target goes to --out:
 
     project, commit, target, compiler_sha256, package_sha256, bazel_sha256, exit [2 values], seconds [2],
-    peak_memory_bytes [2], size, sha256 (a list when the two differ), identical, differing_bytes
+    peak_memory_bytes [2], size, sha256 (a list when the two differ), identical, differing_bytes, files,
+    differing_files
+
+The product of a target is every file that `bazel cquery --output=files` names for its labels (a folder with all
+that is in it); `files` is how many there are and `size` their sum. `sha256` is the hash of the file, or, when
+there are several, the hash of their `sha256  path` lines, sorted by path. `identical` is false as soon as
+`differing_files` names one, also when only a path differs and the hashes are the same. Lines of older results lack `files`
+and `differing_files` (they compared only the first file), and `--table` reads them too.
 
 `peak_memory_bytes` is the largest sum of the resident sizes of all processes of the container, sampled
 every two seconds, and `seconds` the wall time of `bazel build`; both are read inside the container, so a
-project's own code could misstate them. A build that exits 0 but leaves no product counts as a failure (exit 70).
+project's own code could misstate them. A build that exits 0 but leaves no output file, or not every one that
+it names, counts as a failure (exit 70).
 Exit status of this script: 0 all built and the products are the same, 1 a build failed, 2 two products differ.
 Docker may be remote: --docker "docker -H ssh://host" (Docker itself speaks ssh). A command that starts with `ssh` is
 refused: ssh joins its arguments with spaces and the far shell reads them again, so half of a script would run on the
@@ -79,9 +87,18 @@ bazel --output_user_root=/o/$ROOT build $MODULE_FLAG $LABELS --repository_cache=
 rc=$?
 t1=$(date +%s.%N); kill $sp 2>/dev/null
 if [ $rc = 0 ]; then
-  f=$(bazel --output_user_root=/o/$ROOT cquery $MODULE_FLAG "$FIRST" --repository_cache=/c/repo --output=files 2>/dev/null | head -1)
   ex=$(bazel --output_user_root=/o/$ROOT info $MODULE_FLAG execution_root --repository_cache=/c/repo 2>/dev/null)
-  [ -n "$f" ] && [ -f "$ex/$f" ] && cp "$ex/$f" /p/product
+  if bazel --output_user_root=/o/$ROOT cquery $MODULE_FLAG "$OUTPUTS" --repository_cache=/c/repo --output=files > /tmp/files 2>/dev/null; then
+    # all of them or none: HASH reads nothing without the mark /p/complete, so a part is never the product
+    rm -rf /p/files /p/complete
+    whole=1
+    while IFS= read -r f; do
+      [ -e "$ex/$f" ] && mkdir -p "/p/files/$(dirname "$f")" && cp -RLT "$ex/$f" "/p/files/$f" || { whole=; break; }
+    done < /tmp/files
+    # the folders that Bazel makes are read-only, and the copy keeps that: rm could not empty them
+    chmod -R u+w /p/files 2>/dev/null
+    if [ -n "$whole" ]; then touch /p/complete; else rm -rf /p/files; fi
+  fi
 fi
 echo "@@RUN@@ rc=$rc t0=$t0 t1=$t1 peak=$(cat /tmp/peak 2>/dev/null || echo 0)"
 [ $rc = 0 ] || { echo "@@LOG@@"; tail -n 25 /tmp/log; }
@@ -90,15 +107,39 @@ echo "@@RUN@@ rc=$rc t0=$t0 t1=$t1 peak=$(cat /tmp/peak 2>/dev/null || echo 0)"
 # Runs in a container that runs none of the project's code: hashes of what came out, and of Bazel.
 HASH = r"""
 cd /p || exit 3
-for f in "$@"; do [ -f "$f" ] && echo "@@FILE@@ $f $(stat -c %s "$f") $(sha256sum "$f" | cut -d' ' -f1)"; done
+python3 -I -c '
+import hashlib, json, os
+def digest(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+found = {}
+for folder, _, names in os.walk("files") if os.path.exists("complete") else []:
+    for name in names:
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            found[os.path.relpath(path, "files")] = [os.path.getsize(path), digest(path)]
+print("@@FILES@@ " + json.dumps(found))
+'
 echo "@@BAZEL@@ $(cat /b/bazel $(find /b/home/bazelisk -type f -name 'bazel*' -size +1M 2>/dev/null | sort) | sha256sum | cut -d' ' -f1)"
 """
 
-# Runs in a container with the two product folders: how many bytes differ, and where the first ones are.
+# Runs in a container with the two product folders, with the files that differ as arguments: how many bytes differ
+# inside the parts that both have, and where the first ones are.
 CMP = r"""
-echo "@@COUNT@@ $(cmp -l /p1/product /p2/product 2>/dev/null | wc -l)"
+total=0
+first=
+for f in "$@"; do
+  [ -f "/p1/files/$f" ] && [ -f "/p2/files/$f" ] || continue
+  n=$(cmp -l "/p1/files/$f" "/p2/files/$f" 2>/dev/null | wc -l)
+  total=$((total + n))
+  [ -n "$first" ] || [ "$n" = 0 ] || first=$(echo "$f:"; cmp -l "/p1/files/$f" "/p2/files/$f" 2>/dev/null | head -10)
+done
+echo "@@COUNT@@ $total"
 echo "@@FIRST@@"
-cmp -l /p1/product /p2/product 2>/dev/null | head -10
+[ -z "$first" ] || printf '%s\n' "$first"
 """
 
 ADDRESS = re.compile(r"https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
@@ -178,25 +219,43 @@ def run_line(output):
 
 
 def hashes(output):
-    """Reads the output of HASH: {file: (size, sha256)} and the hash of Bazel."""
+    """Reads the output of HASH: {path: (size, sha256)} of the output files, and the hash of Bazel."""
     files, bazel = {}, None
     for l in output.splitlines():
         w = l.split()
-        if l.startswith("@@FILE@@") and len(w) == 4:
-            files[w[1]] = (int(w[2]), w[3])
+        if l.startswith("@@FILES@@ "):
+            files = {path: tuple(v) for path, v in json.loads(l[len("@@FILES@@ "):]).items()}
         elif l.startswith("@@BAZEL@@") and len(w) == 2:
             bazel = w[1]
     return files, bazel
 
 
+def product(files):
+    """The size and the hash of all output files together. One file keeps its own hash, as in older results."""
+    size = sum(s for s, _ in files.values())
+    if len(files) == 1:
+        return size, next(iter(files.values()))[1]
+    listing = "".join(f"{files[path][1]}  {path}\n" for path in sorted(files))
+    return size, hashlib.sha256(listing.encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def differing_files(one, two):
+    """The paths that only one build has, or whose size or hash differs."""
+    return sorted(path for path in one.keys() | two.keys() if one.get(path) != two.get(path))
+
+
 def result_line(project, commit, target, compiler, package, runs, differing=None, bazel=None):
     """One line of the results: the two runs of one target, as a dict."""
     sums = [r["sum"] for r in runs]
-    same = None if None in sums else sums[0] == sums[1]
+    one, two = (r.get("files") for r in runs)
+    differ = differing_files(one, two) if one and two else None
+    # one file keeps its plain hash, which says nothing of its path: a file under another name is a difference too
+    same = None if None in sums else sums[0] == sums[1] and not differ
     return {"project": project, "commit": commit, "target": " ".join(target), "compiler_sha256": compiler,
             "package_sha256": package, "bazel_sha256": bazel, "exit": [r["rc"] for r in runs], "seconds": [r["seconds"] for r in runs],
             "peak_memory_bytes": [r["peak"] for r in runs], "size": runs[0]["size"],
-            "sha256": sums[0] if same else sums, "identical": same, "differing_bytes": differing}
+            "sha256": sums[0] if same else sums, "identical": same, "differing_bytes": differing,
+            "files": len(one) if one else None, "differing_files": differ}
 
 
 def table(lines):
@@ -207,7 +266,11 @@ def table(lines):
         peak = max(d["peak_memory_bytes"]) / 2**30
         size = "-" if d["size"] is None else f"{d['size'] / 1e6:.2f} MB"
         count = "number unknown" if d["differing_bytes"] is None else f"{d['differing_bytes']} bytes differ"
-        same = {True: "yes", False: f"no ({count})", None: "no product"}[d["identical"]]
+        files = d.get("files") or 1  # older lines have no count: they compared one file
+        of = f" ({files} files)" if files > 1 else ""
+        differ = d.get("differing_files")  # None unless both builds left files
+        where = f", {len(differ)} of {files} files" if differ and files > 1 else ""
+        same = {True: "yes" + of, False: f"no ({count}{where})", None: "no product"}[d["identical"]]
         rows.append(f"| {d['project']} | `{d['target']}` | {d['exit'][0]}, {d['exit'][1]} | "
                     f"{d['seconds'][0]:.0f}, {d['seconds'][1]:.0f} | {peak:.1f} GiB | {size} | {same} | `{d['compiler_sha256'][:12]}` |")
     return "\n".join(rows) + "\n"
@@ -378,35 +441,39 @@ def main(argv):
                         mounts = [(vol[i]["w"], "/w", False), (shared["tree"], "/t", True), (v["b"], "/b", True), (vol[i]["c"], "/c", False),
                                   (vol[i]["o"], "/o", False), (vol[i]["p"], "/p", False)]
                         env = BAZEL_ENV | {"MODULE_FLAG": module_flag(p), "NAME": n, "ROOT": "run",
-                                           "LABELS": " ".join(target), "FIRST": target[0], "JOBS": a.cpus,
+                                           "LABELS": " ".join(target), "OUTPUTS": " + ".join(target), "JOBS": a.cpus,
                                            "MEM": int(float(a.memory.rstrip("g")) * 1000 * 0.9)}
                         # network on: evaluates the project's MODULE.bazel and repository rules, which can run programs (see the top)
                         args = " ".join(filter(None, [module_flag(p), *target]))
                         d.box(mounts, f'mkdir -p /o/home && cd /w/{n} && bazel --output_user_root=/o/run fetch {args} '
                                       "--repository_cache=/c/repo 2>&1 | tail -3", network=True, env=BAZEL_ENV, check=False)
                         run = run_line(d.box(mounts, BUILD, env=env, limits=True, check=False))
-                        files, bazel = hashes(d.box([(vol[i]["p"], "/p", True), (v["b"], "/b", True)], HASH, argv=["product"], check=False))
+                        files, bazel = hashes(d.box([(vol[i]["p"], "/p", True), (v["b"], "/b", True)], HASH, check=False))
                         for k in ("w", "c", "o"):
                             d.run(["volume", "rm", "-f", vol[i][k]], check=False)
                             made.remove(vol[i][k])
-                        if "product" in files:
-                            run["size"], run["sum"] = files["product"]
+                        if files:
+                            run["files"] = files
+                            run["size"], run["sum"] = product(files)
                         elif run["rc"] == 0:
                             run["rc"] = 70
-                            run["log"] = "bazel exited 0 but left no product file for " + target[0]
+                            run["log"] = "bazel exited 0 but did not leave every output file of " + " ".join(target)
                         runs.append(run)
                         if run["rc"]:
                             print(f"{n} {' '.join(target)} run {i}: exit {run['rc']}\n{run['log']}", file=sys.stderr)
                     differing = None
-                    if runs[0]["sum"] and runs[1]["sum"] and runs[0]["sum"] != runs[1]["sum"]:
-                        o = d.box([(vol[1]["p"], "/p1", True), (vol[2]["p"], "/p2", True)], CMP, check=False)
+                    if runs[0]["sum"] and runs[1]["sum"] and differing_files(runs[0]["files"], runs[1]["files"]):
+                        one, two = runs[0]["files"], runs[1]["files"]
+                        paths = differing_files(one, two)
+                        o = d.box([(vol[1]["p"], "/p1", True), (vol[2]["p"], "/p2", True)], CMP, argv=paths, check=False)
+                        print(f"{n} {' '.join(target)}: these output files differ: {', '.join(paths)}", file=sys.stderr)
                         try:
                             count, first = parse_cmp(o)
-                            differing = differing_bytes(count, runs[0]["size"], runs[1]["size"])
-                            print(f"{n} {target[0]}: the products differ at {differing} bytes (sizes {runs[0]['size']} and {runs[1]['size']}); "
+                            differing = count + sum(differing_bytes(0, one.get(x, (0,))[0], two.get(x, (0,))[0]) for x in paths)
+                            print(f"{n} {' '.join(target)}: the products differ at {differing} bytes (sizes {runs[0]['size']} and {runs[1]['size']}); "
                                   "first offsets (1-based, bytes in octal):\n" + "\n".join(first), file=sys.stderr)
                         except ValueError as e:
-                            print(f"{n} {target[0]}: the products differ, but {e}", file=sys.stderr)
+                            print(f"{n} {' '.join(target)}: the products differ, but {e}", file=sys.stderr)
                     line = result_line(n, p["commit"], target, compiler, package_sha, runs, differing, bazel)
                     out.write(json.dumps(line) + "\n")
                     out.flush()

@@ -1,0 +1,208 @@
+from Rattle.bipartite_check.crate.proofs.Defs use par, uedge, upath, Rw, Base, EdgeOk, Closed, ClosedAll
+from Rattle.bipartite_check.crate.proofs.Defs use sumL
+from Rattle.bipartite_check.specs use has_edge, well_formed, is_valid_coloring, is_bipartite
+from Rattle.core.specs.Lemmas.Auto use auto
+from native.List use length-append, length-set, length-replicate
+from Rattle.core.specs.Lemmas.Lists use at_replicate, at_pushed
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub nonempty-len : (p : List ℕ) → p ≢ [] → 1 ≤ length p
+nonempty-len [] h = absurd (h refl)
+nonempty-len (x ∷ t) h = grind
+
+pub par-suc : (n : ℕ) → par (n + 1) ≡ not (par n)
+par-suc n = let e : n + 1 ≡ suc n = grind in rw e refl
+
+pub par-one : par 1 ≡ true
+par-one = refl
+
+pub upath-ext : (g : List (List ℕ)) (p : List ℕ) (l u v : ℕ) → upath g p l u → uedge g u v → upath g (p ++ [ v ]) l v
+upath-ext g p l u v pf e =
+  let nl = nonempty-len p pf.0 in
+  let lenv : length (p ++ [ v ]) ≡ length p + 1 = length-append p [ v ] in
+  ( (λ eq. absurd (grind (ap length eq, lenv)))
+  , (λ i a b ha hb.
+      let cs : (i + 1 < length p) ⊎ (i + 1 ≡ length p) = grind (get_elem?-eq-none (p ++ [ v ]) {n = i + 1}, lenv, hb) in
+      elim cs [
+        inl lt ↦ pf.1 i a b (grind (at_front p [ v ] i (grind (lt)), ha)) (grind (at_front p [ v ] (i + 1) lt, hb))
+      | inr eq ↦
+          let ea : a ≡ u = grind (at_front p [ v ] i (grind (eq)), ha, pf.3, eq) in
+          let eb : b ≡ v = grind (at_back p [ v ] (i + 1) 0 (grind (eq)), hb) in
+          rw (ea, eb) e ])
+  , grind (at_front p [ v ] 0 nl, pf.2)
+  , grind (at_back p [ v ] (length p) 0 omega, lenv) )
+
+pub upath-single : (g : List (List ℕ)) (v : ℕ) → upath g [ v ] v v
+upath-single g v =
+  ( (λ eq. absurd (grind (ap length eq)))
+  , (λ i a b ha hb. absurd (grind (at_bound [ v ] (i + 1) hb)))
+  , grind
+  , grind )
+
+pub rw-set : (g : List (List ℕ)) (label : List ℕ) (mark : List Bool) (u v lu : ℕ) (mu : Bool)
+    → Rw g label mark → uedge g u v → get_elem? label u ≡ Some lu → get_elem? mark u ≡ Some mu
+    → Rw g (set label v lu) (set mark v (not mu))
+rw-set g label mark u v lu mu r e hl hm =
+  λ w l mk hw hmw.
+    let sl = at_set label v w lu hw in
+    let sm = at_set mark v w (not mu) hmw in
+    let pu = r u lu mu hl hm in
+    elim sl [
+      inl hitl ↦
+        elim sm [
+          inl hitm ↦
+            ( grind (pu.0, hitl.1)
+            , pu.1 ++ [ v ]
+            , rw (hitl.1, hitl.0) (upath-ext g pu.1 lu u v pu.2 e)
+            , grind (hitm.1, pu.3, length-append pu.1 [ v ], par-suc (length pu.1)) )
+        | inr missm ↦ absurd (grind (hitl.0, missm.0)) ]
+    | inr missl ↦
+        elim sm [
+          inl hitm ↦ absurd (grind (hitm.0, missl.0))
+        | inr missm ↦ r w l mk missl.1 missm.1 ] ]
+
+pub rw-init : (g : List (List ℕ)) (n : ℕ) (label : List ℕ) → length g ≡ n → length label ≡ n
+    → ((v : ℕ) → v < n → get_elem? label v ≡ Some v) → Rw g label (replicate n true)
+rw-init g n label hg hl hv = λ v l mk hlab hmk.
+  let vn : v < n = grind (at_bound label v hlab, hl) in
+  let e : l ≡ v = grind (hv v vn, hlab) in
+  let mt : mk ≡ true = grind (at_replicate {A = Bool} n v true vn, hmk) in
+  let lp : length [ v ] ≡ 1 = refl in
+  (grind (e, vn, hg), [ v ], rw e (upath-single g v), grind (mt, lp, par-one))
+
+pub closed-keep : (g : List (List ℕ)) (label : List ℕ) (mark : List Bool) (u i v : ℕ) (row : List ℕ)
+    → Closed g label mark u i → get_elem? g u ≡ Some row → get_elem? row i ≡ Some v → EdgeOk label mark u v
+    → Closed g label mark u (i + 1)
+closed-keep g label mark u i v row cl hrow hv rel =
+  λ u' idx v' row' hg hr hc.
+    elim hc [
+      inl lt ↦ cl u' idx v' row' hg hr (inl lt)
+    | inr c ↦
+        let cs : (idx < i) ⊎ (idx ≡ i) = grind (c.1) in
+        elim cs [
+          inl lo ↦ cl u' idx v' row' hg hr (inr (c.0, lo))
+        | inr eq ↦
+            let e1 : v' ≡ v = grind (hr, hv, c.0, eq, hg, hrow) in
+            rw (c.0, e1) rel ] ]
+
+pub closed-next : (g : List (List ℕ)) (label : List ℕ) (mark : List Bool) (u : ℕ) (row : List ℕ)
+    → Closed g label mark u (length row) → get_elem? g u ≡ Some row → Closed g label mark (u + 1) 0
+closed-next g label mark u row cl hrow =
+  λ u' idx v row' hg hr hc.
+    elim hc [
+      inl lt ↦
+        let cs : (u' < u) ⊎ (u' ≡ u) = grind (lt) in
+        elim cs [
+          inl lo ↦ cl u' idx v row' hg hr (inl lo)
+        | inr eq ↦
+            let er : row' ≡ row = grind (hg, hrow, eq) in
+            cl u' idx v row' hg hr (inr (eq, grind (at_bound row idx {x = v} (grind (hr, er)), eq))) ]
+    | inr c ↦ absurd (grind (c.1)) ]
+
+pub closed-all : (g : List (List ℕ)) (label : List ℕ) (mark : List Bool) (n : ℕ) → length g ≡ n
+    → Closed g label mark n 0 → ClosedAll g label mark
+closed-all g label mark n hl cl =
+  λ u' idx v row hg hr. cl u' idx v row hg hr (inl (grind (at_bound g u' hg, hl)))
+
+pub edgeok-intro : (label : List ℕ) (mark : List Bool) (u v lu lv : ℕ) (mu mv : Bool)
+    → get_elem? label u ≡ Some lu → get_elem? label v ≡ Some lv → get_elem? mark u ≡ Some mu → get_elem? mark v ≡ Some mv
+    → lu ≡ lv → mu ≢ mv → EdgeOk label mark u v
+edgeok-intro label mark u v lu lv mu mv a b c d hl hm =
+  λ lu' lv' mu' mv' ha hb hc hd. (grind (a, b, ha, hb, hl), λ h. hm (grind (c, d, hc, hd, h)))
+
+pub final-valid : (g : List (List ℕ)) (n : ℕ) (label : List ℕ) (mark : List Bool) → well_formed g → Base g n label mark
+    → ClosedAll g label mark → is_valid_coloring g mark
+final-valid g n label mark wf b cl =
+  ( grind (b.1, b.2)
+  , (λ u v ev a bb ha hb.
+      let hu : u < length g = at_bound g u ev.1 in
+      let hv : v < length g = wf u ev.0 ev.1 ev.2 v ev.3 in
+      let su = has_some label u (grind (b.0, b.2, hu)) in
+      let sv = has_some label v (grind (b.0, b.2, hv)) in
+      (cl u ev.2 v ev.0 ev.1 ev.3 su.0 sv.0 a bb su.1 sv.1 ha hb).1) )
+
+pub color-step : (x y z q : Bool) → x ≢ y → (q ≡ true → x ≡ z) → (q ≡ false → x ≢ z)
+    → (not q ≡ true → y ≡ z) × (not q ≡ false → y ≢ z)
+color-step x y z q = grind
+
+pub color-final : (cu cv cl mu : Bool) → cu ≢ cv → (mu ≡ true → cu ≡ cl) → (mu ≡ false → cu ≢ cl)
+    → (mu ≡ true → cv ≡ cl) → (mu ≡ false → cv ≢ cl) → ⊥
+color-final cu cv cl mu = grind
+
+pub uedge-bounds : (g : List (List ℕ)) (a b : ℕ) → well_formed g → uedge g a b → (a < length g) × (b < length g)
+uedge-bounds g a b wf e =
+  elim e [
+    inl ev ↦ (at_bound g a ev.1, wf a ev.0 ev.1 ev.2 b ev.3)
+  | inr ev ↦ (wf b ev.0 ev.1 ev.2 a ev.3, at_bound g b ev.1) ]
+
+pub color-idx : (g : List (List ℕ)) (c : List Bool) → well_formed g → is_valid_coloring g c
+    → (p : List ℕ) (l w : ℕ) → upath g p l w → (cl : Bool) → get_elem? c l ≡ Some cl
+    → (i a : ℕ) → get_elem? p i ≡ Some a → (ca : Bool) → get_elem? c a ≡ Some ca
+    → (par (i + 1) ≡ true → ca ≡ cl) × (par (i + 1) ≡ false → ca ≢ cl)
+color-idx g c wf iv p l w pf cl hl zero a h ca hca =
+  let ea : a ≡ l = grind (h, pf.2) in
+  ( (λ _. grind (ea, hl, hca))
+  , (λ h2. absurd (grind (h2, par-one))) )
+color-idx g c wf iv p l w pf cl hl (suc i) a h ca hca =
+  let hi : i < length p = grind (at_bound p (suc i) h) in
+  let hx = has_some p i hi in
+  let e = pf.1 i hx.0 a hx.1 (grind (h)) in
+  let bd = uedge-bounds g hx.0 a wf e in
+  let hs = has_some c hx.0 (grind (iv.0, bd.0)) in
+  let ih = color-idx g c wf iv p l w pf cl hl i hx.0 hx.1 hs.0 hs.1 in
+  let ne : hs.0 ≢ ca =
+    elim e [
+      inl ev ↦ iv.1 hx.0 a ev hs.0 ca hs.1 hca
+    | inr ev ↦ λ hh. iv.1 a hx.0 ev ca hs.0 hca hs.1 (sym hh) ] in
+  let cs = color-step hs.0 ca cl (par (i + 1)) ne ih.0 ih.1 in
+  ( (λ h2. cs.0 (grind (h2, par-suc (i + 1))))
+  , (λ h2. cs.1 (grind (h2, par-suc (i + 1)))) )
+
+pub color-end : (g : List (List ℕ)) (c : List Bool) → well_formed g → is_valid_coloring g c
+    → (p : List ℕ) (l w : ℕ) → upath g p l w → (cl cw : Bool) → get_elem? c l ≡ Some cl → get_elem? c w ≡ Some cw
+    → (par (length p) ≡ true → cw ≡ cl) × (par (length p) ≡ false → cw ≢ cl)
+color-end g c wf iv p l w pf cl cw hl hw =
+  let nl = nonempty-len p pf.0 in
+  let ci = color-idx g c wf iv p l w pf cl hl (length p - 1) w pf.3 cw hw in
+  let e1 : length p - 1 + 1 ≡ length p = grind (nl) in
+  let e2 : par (length p - 1 + 1) ≡ par (length p) = ap par e1 in
+  ( (λ h. ci.0 (grind (h, e2))), (λ h. ci.1 (grind (h, e2))) )
+
+pub final-none : (g : List (List ℕ)) (n : ℕ) (label : List ℕ) (mark : List Bool) → well_formed g → Base g n label mark
+    → (u v lu : ℕ) (mu : Bool) → has_edge g u v → get_elem? label u ≡ Some lu → get_elem? label v ≡ Some lu
+    → get_elem? mark u ≡ Some mu → get_elem? mark v ≡ Some mu → ¬ (is_bipartite g)
+final-none g n label mark wf b u v lu mu ev hlu hlv hmu hmv =
+  λ bip.
+    let c = bip.0 in
+    let iv = bip.1 in
+    let pu = b.3 u lu mu hlu hmu in
+    let pv = b.3 v lu mu hlv hmv in
+    let hu : u < length g = at_bound g u ev.1 in
+    let hv : v < length g = wf u ev.0 ev.1 ev.2 v ev.3 in
+    let sl = has_some c lu (grind (iv.0, pu.0)) in
+    let su = has_some c u (grind (iv.0, hu)) in
+    let sv = has_some c v (grind (iv.0, hv)) in
+    let ceu = color-end g c wf iv pu.1 lu u pu.2 sl.0 su.0 sl.1 su.1 in
+    let cev = color-end g c wf iv pv.1 lu v pv.2 sl.0 sv.0 sl.1 sv.1 in
+    color-final su.0 sv.0 sl.0 mu (iv.1 u v ev su.0 sv.0 su.1 sv.1)
+      (λ h. ceu.0 (grind (h, pu.3))) (λ h. ceu.1 (grind (h, pu.3)))
+      (λ h. cev.0 (grind (h, pv.3))) (λ h. cev.1 (grind (h, pv.3)))
+
+-- Lowering one entry lowers the sum.
+pub sum-set-lt : (l : List ℕ) (i x y : ℕ) → get_elem? l i ≡ Some y → x < y → sumL (set l i x) < sumL l
+unfolding set get_elem?
+sum-set-lt [] i x y h _ = absurd (grind (h))
+sum-set-lt (a ∷ rest) zero x y h lt = grind (h, lt)
+sum-set-lt (a ∷ rest) (suc i) x y h lt = grind (sum-set-lt rest i x y h lt)

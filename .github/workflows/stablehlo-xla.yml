@@ -26,6 +26,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # stack/test.sh also checks the grammar of stack/http against rattle/examples/http when that folder is there
+          sparse-checkout: |
+            /stack/
+            /rattle/examples/http/
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:

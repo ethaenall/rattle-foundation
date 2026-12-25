@@ -1,0 +1,37 @@
+from Rattle.longest_increasing_subsequence.specs use is_valid_is
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- a subsequence of length `n` that ends at index `e`
+abbrev pub Ends : List ℤ → ℕ → ℕ → Type 0
+Ends s e n = (sub : List ℕ) × is_valid_is s sub × (length sub ≡ n) × (1 ≤ n) × (get_elem? sub (n - 1) ≡ Some e)
+
+-- in every subsequence, the place of index `a` is below `best[a]`
+abbrev pub Upper : List ℤ → List ℕ → ℕ → Type 0
+Upper s best i = (sub : List ℕ) → is_valid_is s sub → (k a : ℕ) → get_elem? sub k ≡ Some a → a < i
+    → k + 1 ≤ get_or best a 0
+
+abbrev pub Table : List ℤ → List ℕ → ℕ → Type 0
+Table s best i = (length best ≡ i) × ((e : ℕ) → e < i → Ends s e (get_or best e 0))
+    × ((e : ℕ) → e < i → get_or best e 0 ≤ e + 1) × Upper s best i
+
+abbrev pub Most : List ℤ → List ℕ → ℕ → ℕ → Type 0
+Most s best i result = ((e : ℕ) → e < i → get_or best e 0 ≤ result) × (result ≤ i)
+    × ((sub : List ℕ) × is_valid_is s sub × (length sub ≡ result))
+
+-- the inner loop: `here` is the best for i with a predecessor below j
+abbrev pub Here : List ℤ → List ℕ → ℕ → ℕ → ℕ → Type 0
+Here s best i j here = Ends s i here × (1 ≤ here) × (here ≤ j + 1)
+    × ((p : ℕ) → p < j → (x y : ℤ) → get_elem? s p ≡ Some x → get_elem? s i ≡ Some y → x <ℤ y
+        → get_or best p 0 + 1 ≤ here)

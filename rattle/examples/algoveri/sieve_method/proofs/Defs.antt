@@ -1,0 +1,28 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- x has no divisor from 2 to b - 1 other than itself
+abbrev pub Good : ℕ → ℕ → Type 0
+Good b x = (2 ≤ x) × ((d : ℕ) → 2 ≤ d → d < b → d < x → x % d ≢ 0)
+
+abbrev pub Upto : List Bool → ℕ → ℕ → Type 0
+Upto primes n i = (length primes ≡ n)
+    × ((x : ℕ) → x < n → get_elem? primes x ≡ Some true → Good i x)
+    × ((x : ℕ) → x < n → Good i x → get_elem? primes x ≡ Some true)
+
+-- in the middle of striking out the multiples of i, the next being j
+abbrev pub Strike : List Bool → ℕ → ℕ → ℕ → Type 0
+Strike primes n i j = (length primes ≡ n)
+    × ((x : ℕ) → x < n → get_elem? primes x ≡ Some true → Good i x × (i < x → x < j → x % i ≢ 0))
+    × ((x : ℕ) → x < n → Good i x → (i < x → x < j → x % i ≢ 0) → get_elem? primes x ≡ Some true)

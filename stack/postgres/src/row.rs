@@ -6,12 +6,39 @@ use crate::message::Column;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
-    values: Vec<Option<Vec<u8>>>,
+    /// The bytes of the values, one after the other.
+    bytes: Vec<u8>,
+    /// Where each value starts and ends in `bytes`; `None` is SQL NULL.
+    values: Vec<Option<(u32, u32)>>,
 }
 
 impl Row {
+    /// A row with no values yet, and room for `columns` of them of `size` bytes in all.
+    pub(crate) fn with_capacity(columns: usize, size: usize) -> Row {
+        Row { bytes: Vec::with_capacity(size), values: Vec::with_capacity(columns) }
+    }
+
+    /// Adds the next value. A message has an `i32` length, so `u32` holds every position in its row.
+    pub(crate) fn push(&mut self, value: Option<&[u8]>) {
+        self.values.push(value.map(|value| {
+            let start = self.bytes.len();
+            self.bytes.extend_from_slice(value);
+            (start as u32, self.bytes.len() as u32)
+        }));
+    }
+
+    #[cfg(test)]
     pub(crate) fn new(values: Vec<Option<Vec<u8>>>) -> Row {
-        Row { values }
+        let mut row = Row::with_capacity(0, 0);
+        for value in &values {
+            row.push(value.as_deref());
+        }
+        row
+    }
+
+    /// How many bytes the values have in all.
+    pub(crate) fn size(&self) -> usize {
+        self.bytes.len()
     }
 
     pub fn len(&self) -> usize {
@@ -24,7 +51,8 @@ impl Row {
 
     /// The bytes of column `i`: `None` is SQL NULL.
     pub fn get(&self, i: usize) -> Result<Option<&[u8]>, Error> {
-        self.values.get(i).map(|v| v.as_deref()).ok_or(Error::NoColumn(i))
+        let value = self.values.get(i).ok_or(Error::NoColumn(i))?;
+        Ok(value.map(|(start, end)| &self.bytes[start as usize..end as usize]))
     }
 
     /// Column `i` as text. A value that is not UTF-8 is an error.

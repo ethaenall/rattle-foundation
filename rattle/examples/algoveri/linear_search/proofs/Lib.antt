@@ -1,0 +1,36 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.linear_search.crate.needs use linear_search_lower_bound-returns-clause-above-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub linear_search_lower_bound-returns-clause-above {𝓁} : linear_search_lower_bound-returns-clause-above-goal {𝓁}
+linear_search_lower_bound-returns-clause-above known i ge x h =
+  let s = known.loop-i.i in
+  let seq = known.args.seq.now in
+  elim known.not-then-i-len.branch [
+    inl way ↦ absurd (cc (h, get_elem?-eq-none seq {n = i} (grind (way.if-i-len.is, known.len.ensures.value, ge))))
+  | inr way ↦
+      let cs : (i ≡ s) ⊎ (s < i) = grind (ge) in
+      elim cs [
+        inl same ↦
+          let e : get_elem? seq s ≡ Some x = ap (λ k. get_elem? seq k) (sym same) ∙ h in
+          grind (e, way.element-seq.is, way.if-seq-target.is)
+      | inr lt ↦
+          let le = known.requires.sorted s i (grind (lt)) way.element-seq.value x way.element-seq.is h in
+          grind (le, way.if-seq-target.is) ] ]

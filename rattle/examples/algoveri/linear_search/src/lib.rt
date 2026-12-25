@@ -1,0 +1,18 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as ghost_at };
+
+#[total]
+pub fn linear_search_lower_bound(seq: &[i32], target: i32) -> usize
+    requires short { length seq.now ≤ 2147483647 }
+    requires sorted { specs.is_sorted seq.now }
+    ensures range { result ≤ length seq.now }
+    ensures below { (i : ℕ) → i < result → (x : ℤ) → ghost_at seq.now i ≡ Some x → x <ℤ target }
+    ensures above { (i : ℕ) → result ≤ i → (x : ℤ) → ghost_at seq.now i ≡ Some x → target ≤ℤ x }
+{
+    let mut i = 0;
+    while i < seq.len() && seq[i] < target {
+        i += 1;
+    }
+    i
+}

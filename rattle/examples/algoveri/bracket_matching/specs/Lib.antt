@@ -1,0 +1,27 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- AlgoVeri bracket_matching, preamble. Bytes are ℕ, weights are ℤ.
+abbrev pub char_weight : ℕ → ℤ
+char_weight c = cond (eqb c 40) (pos 1) (cond (eqb c 41) (pos 0 -ℤ pos 1) (pos 0))
+
+abbrev pub total_weight : List ℕ → ℤ
+total_weight [] = pos 0
+total_weight (c ∷ rest) = char_weight c +ℤ total_weight rest
+
+abbrev pub valid_prefix_weights : List ℕ → Type 0
+valid_prefix_weights s = (i : ℕ) → i ≤ length s → pos 0 ≤ℤ total_weight (take i s)
+
+abbrev pub is_matched : List ℕ → Type 0
+is_matched s = (total_weight s ≡ pos 0) × valid_prefix_weights s

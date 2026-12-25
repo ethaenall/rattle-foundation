@@ -1,0 +1,506 @@
+-- Lemmas that several tasks need: list access, sums, counting, walks in graphs.
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+from Rattle.core.specs.Sequences.Slice use Swaps
+from RattleIntegers.Integer use negative_part, negsuc, positive_part
+from RattleIntegers.Proofs.Integer use negative_part-mul, positive_part-mul
+from native.List use length-set
+
+abbrev pub Ends : ℕ → List (ℕ × ℕ × ℤ) → Type 0
+Ends n s = (i : ℕ) (f : ℕ × ℕ × ℤ) → get_elem? s i ≡ Some f → (f.0 < n) × (f.1 < n)
+
+-- the labels of the quick-find structure
+abbrev pub lab : List ℕ → ℕ → ℕ
+lab [] _ = 0
+lab (x ∷ r) zero = x
+lab (x ∷ r) (suc i) = lab r i
+
+abbrev pub Mat : Type 0
+Mat = List (List ℤ)
+
+abbrev pub M : Mat → ℕ → ℕ → ℤ
+M r u v = get_or (get_or r u []) v (pos 0)
+
+abbrev pub Lab : ℕ → List ℕ → Type 0
+Lab n M = (length M ≡ n) × ((x : ℕ) → x < n → lab M x < n) × ((x : ℕ) → x < n → lab M (lab M x) ≡ lab M x)
+
+-- weights shifted to natural numbers
+abbrev pub natural : ℤ → ℕ
+natural (pos m) = m
+natural (negsuc _) = 0
+
+abbrev pub shift : ℤ → ℕ
+shift w = natural (w +ℤ pos 100000)
+
+abbrev pub Light : ℕ → ℕ → List ℕ → List (ℕ × ℕ × ℤ) → Type 0
+Light n t M es = (i : ℕ) (e : ℕ × ℕ × ℤ) → get_elem? es i ≡ Some e
+    → (e.0 < n) × (e.1 < n) × (shift e.2 ≤ t → lab M e.0 ≡ lab M e.1)
+
+abbrev pub Row : Type 0
+Row = List (ℕ × ℤ)
+
+abbrev pub Sq : Mat → ℕ → Type 0
+Sq r n = (length r ≡ n) × ((u : ℕ) → u < n → length (get_or r u []) ≡ n)
+
+abbrev pub Uniq : List (ℕ × ℤ) → Type 0
+Uniq row = (i j : ℕ) (e f : ℕ × ℤ) → get_elem? row i ≡ Some e → get_elem? row j ≡ Some f → i ≢ j → e.0 ≢ f.0
+
+-- walks, to join and to turn into the specification's sequences
+abbrev pub Walk : (ℕ → ℕ → Type 0) → ℕ → List ℕ → ℕ → Type 0
+Walk R x [] y = x ≡ y
+Walk R x (z ∷ r) y = R x z × Walk R z r y
+
+pub app-inv : (xs : List (ℕ × ℕ × ℤ)) (x : ℕ × ℕ × ℤ) (t : ℕ) (v : ℕ × ℕ × ℤ) → get_elem? (xs ++ [ x ]) t ≡ Some v
+    → (get_elem? xs t ≡ Some v) ⊎ (v ≡ x)
+app-inv [] x zero v g = inr (sym (cc g))
+app-inv [] x (suc t) v g = absurd (cc g)
+app-inv (y ∷ xs) x zero v g = inl g
+app-inv (y ∷ xs) x (suc t) v g = app-inv xs x t v g
+
+pub app-last : (xs : List (ℕ × ℕ × ℤ)) (x : ℕ × ℕ × ℤ) → get_elem? (xs ++ [ x ]) (length xs) ≡ Some x
+app-last [] x = refl
+app-last (y ∷ xs) x = app-last xs x
+
+pub app-left : (xs ys : List (ℕ × ℕ × ℤ)) (t : ℕ) (v : ℕ × ℕ × ℤ) → get_elem? xs t ≡ Some v → get_elem? (xs ++ ys) t ≡ Some v
+app-left [] ys t v g = absurd (cc g)
+app-left (x ∷ xs) ys zero v g = g
+app-left (x ∷ xs) ys (suc t) v g = app-left xs ys t v g
+
+pub bool-cases : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+bool-cases true = inl refl
+bool-cases false = inr refl
+
+abbrev pub ind : Bool → ℕ
+ind true = 1
+ind false = 0
+
+abbrev pub cnt : ℕ → List (ℕ × ℕ × ℤ) → ℕ
+cnt t [] = 0
+cnt t (e ∷ es) = ind (ltb t (shift e.2)) + cnt t es
+
+pub cnt-app : (t : ℕ) (es : List (ℕ × ℕ × ℤ)) (e : ℕ × ℕ × ℤ) → cnt t (es ++ [ e ]) ≡ cnt t es + ind (ltb t (shift e.2))
+cnt-app t [] e = omega
+cnt-app t (x ∷ es) e = omega (cnt-app t es e)
+
+pub dec-lt : (a b : ℕ) → (a < b) ⊎ (b ≤ a)
+dec-lt a b = omega
+
+pub dec-u : (u n : ℕ) → (u < n) ⊎ (n ≤ u)
+dec-u u n = omega
+
+pub dz : (x : ℤ) → (pos 0 ≤ℤ x) ⊎ (x ≤ℤ pos 0)
+dz x = grind
+
+pub dz-lt : (x : ℤ) → (pos 0 <ℤ x) ⊎ (x ≤ℤ pos 0)
+dz-lt x = grind
+
+pub either : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+either true = inl refl
+either false = inr refl
+
+pub eqb-self : (a : ℕ) → eqb a a ≡ true
+eqb-self a = grind
+
+pub get-gor : {A : Type 0} (l : List A) (i : ℕ) (d : A) → i < length l → get_elem? l i ≡ Some (get_or l i d)
+get-gor [] i d h = absurd (grind (h))
+get-gor (a ∷ r) zero d h = grind
+get-gor (a ∷ r) (suc i) d h = grind (get-gor r i d (grind (h)))
+
+pub get-has : (xs : List (ℕ × ℕ × ℤ)) (t : ℕ) → t < length xs → (v : ℕ × ℕ × ℤ) × (get_elem? xs t ≡ Some v)
+get-has [] t l = absurd (omega l)
+get-has (x ∷ xs) zero l = (x, refl)
+get-has (x ∷ xs) (suc t) l = get-has xs t (omega l)
+
+pub get-lt : (xs : List (ℕ × ℕ × ℤ)) (t : ℕ) (v : ℕ × ℕ × ℤ) → get_elem? xs t ≡ Some v → t < length xs
+get-lt [] t v g = absurd (cc g)
+get-lt (x ∷ xs) zero v g = omega
+get-lt (x ∷ xs) (suc t) v g = omega (get-lt xs t v g)
+
+pub get-past : (s : List ℤ) (i : ℕ) → length s ≤ i → get_or s i (pos 0) ≡ pos 0
+get-past [] i h = grind
+get-past (a ∷ r) zero h = absurd (grind (h))
+get-past (a ∷ r) (suc i) h = grind (get-past r i (grind (h)))
+
+pub get-row : (g : List (List (ℕ × ℤ))) (u : ℕ) (row : List (ℕ × ℤ)) → get_elem? g u ≡ Some row → u < length g
+get-row [] u row h = absurd (cc h)
+get-row (x ∷ g) zero row h = omega
+get-row (x ∷ g) (suc u) row h = omega (get-row g u row h)
+
+pub gor-front : {A : Type 0} (l m : List A) (j : ℕ) (d : A) → j < length l → get_or (l ++ m) j d ≡ get_or l j d
+gor-front [] m j d h = absurd (grind (h))
+gor-front (a ∷ r) m zero d h = grind
+gor-front (a ∷ r) m (suc j) d h = grind (gor-front r m j d (grind (h)))
+
+pub gor-get : {A : Type 0} (l : List A) (i : ℕ) (x d : A) → get_elem? l i ≡ Some x → get_or l i d ≡ x
+gor-get [] i x d h = absurd (grind (at_bound [] i h))
+gor-get (a ∷ r) zero x d h = grind (h)
+gor-get (a ∷ r) (suc i) x d h = grind (gor-get r i x d (grind (h)))
+
+pub gor-last : {A : Type 0} (l : List A) (x d : A) → get_or (l ++ [ x ]) (length l) d ≡ x
+gor-last [] x d = grind
+gor-last (a ∷ r) x d = grind (gor-last r x d)
+
+pub gor-past : {A : Type 0} (l : List A) (j : ℕ) (d : A) → length l ≤ j → get_or l j d ≡ d
+gor-past [] j d h = grind
+gor-past (a ∷ r) zero d h = absurd (grind (h))
+gor-past (a ∷ r) (suc j) d h = grind (gor-past r j d (grind (h)))
+
+-- generic: get_or after set and after a push
+pub gor-set : {A : Type 0} (l : List A) (i j : ℕ) (x d : A) → i < length l → get_or (set l i x) j d ≡ cond (eqb j i) x (get_or l j d)
+gor-set [] i j x d h = absurd (grind (h))
+gor-set (a ∷ r) zero zero x d h = grind
+gor-set (a ∷ r) zero (suc j) x d h = grind
+gor-set (a ∷ r) (suc i) zero x d h = grind
+gor-set (a ∷ r) (suc i) (suc j) x d h = grind (gor-set r i j x d (grind (h)))
+
+pub gor-set-other : {A : Type 0} (l : List A) (i j : ℕ) (x d : A) → i < length l → j ≢ i → get_or (set l i x) j d ≡ get_or l j d
+gor-set-other l i j x d h ne = grind (gor-set l i j x d h, ne)
+
+pub gor-set-same : {A : Type 0} (l : List A) (i : ℕ) (x d : A) → i < length l → get_or (set l i x) i d ≡ x
+gor-set-same l i x d h = grind (gor-set l i i x d h)
+
+pub gor-snoc : {A : Type 0} (l : List A) (x d : A) (j : ℕ) → j < length l + 1
+    → ((j < length l) × (get_or (l ++ [ x ]) j d ≡ get_or l j d)) ⊎ ((j ≡ length l) × (get_or (l ++ [ x ]) j d ≡ x))
+gor-snoc l x d j h =
+  let c : (j < length l) ⊎ (j ≡ length l) = omega in
+  elim c [
+    inl lt ↦ inl (lt, gor-front l [ x ] j d lt)
+  | inr e ↦ inr (e, grind (e, gor-last l x d)) ]
+
+pub lab-get : (M : List ℕ) (i : ℕ) → i < length M → get_elem? M i ≡ Some (lab M i)
+lab-get [] i l = absurd (omega l)
+lab-get (x ∷ r) zero l = refl
+lab-get (x ∷ r) (suc i) l = lab-get r i (omega l)
+
+pub lab-of : (M : List ℕ) (i v : ℕ) → get_elem? M i ≡ Some v → lab M i ≡ v
+lab-of [] i v g = absurd (cc g)
+lab-of (x ∷ r) zero v g = cc g
+lab-of (x ∷ r) (suc i) v g = lab-of r i v g
+
+pub le-mul : (d k : ℕ) → 1 ≤ k → d ≤ d * k
+le-mul d zero h = absurd omega
+le-mul d (suc k) h =
+  let e : d * suc k ≡ d * k + d = grind in
+  omega (e)
+
+pub length-app : (es : List (ℕ × ℕ × ℤ)) (e : ℕ × ℕ × ℤ) → length (es ++ [ e ]) ≡ length es + 1
+length-app [] e = refl
+length-app (x ∷ es) e = omega (length-app es e)
+
+pub lt-le : (a b : ℤ) → a <ℤ b → a ≤ℤ b
+lt-le a b h = grind (h)
+
+abbrev pub ltn : ℕ → ℕ → ℕ
+ltn i zero = 0
+ltn zero (suc n) = 1
+ltn (suc i) (suc n) = ltn i n
+
+pub ltn-0 : (i n : ℕ) → ltn i n ≢ 1 → n ≤ i
+ltn-0 i zero h = omega
+ltn-0 zero (suc n) h = absurd (h refl)
+ltn-0 (suc i) (suc n) h = grind (ltn-0 i n h)
+
+pub ltn-1 : (i n : ℕ) → ltn i n ≡ 1 → i < n
+ltn-1 i zero h = absurd (grind (h))
+ltn-1 zero (suc n) h = omega
+ltn-1 (suc i) (suc n) h = grind (ltn-1 i n h)
+
+pub multiple : (q k : ℕ) → (q * k) % k ≡ 0
+multiple q k = grind
+
+pub nat-length-app : (xs : List ℕ) (x : ℕ) → length (xs ++ [ x ]) ≡ length xs + 1
+nat-length-app [] x = refl
+nat-length-app (y ∷ xs) x = omega (nat-length-app xs x)
+
+abbrev pub only : (ℕ → Bool) → ℕ → ℤ → ℤ
+only S u x = cond (S u) x (pos 0)
+
+pub nat-mul-le : (a b m n : ℕ) → a ≤ m → b ≤ n → a * b ≤ m * n
+nat-mul-le zero b m n am bn = grind
+nat-mul-le (suc a) b zero n am bn = absurd (omega only am)
+nat-mul-le (suc a) b (suc m) n am bn =
+  let ih = nat-mul-le a b m n (omega only am) bn in
+  let e1 : suc a * b ≡ a * b + b = grind in
+  let e2 : suc m * n ≡ m * n + n = grind in
+  omega only (ih, bn, e1, e2)
+
+pub natural-is : (z : ℤ) → pos 0 ≤ℤ z → z ≡ pos (natural z)
+natural-is (pos m) h = refl
+natural-is (negsuc m) h = absurd (grind (h))
+
+pub one-part : (x : ℤ) → (positive_part x ≡ 0) ⊎ (negative_part x ≡ 0)
+one-part (pos m) = inr refl
+one-part (negsuc m) = inl refl
+
+unfoldable pub ones : ℕ → ℕ → ℕ
+ones d zero = 0
+ones d (suc m) = ones d m + ind (ltb m d)
+
+pub other : (l : List ℕ) (i v j : ℕ) → j ≢ i → get_or (set l i v) j 0 ≡ get_or l j 0
+other [] i v j h = grind
+other (a ∷ r) zero v zero h = absurd (h refl)
+other (a ∷ r) zero v (suc j) h = grind
+other (a ∷ r) (suc i) v zero h = grind
+other (a ∷ r) (suc i) v (suc j) h = grind (other r i v j (λ e. h (grind (e))))
+
+pub two-sided : (px nx py ny M : ℕ) → px ≤ M → nx ≤ M → py ≤ M → ny ≤ M → (px ≡ 0) ⊎ (nx ≡ 0)
+    → px * py + nx * ny ≤ M * M
+two-sided px nx py ny M a b c d z =
+  elim z [
+    inl q ↦
+      let e : px * py ≡ 0 = ap (λ z. z * py) q ∙ grind in
+      let f = nat-mul-le nx ny M M b d in
+      omega only (e, f)
+  | inr q ↦
+      let e : nx * ny ≡ 0 = ap (λ z. z * ny) q ∙ grind in
+      let f = nat-mul-le px py M M a c in
+      omega only (e, f) ]
+
+pub parts-bound : (x y : ℤ) (M : ℕ) → positive_part x ≤ M → negative_part x ≤ M → positive_part y ≤ M → negative_part y ≤ M
+    → (positive_part (x *ℤ y) ≤ M * M) × (negative_part (x *ℤ y) ≤ M * M)
+parts-bound x y M a b c d =
+  let p = two-sided (positive_part x) (negative_part x) (positive_part y) (negative_part y) M a b c d (one-part x) in
+  let q = two-sided (positive_part x) (negative_part x) (negative_part y) (positive_part y) M a b d c (one-part x) in
+  (omega only (positive_part-mul x y, p), omega only (negative_part-mul x y, q))
+
+pub path-same : (f : ℕ → ℕ) (p : List ℕ) (u v : ℕ)
+    → ((k x y : ℕ) → get_elem? p k ≡ Some x → get_elem? p (k + 1) ≡ Some y → f x ≡ f y)
+    → get_elem? p 0 ≡ Some u → get_elem? p (length p - 1) ≡ Some v → f u ≡ f v
+path-same f [] u v h g0 g1 = absurd (cc g0)
+path-same f (a ∷ []) u v h g0 g1 =
+  let p : a ≡ u = cc g0 in
+  let q : a ≡ v = cc g1 in
+  ap f (sym p ∙ q)
+path-same f (a ∷ b ∷ r) u v h g0 g1 =
+  let p : a ≡ u = cc g0 in
+  let one : get_elem? (a ∷ b ∷ r) (0 + 1) ≡ Some b =
+    let q : 0 + 1 ≡ 1 = omega in
+    ap (λ i. get_elem? (a ∷ b ∷ r) i) q ∙ refl in
+  let step : f a ≡ f b = h 0 a b refl one in
+  let last : get_elem? (b ∷ r) (length (b ∷ r) - 1) ≡ Some v =
+    let e1 : length (a ∷ b ∷ r) - 1 ≡ suc (length (b ∷ r) - 1) = omega in
+    sym (ap (λ i. get_elem? (a ∷ b ∷ r) i) e1) ∙ g1 in
+  let rest : f b ≡ f v = path-same f (b ∷ r) b v
+    (λ k x y gx gy.
+      let e2 : suc k + 1 ≡ suc (k + 1) = omega in
+      h (suc k) x y gx (ap (λ i. get_elem? (a ∷ b ∷ r) i) e2 ∙ gy))
+    refl last in
+  ap f (sym p) ∙ step ∙ rest
+
+unfoldable pub ppg : (x : ℤ) → (pos 0 ≤ℤ x) ⊎ (x ≤ℤ pos 0) → ℤ
+ppg x (inl l) = x
+ppg x (inr l) = pos 0
+
+abbrev pub pp : ℤ → ℤ
+pp x = ppg x (dz x)
+
+pub ppg-spec : (x : ℤ) (d : (pos 0 ≤ℤ x) ⊎ (x ≤ℤ pos 0))
+    → ((pos 0 ≤ℤ x) × (ppg x d ≡ x)) ⊎ ((x ≤ℤ pos 0) × (ppg x d ≡ pos 0))
+unfolding ppg
+ppg-spec x (inl l) = inl (l, refl)
+ppg-spec x (inr l) = inr (l, refl)
+
+pub pp-neg : (x : ℤ) → x ≤ℤ pos 0 → pp x ≡ pos 0
+pp-neg x l = elim (ppg-spec x (dz x)) [ inl a ↦ grind (a.0, a.1, l) | inr b ↦ b.1 ]
+
+pub pp-nonneg : (x : ℤ) → pos 0 ≤ℤ pp x
+pp-nonneg x = elim (ppg-spec x (dz x)) [ inl a ↦ grind (a.0, a.1) | inr b ↦ grind (b.1) ]
+
+pub pp-pos : (x : ℤ) → pos 0 ≤ℤ x → pp x ≡ x
+pp-pos x l = elim (ppg-spec x (dz x)) [ inl a ↦ a.1 | inr b ↦ grind (b.0, b.1, l) ]
+
+pub pp-skew : (x y : ℤ) → x +ℤ y ≡ pos 0 → pp x -ℤ pp y ≡ x
+pp-skew x y e =
+  elim (dz x) [
+    inl l ↦ grind (pp-pos x l, pp-neg y (grind (l, e)), e)
+  | inr l ↦ grind (pp-neg x l, pp-pos y (grind (l, e)), e) ]
+
+-- how many components: the positions that are their own label
+abbrev pub roots : List ℕ → ℕ → ℕ
+roots M zero = 0
+roots M (suc m) = roots M m + ind (eqb (lab M m) m)
+
+pub row-len : (r : Mat) (n : ℕ) → Sq r n → (u : ℕ) (row : List ℤ) → u < n → get_elem? r u ≡ Some row → length row ≡ n
+row-len r n sq u row l h = grind (sq.1 u l, gor-get r u row [] h)
+
+pub row-lt : (row : List (ℕ × ℤ)) (i : ℕ) (z : ℕ × ℤ) → get_elem? row i ≡ Some z → i < length row
+row-lt [] i z g = absurd (cc g)
+row-lt (x ∷ row) zero z g = omega
+row-lt (x ∷ row) (suc i) z g = omega (row-lt row i z g)
+
+pub row-or : (g : List (List (ℕ × ℤ))) (u : ℕ) (row : List (ℕ × ℤ)) → get_elem? g u ≡ Some row → get_or g u [] ≡ row
+unfolding get_or
+row-or [] u row h = absurd (cc h)
+row-or (x ∷ g) zero row h = cc h
+row-or (x ∷ g) (suc u) row h = row-or g u row h
+
+abbrev pub rweight : Row → ℕ → ℤ
+rweight [] v = pos 0
+rweight (e ∷ rest) v = cond (eqb e.0 v) e.1 (rweight rest v)
+
+pub rweight-cases : (row : Row) (v : ℕ) → (rweight row v ≡ pos 0) ⊎ ((i : ℕ) × (get_elem? row i ≡ Some (v, rweight row v)))
+rweight-cases [] v = inl refl
+rweight-cases (e ∷ rest) v =
+  elim (same_or_not e.0 v) [
+    inl q ↦
+      let w : rweight (e ∷ rest) v ≡ e.1 = grind (q) in
+      inr (0, grind (q, w))
+  | inr ne ↦
+      let w : rweight (e ∷ rest) v ≡ rweight rest v = grind (ne) in
+      elim (rweight-cases rest v) [
+        inl z ↦ inl (w ∙ z)
+      | inr f ↦ inr (suc f.0, grind (f.1, w)) ] ]
+
+pub set-at : (l : List ℕ) (i v j : ℕ) → i < length l
+    → ((j ≡ i) × (get_or (set l i v) j 0 ≡ v)) ⊎ ((j ≢ i) × (get_or (set l i v) j 0 ≡ get_or l j 0))
+set-at l i v j h =
+  elim (same_or_not j i) [
+    inl q ↦ inl (q, ap (λ z. get_or (set l i v) z 0) q ∙ gor-get (set l i v) i v 0 (at_set_same l i v h))
+  | inr ne ↦ inr (ne, other l i v j ne) ]
+
+pub shift-is : (w : ℤ) → pos 0 -ℤ pos 100000 ≤ℤ w → w +ℤ pos 100000 ≡ pos (shift w)
+shift-is w h =
+  let nn : pos 0 ≤ℤ w +ℤ pos 100000 = grind (h) in
+  natural-is (w +ℤ pos 100000) nn
+
+pub shift-mono : (a b : ℤ) → pos 0 -ℤ pos 100000 ≤ℤ a → a ≤ℤ b → shift a ≤ shift b
+shift-mono a b ha h =
+  let hb : pos 0 -ℤ pos 100000 ≤ℤ b = grind (ha, h) in
+  let p = shift-is a ha in
+  let q = shift-is b hb in
+  grind (p, q, h)
+
+pub shift-top : (w : ℤ) → pos 0 -ℤ pos 100000 ≤ℤ w → w ≤ℤ pos 100000 → shift w ≤ 200000
+shift-top w lo hi =
+  let p = shift-is w lo in
+  grind (p, hi)
+
+pub some-inj : {A : Type 0} (x y : A) → Some x ≡ Some y → x ≡ y
+some-inj x y p = cc (p)
+
+pub split : (n k : ℕ) → n % k ≡ 0 → k * (n / k) ≡ n
+split n k h = grind (h)
+
+-- the sum of the shifted weights, counted threshold by threshold
+abbrev pub sumS : List (ℕ × ℕ × ℤ) → ℕ
+sumS [] = 0
+sumS (e ∷ es) = shift e.2 + sumS es
+
+-- the two writes of a swap
+pub swap-at : (l : List ℕ) (a b j : ℕ) → a < length l → b < length l → a ≢ b
+    → let s = set (set l a (get_or l b 0)) b (get_or l a 0) in
+      ((j ≡ a) × (get_or s j 0 ≡ get_or l b 0))
+      ⊎ (((j ≡ b) × (get_or s j 0 ≡ get_or l a 0)) ⊎ ((j ≢ a) × (j ≢ b) × (get_or s j 0 ≡ get_or l j 0)))
+swap-at l a b j ha hb ne =
+  let l1 = set l a (get_or l b 0) in
+  elim (set-at l1 b (get_or l a 0) j (grind (hb, length-set l a (get_or l b 0)))) [
+    inl top ↦ inr (inl (top.0, top.1))
+  | inr rest ↦ elim (set-at l a (get_or l b 0) j ha) [
+        inl low ↦ inl (low.0, rest.1 ∙ low.1)
+      | inr deep ↦ inr (inr (deep.0, rest.0, rest.1 ∙ deep.1)) ] ]
+
+pub swap-is : (l s : List ℕ) (a b : ℕ) → Swaps (record { old = l; new = s }) a b
+    → (a < length l) × (b < length l) × (s ≡ set (set l a (get_or l b 0)) b (get_or l a 0))
+swap-is l s a b w =
+  let x = w.0 in
+  let y = w.1 in
+  let gx : get_or l a 0 ≡ x = gor-get l a x 0 w.2 in
+  let gy : get_or l b 0 ≡ y = gor-get l b y 0 w.3 in
+  (at_bound l a w.2, at_bound l b w.3, w.4 ∙ ap (λ z. set (set l a z) b x) (sym gy) ∙ ap (λ z. set (set l a (get_or l b 0)) b z) (sym gx))
+
+pub tail-index : (e : ℕ × ℤ) (rest : List (ℕ × ℤ)) (v i : ℕ) (c : ℤ) → get_elem? (e ∷ rest) i ≡ Some (v, c) → (e.0 ≡ v → ⊥)
+    → (j : ℕ) × (d : ℤ) × (get_elem? rest j ≡ Some (v, d))
+tail-index e rest v zero c h ne = absurd (ne (grind (h)))
+tail-index e rest v (suc i) c h ne = (i, c, grind (h))
+
+pub take-full : (row : Row) (i : ℕ) → length row ≤ i → take i row ≡ row
+take-full [] i h = grind
+take-full (e ∷ rest) zero h = absurd (grind (h))
+take-full (e ∷ rest) (suc i) h = grind (take-full rest i (grind (h)))
+
+unfoldable pub tsum : List (ℕ × ℕ × ℤ) → ℕ → ℕ
+tsum es zero = 0
+tsum es (suc m) = tsum es m + cnt m es
+
+pub tsum-cons : (e : ℕ × ℕ × ℤ) (es : List (ℕ × ℕ × ℤ)) (m : ℕ) → tsum (e ∷ es) m ≡ ones (shift e.2) m + tsum es m
+unfolding tsum ones
+tsum-cons e es zero = refl
+tsum-cons e es (suc m) = omega (tsum-cons e es m)
+
+pub tsum-mono : (K T : List (ℕ × ℕ × ℤ)) → ((t : ℕ) → cnt t K ≤ cnt t T) → (m : ℕ) → tsum K m ≤ tsum T m
+unfolding tsum
+tsum-mono K T h zero = omega
+tsum-mono K T h (suc m) = omega (tsum-mono K T h m, h m)
+
+pub tsum-nil : (m : ℕ) → tsum [] m ≡ 0
+unfolding tsum
+tsum-nil zero = refl
+tsum-nil (suc m) = omega (tsum-nil m)
+
+-- the matrix with one entry changed
+abbrev pub upd : Mat → ℕ → ℕ → ℤ → Mat
+upd r u v x = set r u (set (get_or r u []) v x)
+
+pub upd-other : (r : Mat) (n : ℕ) → Sq r n → (u v : ℕ) (x : ℤ) → u < n → v < n → (a b : ℕ) → (a ≡ u → b ≡ v → ⊥)
+    → M (upd r u v x) a b ≡ M r a b
+upd-other r n sq u v x l lv a b ne =
+  let ul : u < length r = grind (l, sq.0) in
+  let vl : v < length (get_or r u []) = grind (lv, sq.1 u l) in
+  elim (same_or_not a u) [
+    inl q ↦
+      let nb : b ≢ v = λ e. absurd (ne q e) in
+      grind (q, gor-set-same r u (set (get_or r u []) v x) [] ul, gor-set-other (get_or r u []) v b x (pos 0) vl nb)
+  | inr na ↦ grind (gor-set-other r u a (set (get_or r u []) v x) [] ul na) ]
+
+pub upd-same : (r : Mat) (n : ℕ) → Sq r n → (u v : ℕ) (x : ℤ) → u < n → v < n → M (upd r u v x) u v ≡ x
+upd-same r n sq u v x l lv =
+  let ul : u < length r = grind (l, sq.0) in
+  let vl : v < length (get_or r u []) = grind (lv, sq.1 u l) in
+  grind (gor-set-same r u (set (get_or r u []) v x) [] ul, gor-set-same (get_or r u []) v x (pos 0) vl)
+
+pub upd-sq : (r : Mat) (n : ℕ) → Sq r n → (u v : ℕ) (x : ℤ) → u < n → Sq (upd r u v x) n
+upd-sq r n sq u v x l =
+  let ul : u < length r = grind (l, sq.0) in
+  ( grind (length-set r u (set (get_or r u []) v x), sq.0)
+  , λ a al. elim (same_or_not a u) [
+      inl q ↦ grind (q, gor-set-same r u (set (get_or r u []) v x) [] ul, length-set (get_or r u []) v x, sq.1 u l)
+    | inr ne ↦ grind (gor-set-other r u a (set (get_or r u []) v x) [] ul ne, sq.1 a al) ] )
+
+pub walk-app : (R : ℕ → ℕ → Type 0) (x : ℕ) (r : List ℕ) (y : ℕ) (s : List ℕ) (z : ℕ)
+    → Walk R x r y → Walk R y s z → Walk R x (r ++ s) z
+walk-app R x [] y s z w v = subst (λ q. Walk R q s z) (sym w) v
+walk-app R x (a ∷ r) y s z w v = (w.0, walk-app R a r y s z w.1 v)
+
+pub walk-end : (R : ℕ → ℕ → Type 0) (x : ℕ) (r : List ℕ) (y : ℕ) → Walk R x r y → get_elem? (x ∷ r) (length r) ≡ Some y
+walk-end R x [] y w = ap (λ z. Some z) w
+walk-end R x (a ∷ r) y w = walk-end R a r y w.1
+
+pub walk-map : (R S : ℕ → ℕ → Type 0) → ((a b : ℕ) → R a b → S a b)
+    → (x : ℕ) (r : List ℕ) (y : ℕ) → Walk R x r y → Walk S x r y
+walk-map R S f x [] y w = w
+walk-map R S f x (a ∷ r) y w = (f x a w.0, walk-map R S f a r y w.1)
+
+pub walk-steps : (R : ℕ → ℕ → Type 0) (x : ℕ) (r : List ℕ) (y : ℕ) → Walk R x r y
+    → (k a b : ℕ) → get_elem? (x ∷ r) k ≡ Some a → get_elem? r k ≡ Some b → R a b
+walk-steps R x [] y w k a b g h = absurd (cc h)
+walk-steps R x (z ∷ r) y w zero a b g h =
+  let p : x ≡ a = cc g in
+  let q : z ≡ b = cc h in
+  subst (λ m. R a m) q (subst (λ m. R m z) p w.0)
+walk-steps R x (z ∷ r) y w (suc k) a b g h = walk-steps R z r y w.1 k a b g h
+
+pub zero-or : (b : ℕ) → (b ≡ 0) ⊎ (1 ≤ b)
+zero-or b = omega

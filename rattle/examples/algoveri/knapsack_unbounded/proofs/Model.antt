@@ -1,0 +1,100 @@
+from Rattle.common.specs.Lemmas.Shared use gor-get
+from Rattle.knapsack_unbounded.specs use total_weight, total_value, is_valid_strategy
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+
+abbrev pub Wit : List ℕ → List ℕ → ℕ → ℕ → Type 0
+Wit ws vs a x = (counts : List ℕ) × is_valid_strategy counts ws a × (total_value counts vs ≡ x)
+
+-- x is at least what taking one of the items before j first gives
+abbrev pub Closed : List ℕ → List ℕ → List ℕ → ℕ → ℕ → ℕ → Type 0
+Closed ws vs dp a x j = (k w v : ℕ) → k < j → get_elem? ws k ≡ Some w → get_elem? vs k ≡ Some v → w ≤ a → get_or dp (a - w) 0 + v ≤ x
+
+abbrev pub Good : List ℕ → List ℕ → List ℕ → ℕ → Type 0
+Good ws vs dp c = (a : ℕ) → a < c → Wit ws vs a (get_or dp a 0) × Closed ws vs dp a (get_or dp a 0) (length ws) × (get_or dp a 0 ≤ 1000 * a)
+
+abbrev pub zeros : List ℕ → List ℕ
+zeros [] = []
+zeros (w ∷ ws) = 0 ∷ zeros ws
+
+pub zeros-ok : (ws vs : List ℕ) → (length (zeros ws) ≡ length ws) × (total_weight (zeros ws) ws ≡ 0) × (total_value (zeros ws) vs ≡ 0)
+zeros-ok [] vs = (refl, refl, refl)
+zeros-ok (w ∷ ws) [] = let ih = zeros-ok ws [] in (grind (ih.0), grind (ih.1), refl)
+zeros-ok (w ∷ ws) (v ∷ vs) = let ih = zeros-ok ws vs in (grind (ih.0), grind (ih.1), grind (ih.2))
+
+pub zero-wit : (ws vs : List ℕ) (a : ℕ) → Wit ws vs a 0
+zero-wit ws vs a = let z = zeros-ok ws vs in (zeros ws, (z.0, grind (z.1)), z.2)
+
+abbrev pub bump : ℕ → List ℕ → List ℕ
+bump j [] = []
+bump zero (k ∷ s) = (k + 1) ∷ s
+bump (suc j) (k ∷ s) = k ∷ bump j s
+
+pub bump-ok : (counts ws vs : List ℕ) (j w v : ℕ) → length counts ≡ length ws → get_elem? ws j ≡ Some w → get_elem? vs j ≡ Some v
+    → (length (bump j counts) ≡ length counts) × (total_weight (bump j counts) ws ≡ total_weight counts ws + w)
+      × (total_value (bump j counts) vs ≡ total_value counts vs + v)
+bump-ok [] ws vs j w v l hw hv = absurd (grind (at_bound ws j hw, l))
+bump-ok (k ∷ s) [] vs j w v l hw hv = absurd (grind (l))
+bump-ok (k ∷ s) (a ∷ ws) [] j w v l hw hv = absurd (grind (at_bound [] j hv))
+bump-ok (k ∷ s) (a ∷ ws) (b ∷ vs) zero w v l hw hv =
+  let ea : a ≡ w = grind (hw) in
+  let eb : b ≡ v = grind (hv) in
+  (grind, grind (ea), grind (eb))
+bump-ok (k ∷ s) (a ∷ ws) (b ∷ vs) (suc j) w v l hw hv =
+  let ih = bump-ok s ws vs j w v (grind (l)) (grind (hw)) (grind (hv)) in
+  (grind (ih.0), grind (ih.1), grind (ih.2))
+
+pub take-wit : (ws vs : List ℕ) (a b x j w v : ℕ) → Wit ws vs b x → get_elem? ws j ≡ Some w → get_elem? vs j ≡ Some v
+    → b + w ≤ a → Wit ws vs a (x + v)
+take-wit ws vs a b x j w v wt hw hv le =
+  let c = wt.0 in
+  let r = bump-ok c ws vs j w v wt.1.0 hw hv in
+  (bump j c, (grind (r.0, wt.1.0), grind (r.1, wt.1.1, le)), grind (r.2, wt.2))
+
+-- a selection is empty, or it is one item on top of another selection
+abbrev pub Split : List ℕ → List ℕ → List ℕ → Type 0
+Split counts ws vs = (total_value counts vs ≡ 0)
+  ⊎ ((j : ℕ) × (w : ℕ) × (v : ℕ) × (rest : List ℕ) × (get_elem? ws j ≡ Some w) × (get_elem? vs j ≡ Some v)
+     × (length rest ≡ length counts) × (total_weight counts ws ≡ total_weight rest ws + w)
+     × (total_value counts vs ≡ total_value rest vs + v))
+
+pub split : (counts ws vs : List ℕ) → length counts ≡ length ws → length vs ≡ length ws → Split counts ws vs
+split [] ws vs l lv = inl refl
+split (k ∷ s) [] vs l lv = absurd (grind (l))
+split (k ∷ s) (a ∷ ws) [] l lv = absurd (grind (lv))
+split (zero ∷ s) (a ∷ ws) (b ∷ vs) l lv =
+  elim (split s ws vs (grind (l)) (grind (lv))) [
+    inl z ↦ inl (grind (z))
+  | inr r ↦ inr (suc r.0, r.1, r.2, 0 ∷ r.3, grind (r.4), grind (r.5), grind (r.6), grind (r.7), grind (r.8)) ]
+split (suc k ∷ s) (a ∷ ws) (b ∷ vs) l lv = inr (0, a, b, k ∷ s, refl, refl, grind, grind, grind)
+
+pub opt-upper : (ws vs dp : List ℕ) (c : ℕ) → Good ws vs dp c → length vs ≡ length ws
+    → ((i : ℕ) → i < length ws → 0 < get_or ws i 0)
+    → (fuel a : ℕ) → a < fuel → a < c → (counts : List ℕ) → length counts ≡ length ws → total_weight counts ws ≤ a
+    → total_value counts vs ≤ get_or dp a 0
+opt-upper ws vs dp c good lv posw zero a f ac counts l tw = absurd omega
+opt-upper ws vs dp c good lv posw (suc fuel) a f ac counts l tw =
+  elim (split counts ws vs l lv) [
+    inl z ↦ grind (z)
+  | inr r ↦
+      let j = r.0 in
+      let w = r.1 in
+      let rest = r.3 in
+      let jl : j < length ws = at_bound ws j r.4 in
+      let wpos : 0 < w = grind (posw j jl, gor-get ws j w 0 r.4) in
+      let wa : w ≤ a = grind (r.7, tw) in
+      let ih = opt-upper ws vs dp c good lv posw fuel (a - w) (grind (f, wa, wpos)) (grind (ac)) rest (grind (r.6, l)) (grind (r.7, tw)) in
+      let cl = (good a ac).1 j w r.2 jl r.4 r.5 wa in
+      grind (r.8, ih, cl) ]

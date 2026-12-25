@@ -1,0 +1,89 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.common.specs.Lemmas.Perm use swap-view, Sig
+from Rattle.insertion_sort.crate.proofs.Defs use Sorted, Insert
+from native.List use length-set
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub start : (cur : List ℤ) (i : ℕ) → Sorted cur i → Insert cur i i
+start cur i s =
+  ( (λ k m km mi kj mj a b ha hb. s k m km (grind (mi, mj)) a b ha hb)
+  , (λ m jm mi a b ha hb. absurd (grind (jm, mi))) )
+
+pub moved : (j k m sk sm i : ℕ) → 1 ≤ j → j ≤ i → Sig (j - 1) k sk → Sig (j - 1) m sm → k < m → m ≤ i
+    → k ≢ j - 1 → m ≢ j - 1 → (sk < sm) × (sm ≤ i) × (sk ≢ j) × (sm ≢ j)
+moved j k m sk sm i ge1 ji a b km mi kj mj =
+  (grind (a, b, km, kj, mj, ge1), grind (b, mi, ji, ge1), grind (a, kj, ge1), grind (b, mj, ge1))
+
+pub swapped : (cur : List ℤ) (i j jj : ℕ) (x y : ℤ) → Insert cur i j → 1 ≤ j → j ≤ i → jj + 1 ≡ j
+    → get_elem? cur jj ≡ Some x → get_elem? cur (jj + 1) ≡ Some y → y <ℤ x
+    → Insert (set (set cur jj y) (jj + 1) x) i jj
+swapped cur i j jj x y ins ge1 ji next hx hy lt =
+  let new = set (set cur jj y) (jj + 1) x in
+  ( (λ k m km mi kj mj a b ha hb.
+      let va = swap-view cur jj x y hx hy k a ha in
+      let vb = swap-view cur jj x y hx hy m b hb in
+      let jm : jj ≡ j - 1 = grind (next) in
+      let sa : Sig (j - 1) k va.0 = subst (λ t. Sig t k va.0) jm va.2 in
+      let sb : Sig (j - 1) m vb.0 = subst (λ t. Sig t m vb.0) jm vb.2 in
+      let f = moved j k m va.0 vb.0 i ge1 ji sa sb km mi (grind (kj, jm)) (grind (mj, jm)) in
+      ins.0 va.0 vb.0 f.0 f.1 f.2 f.3 a b va.1 vb.1)
+  , (λ m jm mi a b ha hb.
+      let va = swap-view cur jj x y hx hy jj a ha in
+      let vb = swap-view cur jj x y hx hy m b hb in
+      let ay : a ≡ y =
+        let at : va.0 ≡ jj + 1 = grind (va.2) in
+        cc (ap (λ t. get_elem? cur t) (sym at), va.1, hy) in
+      let cs : (m ≡ jj + 1) ⊎ (jj + 1 < m) = grind (jm) in
+      elim cs [
+        inl one ↦
+          let at : vb.0 ≡ jj = grind (vb.2, one) in
+          let bx : b ≡ x = cc (ap (λ t. get_elem? cur t) (sym at), vb.1, hx) in
+          grind (ay, bx, lt)
+      | inr far ↦
+          let at : vb.0 ≡ m = grind (vb.2, far) in
+          let old : get_elem? cur m ≡ Some b = ap (λ t. get_elem? cur t) (sym at) ∙ vb.1 in
+          let hyj : get_elem? cur j ≡ Some y = ap (λ t. get_elem? cur t) (sym next) ∙ hy in
+          let le = ins.1 m (grind (far, next)) mi y b hyj old in
+          grind (ay, le) ]) )
+
+-- The element at j has reached its place: either j is 0 or its left neighbor is no larger.
+pub placed : (cur : List ℤ) (i j : ℕ) → Insert cur i j → j ≤ i → i < length cur
+    → ((k : ℕ) → k < j → (a b : ℤ) → get_elem? cur k ≡ Some a → get_elem? cur j ≡ Some b → a ≤ℤ b)
+    → Sorted cur (i + 1)
+placed cur i j ins ji il left k m km mi a b ha hb =
+  let mj : (m ≡ j) ⊎ (m ≢ j) = omega in
+  elim mj [
+    inl here ↦ left k (grind (km, here)) a b ha (ap (λ t. get_elem? cur t) (sym here) ∙ hb)
+  | inr other ↦
+      let kj : (k ≡ j) ⊎ (k ≢ j) = omega in
+      elim kj [
+        inl at ↦ ins.1 m (grind (km, at)) (grind (mi)) a b (ap (λ t. get_elem? cur t) (sym at) ∙ ha) hb
+      | inr below ↦ ins.0 k m km (grind (mi)) below other a b ha hb ] ]
+
+pub neighbor : (cur : List ℤ) (i j jj : ℕ) (x y : ℤ) → Insert cur i j → j ≤ i → jj + 1 ≡ j
+    → get_elem? cur jj ≡ Some x → get_elem? cur j ≡ Some y → x ≤ℤ y
+    → (k : ℕ) → k < j → (a b : ℤ) → get_elem? cur k ≡ Some a → get_elem? cur j ≡ Some b → a ≤ℤ b
+neighbor cur i j jj x y ins ji next hx hy le k kj a b ha hb =
+  let yb : b ≡ y = cc (hb, hy) in
+  let cs : (k ≡ jj) ⊎ (k < jj) = grind (kj, next) in
+  elim cs [
+    inl at ↦
+      let ax : a ≡ x = cc (ap (λ t. get_elem? cur t) (sym at) ∙ ha, hx) in
+      grind (ax, yb, le)
+  | inr lo ↦
+      let ax = ins.0 k jj lo (grind (next, ji)) (grind (kj)) (grind (next)) a x ha hx in
+      grind (ax, yb, le) ]

@@ -1,0 +1,95 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as item_at };
+ghost { from Rattle.scc_tarjan.specs use Reaches, Table, Grouped };
+
+// The benchmark names Tarjan. This is not Tarjan: it closes the set of nodes reachable from every node
+// and puts two nodes together when each reaches the other.
+
+// A node outside `seen` with an edge from inside it.
+#[total]
+fn frontier(adj: &[Vec<usize>], seen: &[bool]) -> Option<usize>
+    requires wf { specs.well_formed adj.now }
+    requires same { length seen.now ≡ length adj.now }
+    ensures found {
+        (x : ℕ) → result ≡ Some x →
+          (item_at seen.now x ≡ Some false) × ((w : ℕ) × (item_at seen.now w ≡ Some true) × specs.has_edge adj.now w x)
+    }
+    ensures closed {
+        result ≡ None → (w x : ℕ) → item_at seen.now w ≡ Some true → specs.has_edge adj.now w x →
+          item_at seen.now x ≡ Some true
+    }
+{
+    let mut w = 0;
+    while w < adj.len() {
+        if seen[w] {
+            let row = &adj[w];
+            let mut i = 0;
+            while i < row.len() {
+                let x = row[i];
+                if !seen[x] {
+                    return Some(x);
+                }
+                i += 1;
+            }
+        }
+        w += 1;
+    }
+    None
+}
+
+#[total]
+fn reach(adj: &[Vec<usize>], s: usize) -> Vec<bool>
+    requires wf { specs.well_formed adj.now }
+    requires source { s < length adj.now }
+    ensures reaches { Reaches adj.now s result }
+{
+    let mut seen: Vec<bool> = vec![false; adj.len()];
+    seen[s] = true;
+    let mut more = true;
+    while more {
+        match frontier(adj, &seen) {
+            Some(x) => {
+                seen[x] = true;
+            }
+            None => {
+                more = false;
+            }
+        }
+    }
+    seen
+}
+
+#[total]
+pub fn find_sccs(adj: &[Vec<usize>]) -> Vec<Vec<usize>>
+    requires wf { specs.well_formed adj.now }
+    requires small { length adj.now ≤ 1000 }
+    ensures valid { specs.is_valid_scc_result adj.now result }
+{
+    let n = adj.len();
+    let mut table: Vec<Vec<bool>> = Vec::new();
+    let mut s = 0;
+    while s < n {
+        table.push(reach(adj, s));
+        s += 1;
+    }
+    let mut taken: Vec<bool> = vec![false; n];
+    let mut sccs: Vec<Vec<usize>> = Vec::new();
+    let mut u = 0;
+    while u < n {
+        if !taken[u] {
+            let mut comp: Vec<usize> = Vec::new();
+            let mut v = 0;
+            while v < n {
+                if table[u][v] && table[v][u] {
+                    comp.push(v);
+                    taken[v] = true;
+                }
+                v += 1;
+            }
+            sccs.push(comp);
+        }
+        u += 1;
+    }
+    sccs
+}

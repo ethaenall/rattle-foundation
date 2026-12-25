@@ -1,0 +1,38 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lemmas ⦃this_target : ThisTarget⦄ where
+
+from Rattle.llrbt_flipcolor.specs use
+    Tree, black_height, empty, fix1, fix2, fix3, fixup, flip, is_bst, is_llrbt, is_node, left, lift, meet, mem, node, red, red_props, right, rot_left, rot_right, size, toggle, val
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff, ltb-eq-false_iff, ltb-eq-true_iff
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+
+pub bool-other : (a b : Bool) → (a ≡ b → ⊥) → b ≡ not a
+bool-other true true ne = absurd (ne refl)
+bool-other true false ne = refl
+bool-other false true ne = refl
+bool-other false false ne = absurd (ne refl)
+
+pub not-differs : (b : Bool) → not b ≡ b → ⊥
+not-differs true q = absurd (cc q)
+not-differs false q = absurd (cc q)
+
+pub flipped : (t : Tree) → is_node t → is_node (left t) → is_node (right t)
+    → is_node (flip t) × is_node (left (flip t)) × is_node (right (flip t))
+      × (red (flip t) ≡ not (red t)) × (red (left (flip t)) ≡ not (red (left t))) × (red (right (flip t)) ≡ not (red (right t)))
+flipped empty h l r = absurd h
+flipped (node v c empty rt) h l r = absurd l
+flipped (node v c (node lv lc a b) empty) h l r = absurd r
+flipped (node v c (node lv lc a b) (node rv rc x y)) h l r = (tt, tt, tt, refl, refl, refl)

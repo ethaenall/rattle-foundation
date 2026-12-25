@@ -1,0 +1,31 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+ghost { from std.List use Perm };
+
+/// Wrong on purpose: once the left list is used up, what is left of the right one is forgotten.
+#[total]
+pub fn merge(left: &[u32], right: &[u32]) -> Vec<u32>
+    requires left_sorted { specs.Sorted left.now }
+    requires right_sorted { specs.Sorted right.now }
+    ensures sorted { specs.Sorted result }
+    ensures same_numbers { Perm result (left.now ++ right.now) }
+{
+    let mut merged = Vec::new();
+    let mut i = 0;
+    let mut j = 0;
+    while i < left.len() && j < right.len() {
+        if left[i] <= right[j] {
+            merged.push(left[i]);
+            i += 1;
+        } else {
+            merged.push(right[j]);
+            j += 1;
+        }
+    }
+    while i < left.len() {
+        merged.push(left[i]);
+        i += 1;
+    }
+    merged
+}

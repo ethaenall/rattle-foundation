@@ -1,0 +1,887 @@
+from Rattle.common.specs.Lemmas.Shared use either, some-inj
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Defs
+pub mod Lemmas
+from Rattle.max_matching.specs use has_edge, count, Holds, Free, Grows, Closed, Fresh, well_formed, is_matching, is_max_matching
+from Rattle.max_matching.crate.proofs.Lemmas use same-or, not-both, at-same, at-off, set-back, mark-grows, grows-trans, claim, release, closed-refl, closed-trans, closed-step, certified, fresh-false, bool-of
+from Rattle.max_matching.crate.proofs.Defs use Shut, Done, Cert, Sized
+from Rattle.common.specs.Lemmas.Lists use count-le, count-false
+from native.List use length-set, length-replicate
+from Rattle.max_matching.crate.needs use is_free-returns-clause-yes-goal, augment-returns-then-not-deref-clause-seen_after-goal, augment-returns-then-not-deref-clause-matching_after-goal, augment-returns-then-not-deref-clause-found-goal, augment-returns-then-not-deref-clause-frame-goal, augment-augment-requires-clause-matching-goal, augment-augment-requires-clause-left-goal, augment-augment-requires-clause-free-goal, augment-augment-smaller-goal, augment-returns-then-augment-clause-seen_after-goal, augment-returns-then-augment-clause-matching_after-goal, augment-returns-then-augment-clause-found-goal, augment-returns-then-augment-clause-frame-goal, augment-loop-i-preserved-goal, augment-loop-i-smaller-goal, augment-returns-clause-failed-goal, max_bipartite_matching-loop-again-init-goal, max_bipartite_matching-loop-u-init-goal, max_bipartite_matching-overflow_add-size-goal, max_bipartite_matching-loop-u-preserved-goal, max_bipartite_matching-loop-again-smaller-goal, max_bipartite_matching-returns-clause-maximum-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub is_free-returns-clause-yes {𝓁} : is_free-returns-clause-yes-goal {𝓁}
+is_free-returns-clause-yes known _ v t w =
+  let lt : v < length known.args.has.now = at_bound known.args.has.now v t in
+  known.loop-v.invariant v (grind (lt, known.loop-v-test.is, known.len.ensures.value)) t w
+
+pub augment-returns-then-not-deref-clause-seen_after {𝓁} : augment-returns-then-not-deref-clause-seen_after-goal {𝓁}
+augment-returns-then-not-deref-clause-seen_after known =
+  let g = known.args.adj.now in
+  let u = known.args.u in
+  let v = known.element-value.value in
+  let has0 = known.loop-i.has in
+  let who0 = known.loop-i.who in
+  let seen0 = known.loop-i.seen in
+  let inv = known.loop-i.invariant in
+  let row = known.element-adj.value in
+  let srow : known.deref-v.result.now ≡ row = grind (known.deref-v.ensures.value) in
+  let at-v : get_elem? row known.loop-i.i ≡ Some v =
+    sym (ap (λ l. get_elem? l known.loop-i.i) srow) ∙ known.element-value.is in
+  let edge : has_edge g u v = (row, known.element-adj.is, known.loop-i.i, at-v) in
+  let sseen : known.deref.result.now ≡ seen0 = grind (known.deref.ensures.value) in
+  let free-v : get_elem? seen0 v ≡ Some false =
+    sym (ap (λ l. get_elem? l v) sseen) ∙ known.element-value-2.is ∙ ap Some known.if-not-deref.is in
+  let seen1 = known.borrow-deref_mut.new in
+  let mark : seen1 ≡ set seen0 v true =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let mg = mark-grows seen0 v free-v in
+  let grown : Grows seen0 seen1 = subst (λ s. Grows seen0 s) (sym mark) mg.0 in
+  let seen-v : get_elem? seen1 v ≡ Some true =
+    ap (λ s. get_elem? s v) mark ∙ at-same seen0 v true (at_bound seen0 v free-v) in
+  let all = grows-trans known.args.seen.old seen0 seen1 inv.2 grown in
+  subst (λ s. Grows known.args.seen.old s) (sym known.end-seen) all
+
+pub augment-returns-then-not-deref-clause-matching_after {𝓁} : augment-returns-then-not-deref-clause-matching_after-goal {𝓁}
+augment-returns-then-not-deref-clause-matching_after known =
+  let g = known.args.adj.now in
+  let u = known.args.u in
+  let v = known.element-value.value in
+  let has0 = known.loop-i.has in
+  let who0 = known.loop-i.who in
+  let seen0 = known.loop-i.seen in
+  let inv = known.loop-i.invariant in
+  let row = known.element-adj.value in
+  let srow : known.deref-v.result.now ≡ row = grind (known.deref-v.ensures.value) in
+  let at-v : get_elem? row known.loop-i.i ≡ Some v =
+    sym (ap (λ l. get_elem? l known.loop-i.i) srow) ∙ known.element-value.is in
+  let edge : has_edge g u v = (row, known.element-adj.is, known.loop-i.i, at-v) in
+  let sseen : known.deref.result.now ≡ seen0 = grind (known.deref.ensures.value) in
+  let free-v : get_elem? seen0 v ≡ Some false =
+    sym (ap (λ l. get_elem? l v) sseen) ∙ known.element-value-2.is ∙ ap Some known.if-not-deref.is in
+  let seen1 = known.borrow-deref_mut.new in
+  let mark : seen1 ≡ set seen0 v true =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let mg = mark-grows seen0 v free-v in
+  let grown : Grows seen0 seen1 = subst (λ s. Grows seen0 s) (sym mark) mg.0 in
+  let seen-v : get_elem? seen1 v ≡ Some true =
+    ap (λ s. get_elem? s v) mark ∙ at-same seen0 v true (at_bound seen0 v free-v) in
+  let shas : known.deref-then-not-deref.result.now ≡ has0 = grind (known.deref-then-not-deref.ensures.value) in
+  let got-v : get_elem? has0 v ≡ Some known.element-value-4.value =
+    sym (ap (λ l. get_elem? l v) shas) ∙ known.element-value-4.is in
+  let free-has : get_elem? has0 v ≡ Some false = got-v ∙ ap Some known.if-not-deref-then-not-deref.is in
+  let new-has : known.args.has.new ≡ set has0 v true =
+    grind (known.deref_mut-then-not-deref.ensures.before, known.deref_mut-then-not-deref.ensures.after, known.end-value-2) in
+  let new-who : known.args.who.new ≡ set who0 v u =
+    grind (known.deref_mut-then-not-deref-2.ensures.before, known.deref_mut-then-not-deref-2.ensures.after, known.end-value-3) in
+  let new-seen : known.args.seen.new ≡ seen1 = known.end-seen in
+  let c = claim g has0 known.args.has.new who0 known.args.who.new v u
+            (subst (λ h. Holds g h who0) (sym inv.0)
+               (subst (λ x. Holds g known.args.has.old x) (sym inv.1) known.requires.matching))
+            free-has
+            (subst (λ h. Free h who0 u) (sym inv.0)
+               (subst (λ x. Free known.args.has.old x u) (sym inv.1) known.requires.free))
+            edge new-has new-who in
+  c.0
+
+pub augment-returns-then-not-deref-clause-found {𝓁} : augment-returns-then-not-deref-clause-found-goal {𝓁}
+augment-returns-then-not-deref-clause-found known _ =
+  let g = known.args.adj.now in
+  let u = known.args.u in
+  let v = known.element-value.value in
+  let has0 = known.loop-i.has in
+  let who0 = known.loop-i.who in
+  let seen0 = known.loop-i.seen in
+  let inv = known.loop-i.invariant in
+  let row = known.element-adj.value in
+  let srow : known.deref-v.result.now ≡ row = grind (known.deref-v.ensures.value) in
+  let at-v : get_elem? row known.loop-i.i ≡ Some v =
+    sym (ap (λ l. get_elem? l known.loop-i.i) srow) ∙ known.element-value.is in
+  let edge : has_edge g u v = (row, known.element-adj.is, known.loop-i.i, at-v) in
+  let sseen : known.deref.result.now ≡ seen0 = grind (known.deref.ensures.value) in
+  let free-v : get_elem? seen0 v ≡ Some false =
+    sym (ap (λ l. get_elem? l v) sseen) ∙ known.element-value-2.is ∙ ap Some known.if-not-deref.is in
+  let seen1 = known.borrow-deref_mut.new in
+  let mark : seen1 ≡ set seen0 v true =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let mg = mark-grows seen0 v free-v in
+  let grown : Grows seen0 seen1 = subst (λ s. Grows seen0 s) (sym mark) mg.0 in
+  let seen-v : get_elem? seen1 v ≡ Some true =
+    ap (λ s. get_elem? s v) mark ∙ at-same seen0 v true (at_bound seen0 v free-v) in
+  let shas : known.deref-then-not-deref.result.now ≡ has0 = grind (known.deref-then-not-deref.ensures.value) in
+  let got-v : get_elem? has0 v ≡ Some known.element-value-4.value =
+    sym (ap (λ l. get_elem? l v) shas) ∙ known.element-value-4.is in
+  let free-has : get_elem? has0 v ≡ Some false = got-v ∙ ap Some known.if-not-deref-then-not-deref.is in
+  let new-has : known.args.has.new ≡ set has0 v true =
+    grind (known.deref_mut-then-not-deref.ensures.before, known.deref_mut-then-not-deref.ensures.after, known.end-value-2) in
+  let new-who : known.args.who.new ≡ set who0 v u =
+    grind (known.deref_mut-then-not-deref-2.ensures.before, known.deref_mut-then-not-deref-2.ensures.after, known.end-value-3) in
+  let new-seen : known.args.seen.new ≡ seen1 = known.end-seen in
+  let c = claim g has0 known.args.has.new who0 known.args.who.new v u
+            (subst (λ h. Holds g h who0) (sym inv.0)
+               (subst (λ x. Holds g known.args.has.old x) (sym inv.1) known.requires.matching))
+            free-has
+            (subst (λ h. Free h who0 u) (sym inv.0)
+               (subst (λ x. Free known.args.has.old x u) (sym inv.1) known.requires.free))
+            edge new-has new-who in
+  ( ap (λ h. count known.args.has.new) (sym inv.0) ∙ c.1 ∙ ap (λ h. count h + 1) inv.0
+  , subst (λ h. Fresh h known.args.who.old known.args.has.new known.args.who.new u) inv.0
+      (subst (λ x. Fresh has0 x known.args.has.new known.args.who.new u) inv.1 c.2) )
+
+pub augment-returns-then-not-deref-clause-frame {𝓁} : augment-returns-then-not-deref-clause-frame-goal {𝓁}
+augment-returns-then-not-deref-clause-frame known x old =
+  let g = known.args.adj.now in
+  let u = known.args.u in
+  let v = known.element-value.value in
+  let has0 = known.loop-i.has in
+  let who0 = known.loop-i.who in
+  let seen0 = known.loop-i.seen in
+  let inv = known.loop-i.invariant in
+  let row = known.element-adj.value in
+  let srow : known.deref-v.result.now ≡ row = grind (known.deref-v.ensures.value) in
+  let at-v : get_elem? row known.loop-i.i ≡ Some v =
+    sym (ap (λ l. get_elem? l known.loop-i.i) srow) ∙ known.element-value.is in
+  let edge : has_edge g u v = (row, known.element-adj.is, known.loop-i.i, at-v) in
+  let sseen : known.deref.result.now ≡ seen0 = grind (known.deref.ensures.value) in
+  let free-v : get_elem? seen0 v ≡ Some false =
+    sym (ap (λ l. get_elem? l v) sseen) ∙ known.element-value-2.is ∙ ap Some known.if-not-deref.is in
+  let seen1 = known.borrow-deref_mut.new in
+  let mark : seen1 ≡ set seen0 v true =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let mg = mark-grows seen0 v free-v in
+  let grown : Grows seen0 seen1 = subst (λ s. Grows seen0 s) (sym mark) mg.0 in
+  let seen-v : get_elem? seen1 v ≡ Some true =
+    ap (λ s. get_elem? s v) mark ∙ at-same seen0 v true (at_bound seen0 v free-v) in
+  let shas : known.deref-then-not-deref.result.now ≡ has0 = grind (known.deref-then-not-deref.ensures.value) in
+  let got-v : get_elem? has0 v ≡ Some known.element-value-4.value =
+    sym (ap (λ l. get_elem? l v) shas) ∙ known.element-value-4.is in
+  let free-has : get_elem? has0 v ≡ Some false = got-v ∙ ap Some known.if-not-deref-then-not-deref.is in
+  let new-has : known.args.has.new ≡ set has0 v true =
+    grind (known.deref_mut-then-not-deref.ensures.before, known.deref_mut-then-not-deref.ensures.after, known.end-value-2) in
+  let new-who : known.args.who.new ≡ set who0 v u =
+    grind (known.deref_mut-then-not-deref-2.ensures.before, known.deref_mut-then-not-deref-2.ensures.after, known.end-value-3) in
+  let new-seen : known.args.seen.new ≡ seen1 = known.end-seen in
+  let was : get_elem? seen0 x ≡ Some true = inv.2.1 x old in
+  let ne : x ≢ v = λ q. not-both seen0 x was (ap (λ k. get_elem? seen0 k) q ∙ free-v) in
+  ( ap (λ l. get_elem? l x) new-has ∙ at-off has0 v x true ne ∙ ap (λ l. get_elem? l x) inv.0
+  , ap (λ l. get_elem? l x) new-who ∙ at-off who0 v x u ne ∙ ap (λ l. get_elem? l x) inv.1 )
+
+pub augment-augment-requires-clause-matching {𝓁} : augment-augment-requires-clause-matching-goal {𝓁}
+augment-augment-requires-clause-matching known =
+  let g = known.args.adj.now in
+  let u = known.args.u in
+  let v = known.element-value.value in
+  let has0 = known.loop-i.has in
+  let who0 = known.loop-i.who in
+  let seen0 = known.loop-i.seen in
+  let inv = known.loop-i.invariant in
+  let row = known.element-adj.value in
+  let srow : known.deref-v.result.now ≡ row = grind (known.deref-v.ensures.value) in
+  let at-v : get_elem? row known.loop-i.i ≡ Some v =
+    sym (ap (λ l. get_elem? l known.loop-i.i) srow) ∙ known.element-value.is in
+  let edge : has_edge g u v = (row, known.element-adj.is, known.loop-i.i, at-v) in
+  let sseen : known.deref.result.now ≡ seen0 = grind (known.deref.ensures.value) in
+  let free-v : get_elem? seen0 v ≡ Some false =
+    sym (ap (λ l. get_elem? l v) sseen) ∙ known.element-value-2.is ∙ ap Some known.if-not-deref.is in
+  let seen1 = known.borrow-deref_mut.new in
+  let mark : seen1 ≡ set seen0 v true =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let mg = mark-grows seen0 v free-v in
+  let grown : Grows seen0 seen1 = subst (λ s. Grows seen0 s) (sym mark) mg.0 in
+  let seen-v : get_elem? seen1 v ≡ Some true =
+    ap (λ s. get_elem? s v) mark ∙ at-same seen0 v true (at_bound seen0 v free-v) in
+  let shas : known.deref-then-not-deref.result.now ≡ has0 = grind (known.deref-then-not-deref.ensures.value) in
+  let got-v : get_elem? has0 v ≡ Some known.element-value-4.value =
+    sym (ap (λ l. get_elem? l v) shas) ∙ known.element-value-4.is in
+  let taken-v : get_elem? has0 v ≡ Some true = got-v ∙ ap Some known.if-not-deref-then-not-deref.is in
+  let w = known.element-value-5.value in
+  let swho : known.deref-w.result.now ≡ who0 = grind (known.deref-w.ensures.value) in
+  let at-w : get_elem? who0 v ≡ Some w =
+    sym (ap (λ l. get_elem? l v) swho) ∙ known.element-value-5.is in
+  let has1 = known.borrow-deref_mut-then-not-deref-3.new in
+  let drop : has1 ≡ set has0 v false =
+    grind (known.deref_mut-then-not-deref-3.ensures.before, known.deref_mut-then-not-deref-3.ensures.after,
+      known.end-value-2) in
+  let holds0 : Holds g has0 who0 =
+    subst (λ h. Holds g h who0) (sym inv.0)
+      (subst (λ x. Holds g known.args.has.old x) (sym inv.1) known.requires.matching) in
+  let rel = release g has0 has1 who0 v w holds0 taken-v at-w drop in
+  rel.0
+
+pub augment-augment-requires-clause-left {𝓁} : augment-augment-requires-clause-left-goal {𝓁}
+augment-augment-requires-clause-left known =
+  let g = known.args.adj.now in
+  let u = known.args.u in
+  let v = known.element-value.value in
+  let has0 = known.loop-i.has in
+  let who0 = known.loop-i.who in
+  let seen0 = known.loop-i.seen in
+  let inv = known.loop-i.invariant in
+  let row = known.element-adj.value in
+  let srow : known.deref-v.result.now ≡ row = grind (known.deref-v.ensures.value) in
+  let at-v : get_elem? row known.loop-i.i ≡ Some v =
+    sym (ap (λ l. get_elem? l known.loop-i.i) srow) ∙ known.element-value.is in
+  let edge : has_edge g u v = (row, known.element-adj.is, known.loop-i.i, at-v) in
+  let sseen : known.deref.result.now ≡ seen0 = grind (known.deref.ensures.value) in
+  let free-v : get_elem? seen0 v ≡ Some false =
+    sym (ap (λ l. get_elem? l v) sseen) ∙ known.element-value-2.is ∙ ap Some known.if-not-deref.is in
+  let seen1 = known.borrow-deref_mut.new in
+  let mark : seen1 ≡ set seen0 v true =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let mg = mark-grows seen0 v free-v in
+  let grown : Grows seen0 seen1 = subst (λ s. Grows seen0 s) (sym mark) mg.0 in
+  let seen-v : get_elem? seen1 v ≡ Some true =
+    ap (λ s. get_elem? s v) mark ∙ at-same seen0 v true (at_bound seen0 v free-v) in
+  let shas : known.deref-then-not-deref.result.now ≡ has0 = grind (known.deref-then-not-deref.ensures.value) in
+  let got-v : get_elem? has0 v ≡ Some known.element-value-4.value =
+    sym (ap (λ l. get_elem? l v) shas) ∙ known.element-value-4.is in
+  let taken-v : get_elem? has0 v ≡ Some true = got-v ∙ ap Some known.if-not-deref-then-not-deref.is in
+  let w = known.element-value-5.value in
+  let swho : known.deref-w.result.now ≡ who0 = grind (known.deref-w.ensures.value) in
+  let at-w : get_elem? who0 v ≡ Some w =
+    sym (ap (λ l. get_elem? l v) swho) ∙ known.element-value-5.is in
+  let has1 = known.borrow-deref_mut-then-not-deref-3.new in
+  let drop : has1 ≡ set has0 v false =
+    grind (known.deref_mut-then-not-deref-3.ensures.before, known.deref_mut-then-not-deref-3.ensures.after,
+      known.end-value-2) in
+  let holds0 : Holds g has0 who0 =
+    subst (λ h. Holds g h who0) (sym inv.0)
+      (subst (λ x. Holds g known.args.has.old x) (sym inv.1) known.requires.matching) in
+  let rel = release g has0 has1 who0 v w holds0 taken-v at-w drop in
+  let holds = holds0.1 v taken-v in
+  let q : holds.0 ≡ w = some-inj holds.0 w (sym holds.1 ∙ at-w) in
+  grind (at_bound g holds.0 holds.2.1, q)
+
+pub augment-augment-requires-clause-free {𝓁} : augment-augment-requires-clause-free-goal {𝓁}
+augment-augment-requires-clause-free known =
+  let g = known.args.adj.now in
+  let u = known.args.u in
+  let v = known.element-value.value in
+  let has0 = known.loop-i.has in
+  let who0 = known.loop-i.who in
+  let seen0 = known.loop-i.seen in
+  let inv = known.loop-i.invariant in
+  let row = known.element-adj.value in
+  let srow : known.deref-v.result.now ≡ row = grind (known.deref-v.ensures.value) in
+  let at-v : get_elem? row known.loop-i.i ≡ Some v =
+    sym (ap (λ l. get_elem? l known.loop-i.i) srow) ∙ known.element-value.is in
+  let edge : has_edge g u v = (row, known.element-adj.is, known.loop-i.i, at-v) in
+  let sseen : known.deref.result.now ≡ seen0 = grind (known.deref.ensures.value) in
+  let free-v : get_elem? seen0 v ≡ Some false =
+    sym (ap (λ l. get_elem? l v) sseen) ∙ known.element-value-2.is ∙ ap Some known.if-not-deref.is in
+  let seen1 = known.borrow-deref_mut.new in
+  let mark : seen1 ≡ set seen0 v true =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let mg = mark-grows seen0 v free-v in
+  let grown : Grows seen0 seen1 = subst (λ s. Grows seen0 s) (sym mark) mg.0 in
+  let seen-v : get_elem? seen1 v ≡ Some true =
+    ap (λ s. get_elem? s v) mark ∙ at-same seen0 v true (at_bound seen0 v free-v) in
+  let shas : known.deref-then-not-deref.result.now ≡ has0 = grind (known.deref-then-not-deref.ensures.value) in
+  let got-v : get_elem? has0 v ≡ Some known.element-value-4.value =
+    sym (ap (λ l. get_elem? l v) shas) ∙ known.element-value-4.is in
+  let taken-v : get_elem? has0 v ≡ Some true = got-v ∙ ap Some known.if-not-deref-then-not-deref.is in
+  let w = known.element-value-5.value in
+  let swho : known.deref-w.result.now ≡ who0 = grind (known.deref-w.ensures.value) in
+  let at-w : get_elem? who0 v ≡ Some w =
+    sym (ap (λ l. get_elem? l v) swho) ∙ known.element-value-5.is in
+  let has1 = known.borrow-deref_mut-then-not-deref-3.new in
+  let drop : has1 ≡ set has0 v false =
+    grind (known.deref_mut-then-not-deref-3.ensures.before, known.deref_mut-then-not-deref-3.ensures.after,
+      known.end-value-2) in
+  let holds0 : Holds g has0 who0 =
+    subst (λ h. Holds g h who0) (sym inv.0)
+      (subst (λ x. Holds g known.args.has.old x) (sym inv.1) known.requires.matching) in
+  let rel = release g has0 has1 who0 v w holds0 taken-v at-w drop in
+  rel.1
+
+pub augment-augment-smaller {𝓁} : augment-augment-smaller-goal {𝓁}
+augment-augment-smaller known total =
+  let g = known.args.adj.now in
+  let u = known.args.u in
+  let v = known.element-value.value in
+  let has0 = known.loop-i.has in
+  let who0 = known.loop-i.who in
+  let seen0 = known.loop-i.seen in
+  let inv = known.loop-i.invariant in
+  let row = known.element-adj.value in
+  let srow : known.deref-v.result.now ≡ row = grind (known.deref-v.ensures.value) in
+  let at-v : get_elem? row known.loop-i.i ≡ Some v =
+    sym (ap (λ l. get_elem? l known.loop-i.i) srow) ∙ known.element-value.is in
+  let edge : has_edge g u v = (row, known.element-adj.is, known.loop-i.i, at-v) in
+  let sseen : known.deref.result.now ≡ seen0 = grind (known.deref.ensures.value) in
+  let free-v : get_elem? seen0 v ≡ Some false =
+    sym (ap (λ l. get_elem? l v) sseen) ∙ known.element-value-2.is ∙ ap Some known.if-not-deref.is in
+  let seen1 = known.borrow-deref_mut.new in
+  let mark : seen1 ≡ set seen0 v true =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let mg = mark-grows seen0 v free-v in
+  let grown : Grows seen0 seen1 = subst (λ s. Grows seen0 s) (sym mark) mg.0 in
+  let seen-v : get_elem? seen1 v ≡ Some true =
+    ap (λ s. get_elem? s v) mark ∙ at-same seen0 v true (at_bound seen0 v free-v) in
+  let shas : known.deref-then-not-deref.result.now ≡ has0 = grind (known.deref-then-not-deref.ensures.value) in
+  let got-v : get_elem? has0 v ≡ Some known.element-value-4.value =
+    sym (ap (λ l. get_elem? l v) shas) ∙ known.element-value-4.is in
+  let taken-v : get_elem? has0 v ≡ Some true = got-v ∙ ap Some known.if-not-deref-then-not-deref.is in
+  let w = known.element-value-5.value in
+  let swho : known.deref-w.result.now ≡ who0 = grind (known.deref-w.ensures.value) in
+  let at-w : get_elem? who0 v ≡ Some w =
+    sym (ap (λ l. get_elem? l v) swho) ∙ known.element-value-5.is in
+  let has1 = known.borrow-deref_mut-then-not-deref-3.new in
+  let drop : has1 ≡ set has0 v false =
+    grind (known.deref_mut-then-not-deref-3.ensures.before, known.deref_mut-then-not-deref-3.ensures.after,
+      known.end-value-2) in
+  let holds0 : Holds g has0 who0 =
+    subst (λ h. Holds g h who0) (sym inv.0)
+      (subst (λ x. Holds g known.args.has.old x) (sym inv.1) known.requires.matching) in
+  let rel = release g has0 has1 who0 v w holds0 taken-v at-w drop in
+  let c : count seen1 ≡ count seen0 + 1 = ap count mark ∙ mg.1 in
+  let le : count seen1 ≤ length seen1 = count-le seen1 in
+  let same : length seen1 ≡ length known.args.seen.old = grown.0 ∙ inv.2.0 in
+  grind (c, le, same, inv.2.2)
+
+pub augment-returns-then-augment-clause-seen_after {𝓁} : augment-returns-then-augment-clause-seen_after-goal {𝓁}
+augment-returns-then-augment-clause-seen_after known =
+  let g = known.args.adj.now in
+  let u = known.args.u in
+  let v = known.element-value.value in
+  let has0 = known.loop-i.has in
+  let who0 = known.loop-i.who in
+  let seen0 = known.loop-i.seen in
+  let inv = known.loop-i.invariant in
+  let row = known.element-adj.value in
+  let srow : known.deref-v.result.now ≡ row = grind (known.deref-v.ensures.value) in
+  let at-v : get_elem? row known.loop-i.i ≡ Some v =
+    sym (ap (λ l. get_elem? l known.loop-i.i) srow) ∙ known.element-value.is in
+  let edge : has_edge g u v = (row, known.element-adj.is, known.loop-i.i, at-v) in
+  let sseen : known.deref.result.now ≡ seen0 = grind (known.deref.ensures.value) in
+  let free-v : get_elem? seen0 v ≡ Some false =
+    sym (ap (λ l. get_elem? l v) sseen) ∙ known.element-value-2.is ∙ ap Some known.if-not-deref.is in
+  let seen1 = known.borrow-deref_mut.new in
+  let mark : seen1 ≡ set seen0 v true =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let mg = mark-grows seen0 v free-v in
+  let grown : Grows seen0 seen1 = subst (λ s. Grows seen0 s) (sym mark) mg.0 in
+  let seen-v : get_elem? seen1 v ≡ Some true =
+    ap (λ s. get_elem? s v) mark ∙ at-same seen0 v true (at_bound seen0 v free-v) in
+  let all = grows-trans known.args.seen.old seen0 known.borrow-augment.new inv.2
+              (grows-trans seen0 seen1 known.borrow-augment.new grown known.augment.ensures.seen_after) in
+  subst (λ s. Grows known.args.seen.old s) (sym known.end-seen) all
+
+pub augment-returns-then-augment-clause-matching_after {𝓁} : augment-returns-then-augment-clause-matching_after-goal {𝓁}
+augment-returns-then-augment-clause-matching_after known =
+  let g = known.args.adj.now in
+  let u = known.args.u in
+  let v = known.element-value.value in
+  let has0 = known.loop-i.has in
+  let who0 = known.loop-i.who in
+  let seen0 = known.loop-i.seen in
+  let inv = known.loop-i.invariant in
+  let row = known.element-adj.value in
+  let srow : known.deref-v.result.now ≡ row = grind (known.deref-v.ensures.value) in
+  let at-v : get_elem? row known.loop-i.i ≡ Some v =
+    sym (ap (λ l. get_elem? l known.loop-i.i) srow) ∙ known.element-value.is in
+  let edge : has_edge g u v = (row, known.element-adj.is, known.loop-i.i, at-v) in
+  let sseen : known.deref.result.now ≡ seen0 = grind (known.deref.ensures.value) in
+  let free-v : get_elem? seen0 v ≡ Some false =
+    sym (ap (λ l. get_elem? l v) sseen) ∙ known.element-value-2.is ∙ ap Some known.if-not-deref.is in
+  let seen1 = known.borrow-deref_mut.new in
+  let mark : seen1 ≡ set seen0 v true =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let mg = mark-grows seen0 v free-v in
+  let grown : Grows seen0 seen1 = subst (λ s. Grows seen0 s) (sym mark) mg.0 in
+  let seen-v : get_elem? seen1 v ≡ Some true =
+    ap (λ s. get_elem? s v) mark ∙ at-same seen0 v true (at_bound seen0 v free-v) in
+  let shas : known.deref-then-not-deref.result.now ≡ has0 = grind (known.deref-then-not-deref.ensures.value) in
+  let got-v : get_elem? has0 v ≡ Some known.element-value-4.value =
+    sym (ap (λ l. get_elem? l v) shas) ∙ known.element-value-4.is in
+  let taken-v : get_elem? has0 v ≡ Some true = got-v ∙ ap Some known.if-not-deref-then-not-deref.is in
+  let w = known.element-value-5.value in
+  let swho : known.deref-w.result.now ≡ who0 = grind (known.deref-w.ensures.value) in
+  let at-w : get_elem? who0 v ≡ Some w =
+    sym (ap (λ l. get_elem? l v) swho) ∙ known.element-value-5.is in
+  let has1 = known.borrow-deref_mut-then-not-deref-3.new in
+  let drop : has1 ≡ set has0 v false =
+    grind (known.deref_mut-then-not-deref-3.ensures.before, known.deref_mut-then-not-deref-3.ensures.after,
+      known.end-value-2) in
+  let holds0 : Holds g has0 who0 =
+    subst (λ h. Holds g h who0) (sym inv.0)
+      (subst (λ x. Holds g known.args.has.old x) (sym inv.1) known.requires.matching) in
+  let rel = release g has0 has1 who0 v w holds0 taken-v at-w drop in
+  let h2 = known.borrow-augment-then-not-deref.new in
+  let w2 = known.borrow-augment-then-not-deref-2.new in
+  let seen2 = known.borrow-augment.new in
+  let found = known.augment.ensures.found known.if-augment.is in
+  let kept = known.augment.ensures.frame v seen-v in
+  let off-v : get_elem? h2 v ≡ Some false =
+    kept.0 ∙ ap (λ l. get_elem? l v) drop ∙ at-same has0 v false (at_bound has0 v taken-v) in
+  let free0 : Free has0 who0 u =
+    subst (λ h. Free h who0 u) (sym inv.0)
+      (subst (λ x. Free known.args.has.old x u) (sym inv.1) known.requires.free) in
+  let not-w : u ≢ w = λ q. free0 v taken-v (at-w ∙ ap Some (sym q)) in
+  let sub1 : (x : ℕ) → get_elem? has1 x ≡ Some true → get_elem? has0 x ≡ Some true =
+    λ x t.
+      elim (same-or x v) [
+        inl q ↦ ap (λ k. get_elem? has0 k) q ∙ taken-v
+      | inr ne ↦ sym (ap (λ l. get_elem? l x) drop ∙ at-off has0 v x false ne) ∙ t ] in
+  let free2 : Free h2 w2 u =
+    λ x t wx.
+      elim (found.1 x u t wx) [
+        inl q ↦ not-w q
+      | inr old ↦ free0 old.0 (sub1 old.0 old.1) old.2 ] in
+  let new-has : known.args.has.new ≡ set h2 v true =
+    grind (known.deref_mut-then-augment.ensures.before, known.deref_mut-then-augment.ensures.after, known.end-value-3) in
+  let new-who : known.args.who.new ≡ set w2 v u =
+    grind (known.deref_mut-then-augment-2.ensures.before, known.deref_mut-then-augment-2.ensures.after, known.end-value-4) in
+  let c = claim g h2 known.args.has.new w2 known.args.who.new v u known.augment.ensures.matching_after off-v free2
+            edge new-has new-who in
+  c.0
+
+pub augment-returns-then-augment-clause-found {𝓁} : augment-returns-then-augment-clause-found-goal {𝓁}
+augment-returns-then-augment-clause-found known _ =
+  let g = known.args.adj.now in
+  let u = known.args.u in
+  let v = known.element-value.value in
+  let has0 = known.loop-i.has in
+  let who0 = known.loop-i.who in
+  let seen0 = known.loop-i.seen in
+  let inv = known.loop-i.invariant in
+  let row = known.element-adj.value in
+  let srow : known.deref-v.result.now ≡ row = grind (known.deref-v.ensures.value) in
+  let at-v : get_elem? row known.loop-i.i ≡ Some v =
+    sym (ap (λ l. get_elem? l known.loop-i.i) srow) ∙ known.element-value.is in
+  let edge : has_edge g u v = (row, known.element-adj.is, known.loop-i.i, at-v) in
+  let sseen : known.deref.result.now ≡ seen0 = grind (known.deref.ensures.value) in
+  let free-v : get_elem? seen0 v ≡ Some false =
+    sym (ap (λ l. get_elem? l v) sseen) ∙ known.element-value-2.is ∙ ap Some known.if-not-deref.is in
+  let seen1 = known.borrow-deref_mut.new in
+  let mark : seen1 ≡ set seen0 v true =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let mg = mark-grows seen0 v free-v in
+  let grown : Grows seen0 seen1 = subst (λ s. Grows seen0 s) (sym mark) mg.0 in
+  let seen-v : get_elem? seen1 v ≡ Some true =
+    ap (λ s. get_elem? s v) mark ∙ at-same seen0 v true (at_bound seen0 v free-v) in
+  let shas : known.deref-then-not-deref.result.now ≡ has0 = grind (known.deref-then-not-deref.ensures.value) in
+  let got-v : get_elem? has0 v ≡ Some known.element-value-4.value =
+    sym (ap (λ l. get_elem? l v) shas) ∙ known.element-value-4.is in
+  let taken-v : get_elem? has0 v ≡ Some true = got-v ∙ ap Some known.if-not-deref-then-not-deref.is in
+  let w = known.element-value-5.value in
+  let swho : known.deref-w.result.now ≡ who0 = grind (known.deref-w.ensures.value) in
+  let at-w : get_elem? who0 v ≡ Some w =
+    sym (ap (λ l. get_elem? l v) swho) ∙ known.element-value-5.is in
+  let has1 = known.borrow-deref_mut-then-not-deref-3.new in
+  let drop : has1 ≡ set has0 v false =
+    grind (known.deref_mut-then-not-deref-3.ensures.before, known.deref_mut-then-not-deref-3.ensures.after,
+      known.end-value-2) in
+  let holds0 : Holds g has0 who0 =
+    subst (λ h. Holds g h who0) (sym inv.0)
+      (subst (λ x. Holds g known.args.has.old x) (sym inv.1) known.requires.matching) in
+  let rel = release g has0 has1 who0 v w holds0 taken-v at-w drop in
+  let h2 = known.borrow-augment-then-not-deref.new in
+  let w2 = known.borrow-augment-then-not-deref-2.new in
+  let seen2 = known.borrow-augment.new in
+  let found = known.augment.ensures.found known.if-augment.is in
+  let kept = known.augment.ensures.frame v seen-v in
+  let off-v : get_elem? h2 v ≡ Some false =
+    kept.0 ∙ ap (λ l. get_elem? l v) drop ∙ at-same has0 v false (at_bound has0 v taken-v) in
+  let free0 : Free has0 who0 u =
+    subst (λ h. Free h who0 u) (sym inv.0)
+      (subst (λ x. Free known.args.has.old x u) (sym inv.1) known.requires.free) in
+  let not-w : u ≢ w = λ q. free0 v taken-v (at-w ∙ ap Some (sym q)) in
+  let sub1 : (x : ℕ) → get_elem? has1 x ≡ Some true → get_elem? has0 x ≡ Some true =
+    λ x t.
+      elim (same-or x v) [
+        inl q ↦ ap (λ k. get_elem? has0 k) q ∙ taken-v
+      | inr ne ↦ sym (ap (λ l. get_elem? l x) drop ∙ at-off has0 v x false ne) ∙ t ] in
+  let free2 : Free h2 w2 u =
+    λ x t wx.
+      elim (found.1 x u t wx) [
+        inl q ↦ not-w q
+      | inr old ↦ free0 old.0 (sub1 old.0 old.1) old.2 ] in
+  let new-has : known.args.has.new ≡ set h2 v true =
+    grind (known.deref_mut-then-augment.ensures.before, known.deref_mut-then-augment.ensures.after, known.end-value-3) in
+  let new-who : known.args.who.new ≡ set w2 v u =
+    grind (known.deref_mut-then-augment-2.ensures.before, known.deref_mut-then-augment-2.ensures.after, known.end-value-4) in
+  let c = claim g h2 known.args.has.new w2 known.args.who.new v u known.augment.ensures.matching_after off-v free2
+            edge new-has new-who in
+  let total : count known.args.has.new ≡ count has0 + 1 = grind (c.1, found.0, rel.2) in
+  let fr : Fresh has0 who0 known.args.has.new known.args.who.new u =
+    λ x y t wx.
+      elim (c.2 x y t wx) [
+        inl q ↦ inl q
+      | inr mid ↦
+          elim (found.1 mid.0 y mid.1 mid.2) [
+            inl q ↦ inr (v, taken-v, at-w ∙ ap Some (sym q))
+          | inr old ↦ inr (old.0, sub1 old.0 old.1, old.2) ] ] in
+  ( total ∙ ap (λ h. count h + 1) inv.0
+  , subst (λ h. Fresh h known.args.who.old known.args.has.new known.args.who.new u) inv.0
+      (subst (λ x. Fresh has0 x known.args.has.new known.args.who.new u) inv.1 fr) )
+
+pub augment-returns-then-augment-clause-frame {𝓁} : augment-returns-then-augment-clause-frame-goal {𝓁}
+augment-returns-then-augment-clause-frame known x old =
+  let g = known.args.adj.now in
+  let u = known.args.u in
+  let v = known.element-value.value in
+  let has0 = known.loop-i.has in
+  let who0 = known.loop-i.who in
+  let seen0 = known.loop-i.seen in
+  let inv = known.loop-i.invariant in
+  let row = known.element-adj.value in
+  let srow : known.deref-v.result.now ≡ row = grind (known.deref-v.ensures.value) in
+  let at-v : get_elem? row known.loop-i.i ≡ Some v =
+    sym (ap (λ l. get_elem? l known.loop-i.i) srow) ∙ known.element-value.is in
+  let edge : has_edge g u v = (row, known.element-adj.is, known.loop-i.i, at-v) in
+  let sseen : known.deref.result.now ≡ seen0 = grind (known.deref.ensures.value) in
+  let free-v : get_elem? seen0 v ≡ Some false =
+    sym (ap (λ l. get_elem? l v) sseen) ∙ known.element-value-2.is ∙ ap Some known.if-not-deref.is in
+  let seen1 = known.borrow-deref_mut.new in
+  let mark : seen1 ≡ set seen0 v true =
+    grind (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  let mg = mark-grows seen0 v free-v in
+  let grown : Grows seen0 seen1 = subst (λ s. Grows seen0 s) (sym mark) mg.0 in
+  let seen-v : get_elem? seen1 v ≡ Some true =
+    ap (λ s. get_elem? s v) mark ∙ at-same seen0 v true (at_bound seen0 v free-v) in
+  let shas : known.deref-then-not-deref.result.now ≡ has0 = grind (known.deref-then-not-deref.ensures.value) in
+  let got-v : get_elem? has0 v ≡ Some known.element-value-4.value =
+    sym (ap (λ l. get_elem? l v) shas) ∙ known.element-value-4.is in
+  let taken-v : get_elem? has0 v ≡ Some true = got-v ∙ ap Some known.if-not-deref-then-not-deref.is in
+  let w = known.element-value-5.value in
+  let swho : known.deref-w.result.now ≡ who0 = grind (known.deref-w.ensures.value) in
+  let at-w : get_elem? who0 v ≡ Some w =
+    sym (ap (λ l. get_elem? l v) swho) ∙ known.element-value-5.is in
+  let has1 = known.borrow-deref_mut-then-not-deref-3.new in
+  let drop : has1 ≡ set has0 v false =
+    grind (known.deref_mut-then-not-deref-3.ensures.before, known.deref_mut-then-not-deref-3.ensures.after,
+      known.end-value-2) in
+  let holds0 : Holds g has0 who0 =
+    subst (λ h. Holds g h who0) (sym inv.0)
+      (subst (λ x. Holds g known.args.has.old x) (sym inv.1) known.requires.matching) in
+  let rel = release g has0 has1 who0 v w holds0 taken-v at-w drop in
+  let h2 = known.borrow-augment-then-not-deref.new in
+  let w2 = known.borrow-augment-then-not-deref-2.new in
+  let seen2 = known.borrow-augment.new in
+  let found = known.augment.ensures.found known.if-augment.is in
+  let kept = known.augment.ensures.frame v seen-v in
+  let off-v : get_elem? h2 v ≡ Some false =
+    kept.0 ∙ ap (λ l. get_elem? l v) drop ∙ at-same has0 v false (at_bound has0 v taken-v) in
+  let free0 : Free has0 who0 u =
+    subst (λ h. Free h who0 u) (sym inv.0)
+      (subst (λ x. Free known.args.has.old x u) (sym inv.1) known.requires.free) in
+  let not-w : u ≢ w = λ q. free0 v taken-v (at-w ∙ ap Some (sym q)) in
+  let sub1 : (x : ℕ) → get_elem? has1 x ≡ Some true → get_elem? has0 x ≡ Some true =
+    λ x t.
+      elim (same-or x v) [
+        inl q ↦ ap (λ k. get_elem? has0 k) q ∙ taken-v
+      | inr ne ↦ sym (ap (λ l. get_elem? l x) drop ∙ at-off has0 v x false ne) ∙ t ] in
+  let free2 : Free h2 w2 u =
+    λ x t wx.
+      elim (found.1 x u t wx) [
+        inl q ↦ not-w q
+      | inr old ↦ free0 old.0 (sub1 old.0 old.1) old.2 ] in
+  let new-has : known.args.has.new ≡ set h2 v true =
+    grind (known.deref_mut-then-augment.ensures.before, known.deref_mut-then-augment.ensures.after, known.end-value-3) in
+  let new-who : known.args.who.new ≡ set w2 v u =
+    grind (known.deref_mut-then-augment-2.ensures.before, known.deref_mut-then-augment-2.ensures.after, known.end-value-4) in
+  let c = claim g h2 known.args.has.new w2 known.args.who.new v u known.augment.ensures.matching_after off-v free2
+            edge new-has new-who in
+  let was : get_elem? seen0 x ≡ Some true = inv.2.1 x old in
+  let ne : x ≢ v = λ q. not-both seen0 x was (ap (λ k. get_elem? seen0 k) q ∙ free-v) in
+  let deep = known.augment.ensures.frame x (grown.1 x was) in
+  ( ap (λ l. get_elem? l x) new-has ∙ at-off h2 v x true ne ∙ deep.0 ∙ ap (λ l. get_elem? l x) drop
+      ∙ at-off has0 v x false ne ∙ ap (λ l. get_elem? l x) inv.0
+  , ap (λ l. get_elem? l x) new-who ∙ at-off w2 v x u ne ∙ deep.1 ∙ ap (λ l. get_elem? l x) inv.1 )
+
+pub augment-loop-i-preserved {𝓁} : augment-loop-i-preserved-goal {𝓁}
+augment-loop-i-preserved known =
+  let g = known.args.adj.now in
+  let u = known.args.u in
+  let v = known.element-value.value in
+  let has0 = known.loop-i.has in
+  let who0 = known.loop-i.who in
+  let seen0 = known.loop-i.seen in
+  let inv = known.loop-i.invariant in
+  let row = known.element-adj.value in
+  let srow : known.deref-v.result.now ≡ row = grind (known.deref-v.ensures.value) in
+  let at-v : get_elem? row known.loop-i.i ≡ Some v =
+    sym (ap (λ l. get_elem? l known.loop-i.i) srow) ∙ known.element-value.is in
+  let edge : has_edge g u v = (row, known.element-adj.is, known.loop-i.i, at-v) in
+  let next : known.i.result ≡ known.loop-i.i + 1 = known.i.is in
+  let here : get_elem? known.if-not-deref.seen v ≡ Some true → Grows seen0 known.if-not-deref.seen
+      → (i' x : ℕ) → i' < known.i.result → (r : List ℕ) → get_elem? g u ≡ Some r → get_elem? r i' ≡ Some x
+      → get_elem? known.if-not-deref.seen x ≡ Some true =
+    λ sv gr i' x lt r at atx.
+      let cs : (i' < known.loop-i.i) ⊎ (i' ≡ known.loop-i.i) = grind (lt, next) in
+      elim cs [
+        inl old ↦ gr.1 x (inv.3 i' x old r at atx)
+      | inr now ↦
+          let same : r ≡ row = some-inj r row (sym at ∙ known.element-adj.is) in
+          let q : x ≡ v =
+            some-inj x v (sym atx ∙ ap (λ l. get_elem? l i') same ∙ ap (λ k. get_elem? row k) now ∙ at-v) in
+          ap (λ k. get_elem? known.if-not-deref.seen k) q ∙ sv ] in
+  elim known.if-not-deref.branch [
+    inl way ↦
+      let sseen : known.deref.result.now ≡ seen0 = grind (known.deref.ensures.value) in
+      let free-v : get_elem? seen0 v ≡ Some false =
+        sym (ap (λ l. get_elem? l v) sseen) ∙ known.element-value-2.is ∙ ap Some way.if-not-deref.is in
+      let seen1 = way.borrow-deref_mut.new in
+      let mark : seen1 ≡ set seen0 v true =
+        grind (way.deref_mut.ensures.before, way.deref_mut.ensures.after, way.end-value) in
+      let mg = mark-grows seen0 v free-v in
+      let grown : Grows seen0 seen1 = subst (λ s. Grows seen0 s) (sym mark) mg.0 in
+      let seen-v : get_elem? seen1 v ≡ Some true =
+        ap (λ s. get_elem? s v) mark ∙ at-same seen0 v true (at_bound seen0 v free-v) in
+      let shas : way.deref-then-not-deref.result.now ≡ has0 = grind (way.deref-then-not-deref.ensures.value) in
+      let got-v : get_elem? has0 v ≡ Some way.element-value-4.value =
+        sym (ap (λ l. get_elem? l v) shas) ∙ way.element-value-4.is in
+      let taken-v : get_elem? has0 v ≡ Some true = got-v ∙ ap Some way.if-not-deref-then-not-deref.is in
+      let w = way.element-value-5.value in
+      let swho : way.deref-w.result.now ≡ who0 = grind (way.deref-w.ensures.value) in
+      let at-w : get_elem? who0 v ≡ Some w =
+        sym (ap (λ l. get_elem? l v) swho) ∙ way.element-value-5.is in
+      let has1 = way.borrow-deref_mut-then-not-deref-3.new in
+      let drop : has1 ≡ set has0 v false =
+        grind (way.deref_mut-then-not-deref-3.ensures.before, way.deref_mut-then-not-deref-3.ensures.after,
+          way.end-value-2) in
+      let holds0 : Holds g has0 who0 =
+        subst (λ h. Holds g h who0) (sym inv.0)
+          (subst (λ x. Holds g known.args.has.old x) (sym inv.1) known.requires.matching) in
+      let rel = release g has0 has1 who0 v w holds0 taken-v at-w drop in
+      let h2 = way.borrow-augment-then-not-deref.new in
+      let seen2 = way.borrow-augment.new in
+      let failed = way.augment.ensures.failed way.if-augment.is in
+      let back : way.borrow-deref_mut-then-not-deref-4.new ≡ set h2 v true =
+        grind (way.deref_mut-then-not-deref-4.ensures.before, way.deref_mut-then-not-deref-4.ensures.after,
+          way.end-value-3) in
+      let restored : way.borrow-deref_mut-then-not-deref-4.new ≡ has0 =
+        back ∙ ap (λ h. set h v true) (failed.0 ∙ drop) ∙ set-back has0 v taken-v in
+      let on : Grows seen1 seen2 = way.augment.ensures.seen_after in
+      let step : Grows seen0 seen2 = grows-trans seen0 seen1 seen2 grown on in
+      let closed : Closed g has0 who0 seen0 seen2 =
+        closed-step g has0 who0 has1 seen0 seen2 v w taken-v at-w drop free-v
+          (λ x e. failed.2 x e)
+          (subst (λ s. Closed g has1 who0 s seen2) mark failed.3)
+          (subst (λ s. Grows s seen2) mark on) in
+
+      let e1 : known.if-not-deref.has ≡ has0 = way.has-is ∙ restored in
+      let e2 : known.if-not-deref.who ≡ who0 = way.who-is ∙ failed.1 in
+      let e3 : known.if-not-deref.seen ≡ seen2 = way.seen-is in
+      ( e1 ∙ inv.0, e2 ∙ inv.1
+      , subst (λ s. Grows known.args.seen.old s) (sym e3) (grows-trans known.args.seen.old seen0 seen2 inv.2 step)
+      , here (ap (λ s. get_elem? s v) e3 ∙ on.1 v seen-v) (subst (λ s. Grows seen0 s) (sym e3) step)
+      , subst (λ s. Closed g known.args.has.old known.args.who.old known.args.seen.old s) (sym e3)
+          (subst (λ h. Closed g h known.args.who.old known.args.seen.old seen2) inv.0
+             (subst (λ x. Closed g has0 x known.args.seen.old seen2) inv.1
+                (closed-trans g has0 who0 known.args.seen.old seen0 seen2
+                   (subst (λ h. Closed g h who0 known.args.seen.old seen0) (sym inv.0)
+                      (subst (λ x. Closed g known.args.has.old x known.args.seen.old seen0) (sym inv.1) inv.4))
+                   closed inv.2 step))) )
+  | inr way ↦
+      let sseen : known.deref.result.now ≡ seen0 = grind (known.deref.ensures.value) in
+      let sv : get_elem? seen0 v ≡ Some true =
+        sym (ap (λ l. get_elem? l v) sseen) ∙ known.element-value-2.is ∙ ap Some way.if-not-deref.is in
+      let e3 : known.if-not-deref.seen ≡ seen0 = way.seen-is in
+      ( way.has-is ∙ inv.0, way.who-is ∙ inv.1
+      , subst (λ s. Grows known.args.seen.old s) (sym e3) inv.2
+      , here (ap (λ s. get_elem? s v) e3 ∙ sv)
+          (subst (λ s. Grows seen0 s) (sym e3) (refl, (λ _ h. h), omega))
+      , subst (λ s. Closed g known.args.has.old known.args.who.old known.args.seen.old s) (sym e3) inv.4 ) ]
+
+pub augment-loop-i-smaller {𝓁} : augment-loop-i-smaller-goal {𝓁}
+augment-loop-i-smaller known =
+  let next : known.i.result ≡ known.loop-i.i + 1 = known.i.is in
+  let row = known.element-adj.value in
+  let n : get_or known.args.adj.now known.args.u [] ≡ row =
+    cc (get_elem?-eq-get_or known.args.adj.now [] {n = known.args.u} (at_bound known.args.adj.now known.args.u known.element-adj.is),
+        known.element-adj.is) in
+  grind (next, n, known.loop-i-test.is, known.len.ensures.value)
+
+pub augment-returns-clause-failed {𝓁} : augment-returns-clause-failed-goal {𝓁}
+augment-returns-clause-failed known _ =
+  let inv = known.loop-i.invariant in
+  let g = known.args.adj.now in
+  let u = known.args.u in
+  ( known.end-has ∙ inv.0 , known.end-who ∙ inv.1
+  , (λ x e.
+      let same : e.0 ≡ known.element-adj.value = some-inj e.0 known.element-adj.value (sym e.1 ∙ known.element-adj.is) in
+      let at : get_elem? known.element-adj.value e.2 ≡ Some x = ap (λ l. get_elem? l e.2) (sym same) ∙ e.3 in
+      let lt : e.2 < known.loop-i.i =
+        grind (at_bound known.element-adj.value e.2 at, known.loop-i-test.is, known.len.ensures.value) in
+      let r = inv.3 e.2 x lt known.element-adj.value known.element-adj.is at in
+      ap (λ s. get_elem? s x) known.end-seen ∙ r)
+  , subst (λ s. Closed g known.args.has.old known.args.who.old known.args.seen.old s) (sym known.end-seen) inv.4 )
+
+pub max_bipartite_matching-loop-again-init {𝓁} : max_bipartite_matching-loop-again-init-goal {𝓁}
+max_bipartite_matching-loop-again-init known =
+  let g = known.args.adj.now in
+  let R = known.args.right_size in
+  let h = known.«vec!from_zero-has».result in
+  let eh : h ≡ replicate R false =
+    grind (known.«vec!from_zero-has».ensures.elements, known.«vec!from_zero-has».ensures.len) in
+  let lh : length h ≡ R = ap length eh ∙ length-replicate R false in
+  let ch : count h ≡ 0 = ap count eh ∙ count-false R in
+  let none : (v : ℕ) → get_elem? h v ≡ Some true → ⊥ =
+    λ v t. absurd (fresh-false R v (sym (ap (λ l. get_elem? l v) eh) ∙ t)) in
+  let lw : length known.«vec!from_zero-who».result ≡ R = grind (known.«vec!from_zero-who».ensures.len) in
+  ( ( lw ∙ sym lh
+    , (λ v t. absurd (none v t))
+    , (λ a b y _ ta _ _ _. none a ta) )
+  , ( lh, sym ch )
+  , grind (known.«vec!from_zero-seen».ensures.len)
+  , (λ f. absurd (grind (f))) )
+
+pub max_bipartite_matching-loop-u-init {𝓁} : max_bipartite_matching-loop-u-init-goal {𝓁}
+max_bipartite_matching-loop-u-init known =
+  let g = known.args.adj.now in
+  let R = known.args.right_size in
+  let s = known.«vec!from_zero-seen-2».result in
+  let es : s ≡ replicate R false =
+    grind (known.«vec!from_zero-seen-2».ensures.elements, known.«vec!from_zero-seen-2».ensures.len) in
+  let inv = known.loop-again.invariant in
+  let size = known.loop-again.size in
+  ( inv.0, inv.1
+  , ap length es ∙ length-replicate R false
+  , omega
+  , (λ f. absurd (grind (f)))
+  , (λ _.
+      ( (λ v t. absurd (fresh-false R v (sym (ap (λ l. get_elem? l v) es) ∙ t)))
+      , (λ u lt. absurd (omega (lt))) )) )
+
+pub max_bipartite_matching-overflow_add-size {𝓁} : max_bipartite_matching-overflow_add-size-goal {𝓁}
+max_bipartite_matching-overflow_add-size known =
+  let inv = known.loop-u.invariant in
+  let le : count known.loop-u.has ≤ length known.loop-u.has = count-le known.loop-u.has in
+  grind (le, inv.1.0, inv.1.1, known.requires.small_right)
+
+pub max_bipartite_matching-loop-u-preserved {𝓁} : max_bipartite_matching-loop-u-preserved-goal {𝓁}
+max_bipartite_matching-loop-u-preserved known =
+  let g = known.args.adj.now in
+  let R = known.args.right_size in
+  let inv = known.loop-u.invariant in
+  let has = known.loop-u.has in
+  let who = known.loop-u.who in
+  let seen = known.loop-u.seen in
+  let size = known.loop-u.size in
+  let start = known.loop-again.size in
+  let u = known.loop-u.u in
+  let next : known.u.result ≡ u + 1 = known.u.is in
+  let shas : known.deref.result.now ≡ has = grind (known.deref.ensures.value) in
+  let swho : known.deref-2.result.now ≡ who = grind (known.deref-2.ensures.value) in
+  let split : (u' : ℕ) → u' < known.u.result → (u' < u) ⊎ (u' ≡ u) = λ u' lt. grind (lt, next) in
+  let State : List Bool → List ℕ → List Bool → ℕ → Bool → Type 0 =
+    λ h w s z a. Holds g h w × Sized h z R × (length s ≡ R) × (start ≤ z) × (a ≡ true → start + 1 ≤ z)
+      × (a ≡ false → Cert g h w s known.u.result) in
+  let out : State known.if-is_free.has known.if-is_free.who known.if-is_free.seen known.if-is_free.size
+        known.if-is_free.again =
+    elim known.if-is_free.branch [
+      inl way ↦
+        let h' = way.borrow-augment.new in
+        let w' = way.borrow-augment-then-is_free.new in
+        let s' = way.borrow-augment-then-is_free-2.new in
+        let ls : length s' ≡ R = way.augment.ensures.seen_after.0 ∙ inv.2 in
+        let lh : length h' ≡ R = way.augment.ensures.has_len_after ∙ inv.1.0 in
+        let got : State h' w' s' way.if-augment.size way.if-augment.again =
+          elim way.if-augment.branch [
+            inl yes-found ↦
+              let found = way.augment.ensures.found yes-found.if-augment.is in
+              let z : way.if-augment.size ≡ size + 1 = grind (yes-found.size-is, yes-found.size.is) in
+              ( way.augment.ensures.matching_after
+              , ( lh, grind (z, inv.1.1, found.0) )
+              , ls
+              , grind (z, inv.3)
+              , (λ _. grind (z, inv.3))
+              , (λ f. absurd (grind (sym yes-found.again-is ∙ f))) )
+          | inr no-found ↦
+              let failed = way.augment.ensures.failed no-found.if-augment.is in
+              let eh : h' ≡ has = failed.0 in
+              let ew : w' ≡ who = failed.1 in
+              let z : way.if-augment.size ≡ size = no-found.size-is in
+              ( way.augment.ensures.matching_after
+              , ( lh, z ∙ inv.1.1 ∙ sym (ap count eh) )
+              , ls
+              , grind (z, inv.3)
+              , (λ t. grind (z, inv.4 (sym no-found.again-is ∙ t)))
+              , (λ f.
+                   let cert = inv.5 (sym no-found.again-is ∙ f) in
+                   let grows = way.augment.ensures.seen_after in
+                   let shut : Shut g has who s' =
+                     λ v t.
+                       let lt : v < length seen = grind (at_bound s' v t, grows.0) in
+                       elim (bool-of seen v lt) [
+                         inl old ↦
+                           let c = cert.0 v old in
+                           (c.0, λ w wv x e. grows.1 x (c.1 w wv x e))
+                       | inr new-one ↦ failed.3 v t new-one ] in
+                   let done : Done g has who s' known.u.result =
+                     λ u' lt free x e.
+                       elim (split u' lt) [
+                         inl old ↦ grows.1 x (cert.1 u' old free x e)
+                       | inr here ↦ failed.2 x (subst (λ k. has_edge g k x) here e) ] in
+                   subst (λ h. Cert g h w' s' known.u.result) (sym eh)
+                     (subst (λ w. Cert g has w s' known.u.result) (sym ew) (shut, done))) ) ] in
+        subst (λ h. State h known.if-is_free.who known.if-is_free.seen known.if-is_free.size known.if-is_free.again)
+          (sym way.has-is)
+          (subst (λ w. State h' w known.if-is_free.seen known.if-is_free.size known.if-is_free.again) (sym way.who-is)
+            (subst (λ s. State h' w' s known.if-is_free.size known.if-is_free.again) (sym way.seen-is)
+              (subst (λ z. State h' w' s' z known.if-is_free.again) (sym way.size-is)
+                (subst (λ a. State h' w' s' way.if-augment.size a) (sym way.again-is) got))))
+    | inr way ↦
+        let same : State has who seen size known.loop-u.again =
+          ( inv.0, inv.1, inv.2, inv.3, inv.4
+          , (λ f.
+               let cert = inv.5 f in
+               let done : Done g has who seen known.u.result =
+                 λ u' lt free x e.
+                   elim (split u' lt) [
+                     inl old ↦ cert.1 u' old free x e
+                   | inr here ↦
+                       let m = known.is_free.ensures.no way.if-is_free.is in
+                       absurd (free m.0 (sym (ap (λ l. get_elem? l m.0) shas) ∙ m.1)
+                                 (sym (ap (λ l. get_elem? l m.0) swho) ∙ m.2 ∙ ap Some (sym here))) ] in
+               (cert.0, done)) ) in
+        subst (λ h. State h known.if-is_free.who known.if-is_free.seen known.if-is_free.size known.if-is_free.again)
+          (sym way.has-is)
+          (subst (λ w. State has w known.if-is_free.seen known.if-is_free.size known.if-is_free.again) (sym way.who-is)
+            (subst (λ s. State has who s known.if-is_free.size known.if-is_free.again) (sym way.seen-is)
+              (subst (λ z. State has who seen z known.if-is_free.again) (sym way.size-is)
+                (subst (λ a. State has who seen size a) (sym way.again-is) same)))) ] in
+  out
+
+pub max_bipartite_matching-loop-again-smaller {𝓁} : max_bipartite_matching-loop-again-smaller-goal {𝓁}
+max_bipartite_matching-loop-again-smaller known =
+  let inv = known.loop-u.invariant in
+  let le : count known.loop-u.has ≤ length known.loop-u.has = count-le known.loop-u.has in
+  let top : known.loop-u.size ≤ known.args.right_size = grind (le, inv.1.0, inv.1.1) in
+  let inv0 = known.loop-u.invariant in
+  let was : ◌≡◌ {A = ℕ} (cond known.loop-again.again 1 0) 1 = ap (λ b. cond b 1 0) known.loop-again-test.is in
+  elim (either known.loop-u.again) [
+    inl t ↦
+      let now : ◌≡◌ {A = ℕ} (cond known.loop-u.again 1 0) 1 = ap (λ b. cond b 1 0) t in
+      let more = inv.4 t in
+      grind (top, inv0.3, was, now, more)
+  | inr f ↦
+      let now : ◌≡◌ {A = ℕ} (cond known.loop-u.again 1 0) 0 = ap (λ b. cond b 1 0) f in
+      grind (top, was, now, inv.3) ]
+
+pub max_bipartite_matching-returns-clause-maximum {𝓁} : max_bipartite_matching-returns-clause-maximum-goal {𝓁}
+max_bipartite_matching-returns-clause-maximum known =
+  let inv = known.loop-again.invariant in
+  let cert = inv.3 known.loop-again-test.is in
+  let r = certified known.args.left_size known.args.right_size known.args.adj.now known.loop-again.has
+            known.loop-again.who known.loop-again.seen known.requires.wf inv.0 cert inv.1.0 inv.2 in
+  (r.0, r.1, r.2 ∙ sym inv.1.1)

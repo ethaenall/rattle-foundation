@@ -1,0 +1,35 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Wrong on purpose: the rule for leap years forgets that every 400th year is one, so 2000 has no 29 February.
+#[total]
+pub fn day_of_year(year: u32, month: u32, day: u32) -> Option<u32>
+    ensures date {
+        1 ≤ month → month ≤ 12 → 1 ≤ day → day ≤ specs.days_in year month
+            → result ≡ Some (specs.days_before year month + day)
+    }
+    ensures no_month { (month ≡ 0) ⊎ (12 < month) → result ≡ None }
+    ensures no_day { (day ≡ 0) ⊎ (specs.days_in year month < day) → result ≡ None }
+{
+    let leap = year % 4 == 0 && year % 100 != 0;
+    let february = if leap { 29 } else { 28 };
+    let (before, days) = match month {
+        1 => (0, 31),
+        2 => (31, february),
+        3 => (31 + february, 31),
+        4 => (62 + february, 30),
+        5 => (92 + february, 31),
+        6 => (123 + february, 30),
+        7 => (153 + february, 31),
+        8 => (184 + february, 31),
+        9 => (215 + february, 30),
+        10 => (245 + february, 31),
+        11 => (276 + february, 30),
+        12 => (306 + february, 31),
+        _ => return None,
+    };
+    if day == 0 || day > days {
+        return None;
+    }
+    Some(before + day)
+}

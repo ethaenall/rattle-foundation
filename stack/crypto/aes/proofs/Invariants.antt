@@ -4,46 +4,16 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ℕ, ◌-◌, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌-◌, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
 from std.Path use ◌≡◌
-from Rattle.aes.crate.given use aes-gf_mul-given, aes-gf_square-given, aes-reduce-given, aes-add_round_key-given, aes-cipher_planes-given, aes-expand_key-given, aes-from_planes-given, aes-impl-Aes-new-given, aes-impl-Aes-encrypt_block-given, aes-shift_rows-given, aes-sub_bytes-given, aes-to_planes-given
-from Rattle.aes.specs use aff_set, cps, pm, prounds, psr_from, pxk, pxk_from, pget, unslice, words_of, red, sqc, want, zeros8
+from Rattle.aes.crate.given use aes-add_round_key-given, aes-cipher_planes-given, aes-expand_key-given, aes-from_planes-given, aes-impl-Aes-new-given, aes-impl-Aes-encrypt_block-given, aes-shift_rows-given, aes-to_planes-given
+from Rattle.aes.specs use prounds, psr_from, pxk, pxk_from, pget, unslice, words_of, want
 from native.Bits use test_bit
 from native.List use get_or, length
-from std.Bool use Bool, cond, false
+from std.Bool use cond, false
 from Prim.Native.Nat use ◌*◌
 from native.Bool use ltb
 from Rattle.gcm.specs use block, key_words, round_key
-
--- `gf_mul`: the pairs of coefficients that have been added so far.
-abbrev pub aes-gf_mul {𝓁} : aes-gf_mul-given {𝓁, _}
-aes-gf_mul = record {
-  loop-t-measure = λ now. 64 - now.t;
-  loop-t = λ now. (now.t ≤ 64) × (now.c ≡ pm now.args.a.now now.args.b.now now.t);
-}
-
--- `gf_square`: the coefficients that have been placed so far.
-abbrev pub aes-gf_square {𝓁} : aes-gf_square-given {𝓁, _}
-aes-gf_square = record {
-  loop-i-measure = λ now. 8 - now.i;
-  loop-i = λ now. (now.i ≤ 8) × (now.c ≡ sqc now.args.a.now now.i);
-}
-
--- `reduce`: the steps of the reduction so far, then the copy of the first 8 words.
-abbrev pub aes-reduce {𝓁} : aes-reduce-given {𝓁, _}
-aes-reduce = record {
-  loop-n-measure = λ now. 7 - now.n;
-  loop-i-measure = λ now. 8 - now.i;
-  loop-n = λ now. (now.n ≤ 7) × (now.c ≡ red now.args.c now.n);
-  loop-i = λ now. (now.i ≤ 8) × (now.c ≡ red now.args.c 7) × (now.out ≡ cps now.c zeros8 now.i);
-}
-
--- `sub_bytes`: the planes written so far.
-abbrev pub aes-sub_bytes {𝓁} : aes-sub_bytes-given {𝓁, _}
-aes-sub_bytes = record {
-  loop-b-measure = λ now. 8 - now.b;
-  loop-b = λ now. (now.b ≤ 8) × (now.q.old ≡ aff_set (2 ^ 64 - 1) now.x now.inv now.b);
-}
 
 -- `shift_rows`: the words shifted so far.
 abbrev pub aes-shift_rows {𝓁} : aes-shift_rows-given {𝓁, _}

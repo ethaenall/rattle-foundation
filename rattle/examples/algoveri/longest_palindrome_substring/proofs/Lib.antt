@@ -1,0 +1,103 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lemmas
+from Rattle.longest_palindrome_substring.crate.proofs.Lemmas use tiny, grow, bounded
+from Rattle.longest_palindrome_substring.specs use is_palindrome
+from Rattle.longest_palindrome_substring.crate.needs use longest_palindromic_substring-loop-lo-preserved-goal, longest_palindromic_substring-loop-c-preserved-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub longest_palindromic_substring-loop-lo-preserved {𝓁} : longest_palindromic_substring-loop-lo-preserved-goal {𝓁}
+longest_palindromic_substring-loop-lo-preserved known =
+  let inv = known.loop-lo.invariant in
+  let s = known.args.s.now in
+  let lo = known.loop-lo.lo in
+  let hi = known.loop-lo.hi in
+  let pos-lo : 0 < lo = known.if-lo-gt0.is in
+  let top : hi < known.len-n.result = known.if-hi-n.is in
+  let len : known.len-n.result ≡ length s = known.len-n.ensures.value in
+  let l1 : known.lo-2.result ≡ lo - 1 = known.lo-2.is in
+  let h1 : known.hi-2.result ≡ hi + 1 = known.hi-2.is in
+  let ltl : lo - 1 < length s = grind (inv.0, inv.1, pos-lo, len) in
+  let lth : hi < length s = grind (top, len) in
+  let a : get_or s (lo - 1) 0 ≡ known.element-s.value =
+    cc (get_elem?-eq-get_or s 0 {n = lo - 1} ltl, known.element-s.is) in
+  let b : get_or s hi 0 ≡ known.element-s-2.value =
+    cc (get_elem?-eq-get_or s 0 {n = hi} lth, known.element-s-2.is) in
+  let ends : get_or s known.lo-2.result 0 ≡ get_or s (lo + (hi - lo)) 0 =
+    let at : lo + (hi - lo) ≡ hi = omega (inv.0) in
+    ap (λ k. get_or s k 0) l1 ∙ a ∙ known.if-s-s.is ∙ sym b ∙ sym (ap (λ k. get_or s k 0) at) in
+  let pal = grow s lo (hi - lo) known.lo-2.result (known.hi-2.result - known.lo-2.result) inv.3
+              (grind (l1, pos-lo)) (grind (l1, h1, pos-lo, inv.0)) ends in
+  ( grind (l1, h1, inv.0)
+  , grind (h1, top)
+  , grind (l1, h1, pos-lo, inv.2)
+  , pal )
+
+pub longest_palindromic_substring-loop-c-preserved {𝓁} : longest_palindromic_substring-loop-c-preserved-goal {𝓁}
+longest_palindromic_substring-loop-c-preserved known =
+  let inv = known.loop-c.invariant in
+  let lin = known.loop-lo.invariant in
+  let s = known.args.s.now in
+  let n = known.len-n.result in
+  let lo = known.loop-lo.lo in
+  let hi = known.loop-lo.hi in
+  let c = known.loop-c.c in
+  let bl = known.loop-c.best_len in
+  let nbl = known.if-hi-best_len.best_len in
+  let len : n ≡ length s = known.len-n.ensures.value in
+  let stuck : (0 < lo) → hi < n → get_or s (lo - 1) 0 ≢ get_or s hi 0 =
+    λ pos-lo top eq.
+      elim known.not-then-lo-gt0.branch [
+        inl way ↦ absurd (grind (way.if-lo-gt0.is, pos-lo))
+      | inr (inl way) ↦ absurd (grind (way.if-hi-n.is, top))
+      | inr (inr way) ↦
+          let ltl : lo - 1 < length s = grind (lin.0, lin.1, pos-lo, len) in
+          let lth : hi < length s = grind (top, len) in
+          let a : get_or s (lo - 1) 0 ≡ way.element-s.value =
+            cc (get_elem?-eq-get_or s 0 {n = lo - 1} ltl, way.element-s.is) in
+          let b : get_or s hi 0 ≡ way.element-s-2.value =
+            cc (get_elem?-eq-get_or s 0 {n = hi} lth, way.element-s-2.is) in
+          way.if-s-s.is (sym a ∙ eq ∙ b) ] in
+  let facts : (bl ≤ nbl) × (hi - lo ≤ nbl) × (known.if-hi-best_len.best_start + nbl ≤ n)
+        × is_palindrome s known.if-hi-best_len.best_start nbl =
+    elim known.if-hi-best_len.branch [
+      inl way ↦
+        let e : nbl ≡ hi - lo = way.best_len-is ∙ way.best_len.is in
+        ( grind (e, way.if-hi-best_len.is)
+        , grind (e)
+        , grind (e, way.best_start-is, lin.0, lin.1)
+        , subst (λ k. is_palindrome s k nbl) (sym way.best_start-is)
+            (subst (λ k. is_palindrome s lo k) (sym e) lin.3) )
+    | inr way ↦
+        ( grind (way.best_len-is)
+        , grind (way.best_len-is, way.if-hi-best_len.is)
+        , grind (way.best_len-is, way.best_start-is, inv.1)
+        , subst (λ k. is_palindrome s k nbl) (sym way.best_start-is)
+            (subst (λ k. is_palindrome s known.loop-c.best_start k) (sym way.best_len-is) inv.2) ) ] in
+  let cn : known.c.result ≡ c + 1 = known.c.is in
+  ( grind (cn, known.loop-c-test.is)
+  , facts.2
+  , facts.3
+  , (λ i l fits pal small.
+      let cs : (2 * i + l < c) ⊎ (2 * i + l ≡ c) = grind (small, cn) in
+      elim cs [
+        inl old ↦ grind (inv.3 i l fits pal old, facts.0)
+      | inr here ↦
+          let le = bounded s n lo hi c i l lin.2 lin.0 stuck fits here pal in
+          grind (le, facts.1) ]) )
