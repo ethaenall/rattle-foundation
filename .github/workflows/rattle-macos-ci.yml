@@ -128,6 +128,13 @@ jobs:
           # For a comparison with a build of one's own
           shasum -a 256 "$package/rattle" "$RUNNER_TEMP/stage-a/antt.shims" "$package/libantt_facade.dylib"
           echo "PACKAGE=$package" >> "$GITHUB_ENV"
+      # So that the library of a runner can be compared with one that was built elsewhere
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libantt_facade
+          path: ${{ env.PACKAGE }}/libantt_facade.dylib
+          if-no-files-found: error
+          retention-days: 3
       # The checks of the port, syscall_verify among them. Every check runs even after a failure; a failure that is not
       # in the list of the script, or a check that could not run to the end, fails the step.
       - name: check_native.py
