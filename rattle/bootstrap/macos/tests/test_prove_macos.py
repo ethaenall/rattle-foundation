@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # Copyright 2026 Open Rattle contributors
 # SPDX-License-Identifier: Apache-2.0
-"""When prove_macos.py may reuse checked files, with a stub in place of the compiler: no build, any Unix.
+"""When prove_macos.py and prove_packages.py may reuse checked files, with a stub in place of the compiler: no build,
+any Unix.
 
     python3 -B -m unittest discover -s rattle/bootstrap/macos/tests -p "test_*.py"
 """
@@ -22,6 +23,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import prove_macos  # noqa: E402
+import prove_packages  # noqa: E402
 
 # Each step notes what it finds in its folder of checked files, and leaves a file there and its output. The first step whose
 # name is in the file `pause` waits there until there is a file `go`.
@@ -43,7 +45,7 @@ folder.mkdir(exist_ok=True)
 if step != "logic":
     output.write_text(step)
 elif (here / "rebuild").exists():
-    (here / "libantt_facade.dylib").write_text("rebuilt meanwhile")
+    (here / {library!r}).write_text("rebuilt meanwhile")
 sys.exit((here / "fail").exists())
 """
 EMPTY, LEFT = [], ["Lib.oantt"]
@@ -55,8 +57,8 @@ class Reuse(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name).resolve()
-        self.compiler, self.library = self.folder / "rattle", self.folder / "libantt_facade.dylib"
-        self.compiler.write_text(STUB.format(python=sys.executable))
+        self.compiler, self.library = self.folder / "rattle", self.folder / prove_macos.LIBRARY
+        self.compiler.write_text(STUB.format(python=sys.executable, library=prove_macos.LIBRARY))
         self.compiler.chmod(0o755)
         self.library.write_text("library one")
         self.logic = self.folder / "logic"
@@ -286,9 +288,82 @@ class Reuse(unittest.TestCase):
     def test_without_the_library_nothing_runs(self):
         self.prove()
         self.library.unlink()
-        with self.assertRaises(FileNotFoundError):
+        with mock.patch.object(sys, "platform", "darwin"), self.assertRaises(FileNotFoundError):
             self.prove()
         self.assertFalse((self.folder / "calls").exists())
+
+    def test_on_linux_the_library_may_be_part_of_the_program(self):
+        with mock.patch.object(sys, "platform", "linux"):
+            both = prove_macos.compiler_identity(self.compiler)
+            self.library.unlink()
+            alone = prove_macos.compiler_identity(self.compiler)
+        self.assertEqual((len(both.splitlines()), len(alone.splitlines())), (2, 1))
+        self.assertTrue(both.startswith(alone))
+
+    def package_words(self):
+        return ["prove_packages.py", "library/core", "--rattle", str(self.compiler), "--work", str(self.folder / "packages"),
+                "--logic-cache", str(self.folder / "cache")]
+
+    def prove_package(self):
+        with self.assertRaises(SystemExit) as end:
+            prove_packages.main()
+        self.assertEqual(end.exception.code, 0)
+
+    def test_a_package_reuses_the_logic(self):
+        self.prove()
+        (self.folder / "calls").unlink()
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(sys, "argv", self.package_words()):
+            self.prove_package()
+        calls = self.calls()
+        self.assertIn(["theorem", EMPTY], calls)
+        self.assertNotIn("logic", [step for step, _ in calls])
+
+    def test_the_logic_is_not_taken_from_a_package_that_uses_it(self):
+        self.prove()
+        program = self.run_script
+        self.run_script = lambda work, output: self.prove_package() if work == "package" else program(work, output)
+        rebuild = lambda: self.replace(self.library, "library one", "library two")  # noqa: E731
+        with mock.patch.object(sys, "argv", self.package_words()):
+            calls = self.prove_two("theorem", ("package", "two"), between=rebuild)
+        self.assertEqual(calls[-3:], self.ALL)
+        self.assertNotIn("logic", [step for step, _ in calls[:-3]])
+
+    def test_two_runs_with_one_work_folder_take_turns(self):
+        self.prove()
+        self.run_script = lambda work, output: self.prove_package()
+        with mock.patch.object(sys, "argv", self.package_words()):
+            calls = self.prove_two("theorem")
+        self.assertEqual(calls[:len(calls) // 2], calls[len(calls) // 2:])
+        self.assertEqual([found for _, found in calls], [EMPTY] * len(calls))
+
+    def test_a_packages_step_that_outlives_its_run_keeps_the_logic(self):
+        self.prove()
+        (self.folder / "pause").write_text("theorem")
+        code = f"""if True:
+            import sys
+            from pathlib import Path
+            sys.path.insert(0, {str(Path(prove_macos.__file__).parent)!r})
+            import prove_macos, prove_packages
+            prove_macos.collect_logic_libraries = lambda: [("std", Path({str(self.logic)!r}))]
+            sys.argv = {self.package_words()!r}
+            prove_packages.main()
+        """
+        killed = subprocess.Popen([sys.executable, "-B", "-c", code], stdout=subprocess.DEVNULL)
+        with contextlib.redirect_stdout(io.StringIO()) as said, concurrent.futures.ThreadPoolExecutor(1) as pool:
+            try:
+                self.until((self.folder / "paused").exists, "the run did not come to theorem")
+                killed.kill()
+                killed.wait()
+                self.replace(self.library, "library one", "library two")
+                second = pool.submit(self.run_script, "two")
+                self.until(lambda: second.done() or "waiting for another run" in said.getvalue(), "the second run did not wait")
+                self.assertFalse(second.done(), "the second run did not wait for the step")
+            finally:
+                killed.kill()
+                killed.wait()
+                (self.folder / "go").touch()
+            second.result()
+        self.assertEqual(self.calls()[-3:], self.ALL)
 
 
 if __name__ == "__main__":
