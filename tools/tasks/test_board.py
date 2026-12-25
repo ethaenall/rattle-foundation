@@ -114,14 +114,14 @@ class Board(unittest.TestCase):
             p = Path(d) / "event.json"
             p.write_text(json.dumps(event), encoding="utf-8")
             os.environ["GITHUB_EVENT_PATH"] = str(p)
-            self.assertEqual(run.main(["event"], client=self.g.client()), 0)
+            self.assertEqual(run.main(["event"], client=self.g.client(), now=lambda: self.g.now), 0)
         self.assertIn("[alice](https://github.com/alice)", self.page()["body"])
         self.g.issues[n]["assignees"].clear()
-        self.assertEqual(run.main(["sweep"], client=self.g.client()), 0)
+        self.assertEqual(run.main(["sweep"], client=self.g.client(), now=lambda: self.g.now), 0)
         self.assertNotIn("[alice]", self.page()["body"])
         self.g.say(n, "bob", "/claim")
         self.g.fail("PATCH", r"/issues/\d+$", 500, times=9)
-        self.assertEqual(run.main(["sweep"], client=self.g.client()), 1, "a failure is a red run")
+        self.assertEqual(run.main(["sweep"], client=self.g.client(), now=lambda: self.g.now), 1, "a failure is a red run")
         self.assertEqual(self.g.issues[n]["assignees"], ["bob"], "and the claim stands")
 
 

@@ -871,7 +871,7 @@ CONTROLS = [
      'test_doctor_real', ('test_a_limit_of_the_container_counts', 'test_the_file_cache_of_a_container_is_not_used_memory')),
     ("stack/cargo-rattle/cargo-rattle", '            if status == 0 and args[0] == "run" and "42" not in out:', '            if False:',
      'test_doctor_real', 'test_a_program_that_prints_garbage_is_no_pass'),
-    ("stack/cargo-rattle/cargo-rattle", '        if IS_WINDOWS:\n            return [build, ("skip", "Trial proof", "proofs need Linux (see Proof kit)", None)]', '        if False:\n            return []',
+    ("stack/cargo-rattle/cargo-rattle", '        if no_proofs():\n            return [build, ("skip", "Trial proof", "proofs need Linux (see Proof kit)", None)]', '        if False:\n            return []',
      'test_doctor_real', 'test_on_windows_the_proof_is_left_out'),
     ("stack/cargo-rattle/cargo-rattle", '        fix = (_LOW_MEMORY if status in (-9, 137) or "SIGKILL" in said else\n               "run `cargo rattle new hello` and `cargo rattle prove`', '        fix = (_LOW_MEMORY if status in (-9, 137) else\n               "run `cargo rattle new hello` and `cargo rattle prove`',
      'test_doctor_real', 'test_a_killed_proof_is_a_lack_of_memory'),

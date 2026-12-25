@@ -118,6 +118,10 @@ CONTROLS = [
      "test_tools", "test_paging_follows_pages_until_a_short_one"),
     (T + "api.py", '        if self.readonly and method != "GET":', "        if False:",
      "test_tools", "test_the_tool_never_writes"),
+    (T + "run.py", "    b = bot.Bot(client, now=now)", "    b = bot.Bot(client)",
+     "test_board", "test_both_runs_of_the_workflow_keep_the_page_and_a_failure_there_does_not_undo_a_claim"),
+    (T + "run.py", "    b = bot.Bot(client, now=now)", "    b = bot.Bot(client)",
+     "test_tools", "test_the_log_never_repeats_what_a_stranger_wrote"),
     (T + "run.py", '    return 1 if b.errors else 0', "    return 0",
      "test_tools", "test_an_event_file_is_read_and_a_failure_is_a_red_run"),
     # --- the workflow

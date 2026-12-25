@@ -22,7 +22,7 @@ import board  # noqa: E402
 import bot  # noqa: E402
 
 
-def main(argv=None, client=None):
+def main(argv=None, client=None, now=None):
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) != 1 or argv[0] not in ("event", "sweep"):
         print(__doc__, file=sys.stderr)
@@ -31,7 +31,7 @@ def main(argv=None, client=None):
     if not client.token:
         print("run.py: GITHUB_TOKEN is not set", file=sys.stderr)
         return 2
-    b = bot.Bot(client)
+    b = bot.Bot(client, now=now)
     if argv[0] == "event":
         with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
             event = json.load(f)
