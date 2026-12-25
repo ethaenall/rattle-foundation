@@ -67,18 +67,22 @@ class Programs(unittest.TestCase):
     def judge(self, results, checks=None):
         return v.judge_programs(results, "%d checks of 3 tests, 3 at a time\n" % (checks or len(results)))
 
+    def test_no_program_check_is_excepted(self):
+        new, known, _ = self.judge([result("//a:b", "ok"), result("//library/std/tests/deque_edits:deque_edits_test")])
+        self.assertEqual((len(new), known), (1, []))
+
+    @mock.patch.object(v, "KNOWN_PROGRAMS", (("why", 2, ("//a/known:*",)),))
     def test_known_names_up_to_their_number(self):
         fine = result("//a:b", "ok")
-        new, known, _ = self.judge([fine, result("//library/std/tests/deque_edits:deque_edits_test"),
-                                    result("//library/std/tests/deque_edits:deque_edits.baseline_test")])
+        new, known, _ = self.judge([fine, result("//a/known:a_test"), result("//a/known:a.baseline_test")])
         self.assertEqual((new, len(known)), ([], 2))
-        three = [result("//library/std/tests/deque_edits:%d" % i) for i in range(3)]
+        three = [result("//a/known:%d" % i) for i in range(3)]
         self.assertEqual(len(self.judge([fine] + three)[0]), 1)
 
     def test_a_new_name_a_stale_exception_and_a_short_report_are_red(self):
         fine = result("//a:b", "ok")
         self.assertTrue(self.judge([fine, result("//a:c")])[0])
-        self.assertTrue(self.judge([fine, result("//library/std/tests/deque_edits:x", "stale")])[0])
+        self.assertTrue(self.judge([fine, result("//a/known:x", "stale")])[0])
         self.assertTrue(self.judge([fine], checks=9)[0])
         self.assertTrue(self.judge([])[0])
 

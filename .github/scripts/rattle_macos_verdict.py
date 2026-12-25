@@ -23,9 +23,7 @@ from pathlib import Path
 # does the wrong thing is red all the same.
 KNOWN_NATIVE = set()
 # check_programs.py: (why, how many at most, the names of the checks).
-KNOWN_PROGRAMS = (
-    ("deque_edits does not compile with the run-time checks", 2, ("//library/std/tests/deque_edits:*",)),
-)
+KNOWN_PROGRAMS = ()
 INCREMENTAL_LAST = "ALL arm64-macos ARM64 INCREMENTAL TESTS PASSED!"
 SUMMARY = re.compile(r"^test result: (\w+)\. (\d+) passed; (\d+) failed;", re.M)
 
