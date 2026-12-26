@@ -1641,4 +1641,5 @@ files:
   - {"path": "rattle/compiler/backend/passes/quick-specialize/tests/declared/BUILD.bazel", "change": "edited", "why": "`corpus_samples` exports the folder that another package reads by path"}
   - {"path": "rattle/compiler/backend/passes/quick-specialize/tests/cold/BUILD.bazel", "change": "edited", "why": "`corpus_sample` exports the folder that another package reads by path"}
   - {"path": "rattle/compiler/backend/codegen/quick/tests/fetches/BUILD.bazel", "change": "edited", "why": "`corpus_sample` exports the folder that another package reads by path"}
-  - {"path": "antt/mathlib/tools/check.py", "change": "edited", "why": "Tell the workers the library names (#616)"}
+  - {"path": "antt/mathlib/tools/check.py", "change": "edited", "why": "Tell the workers the library names (#616); Run on macOS without `JOBS` (#616)"}
+  - {"path": "antt/mathlib/tools/find.py", "change": "edited", "why": "Run on macOS, which has no `sched_getaffinity` (#616)"}
