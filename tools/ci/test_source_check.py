@@ -6,6 +6,7 @@ import io
 import os
 import json
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -111,10 +112,11 @@ class Choice(unittest.TestCase):
             self.assertTrue(any(path == f or f.endswith("/**") and path.startswith(f[:-2]) for f in filters), path)
 
     def test_the_generated_crates_are_crates_of_the_build(self):
-        steps = (ROOT / "rattle/bootstrap/steps.sh").read_text(encoding="utf-8")
+        # By the whole label: a target that is renamed in its BUILD file would silently stop matching.
         for label in C.GENERATED:
-            folder = label.split(":")[0]
-            self.assertTrue(folder.split("/")[-1] in steps.split("generate_sources() {")[1].split("\n}")[0], label)
+            package, target = label.split(":")
+            text = (ROOT / "rattle" / package / "BUILD.bazel").read_text(encoding="utf-8")
+            self.assertIn(f'name = "{target}"', text, label)
 
 
 class Verdict(unittest.TestCase):
@@ -157,8 +159,19 @@ class Stage0(unittest.TestCase):
         self.assertEqual(self.text().count(KEPT), 1)
         self.assertLess(self.text().index(KEPT), self.text().index('if [ "$check" ]; then'))
 
+    @unittest.skipIf(os.name == "nt", "runs lines of stage0.sh with bash")
     def test_a_crate_with_nothing_to_translate_stops_the_check(self):
-        self.assertRegex(self.text(), r'grep -q " \$name\\\$" batches \|\| \{ echo [^\n]*; exit 2; \}')
+        # The planted run has something to translate, so the script's own loop is run here on a list of batches.
+        loop = re.search(r"^# A crate that is asked for and not translated.*?^done$", self.text(), re.M | re.S).group(0)
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "batches").write_text("0 5 core\n5 9 compiler_base\n", encoding="utf-8")
+            for asked, status in (("core compiler_base", 0), ("core files", 2), ("base", 2)):
+                with self.subTest(asked=asked):
+                    done = subprocess.run(["bash", "-euo", "pipefail", "-c", f'check=" {asked} "\n{loop}'], cwd=tmp,
+                                          capture_output=True, text=True)
+                    self.assertEqual(done.returncode, status, done.stderr)
+                    if status:
+                        self.assertIn(f"nothing to translate for the crate {asked.split()[-1]}", done.stderr)
 
     def test_the_check_fails_on_an_unlisted_refusal(self):
         found = re.search(r'refused=\$\(unlisted "\$SKIPPED" skipped\.paths\)\n  \[ -z "\$refused" \] \|\| '
