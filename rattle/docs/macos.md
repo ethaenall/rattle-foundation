@@ -2,12 +2,13 @@
 
 The preview compiler runs on Apple silicon and makes native ARM64 programs for macOS 15 or later. **No proof covers the executable.** If you need a proved program, use [x86-64 Linux](WHAT-IS-PROVED.md).
 
-Use a native Terminal shell and Python 3.11 or later for `cargo-rattle`. Check for `arm64`, macOS 15 or newer and the Python version before you start.
+Use a native Terminal shell, the Xcode Command Line Tools and Python 3.11 or later for `cargo-rattle`. Check for `arm64`, macOS 15 or newer and the Python version before you start.
 
 ```sh
 uname -m
 sw_vers -productVersion
 python3 --version
+xcrun --find clang
 ```
 
 ## Get the compiler
@@ -18,7 +19,7 @@ If a trusted CI run offers `rattle-aarch64-macos`, open that artifact's zip file
 
 ### From a run of the Mac tests
 
-1. Sign in to GitHub and pick a successful [Mac CI run](https://github.com/rattle-foundation/rattle/actions/workflows/rattle-macos-ci.yml) for a **push** to `test/mac-joined-3` that you trust. Download both `stage-a` and `libantt_facade` from that run. Keep the two zip files in `~/Downloads`. The [workflow](../../.github/workflows/rattle-macos-ci.yml) keeps the library for only three days.
+1. Sign in to GitHub and pick a successful [Mac CI run](https://github.com/rattle-foundation/rattle/actions/workflows/rattle-macos-ci.yml) for a **push** to `test/mac-joined-3` that you trust. Download both `stage-a` and `libantt_facade` from that run. Keep the two zip files in `~/Downloads`. If Safari opens them automatically, keep the original archives for the checksum step. The [workflow](../../.github/workflows/rattle-macos-ci.yml) keeps the library for only three days.
 2. Start at the root of a clean checkout of **the same commit**. Compare the first line below with the run's commit and both SHA-256 sums with the artifact digests on the run. A compiler, library and sources from different runs can disagree.
 
 ```sh
@@ -52,6 +53,8 @@ shasum -a 256 -c rattle-aarch64-macos.tar.gz.sha256 &&
     (cd rattle-aarch64-macos && shasum -a 256 --quiet -c SHA256SUMS) &&
     kit="$PWD/rattle-aarch64-macos"
 ```
+
+A browser can mark the archive as downloaded from the internet. On macOS, tar can carry that quarantine mark to both the compiler and its library. Run the diagnostics [below](#if-it-fails) if the compiler is blocked. Check the source and checksum before deciding whether to allow it. A checksum from the same download alone cannot establish who published it.
 
 ## Build and run a first program
 
@@ -107,4 +110,4 @@ RATTLE_COMPILER="$kit/rattle" python3 "$kit/cargo-rattle" doctor
 | `dyld` can't load `libantt_facade.dylib` | Restore the library beside the compiler from the same run. If macOS blocks a download, check its origin before running it. |
 | Missing standard library | Check for `library/std/src/lib.rt` inside `$kit`. The Linux and Windows packages use prebuilt interfaces instead. |
 
-When reporting a problem, include the Mac and Python versions, compiler commit, exact command and smallest example that fails. [Issue #32](https://github.com/rattle-foundation/rattle/issues/32) tracks the port. See [the original contributors](../bootstrap/macos/README.md#source-and-credit) and [the Foundation integration](https://github.com/rattle-foundation/rattle/pull/294).
+When reporting a problem, include the Mac and Python versions, compiler commit, exact command and smallest example that fails. [Issue #32](https://github.com/rattle-foundation/rattle/issues/32) tracks the port. [Ethan (@ethaenall) integrated the native bootstrap](https://github.com/rattle-foundation/rattle/pull/294) on top of [xymoxy’s port and the other contributors’ work](../bootstrap/macos/README.md#source-and-credit). See also the [whole-function hardware checks](https://github.com/rattle-foundation/rattle/pull/293) and [Mach-O table readback](https://github.com/rattle-foundation/rattle/pull/507).
