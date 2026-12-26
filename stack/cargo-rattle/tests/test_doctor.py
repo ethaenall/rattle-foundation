@@ -20,7 +20,7 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-from test_cargo_rattle import cargo_rattle, run_cargo_rattle
+from test_cargo_rattle import cargo_rattle, interface_package, run_cargo_rattle
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -238,6 +238,8 @@ class DoctorCheckCompilerTests(unittest.TestCase):
         self.assertEqual(remedy, msg)
 
 
+# The answer to --help is not also the answer to xattr (tested in test_macos_check.py).
+@mock.patch.object(cargo_rattle, "_quarantined", lambda path: False)
 class DoctorCheckCompilerRunsTests(unittest.TestCase):
     """_doctor_check_compiler_runs: runs --help on the compiler."""
 
@@ -273,6 +275,7 @@ class DoctorCheckCompilerRunsTests(unittest.TestCase):
         self.assertEqual(status, "error")
 
 
+@interface_package()
 class DoctorCheckStdlibTests(unittest.TestCase):
     """_doctor_check_stdlib: looks for core.rti, alloc.rti, std.rti."""
 
@@ -340,7 +343,7 @@ class DoctorCheckProveKitTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             compiler = _fake_compiler(tmp, with_prove_kit=True)
             kit = mock.Mock(data={"files": {"a": 1, "b": 2}}, folder=Path(tmp) / "prove")
-            with mock.patch.object(cargo_rattle, "IS_WINDOWS", False), \
+            with interface_package(), \
                  mock.patch.object(cargo_rattle.Kit, "load", return_value=kit):
                 status, _, detail, _ = cargo_rattle._doctor_check_prove_kit(compiler)
         self.assertEqual(status, "ok")
@@ -349,7 +352,7 @@ class DoctorCheckProveKitTests(unittest.TestCase):
     def test_kit_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             compiler = _fake_compiler(tmp, with_prove_kit=False)
-            with mock.patch.object(cargo_rattle, "IS_WINDOWS", False):
+            with interface_package():
                 status, _, detail, remedy = cargo_rattle._doctor_check_prove_kit(compiler)
         self.assertEqual(status, "error")  # a machine that cannot prove has not passed
         self.assertIn("no proof kit", detail)
@@ -358,7 +361,7 @@ class DoctorCheckProveKitTests(unittest.TestCase):
     def test_windows_skips(self):
         with tempfile.TemporaryDirectory() as tmp:
             compiler = _fake_compiler(tmp)
-            with mock.patch.object(cargo_rattle, "IS_WINDOWS", True):
+            with interface_package(windows=True):
                 status, _, detail, _ = cargo_rattle._doctor_check_prove_kit(compiler)
         self.assertEqual(status, "skip")
         self.assertIn("Linux", detail)
@@ -372,13 +375,14 @@ class DoctorCheckProveKitTests(unittest.TestCase):
             return _real(self)
         with tempfile.TemporaryDirectory() as tmp:
             compiler = _fake_compiler(tmp, with_prove_kit=True)
-            with mock.patch.object(cargo_rattle, "IS_WINDOWS", False), mock.patch.object(Path, "is_file", locked):
+            with interface_package(), mock.patch.object(Path, "is_file", locked):
                 status, _, detail, remedy = cargo_rattle._doctor_check_prove_kit(compiler)
         self.assertEqual(status, "error")
         self.assertIn("Permission denied", detail)
         self.assertIsNotNone(remedy)
 
 
+@mock.patch.object(cargo_rattle._platform, "machine", lambda: "x86_64")
 class DoctorCheckAvx2Tests(unittest.TestCase):
     """_doctor_check_avx2: AVX2 on Linux."""
 
@@ -792,8 +796,7 @@ class DoctorCommandTests(unittest.TestCase):
             patches.enter_context(
                 mock.patch.object(Path, "read_text",
                                   return_value="flags : avx2\n"))
-            patches.enter_context(
-                mock.patch.object(cargo_rattle, "IS_WINDOWS", False))
+            patches.enter_context(interface_package())
             kit = mock.Mock(data={"files": {}}, folder=Path(tmp) / "prove")
             patches.enter_context(mock.patch.object(cargo_rattle.Kit, "load", return_value=kit))
             patches.enter_context(  # the trial runs this script again: test_doctor_real.py does that

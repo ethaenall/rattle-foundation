@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from test_cargo_rattle import cargo_rattle
+from test_cargo_rattle import cargo_rattle, interface_package
 
 
 def make(folder, says):
@@ -26,6 +26,8 @@ def make(folder, says):
 
 class Absolute(unittest.TestCase):
     def setUp(self):
+        self.enterContext(interface_package())
+        self.enterContext(mock.patch.dict(os.environ, RATTLE_STD=""))
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name).resolve()

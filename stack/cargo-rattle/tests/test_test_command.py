@@ -20,7 +20,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from test_cargo_rattle import _cwd, cargo_rattle, run_cargo_rattle
+from test_cargo_rattle import _cwd, cargo_rattle, interface_package, run_cargo_rattle
 
 TARGETS = ["//lib/json:json_test", "//lib/http:http_test", "//tools:tools_test"]
 
@@ -160,6 +160,7 @@ class Choose(Case):
         self.assertNotIn("query", fake.verbs())
         self.assertEqual(fake.labels_of("test"), ["//tools:tools_test"])
 
+    @interface_package()
     def test_outside_a_bazel_module_it_refuses(self):
         fake = self.fake()
         with tempfile.TemporaryDirectory() as bare:

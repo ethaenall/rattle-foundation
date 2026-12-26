@@ -16,13 +16,14 @@ import argparse
 import io
 import json
 import os
+import shlex
 import sys
 import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-from test_cargo_rattle import cargo_rattle
+from test_cargo_rattle import cargo_rattle, interface_package
 from test_doctor import _fake_compiler
 
 POSIX = os.name != "nt"
@@ -122,6 +123,7 @@ class NoTracebackTests(unittest.TestCase):
             os.rmdir(base)
         self.assertEqual(len(results), 15)
 
+    @interface_package()
     def test_the_standard_library_cannot_be_listed(self):
         with tempfile.TemporaryDirectory() as tmp:
             compiler = _fake_compiler(tmp)
@@ -132,6 +134,7 @@ class NoTracebackTests(unittest.TestCase):
         self.assertTrue(remedy)
 
 
+@mock.patch.object(cargo_rattle, "_quarantined", lambda path: False)
 class CompilerAnswersTests(unittest.TestCase):
     def check(self, **run):
         with tempfile.TemporaryDirectory() as tmp:
@@ -157,6 +160,8 @@ class CompilerAnswersTests(unittest.TestCase):
 class EveryProblemHasAFixTests(unittest.TestCase):
     """The rule of the command: a line that is an error or a warning says the one thing to do."""
 
+    @interface_package()
+    @mock.patch.object(cargo_rattle, "_quarantined", lambda path: False)
     def problems(self):
         import subprocess
         out = []
@@ -207,7 +212,7 @@ class ProofKitTests(unittest.TestCase):
             (Path(tmp) / "prove" / "KIT.json").write_text(
                 json.dumps({"format": cargo_rattle.KIT_FORMAT, "files": {}, "compiler_sha256": "0" * 64}),
                 encoding="utf-8")
-            with mock.patch.object(cargo_rattle, "IS_WINDOWS", False):
+            with interface_package():
                 status, _, detail, remedy = cargo_rattle._doctor_check_prove_kit(compiler)
         self.assertEqual(status, "error")
         self.assertIn("another compiler", detail)
@@ -216,12 +221,12 @@ class ProofKitTests(unittest.TestCase):
     def test_a_kit_with_garbage_in_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             compiler = _fake_compiler(tmp, with_prove_kit=True)
-            with mock.patch.object(cargo_rattle, "IS_WINDOWS", False):
+            with interface_package():
                 status, _, detail, _ = cargo_rattle._doctor_check_prove_kit(compiler)
         self.assertEqual(status, "error")  # the file is `{}`
 
     def test_windows_says_where_proofs_run_even_without_a_compiler(self):
-        with mock.patch.object(cargo_rattle, "IS_WINDOWS", True):
+        with interface_package(windows=True):
             status, _, detail, remedy = cargo_rattle._doctor_check_prove_kit(None)
         self.assertEqual(status, "skip")
         self.assertIn("Linux", detail)
@@ -336,7 +341,7 @@ class TrialTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             compiler = _fake_compiler(tmp)
             with mock.patch.object(cargo_rattle, "_doctor_step", side_effect=step), \
-                 mock.patch.object(cargo_rattle, "IS_WINDOWS", windows):
+                 interface_package(windows=windows):
                 return cargo_rattle._doctor_trial(compiler), steps
 
     RUN = (0, "", "Hello, Rattle! Twice 21 is 42.\n", 0.2)
@@ -418,17 +423,20 @@ class RealStepTests(unittest.TestCase):
     """_doctor_step starts this script for real, with a stand-in for the compiler."""
 
     def setUp(self):
+        self.enterContext(mock.patch.dict(os.environ, RATTLE_STD=""))
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(self.tmp, ignore_errors=True))
 
     def compiler(self, body):
         folder = self.tmp / "pkg"
-        (folder / "std").mkdir(parents=True)
-        (folder / "std" / "std.rti").write_text("", encoding="utf-8")
+        # _doctor_step starts another Python, which reads the host's actual package layout.
+        marker = folder / ("library/std/src/lib.rt" if sys.platform == "darwin" else "std/std.rti")
+        marker.parent.mkdir(parents=True)
+        marker.write_text("", encoding="utf-8")
         exe = folder / "rattle"
-        exe.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+        exe.write_text('#!/bin/sh\nif [ "$1" = --version ]; then exit 0; fi\n' + body, encoding="utf-8")
         exe.chmod(0o755)
-        return cargo_rattle.Compiler(exe, folder / "std")
+        return cargo_rattle.Compiler(exe, folder / cargo_rattle._std_name())
 
     def test_new_makes_the_package(self):
         compiler = self.compiler("exit 0\n")
@@ -438,7 +446,7 @@ class RealStepTests(unittest.TestCase):
 
     def test_a_compiler_that_hangs_is_stopped_with_what_it_started(self):
         marker = self.tmp / "started"
-        compiler = self.compiler("echo $$ > %s\nsleep 60\n" % marker)
+        compiler = self.compiler("echo $$ > %s\nsleep 60\n" % shlex.quote(str(marker)))
         cargo_rattle._doctor_step(["new", "hello"], self.tmp, compiler)
         with mock.patch.object(cargo_rattle, "_DOCTOR_SECONDS", 3):
             status, said, _, seconds = cargo_rattle._doctor_step(["build"], self.tmp / "hello", compiler)
@@ -460,7 +468,7 @@ class RealStepTests(unittest.TestCase):
         cargo_rattle._doctor_step(["new", "hello"], self.tmp, compiler)
         status, said, _, _ = cargo_rattle._doctor_step(["build"], self.tmp / "hello", compiler)
         self.assertNotEqual(status, 0)
-        self.assertTrue(said)
+        self.assertIn("could not compile `hello`", said)
 
 
 if __name__ == "__main__":

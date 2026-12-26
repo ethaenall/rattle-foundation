@@ -11,6 +11,7 @@ Run: python3 -m unittest discover -s tests -p 'test_macos_check.py' -v
 
 import argparse
 import io
+import os
 import subprocess
 import tempfile
 import unittest
@@ -34,6 +35,7 @@ def fake_build(seen):
 
 class Project(unittest.TestCase):
     def setUp(self):
+        self.enterContext(mock.patch.dict(os.environ, RATTLE_STD=""))
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)

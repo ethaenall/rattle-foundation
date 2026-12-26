@@ -24,9 +24,12 @@ class Pipe(test_prove.ProveBase):
         os.mkfifo(pipe)
 
         def read():  # after a while, so that a `prove` that waits ends, and the test fails and does not hang
-            time.sleep(5)
             os.close(os.open(pipe, os.O_RDONLY | os.O_NONBLOCK))
-        threading.Thread(target=read, daemon=True).start()
+        reader = threading.Timer(5, read)
+        reader.start()
+        # Cancel and join before the temporary folder disappears, even when prove raises.
+        self.addCleanup(reader.join)
+        self.addCleanup(reader.cancel)
         began = time.monotonic()
         status, _, err = self.prove(folder)
         self.assertLess(time.monotonic() - began, 4)

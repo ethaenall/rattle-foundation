@@ -8,6 +8,7 @@ proof. They run on any system: the Mac is the module's own globals, set for the 
 Run: python3 -m unittest discover -s tests -p 'test_macos.py' -v
 """
 
+import os
 import tempfile
 import unittest
 import unittest.mock as mock
@@ -32,6 +33,7 @@ def on_a_mac():
     return mock.patch.multiple(m, IS_MAC=True, IS_WINDOWS=False)
 
 
+@mock.patch.dict(os.environ, RATTLE_STD="")
 class MacTests(unittest.TestCase):
     def test_the_package_names_a_mac_and_the_target_is_arm64_macos(self):
         with on_a_mac():
