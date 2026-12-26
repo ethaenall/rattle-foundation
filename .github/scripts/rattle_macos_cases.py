@@ -1,6 +1,7 @@
 # Copyright 2026 Open Rattle contributors
 # SPDX-License-Identifier: Apache-2.0
 """Exercise only the tools and source crates in an unpacked Mac package."""
+from concurrent.futures import ThreadPoolExecutor
 import re
 import shutil
 import struct
@@ -121,7 +122,7 @@ def compiler(package, work, run):
     edits = [("cold", program(29), 42), ("edit", program(58), 71),
              ("type", TYPE_ERROR, None), ("syntax", SYNTAX_ERROR, None), ("recover", program(31), 44)]
 
-    def session(proc):
+    def exchange(proc):
         # The compiler reads the first source at launch and each edit on a newline.
         replies = []
         for name, text, expected in edits:
@@ -132,15 +133,30 @@ def compiler(package, work, run):
             line = proc.stdout.readline()
             replies.append(line)
             if line != ("failed\n" if expected is None else "ok\n"):
-                _, err = proc.communicate()
-                raise ValueError(f"incremental {name}: unexpected status {line!r}: {err[-1000:]}")
+                return replies, f"incremental {name}: unexpected status {line!r}"
             if expected is None:
                 if exe.exists():
-                    raise ValueError(f"incremental {name}: stale executable after a rejected edit")
+                    return replies, f"incremental {name}: stale executable after a rejected edit"
             else:
                 # Keep each version for a separate native execution after the session.
-                shutil.copy(exe, work / name)
-        tail, err = proc.communicate()
+                try:
+                    shutil.copy(exe, work / name)
+                except OSError as error:
+                    return replies, f"incremental {name}: {error}"
+        return replies, None
+
+    def session(proc):
+        # Drain diagnostics during every edit, even if they exceed a pipe buffer.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            errors = pool.submit(proc.stderr.read)
+            with proc.stdin:
+                replies, failure = exchange(proc)
+            # communicate() can bypass replies already buffered by readline.
+            tail = proc.stdout.read()
+            err = errors.result()
+            proc.wait()  # Reap before raising. The session timer still bounds the wait.
+        if failure:
+            raise ValueError(f"{failure}: {err[-1000:]}")
         if tail:
             raise ValueError(f"extra incremental replies: {tail[:200]!r}")
         return "".join(replies), err
