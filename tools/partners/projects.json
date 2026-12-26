@@ -30,6 +30,16 @@
         ["//crates/merm_core:merm_core"],
         ["//:merm"]
       ]
+    },
+    {
+      "name": "proven",
+      "address": "https://github.com/proven-api/Proven.git",
+      "commit": "15221728cbb5aa00c300eca778729f62c7eac98f",
+      "layout": "module",
+      "targets": [
+        ["//toolchain/m1/app:inventory"],
+        ["//runtime:runtime"]
+      ]
     }
   ]
 }
