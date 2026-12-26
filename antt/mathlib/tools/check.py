@@ -141,6 +141,12 @@ def named(path):
     return set(paths), re.findall(r"^mod (\S+)$", text, re.M)
 
 
+def use_names(lib, base):
+    """A worker imports this file anew, on some CPythons without the arguments (gh-143706): it is told the names."""
+    global LIB, BASE
+    LIB, BASE = lib, base
+
+
 class Module:
     def __init__(self, path, name, imports):
         self.path, self.name, self.imports = path, name, imports
@@ -525,7 +531,7 @@ def main(args):
     held = (work / "held.txt").read_text("utf-8") if OVER and whole else ""
     clear(work / "statements")
     (work / "left-out.tsv").unlink(missing_ok=True)
-    with ProcessPoolExecutor(JOBS) as pool:
+    with ProcessPoolExecutor(JOBS, initializer=use_names, initargs=(LIB, BASE)) as pool:
         run = Run(work, antt, pool)
         run.load([] if ALONE else sorted((work / "out/draft").glob("*.jsonl")))
         if not (run.name or ALONE):
