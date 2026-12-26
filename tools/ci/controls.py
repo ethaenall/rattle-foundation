@@ -1370,6 +1370,14 @@ CONTROLS = [
     (CI + "remote.py", '            if state["outcome"] == "pass":\n                state["outcome"], state["reason"] = "unavailable"',
      '            if False:\n                state["outcome"], state["reason"] = "unavailable"', "test_remote",
      "test_a_cleanup_that_can_not_be_confirmed_is_not_a_pass"),
+    # status 4 from a selection of proof libraries is a failure, or any status 4 is handed to a build
+    (CI + "remote.py", "        if status == NO_TESTS and not any(", "        if False and not any(", "test_remote",
+     "test_proof_targets_with_no_test_among_them_are_decided_by_a_build"),
+    # what the first call printed is thrown away when a build follows it
+    (CI + "remote.py", "            text += more\n", "            text = more\n", "test_remote",
+     "test_exit_zero_after_a_warning_from_the_service_is_not_a_pass"),
+    (CI + "remote.py", ' and not any(s.get("labels") for s in shards.get("tests", []) if s.get("ws") == WORKSPACE):', ":",
+     "test_remote", "test_status_four_for_a_selection_with_tests_is_not_a_pass"),
     (CI + "remote.py", '    if shards.get("errors"):', "    if False:", "test_remote", "test_a_selection_with_errors_or_in_other_workspaces_is_skipped_never_passed"),
     (CI + "remote.py", "    if others:\n", "    if False:\n", "test_remote", "test_a_selection_with_errors_or_in_other_workspaces_is_skipped_never_passed"),
     (CI + "remote.py", '    if not key:\n        state["outcome"]', '    if False:\n        state["outcome"]', "test_remote", "test_no_key_is_unavailable_and_runs_nothing"),
@@ -1698,11 +1706,17 @@ CONTROLS = [
      "test_source_check", "test_the_workflow_starts_for_what_selects_a_crate"),
     ("rattle/reference/stage0/stage0.sh", """  grep -q " $name\\$" batches || {""", """  true || {""",
      "test_source_check", "test_a_crate_with_nothing_to_translate_stops_the_check"),
+    ("rattle/reference/stage0/stage0.sh", "for name in $check; do\n  grep", "for name in $checked; do\n  grep",
+     "test_source_check", "test_a_crate_with_nothing_to_translate_stops_the_check"),
+    # a target of a generated crate is renamed in its BUILD file, and GENERATED no longer names it
+    ("rattle/compiler/backend/abi/tables/listings/BUILD.bazel", 'name = "table_listings",', 'name = "table_listings_new",',
+     "test_source_check", "test_the_generated_crates_are_crates_of_the_build"),
     ("rattle/reference/stage0/stage0.sh", '{ echo "$refused" >&2; exit 1; }', '{ echo "$refused" >&2; }',
      "test_source_check", "test_the_check_fails_on_an_unlisted_refusal"),
 ]
 
-COPY = [CI.rstrip("/"), "rattle/reference/stage0/stage0.sh", "rattle/reference/antt-project.json", "rattle/reference/stage0/antt-project.json", "tools/fuzz", "rattle/bootstrap.sh", "rattle/bootstrap/steps.sh", "tools/proofs", ".github/workflows", ".github/actions", ".github/scripts", "tools/check.py", "stack/test.sh", "stack/controls.py", "antt/devloop.sh", "stack/cargo-rattle", "tools/packages", ".github/rulesets", "rattle/tests/packages", "rattle/bazel/crates.bzl", "rattle/bazel/step_cache.sh", "rattle/bazel/step_cache_test.sh", "rattle/bazel/test_step_cache.py", "rattle/tests/windows/build", "rattle/compiler/syntax/tests/roundtrip/BUILD.bazel"] + ["rattle/library/%s/BUILD.bazel" % crate for crate in ("core", "os", "access", "global", "alloc", "heap", "std")]
+COPY = [CI.rstrip("/"), "rattle/reference/stage0/stage0.sh", "rattle/reference/antt-project.json", "rattle/reference/stage0/antt-project.json", "tools/fuzz", "rattle/bootstrap.sh", "rattle/bootstrap/steps.sh", "tools/proofs", ".github/workflows", ".github/actions", ".github/scripts", "tools/check.py", "stack/test.sh", "stack/controls.py", "antt/devloop.sh", "stack/cargo-rattle", "tools/packages", ".github/rulesets", "rattle/tests/packages", "rattle/bazel/crates.bzl", "rattle/bazel/step_cache.sh", "rattle/bazel/step_cache_test.sh", "rattle/bazel/test_step_cache.py", "rattle/tests/windows/build", "rattle/compiler/syntax/tests/roundtrip/BUILD.bazel",
+        "rattle/compiler/backend/abi/tables/listings/BUILD.bazel", "rattle/compiler/cli/source-hash/BUILD.bazel"] + ["rattle/library/%s/BUILD.bazel" % crate for crate in ("core", "os", "access", "global", "alloc", "heap", "std")]
 
 
 
