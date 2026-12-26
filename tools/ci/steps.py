@@ -104,6 +104,8 @@ def script_steps():
     add("tests-bazel-words", "scripts", "unit tests of the words that Starlark and Python read alike",
         PY + ["-m", "unittest", "discover", "-s", "rattle/bazel", "-p", "test_*.py"])
     add("tests-bisect", "scripts", "unit tests of the search for a faulty pass", PY + ["-m", "unittest", "discover", "-s", "tools/bisect", "-p", "test_*.py"])
+    add("tests-a64check", "scripts", "unit tests of the ARM64 branch and call comparison",
+        PY + ["-m", "unittest", "discover", "-s", "arm64-model/oracle/a64check", "-t", "arm64-model/oracle"])
     add("tests-cargo-rattle", "scripts", "unit tests of cargo-rattle",
         PY + ["-m", "unittest", "discover", "-s", "stack/cargo-rattle/tests", "-p", "test_*.py"])
     add("tests-learn", "scripts", "ten small proofs: the pages are true (and the proofs too, with a compiler)",

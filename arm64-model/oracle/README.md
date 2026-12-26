@@ -10,7 +10,8 @@ states after. Issue #136. Where the code comes from: `NOTICE`.
     lake build a64-oracle                          # in arm64-model/
     python3 oracle/compare.py                      # 200 cases per form, seed 1
     python3 oracle/compare.py --form adds_ext --count 5000 --seed 7
-    python3 oracle/plant.py                        # four planted bugs, all must be found
+    python3 oracle/plant.py                        # four single-instruction faults
+    python3 oracle/plant.py --mixed                # BL clears Z (native ARM64)
 
 Run it on a machine whose processor is ARM64: Linux (`cc` builds `cpu.c`
 against `linux/libkern/OSCacheControl.h`, which stands in for the Mac header
@@ -130,25 +131,34 @@ correctness of Rattle's MIR lowering, the system linker, or the processor.
 
 ## Conditional branches across calls
 
-The [ARM64 workflow](../../.github/workflows/arm64-oracle.yml) also runs
-[A64 Crosscheck](https://github.com/ethaenall/a64-crosscheck/tree/f129aa7a1f51e968fbae4ca7dfbbd17ad068f4e6)
-on both processors. In one case the caller compares two registers and the
-callee branches on equality. That tests whether the comparison flags
-survive the call and the callee reads them correctly.
+A caller compares two registers, then calls a function that branches on
+equality. A model that changes the flags on `BL` can land at the right
+address and still take the wrong branch.
 
-To reproduce the 1,024 cases, run from `arm64-model/` with Lean on PATH.
+From `arm64-model/` on ARM64 Linux or macOS with Python 3.9+, `cc` and
+the pinned Lean toolchain on PATH, run
 
-    model=$PWD
-    cd "$(mktemp -d)"
-    git clone https://github.com/ethaenall/a64-crosscheck.git
-    cd a64-crosscheck
-    git checkout --detach f129aa7a1f51e968fbae4ca7dfbbd17ad068f4e6
-    python3 -ES -m a64check run --model "$model" --profile mixed --seed 23 --functions 32 --inputs 32 --json
+    cd oracle
+    A64CHECK_MODEL=.. python3 -ESB -m unittest discover -s a64check -t .
+    python3 -ESB -m a64check run --model .. --profile mixed --seed 23 --functions 32 --inputs 32 --json
+    python3 -I plant.py --mixed
 
-The runner compares linked words and observed results with a Python
-reference and executes the words in this checkout's Lean model.
-The corpus digest covers the same cases on both hosts. The 19,644 steps
-come from the model and reference, not a hardware counter.
+The [runner](a64check/) builds the model and reader from source in a
+temporary directory. It checks the linked words, compares the processor
+with a Python reference, then runs the same words in Lean. The 1,024 cases
+take 19,644 model steps. The step count comes from the reference and Lean.
+A mismatch exits 1 before the runner prints JSON.
+
+The last command changes only a temporary copy of the model. It requires
+function 16, input 1 to report NZCV 11 instead of 15. The
+[workflow](../../.github/workflows/arm64-oracle.yml) runs this control on
+Linux and the clean comparison on both processors.
+
+The mixed cases and reader come from Ethan (@ethaenall) and contributors,
+[A64 Crosscheck 0.1.0](https://github.com/ethaenall/a64-crosscheck/tree/f129aa7a1f51e968fbae4ca7dfbbd17ad068f4e6),
+commit `f129aa7a1f51e968fbae4ca7dfbbd17ad068f4e6`, under Apache-2.0.
+This copy requires a model and leaves out recording and playback. Review
+updates here alongside the model. CI uses the files in this tree.
 
 ## Read back the Mac error table (#459)
 

@@ -1,0 +1,30 @@
+A64 Crosscheck
+Copyright 2026 Ethan (@ethaenall) and contributors
+Apache License, Version 2.0
+
+From https://github.com/ethaenall/a64-crosscheck/tree/f129aa7a1f51e968fbae4ca7dfbbd17ad068f4e6
+A64 Crosscheck 0.1.0, a64check/ and three files from tests/.
+This copy keeps the mixed hardware run, requires a Lean model and
+builds the reader for its protocol tests when A64CHECK_MODEL is set.
+The recording, replay and separate calls profile are omitted.
+
+This suite adapts the whole-function test by Ethan (@ethaenall) in
+rattle-foundation/rattle PR #293, commit 095b38a1a808492948baca57355d38a45358d9ab.
+https://github.com/rattle-foundation/rattle/pull/293
+
+The call templates, native observer, linked word capture, call schedule and
+Lean state conversion derive from arm64-model/oracle in that contribution.
+This distribution changes the capture protocol, adds arithmetic flags and
+conditional control flow, implements a separate Python reference and reads
+model results through a common batch protocol. Sources carry SPDX headers.
+The earlier single-instruction oracle credits roscopeco and collaborators.
+
+Rattle
+Copyright 2026 Anthropic PBC
+This product includes software developed at Anthropic PBC.
+
+Open Rattle is a modified version of Rattle, maintained by the contributors
+to https://github.com/openrattleorg/rattle. Rattle Foundation is a modified
+version of Rattle and Open Rattle maintained by the contributors to
+https://github.com/rattle-foundation/rattle. This independent suite has
+no implied endorsement by the projects or Anthropic.
