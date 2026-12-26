@@ -26,6 +26,8 @@ scripts:
   project_dir.py: The one place that names docs/project, where the checks find the project notes; test_project_dir.py fails a check script that spells it out.
   project_yaml.py: Keeps the project YAML templates, their samples and antt's copy in step.
   prove_package.py: Takes the newest published Linux package and runs `cargo-rattle prove` on a true package, a false one and one with an open hole (prove-package.yml).
+  rattle_macos_archive.py: Checks the downloaded Mac compiler package away from the checkout and records startup and build times.
+  rattle_macos_cases.py: Builds and runs projects from the Mac download and checks diagnostics and recovery after bad edits.
   rattle_macos_cross.sh: Builds the compiler for macOS on Linux, with no Mac (rattle-macos-ci.yml).
   rattle_macos_package.py: Lays out the parts of the macOS compiler package and checks the Mach-O.
   rattle_macos_verdict.py: Judges what the checks on a Mac said; a failure that is not in its lists is red.
