@@ -42,6 +42,71 @@ has its own five-minute timeout. Increasing `--repeats` does not shorten the tim
 The peak RSS is the largest child peak reported by Linux, not the sum across processes. Don't compare
 the time of a single AnTT goal with the time to prove and write a Rattle program as a speedup.
 
+## Can a model supply a missing proof?
+
+`proposals.py` is an experiment, not a new `prove` option. Run it on **reviewed** packages and adapters only.
+It doesn't edit the checkout, execute the example program or call a model service by default. Use Python 3.11+
+and the Linux release with its proof kit. From the repository root, with two adapters, run the command
+once to list inputs and stop, then repeat with `--reviewed SHA256` after reading those files:
+
+```sh
+python3 tools/bench/proposals.py --kit "$KIT" \
+  --model "fixed=printf '%s' '{\"proofs/Lib.antt\":\"grind\"}'" \
+  --model "a=$PWD/tools/bench/local_tactic.py /tmp/a.sock" \
+  --model "b=$PWD/tools/bench/local_tactic.py /tmp/b.sock" \
+  --example rattle/examples/kernel/proofs/Steps.antt \
+  --example rattle/examples/ray_tracer/kernel/proofs/Reference.antt \
+  --example rattle/examples/zlib/common/proofs/Tables.antt \
+  --limit 100 --tries 1 rattle/examples/learn/solutions/0[1-8]-* \
+  rattle/benchmarks/rust/proved/sieve > results.jsonl
+```
+
+`fixed` uses the system `printf` as a one-line adapter. It ignores the question and always returns
+`grind`. Leave out the `a` and `b` lines to run just this control, with no model installed.
+Use the `examples: false` rows for its score; the second pass should give the same answers.
+
+For `a` and `b`, first start one local `llama-server` per socket with a model you have, e.g.
+`llama-server --offline --model model.gguf --host /tmp/a.sock -c 4096 -np 1`. The optional adapter
+uses `curl` and constrains decoding to `grind`, `grind_qf`, `omega` or `refl`. This measures **tactic
+selection**, not writing arbitrary proofs. No server or model is needed for ordinary Rattle development.
+
+1. Review the claim first. Check that some input meets the preconditions and that the postconditions rule
+   out the wrong results you care about. The experiment checks neither satisfiability nor uniqueness.
+   For example, `06-door` permits ignoring every event, `07-packet` permits returning `None` every time,
+   and the sieve asks for safe execution, not the right count of primes. These are useful safety
+   obligations, not complete functional specifications. The review hash pins the ordered input snapshots,
+   not the quality of the claims, the example bank, the adapter or the kit.
+2. Each package must have a single root crate depending only on `std` and a top-level default tactic
+   like the examples. The original must prove. In a copy, remove the tactic and collect non-`main`
+   obligations from the compiler in order. These are goals from finished automatic proofs, not a
+   representative sample of difficult handwritten proofs. The limit counts goals, not packages.
+3. Give the same goal to each model without and with three examples (or as many as are available).
+   Use separate example files outside the test packages. Rank short answers by words shared with the
+   generated goal name. Never send the compiler's suggested answer. `--tries N` includes the first
+   attempt. Subsequent attempts also see the previous term and the refusal.
+4. The driver puts explicit answers next to the original tactic, which handles the other obligations.
+   It checks a batch in a fresh copy with `prove --offline --no-cache --no-unfold`. If some terms fail,
+   remove them and **prove the remainder again**. A missing import outside an answer, a timeout or a
+   broken build stops the experiment. A library success is not a verdict on a linked executable.
+   The release kit, checker, local adapter and input package remain trusted.
+
+### Bring your own adapter
+
+`--model NAME=COMMAND` starts a trusted local command without a shell, in an empty directory for each
+attempt. Use absolute paths. It runs as you and can see your environment: don't run code supplied by a
+model. The adapter receives a JSON object on stdin: `function` (including the contract), `crate`,
+`declaration`, `name`, `message`, `facts`, `notes`, `broken_by`, `imports`, `specs`, `answer` (the
+left-hand side), `examples` and `previous`. Treat source text as data. Send just one JSON object on
+stdout, e.g. `{"proofs/Lib.antt":"grind (known.requires)"}`. The value is **one term**, not file
+contents. No other path, declarations, comments, holes or extra lines are allowed. Changing the source,
+an invariant, a contract or the name or type of a goal is not an operation the model can request.
+
+Use the results only after a zero exit. Each line reports the input snapshot, package, model, whether
+examples were shown, total time and `closed` out of `goals`. `attempts` records each term, rejection,
+adapter wall time and request/reply bytes. Bytes aren't token counts or money. Keep outputs private:
+diagnostics and terms can contain project details. For the real-package test, set `RATTLE_PROPOSAL_KIT`
+to the unpacked release directory and run `python3 -m unittest discover -s tools/bench -p test_proposals.py`.
+
 ## Each night
 
 On Linux, with the compiler in `rattle/build/rattle`:
