@@ -29,6 +29,7 @@ The second theorem is [`IsCompiledFrom`](../compiler/backend/refinement/linux/sp
 - **Time.** Nothing bounds how long anything takes.
 - **Kills.** `is_allowed` is about runs never killed. A killed process keeps safety, `always` and `main`'s limit, but not `ensures`.
 - **Windows.** `is_for_linux` is Linux's. A Windows build has no proof step ([`windows.md`](windows.md), lines 9 and 134).
+- **macOS.** An ARM64 verdict from a source build covers MIR. The theorem for x86-64 Linux does not cover the [Mac executable](macos.md#what-works-and-what-does-not).
 - **Foreign code.** The link to your contract needs `IsVerified`, which has no foreign code ([`IsBuiltFrom`](../compiler/backend/codegen/specs/Program.antt#L82), [guarantees README](../logic/guarantees/README.md), line 44).
 - **Builds with no verdict.** `rattle build`, `--unproved` and linked objects have no theorem ([details](THREAT_MODEL_DETAILS.md), lines 38 and 49). Nothing says that a build succeeds.
 - **Your contracts.** `ensures true` is proved by anything, so read `specs/`. The trace holds the bytes that each call sent, not what a file ends up holding.
