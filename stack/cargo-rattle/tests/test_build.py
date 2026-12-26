@@ -27,7 +27,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from test_cargo_rattle import SCRIPT, _cwd, cargo_rattle, run_cargo_rattle
+from test_cargo_rattle import SCRIPT, _cwd, cargo_rattle, interface_package, run_cargo_rattle
 
 POSIX = os.name != "nt"
 STD = ("core", "os", "access", "heap", "global", "alloc", "std")
@@ -84,13 +84,28 @@ def write(path, text=""):
     return path
 
 
+class PackageLayout(unittest.TestCase):
+    def test_interface_packages_on_a_mac_do_not_change_which_library_the_mac_accepts(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, RATTLE_STD=""), \
+                mock.patch.multiple(cargo_rattle, IS_MAC=True, IS_WINDOWS=False):
+            mac = Path(tmp) / "mac"
+            write(mac / "rattle")
+            write(mac / "library/std/src/lib.rt")
+            for windows, system in ((False, "Linux"), (True, "Windows")):
+                with self.subTest(system=system):
+                    with interface_package(windows=windows):
+                        folder = make_compiler(Path(tmp) / system)
+                        self.assertEqual(cargo_rattle._compiler_in(folder).system, system)
+                        self.assertIsNone(cargo_rattle._compiler_in(mac))
+                    self.assertEqual(cargo_rattle._compiler_in(mac).system, "macOS")
+                    self.assertIsNone(cargo_rattle._compiler_in(folder))
+
+
 class Base(unittest.TestCase):
     windows = False  # which compiler package the tests pretend to have: Linux's, whatever this system is
 
     def setUp(self):
-        system = mock.patch.object(cargo_rattle, "IS_WINDOWS", self.windows)
-        system.start()
-        self.addCleanup(system.stop)
+        self.enterContext(interface_package(windows=self.windows))
         self._tmp = tempfile.TemporaryDirectory(prefix="cargo-rattle-build-")
         self.addCleanup(self._tmp.cleanup)
         self.tmp = Path(self._tmp.name).resolve()

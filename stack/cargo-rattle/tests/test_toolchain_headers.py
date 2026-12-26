@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from test_cargo_rattle import cargo_rattle
+from test_cargo_rattle import cargo_rattle, interface_package
 
 
 def archive(file, first=(), packed="gz"):
@@ -32,7 +32,7 @@ def archive(file, first=(), packed="gz"):
 
 class Headers(unittest.TestCase):
     def unpack(self, *first, packed="gz"):
-        with tempfile.TemporaryDirectory() as tmp:
+        with interface_package(), tempfile.TemporaryDirectory() as tmp:
             file, stage = Path(tmp) / "x.tar.gz", Path(tmp) / "stage"
             archive(file, first, packed)
             stage.mkdir()

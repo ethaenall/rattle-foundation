@@ -10,6 +10,7 @@ itself: one that has lost its lock ends with a refusal, and so does one whose fi
 Run: python3 -m unittest test_prove_two_runs -v
 """
 
+import contextlib
 import errno
 import fcntl
 import os
@@ -146,9 +147,10 @@ class OneHome(Two):
 
     def test_a_home_whose_file_system_has_no_locks_keeps_nobody_from_proving(self):
         real, asked = fcntl.flock, []
+        locks = self.tmp / "home/.cache/cargo-rattle/proof-locks"
 
         def flock(file, how):
-            if "proof-locks" in os.readlink("/proc/self/fd/%d" % file.fileno()):
+            if any(os.path.samefile(file.fileno(), path) for path in locks.iterdir()):
                 asked.append(how)
                 raise OSError(errno.ENOLCK, os.strerror(errno.ENOLCK))
             return real(file, how)
@@ -268,15 +270,19 @@ class Whatever(Two):
 class Taking(Two):
     """The lock is taken on the file that has the name, also if the name was taken from the file just before."""
 
+    @contextlib.contextmanager
     def unlinks_when_locked(self, times):
-        real, left = fcntl.flock, [times]
+        real, removed = fcntl.flock, 0
 
         def flock(file, how):
-            if left[0] and os.readlink("/proc/self/fd/%d" % file.fileno()).startswith(str(self.lock)):
-                left[0] -= 1
+            nonlocal removed
+            if removed < times and self.lock.exists() and os.path.samefile(file.fileno(), self.lock):
                 os.unlink(self.lock)
+                removed += 1
             return real(file, how)
-        return mock.patch.object(fcntl, "flock", flock)
+        with mock.patch.object(fcntl, "flock", flock):
+            yield
+        self.assertEqual(removed, times)
 
     def test_a_file_that_loses_its_name_before_it_is_locked_is_replaced_by_one_that_is_locked(self):
         seen = []
@@ -318,7 +324,8 @@ class Taking(Two):
         self.assertEqual(self.exec.calls, [])
 
     def test_a_name_that_is_taken_every_time_ends_the_run_with_a_sentence(self):
-        with self.unlinks_when_locked(99), mock.patch.object(cargo_rattle, "_outer_lock", lambda *_, **__: None):
+        with self.unlinks_when_locked(cargo_rattle._LOCK_TRIES), \
+                mock.patch.object(cargo_rattle, "_outer_lock", lambda *_, **__: None):
             status, _, err = self.prove(self.pkg)
         self.assertEqual(status, 1, err)
         self.assertIn("was removed and made again every time it was locked", err)

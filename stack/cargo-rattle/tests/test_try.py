@@ -24,7 +24,7 @@ from pathlib import Path
 from unittest import mock
 
 from test_build import make_compiler
-from test_cargo_rattle import _cwd, cargo_rattle, run_cargo_rattle
+from test_cargo_rattle import _cwd, cargo_rattle, interface_package, run_cargo_rattle
 
 
 def say(errors):
@@ -177,9 +177,8 @@ mod tests {
 
 class Base(unittest.TestCase):
     def setUp(self):
-        system = mock.patch.object(cargo_rattle, "IS_WINDOWS", False)
-        system.start()
-        self.addCleanup(system.stop)
+        self.enterContext(interface_package())
+        self.enterContext(mock.patch.dict(os.environ, RATTLE_STD=""))
         self._tmp = tempfile.TemporaryDirectory(prefix="cargo-rattle-try-")
         self.addCleanup(self._tmp.cleanup)
         self.tmp = Path(self._tmp.name).resolve()

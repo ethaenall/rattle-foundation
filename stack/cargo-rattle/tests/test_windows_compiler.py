@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from test_cargo_rattle import cargo_rattle
+from test_cargo_rattle import cargo_rattle, interface_package
 
 PANIC = 0xC000001D  # STATUS_ILLEGAL_INSTRUCTION, as `subprocess` reports it on Windows
 
@@ -27,12 +27,12 @@ class Compiler(unittest.TestCase):
             (folder / "std").mkdir()
             (folder / "std" / "std.rti").write_bytes(b"")
             (folder / "rattle.exe").write_bytes(b"")
-            with mock.patch.object(cargo_rattle, "IS_WINDOWS", True):
+            with interface_package(windows=True):
                 self.assertEqual(cargo_rattle.find_compiler(str(folder)), folder)
 
 
     def test_a_build_for_windows_names_the_target_and_the_baseline_generator(self):
-        with mock.patch.object(cargo_rattle, "IS_WINDOWS", True):
+        with interface_package(windows=True):
             command = cargo_rattle.app_command(Path("c"), {}, [], Path("main.rt"), Path("a.bin"))
         self.assertEqual(command[1:6],
                          ["build", "--unproved", "--baseline", "--target", "x86_64-windows"])

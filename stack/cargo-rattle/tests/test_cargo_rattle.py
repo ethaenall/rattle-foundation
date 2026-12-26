@@ -36,6 +36,12 @@ LOADER.exec_module(cargo_rattle)
 cargo_rattle._toolchains_home = lambda: SCRIPT.parent / "no-such-home" / ".rattle"
 
 
+def interface_package(*, windows=False):
+    """The stand-ins with std/*.rti model Linux or Windows, even when the tests run on a Mac.
+    Select both flags together and restore the host when this fixture ends."""
+    return unittest.mock.patch.multiple(cargo_rattle, IS_MAC=False, IS_WINDOWS=windows)
+
+
 def run_cargo_rattle(*argv, by_cargo=True):
     """Run main() with argv; return (exit_code, stdout, stderr).
 

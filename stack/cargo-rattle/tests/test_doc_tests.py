@@ -22,7 +22,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from test_cargo_rattle import _cwd, cargo_rattle, run_cargo_rattle
+from test_cargo_rattle import _cwd, cargo_rattle, interface_package, run_cargo_rattle
 
 
 def examples(source):
@@ -245,7 +245,9 @@ class Collect(unittest.TestCase):
 # built in $FAKE_LOG.
 FAKE_COMPILER = """#!/bin/sh
 [ "$1" = build ] || exit 2
-all="$*"; out=""; example=""
+# A NUL after each argument and one more after each build.
+printf '%s\\0' "$@" "" >> "$FAKE_LOG.args"
+out=""; example=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --output) out="$2"; shift ;;
@@ -254,7 +256,6 @@ while [ $# -gt 0 ]; do
   shift
 done
 echo "build $example" >> "$FAKE_LOG"
-echo "$all" >> "$FAKE_LOG.args"
 cat "$example" >> "$FAKE_LOG.src"
 if grep -q COMPILE_ERROR "$example"; then echo "error: the stand-in refuses this"; exit 1; fi
 status=0
@@ -268,6 +269,7 @@ chmod +x "$out"
 @unittest.skipIf(sys.platform == "win32", "the stand-in for the compiler is a shell script")
 class Running(unittest.TestCase):
     def setUp(self):
+        self.enterContext(interface_package())
         self._dir = tempfile.TemporaryDirectory()
         self.addCleanup(self._dir.cleanup)
         base = Path(self._dir.name).resolve()
@@ -426,16 +428,22 @@ class Running(unittest.TestCase):
                            '"tiny_base": {"path": "base", "deps": ["std"]}}}',
             "tiny/src/lib.rt": "/// ```\n/// 1\n/// ```\nfn f() {}\n",
             "base/src/lib.rt": "/// ```\n/// 2\n/// ```\nfn g() {}\n"})
-        code, out, _ = self.run_doc()
+        with tempfile.TemporaryDirectory(prefix="doc examples Ω ") as temp, mock.patch.object(tempfile, "tempdir", temp):
+            code, out, _ = self.run_doc()
         self.assertEqual(code, 0, out)
         self.assertIn("   Doc-tests tiny\n", out)
         self.assertIn("   Doc-tests tiny_base\n", out)
-        args = Path(str(self.log) + ".args").read_text().splitlines()
-        first = [a for a in args if "tiny/src/lib.rt" in a][0]
-        self.assertLess(first.index("tiny_base=%s" % (self.package / "base" / "src" / "lib.rt")),
-                        first.index("tiny=%s" % (self.package / "tiny" / "src" / "lib.rt")))
-        self.assertIn("app=", first)
-        self.assertRegex(first, r"app=\S+example\d+\.rt,core,std,tiny,tiny_base")
+        builds = [build.split("\0") for build in self.log.with_name("log.args").read_text().split("\0\0")]
+        tiny = "tiny=%s,core,alloc,std,tiny_base" % (self.package / "tiny/src/lib.rt")
+        base = "tiny_base=%s,core,alloc,std" % (self.package / "base/src/lib.rt")
+        matches = [args for args in builds if tiny in args]
+        self.assertEqual(len(matches), 1)
+        first = matches[0]
+        self.assertIn(base, first)
+        self.assertLess(first.index(base), first.index(tiny))
+        output = Path(first[first.index("--output") + 1])
+        self.assertRegex(output.name, r"^example\d+\.bin$")
+        self.assertIn("app=%s,core,std,tiny,tiny_base" % output.with_suffix(".rt"), first)
 
 
 class AfterTheTargets(unittest.TestCase):

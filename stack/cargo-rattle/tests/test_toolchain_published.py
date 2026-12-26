@@ -27,7 +27,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from test_cargo_rattle import SCRIPT, _cwd, cargo_rattle, run_cargo_rattle
+from test_cargo_rattle import SCRIPT, _cwd, cargo_rattle, interface_package, run_cargo_rattle
 
 LINUX = ("linux", "x86_64")
 WINDOWS = ("windows", "x86_64")
@@ -113,6 +113,7 @@ class Server:
 
 class Case(unittest.TestCase):
     def setUp(self):
+        self.enterContext(interface_package())
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.base = Path(folder.name).resolve()
@@ -160,9 +161,7 @@ class Case(unittest.TestCase):
     def as_windows(self):
         """The release for Windows, as this computer where the compiler is `rattle.exe`."""
         self.system = WINDOWS
-        patch = mock.patch.object(cargo_rattle, "IS_WINDOWS", True)
-        patch.start()
-        self.addCleanup(patch.stop)
+        self.enterContext(interface_package(windows=True))
 
     def run_in(self, *argv, code=0, cwd=None):
         with _cwd(cwd or self.work):
@@ -560,6 +559,7 @@ class Together(Case):
                 "loader = importlib.machinery.SourceFileLoader('cr', sys.argv[1])\n"
                 "spec = importlib.util.spec_from_loader('cr', loader)\n"
                 "m = importlib.util.module_from_spec(spec); loader.exec_module(m)\n"
+                "m.IS_WINDOWS = m.IS_MAC = False\n"
                 "m._release_system = lambda: ('linux', 'x86_64')\n"
                 "sys.argv = ['cargo-rattle', 'toolchain', 'install', '0.1.0-preview.2']\n"
                 "m.main()\n")

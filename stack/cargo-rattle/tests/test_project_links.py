@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from test_cargo_rattle import _cwd, cargo_rattle, run_cargo_rattle
+from test_cargo_rattle import _cwd, cargo_rattle, interface_package, run_cargo_rattle
 from test_vendor import make_archive
 
 
@@ -53,8 +53,8 @@ class ProjectLinkTests(unittest.TestCase):
         def run(command, cwd):
             calls.append(command)
             return 1, "", ""
-        with mock.patch.object(cargo_rattle, "run_compiler", run), \
-                mock.patch.dict(os.environ, {"RATTLE_COMPILER": str(folder)}):
+        with interface_package(), mock.patch.object(cargo_rattle, "run_compiler", run), \
+                mock.patch.dict(os.environ, {"RATTLE_COMPILER": str(folder), "RATTLE_STD": ""}):
             yield calls
 
     def refused(self, *argv, says="link"):

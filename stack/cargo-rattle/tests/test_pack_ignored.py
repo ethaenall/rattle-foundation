@@ -60,8 +60,13 @@ class Ignored(Base):
         self.git("config", "core.fsmonitor", str(self.tmp / "look.sh"))
         write(self.folder / ".env", "TOKEN=1\n")
         write(self.folder / ".gitignore", ".env\n")
-        self.assertIn('".env"', self.pack()[0])
+        # Some Git versions never consult the monitor here. Check how we ran Git too.
+        with mock.patch.object(subprocess, "run", wraps=subprocess.run) as calls:
+            self.assertIn('".env"', self.pack()[0])
         self.assertFalse((self.tmp / "started").exists())
+        git, = [call for call in calls.call_args_list if "ls-files" in call.args[0]]
+        options = git.args[0][:git.args[0].index("ls-files")]
+        self.assertIn(("-c", "core.fsmonitor=false"), zip(options, options[1:]))
 
     def test_a_folder_that_git_does_not_trust_is_said_and_the_archive_is_still_made(self):
         refused = subprocess.CompletedProcess([], 128, b"", b"fatal: detected dubious ownership in repository at 'x'\n")
@@ -86,8 +91,12 @@ class Ignored(Base):
                            ("remote.origin.promisor", "true"), ("remote.origin.url", "ssh://example.org/x"),
                            ("protocol.ssh.allow", "always"), ("core.sshCommand", str(self.tmp / "ssh.sh"))):
             self.git("config", key, value)
-        self.pack()
+        # A Git that never asks for the missing blob still needs the same restriction.
+        with mock.patch.object(subprocess, "run", wraps=subprocess.run) as calls:
+            self.pack()
         self.assertFalse((self.tmp / "started").exists())
+        git, = [call for call in calls.call_args_list if "ls-files" in call.args[0]]
+        self.assertEqual(git.kwargs["env"].get("GIT_ALLOW_PROTOCOL"), "none")
 
     def test_without_git_or_outside_a_repository_nothing_is_said(self):
         write(self.folder / ".env", "TOKEN=1\n")

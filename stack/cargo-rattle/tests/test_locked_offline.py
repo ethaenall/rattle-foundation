@@ -20,7 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 from test_build import Fake as FakeCompiler, POSIX, make_compiler
-from test_cargo_rattle import _cwd, cargo_rattle, run_cargo_rattle
+from test_cargo_rattle import _cwd, cargo_rattle, interface_package, run_cargo_rattle
 from test_metadata import no_network, write_program
 from test_prove import ProveBase
 from test_test_command import FakeBazel, TARGETS, log_text
@@ -129,9 +129,7 @@ class MetadataAndTreeTests(unittest.TestCase):
 
 class BuildCheckRunTests(unittest.TestCase):
     def setUp(self):
-        system = mock.patch.object(cargo_rattle, "IS_WINDOWS", False)
-        system.start()
-        self.addCleanup(system.stop)
+        self.enterContext(interface_package())
         self._tmp = tempfile.TemporaryDirectory(prefix="cargo-rattle-lo-")
         self.addCleanup(self._tmp.cleanup)
         self.tmp = Path(self._tmp.name).resolve()

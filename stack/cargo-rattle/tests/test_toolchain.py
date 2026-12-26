@@ -21,7 +21,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-from test_cargo_rattle import _cwd, cargo_rattle, run_cargo_rattle
+from test_cargo_rattle import _cwd, cargo_rattle, interface_package, run_cargo_rattle
 
 FILES = (("rattle", b"#!/bin/sh\necho one\n", 0o755), ("std/std.rti", b"std", 0o644))
 
@@ -49,6 +49,7 @@ def special(name, kind, target=""):
 
 class Case(unittest.TestCase):
     def setUp(self):
+        self.enterContext(interface_package())
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.base = Path(folder.name).resolve()
@@ -294,8 +295,9 @@ class Choose(Case):
         self.assertEqual(self.shown(cwd=inner), "two")
         self.pin('[toolchain]\nchannel = "three"\n', inner.parent)
         self.assertEqual(self.shown(cwd=inner), "three")
-        os.environ["RATTLE_COMPILER"] = str(self.built())
-        self.assertEqual(self.shown(cwd=inner), str(self.base / "built"))
+        built = self.built("built toolchain Ω")
+        os.environ["RATTLE_COMPILER"] = str(built)
+        self.assertEqual(self.tc("show", cwd=inner), "%s ($RATTLE_COMPILER)\n" % built)
         self.assertEqual(self.shown("+two", cwd=inner), "two")
         self.assertEqual(cargo_rattle.find_compiler(None), self.folder("two").resolve())
 

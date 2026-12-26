@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 
 from test_build import Base, POSIX, write
-from test_cargo_rattle import _cwd, cargo_rattle, run_cargo_rattle
+from test_cargo_rattle import _cwd, cargo_rattle, interface_package, run_cargo_rattle
 from test_prove import ProveBase
 
 
@@ -273,6 +273,7 @@ class TestCommandFeatures(unittest.TestCase):
                 self.assertIn("rattle_test", err)
                 self.assertIn("test --doc", err)
 
+    @interface_package()
     def test_doc_test_refuses_unknown_feature_and_passes_features_to_app_command(self):
         with tempfile.TemporaryDirectory() as tmp:
             pkg = Path(tmp) / "tiny"

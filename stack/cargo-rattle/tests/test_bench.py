@@ -22,7 +22,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from test_cargo_rattle import _cwd, cargo_rattle, run_cargo_rattle
+from test_cargo_rattle import _cwd, cargo_rattle, interface_package, run_cargo_rattle
 
 MANIFEST = '{"name": "tiny", "version": "0.1.0", "crates": {"tiny": {"path": ".", "deps": ["std"]}}}'
 
@@ -224,7 +224,8 @@ class Packing(unittest.TestCase):
 # and its working folder into $FAKE_LOG and takes about 5 ms.
 FAKE_COMPILER = """#!/bin/sh
 [ "$1" = build ] || exit 2
-all="$*"; out=""; bench=""
+printf '%s\\0' "$@" >> "$FAKE_LOG.args"
+out=""; bench=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --output) out="$2"; shift ;;
@@ -233,7 +234,6 @@ while [ $# -gt 0 ]; do
   shift
 done
 echo "build $bench" >> "$FAKE_LOG"
-echo "$all" >> "$FAKE_LOG.args"
 if grep -q COMPILE_ERROR "$bench"; then echo "error: the stand-in refuses this"; exit 1; fi
 status=0
 grep -q PANIC "$bench" && status=132
@@ -247,6 +247,7 @@ chmod +x "$out"
 @unittest.skipIf(sys.platform == "win32", "the stand-in for the compiler is a shell script")
 class Running(unittest.TestCase):
     def setUp(self):
+        self.enterContext(interface_package())
         self._dir = tempfile.TemporaryDirectory()
         self.addCleanup(self._dir.cleanup)
         base = Path(self._dir.name).resolve()
@@ -326,15 +327,15 @@ class Running(unittest.TestCase):
         self.assertEqual(cargo_rattle.read_saved_samples(self.saved("fib"))[1], None)
 
     def test_the_program_runs_in_the_package_folder_and_builds_with_every_crate(self):
+        self.package = self.package.with_name("tiny project Ω")
         self.benches(fib="fn main() {}\n")
-        self.bench("--sample-size", "10")
-        self.assertEqual(set(Path(self.log.with_name("log.cwd")).read_text().split()),
-                         {str(self.package)})
-        args = Path(str(self.log) + ".args").read_text().split()
+        code, out, err = self.bench("--sample-size", "10")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(set(self.log.with_name("log.cwd").read_text().splitlines()), {str(self.package)})
+        args = self.log.with_name("log.args").read_text().split("\0")
         self.assertIn("--unproved", args)
-        self.assertTrue(any(a.startswith("app=") and a.endswith(",core,std,tiny") for a in args))
-        self.assertTrue(any(a.startswith("tiny=%s," % (self.package / "src" / "lib.rt"))
-                            for a in args))
+        self.assertIn("app=%s,core,std,tiny" % (self.package / "benches/fib.rt"), args)
+        self.assertIn("tiny=%s,core,alloc,std" % (self.package / "src/lib.rt"), args)
 
     def test_no_run_builds_and_never_runs_nor_saves(self):
         self.benches(fib="fn main() {}\n", sort="fn main() {}\n")
