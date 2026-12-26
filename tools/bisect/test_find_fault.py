@@ -78,6 +78,15 @@ class FindFault(unittest.TestCase):
             self.assertIn(f"pass: {find_fault.KINDS[rank - 1]}\n", out)
             self.assertIn(f"at least this function: `{name}`\n", out)
 
+    def test_names_the_function_if_the_faulty_build_prints_no_note(self):
+        # As with `--no-fallback`: a failed build stops before the notes.
+        script = FAKE.format(functions=FUNCTIONS, faulty="app::sum", rank=6, status=1)
+        note = 'if "--notes" in words:'
+        self.assertIn(note, script)
+        code, out, _ = self.run_script(script.replace(note, 'if "--notes" in words and last_kinds < RANK:'))
+        self.assertEqual(code, 0)
+        self.assertIn("the fault needs at least this function: `app::sum`\n", out)
+
     def test_names_all_the_functions_at_one_hash(self):
         code, out, _ = self.run_on("app::b", 3, functions={"app::a": 5, "app::b": 5})
         self.assertEqual(code, 0)
