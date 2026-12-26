@@ -117,6 +117,18 @@ class CheckTests(Project):
         self.assertFalse((folder / seen[0][seen[0].index("--output") + 1]).parent.exists())
         self.assertIn("nothing was proved", err)
 
+    def test_library_check_names_the_failed_crate_and_explains_a_cargo_dependency(self):
+        folder = self.new_library()
+        (folder / "Cargo.toml").write_text('[dependencies]\nextra-tools = "1"\n', encoding="utf-8")
+        failure = "error: nothing named `extra_tools` is in scope\n --> src/lib.rt:1:22\n"
+        with mock.patch.object(m.Build, "run", return_value=(1, "", failure)), _cwd(folder):
+            code, out, err = run_cargo_rattle("check", "--lib", "--compiler", str(self.package))
+        self.assertEqual(code, 101, out + err)
+        self.assertIn(failure, err)
+        self.assertIn("error: could not compile `tools`", err)
+        self.assertIn("help: `extra_tools` is listed in Cargo.toml", err)
+        self.assertNotIn("rattle_check", err)
+
     def test_watch_reports_a_library_error_and_cleans_up_after_failure(self):
         folder = self.new_library()
         seen = []
@@ -130,6 +142,7 @@ class CheckTests(Project):
             watch.cycle()
         self.assertEqual([c[1] for c in seen], ["build"])
         self.assertEqual(watch.result.verdict, "refused")
+        self.assertEqual(len(watch.result.errors), 1)
         self.assertEqual(watch.result.errors[0]["place"], ("src/lib.rt", 2, 5))
         self.assertFalse((folder / seen[0][seen[0].index("--output") + 1]).parent.exists())
 
@@ -213,6 +226,9 @@ class CheckTests(Project):
                 code, out, err = run_cargo_rattle("check", *flags, "--compiler", str(self.package))
                 self.assertEqual(code, 101, out + err)
                 self.assertIn("unused/src/lib.rt", err)
+                # The temporary program checks one crate, or the entire package with --lib.
+                name = "hello" if flags else "unused"
+                self.assertIn("error: could not compile `%s`" % name, err)
             for command in ("check", "build"):
                 code, out, err = run_cargo_rattle(command, "--bin", "hello", "--compiler", str(self.package))
                 self.assertEqual(code, 0, out + err)
@@ -234,6 +250,7 @@ class CheckTests(Project):
             code, out, err = run_cargo_rattle("build", "--compiler", str(self.package))
         self.assertNotEqual(code, 0)
         self.assertIn("a Mac", out + err)
+        self.assertIn("Use `cargo rattle check` or `watch` to check a library on its own", out + err)
 
     def test_watch_checks_as_check_does_and_says_nothing_is_proved(self):
         seen = []
@@ -261,6 +278,8 @@ class OneStepCommandTests(Project):
                 code, out, err = run_cargo_rattle(name, "--compiler", str(self.package))
                 self.assertNotEqual(code, 0)
                 self.assertIn("`cargo rattle %s` is not there on a Mac yet" % name, out + err)
+                self.assertNotIn("`cargo rattle check`", out + err)
+                self.assertNotIn("`watch`", out + err)
                 self.assertEqual(seen, [])
 
 

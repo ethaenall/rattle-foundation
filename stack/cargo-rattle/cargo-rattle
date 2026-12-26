@@ -3823,11 +3823,13 @@ def _library_words(std, libs, base):
     return [compiler_word(lib, std / (lib + ".rti"), base, []) for lib in libs]
 
 
-def refuse_on_mac(compiler, what):
+def refuse_on_mac(compiler, what, *, library=False):
     """The Mac compiler builds whole programs only: what needs its steps one by one says so, and does not fail late."""
     if compiler.system == "macOS":
-        die("%s is not there on a Mac yet: the compiler for the Mac builds a whole program. "
-            "Use `cargo rattle check` or `watch` to check a library on its own (nothing is proved there)" % what)
+        message = "%s is not there on a Mac yet: the compiler for the Mac builds a whole program." % what
+        if library:
+            message += " Use `cargo rattle check` or `watch` to check a library on its own (nothing is proved there)"
+        die(message)
 _DOC_BUILD_SECONDS = 600
 _DOC_RUN_SECONDS = 60
 # A panic aborts a Rattle program with an illegal instruction: the shell says 132 (stack/rattle.sh),
@@ -7447,7 +7449,7 @@ class Build:
         """The Mac compiler reads a whole program at once. Build the selected programs, then check
         any libraries they did not reach by giving them a temporary program that calls nothing."""
         if upto == "object":
-            refuse_on_mac(self.compiler, "the build of a library")
+            refuse_on_mac(self.compiler, "the build of a library", library=True)
         if upto == "interface":
             refuse_on_mac(self.compiler, "`cargo rattle contracts`")
         programs = [name for name in order if self.project.crates[name].kind == "bin"]
@@ -7477,6 +7479,8 @@ class Build:
             needs = [lib for lib in _usual_std("bin") if lib in self.libraries()] + order
             command.append(compiler_word(root, self.path(source), self.project.folder, needs))
             if not self.compile(command):
+                # A single build can check several libraries. Name the package in that case.
+                self.fail(self.project.crates[order[0]] if len(order) == 1 else self.project.package)
                 return False
             if output.is_symlink() or not output.is_file() or output.stat().st_size == 0:
                 die("the Mac compiler made no program while checking the libraries")
