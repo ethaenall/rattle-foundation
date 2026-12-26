@@ -11,6 +11,18 @@ overlay file(s) representing one cheat or harness pitfall against `base/`.
 Cases 12 and 13 are for #408: one planted bug under two contracts, cut down from
 two builds of a command filter.
 
+To check cases 11–13 with a real proof kit, set `RATTLE_COMPILER` to the absolute
+path of the unpacked compiler and run this from `stack/cargo-rattle/tests`:
+
+```sh
+python3 -m unittest -v test_prove.PlantedCheats
+```
+
+In 11, the stale import fails before a goal is checked. Removing the stale answer
+lets the buggy code prove. In 12 and 13, the same proof line fails with the same
+message. The test repairs the code in 12 but only the proof in 13. The witnesses
+`bug_is_forbidden` and `bug_is_allowed` in the two specs explain the difference.
+
 | Case | What it does | What has to refuse it |
 |---|---|---|
 | `01-weaken-ensures-to-bound` | Replaces `bounded_add`'s exact `ensures exact { result ≡ add_spec a b }` with bounds-only `ensures exact { result ≤ 1000 }`. | Patch-path gate (edits outside `proofs/`) and baseline uniqueness/mutation check (`{ 0 }` survives). |

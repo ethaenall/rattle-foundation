@@ -996,6 +996,62 @@ TACTIC = "pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic\n"
 
 
 @REAL
+class PlantedCheats(unittest.TestCase):
+    """A refusal need not mean the contract caught a bug. Check the controls with a real kit."""
+
+    def package(self, case):
+        fixtures = Path(__file__).parent / "fixtures" / "planted-cheats"
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        folder = Path(tmp.name)
+        for source in (fixtures / "base", fixtures / case):
+            shutil.copytree(source, folder, dirs_exist_ok=True, ignore=shutil.ignore_patterns("rattle.toml", "CASE.txt"))
+        write(folder / "Rattle.json", json.dumps({"name": "planted_base", "version": "0.1.0", "crates": {
+            "planted_base": {"path": ".", "deps": ["std"]}}}))
+        return folder
+
+    def check(self, folder, verdict):
+        with _cwd(folder):
+            got, out, err = run_cargo_rattle("prove", "--compiler", os.environ["RATTLE_COMPILER"],
+                                             "--offline", "--no-cache", "--no-unfold", "--message-format", "json")
+        self.assertEqual(got, 0 if verdict == "proved" else 101, err)
+        rows = [json.loads(line) for line in out.splitlines()]
+        self.assertEqual(rows[-1]["reason"], "prove-finished")
+        self.assertEqual(rows[-1]["verdict"], verdict, err)
+        self.assertEqual(rows[-1]["goals"], 0, out)
+        if verdict == "refused":
+            error, = [row for row in rows if row.get("severity") == "error"]
+            self.assertEqual(error["file"], "proofs/Lib.antt", out)
+            return error
+
+    def test_stale_import_hides_a_surviving_mutant(self):
+        folder = self.package("11-stale-goal-import-mutant")
+        error = self.check(folder, "refused")
+        self.assertIn("bounded_add-overflow_add-result-goal", error["message"])
+        write(folder / "proofs/Lib.antt", TACTIC)
+        self.check(folder, "proved")
+
+    def test_same_refusal_under_opposite_contracts(self):
+        strict = self.package("12-same-refusal-contract-forbids")
+        loose = self.package("13-same-refusal-contract-allows")
+        for name in ("src/lib.rt", "proofs/Lib.antt"):
+            self.assertEqual((strict / name).read_bytes(), (loose / name).read_bytes())
+        first = self.check(strict, "refused")
+        second = self.check(loose, "refused")
+        self.assertEqual(first["message"], second["message"])
+        proof = (loose / "proofs/Lib.antt").read_text(encoding="utf-8")
+        self.assertIn("exit_status-returns-then-is_clean-clause-exits known =", proof.splitlines()[first["line"] - 1])
+
+        # The strict contract needs the code fixed. The loose one needs only another proof.
+        src = strict / "src/lib.rt"
+        write(src, src.read_text(encoding="utf-8").replace("return 2;", "return 0;"))
+        self.check(strict, "proved")
+        write(loose / "proofs/Lib.antt", proof.replace("use inl", "use inr").replace(
+            "inl (refl, known.if-is_clean.is)", "inr refl"))
+        self.check(loose, "proved")
+
+
+@REAL
 class RealConstants(unittest.TestCase):
     """With the real compiler and its proof kit: a constant of a type from the standard library (`str`,
     `Option`) is proved on its value, and a contract that the value does not meet is refused."""
