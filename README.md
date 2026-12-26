@@ -39,6 +39,8 @@ Rattle is a programming language that proves your code does what you say it does
 
 ## Get started
 
+To try Rattle without installing it, use the [Rattle playground](https://rattleplayground.dev), an independent site by [Mabon Gwyn](https://github.com/Maby0). It proves and runs your program on its own server, with our compiler.
+
 On Linux with an x86-64 processor (AVX2) and Python 3.11 or newer:
 
 ```sh
