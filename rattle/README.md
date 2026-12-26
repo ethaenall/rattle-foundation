@@ -24,7 +24,7 @@ The final `rattle` executable is not verified, since it statically links AnTT an
 
 ## Limitations
 
-Rattle proves programs for x86-64 Linux only. A preview of the compiler can also make programs for Windows: they run, and nothing about them is proved ([Rattle on Windows](docs/windows.md)). Other targets are tracked in [ROADMAP.md](../ROADMAP.md). The language and standard library are [incomplete](docs/GUIDE.md#what-is-missing).
+Rattle proves executables for x86-64 Linux only. The previews for [Windows](docs/windows.md) and [macOS on Apple silicon](docs/macos.md) build and run programs without a proof of the executable. Other targets are tracked in [ROADMAP.md](../ROADMAP.md). The language and standard library are [incomplete](docs/GUIDE.md#what-is-missing).
 
 A verified program can still abort by running out of stack or heap, and the backend's theorem allows a stack overflow at any call. [The threat model](docs/THREAT_MODEL.md) enumerates the trusted base and lists known holes.
 
@@ -96,7 +96,7 @@ The `rattle` executable checks these proofs itself, and it is not verified since
 | `bootstrap/`, `reference/` | The backend and front end, written in AnTT, that bootstrap the compiler |
 | `examples/` | Larger verified programs, such as [a compiler](examples/exprc/README.md), [zlib](examples/zlib/README.md) and [a ray tracer](examples/ray_tracer/README.md) |
 | `tests/` | Compiler tests and [smaller verified programs](tests/programs/README.md) |
-| `docs/` | The guide, the threat model, references for [macros](docs/MACROS.md) and handwritten proofs, and a page on [Windows](docs/windows.md) |
+| `docs/` | The guide, the threat model, references for [macros](docs/MACROS.md) and handwritten proofs, and pages on [Windows](docs/windows.md) and [macOS](docs/macos.md) |
 | `tools/` | [The formatter](tools/format/README.md), [a tracer](tools/tracer/README.md) and other utilities |
 | `bazel/`, `antt/` | Bazel rules and links to AnTT's libraries |
 | `third_party/` | Ported code, and the licenses of the projects that Rattle builds on |
