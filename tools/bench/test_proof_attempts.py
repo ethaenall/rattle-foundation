@@ -2,9 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Controls for the live vs. fresh comparison, without the Linux kit."""
 import json
+import os
+import signal
 import sys
+import tempfile
+import threading
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import proof_attempts as proofs
@@ -73,3 +79,49 @@ class Answers(unittest.TestCase):
         ]
         with self.assertRaises(RuntimeError):
             proofs.watch(map(json.dumps, lines), 1)
+
+
+# It stands for cargo-rattle: every step works, but watch says nothing for a while.
+SILENT_KIT = """#!/bin/sh
+case $1 in
+    new) mkdir -p tiny/src ;;
+    watch) exec sleep 5 ;;
+esac
+"""
+
+
+@unittest.skipUnless(hasattr(signal, 'SIGALRM'), 'the deadlines need SIGALRM')
+@mock.patch.object(proofs, 'LIMIT', 1)
+class Deadlines(unittest.TestCase):
+    """Each wait ends by itself. Without its deadline, the stream closes after 5 s and another error comes."""
+
+    def test_a_silent_editor(self):
+        reader, writer = os.pipe()
+        closer = threading.Timer(5, os.close, [writer])
+        closer.start()
+        try:
+            with os.fdopen(reader, 'rb') as stdout, self.assertRaisesRegex(TimeoutError, 'antt lsp'):
+                proofs.receive(types.SimpleNamespace(stdout=stdout))
+        finally:
+            closer.cancel()
+            closer.join()
+            try:
+                os.close(writer)
+            except OSError:
+                pass  # The timer has closed it.
+
+    def test_a_silent_watch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cargo = Path(folder) / 'cargo-rattle'
+            cargo.write_text(SILENT_KIT, encoding='utf-8')
+            cargo.chmod(0o755)
+            with self.assertRaisesRegex(TimeoutError, 'watch cycle 1'):
+                proofs.rattle_attempts(Path(folder), Path(folder), dict(os.environ))
+
+    def test_a_silent_fresh_proof(self):
+        with self.assertRaisesRegex(TimeoutError, 'cargo rattle prove'):
+            proofs.fresh_proof(['sleep', '5'], None, dict(os.environ), 'proved')
+
+
+if __name__ == '__main__':
+    unittest.main()
