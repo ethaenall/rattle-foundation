@@ -263,7 +263,7 @@ For a public repository a standard Linux runner has 4 CPUs, 16 GB of memory and 
 once on the free plan, a matrix has at most 256 entries, and the cache holds 10 GB (entries unused for 7 days are dropped)
 (GitHub's runner and limits pages, 22 December 2026). The full Bazel run needs 12 CPUs, 100 GB of disk and about 135 minutes on
 12 CPUs (`rattle/README.md`). So: the targets a pull request reaches are cut into at most 16 shards of about 45 minutes of
-work (`--budget 2700 --max-shards 16` in `ci.yml`) for the tests and 16 for the proofs; the night cuts shards of four hours, at most ten; what does not fit is listed in the summary as `NOT RUN here` and left to the nightly
+work (`--budget 2700 --max-shards 16` in `ci.yml`) for the tests and 16 for the proofs; the night cuts shards of 90 minutes, at most ten; what does not fit is listed in the summary as `NOT RUN here` and left to the nightly
 run (`tools/ci/bazel_select.py`, timings in `tools/ci/bazel_timings.json`). Nothing is dropped without being named.
 
 ### Proofs within the disk of a runner
@@ -422,7 +422,7 @@ maintainers. Signing the zip, and a release page that takes its Windows file fro
 ## The nightly run, and the lanes that run by themselves
 
 `nightly.yml` runs on `main` once a night, only if `main` changed since its last green run: the compiler built from the tree
-(and stored in the cache), every test of Rattle in shards of about four hours, and every Lean model. The proofs run too, a
+(and stored in the cache), every test of Rattle in shards of about 90 minutes, and every Lean model. The proofs run too, a
 package at a time (below). `platforms.yml`
 (AnTT on Linux arm64, macOS and Windows) and `stack-cloud.yml` (the notes container on x86-64 and arm64) run nightly in the same way, and on
 a pull request only if it changes their own files. A red lane that counts opens or updates one issue, titled `CI lane red: NAME`,
