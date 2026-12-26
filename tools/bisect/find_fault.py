@@ -106,6 +106,15 @@ def first_that_shows(good, bad, shows):
 
 def search(probe):
     """The limit on functions, the limit on kinds, and the names of the function."""
+    # The names at each limit on functions, from every build there: with `--no-fallback`, a build that
+    # fails prints no notes, but one with fewer kinds of step succeeds.
+    named = {}
+
+    def tried(functions, passes):
+        shown, output = probe(functions, passes)
+        named.setdefault(functions, set()).update(NOTE.findall(output))
+        return shown
+
     shown, output = probe(HASHES)
     if not shown:
         retry = RETRY.search(output)
@@ -120,18 +129,17 @@ def search(probe):
         )
     functions = first_that_shows(0, HASHES, lambda count: probe(count)[0])
     # With no kinds, the last function is as it is under a limit of one less, which lacks the fault.
-    passes = first_that_shows(0, len(KINDS), lambda count: probe(functions, count)[0])
+    passes = first_that_shows(0, len(KINDS), lambda count: tried(functions, count))
     # Each side of both limits once more, since a fault that shows only now and then leads anywhere.
-    shown, output = probe(functions, passes)
     steady = (
-        shown
-        and not probe(functions, passes - 1)[0]
+        tried(functions, passes)
+        and not tried(functions, passes - 1)
         and probe(functions)[0]
         and not probe(functions - 1)[0]
     )
     if not steady:
         raise Stop("CHECK is not steady: it gave two answers for the same options, so nothing can be concluded")
-    return functions, passes, sorted(set(NOTE.findall(output)))
+    return functions, passes, sorted(named[functions])
 
 
 def seconds(word):

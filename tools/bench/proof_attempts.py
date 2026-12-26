@@ -43,6 +43,10 @@ restore : (xs : List Bool) → reverse (reverse xs) ≡ xs
 restore xs = """
 
 
+# The seconds that one answer may take.
+LIMIT = 300
+
+
 def ms(start):
     return (time.perf_counter() - start) * 1000
 
@@ -60,7 +64,7 @@ def deadline(what):
 
     previous = signal.signal(signal.SIGALRM, expired)
     try:
-        signal.alarm(300)
+        signal.alarm(LIMIT)
         yield
     finally:
         signal.alarm(0)

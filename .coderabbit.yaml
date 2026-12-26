@@ -59,7 +59,7 @@ reviews:
         mode: warning
         instructions: |
           Fail if a contract or a definition that a contract rests on (`.rt` files,
-          `specs/`) says less than before: an `ensures` dropped or loosened, a
+          `specs/`, `rattle/logic/`) says less than before: an `ensures` dropped or loosened, a
           `requires` added or made stronger, `#[total]` removed. Pass if the pull
           request lists that change under `## Contracts`, or if there is none.
           Name the file and the clause.
@@ -209,8 +209,10 @@ knowledge_base:
         applyTo: ".github/**,tools/**"
       - files: rattle/docs/THREAT_MODEL.md
         applyTo: "antt/**,rattle/**,x86-model/**"
-      - skills/rattle/SKILL.md
-      - skills/antt/SKILL.md
+      - files: skills/rattle/SKILL.md
+        applyTo: "**/*.rt"
+      - files: skills/antt/SKILL.md
+        applyTo: "**/*.antt"
   learnings:
     scope: local
 

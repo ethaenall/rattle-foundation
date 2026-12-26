@@ -3,7 +3,9 @@
 """Run find_fault.py against a fake compiler with a planted fault."""
 import contextlib
 import io
+import os
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -75,6 +77,15 @@ class FindFault(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn(f"pass: {find_fault.KINDS[rank - 1]}\n", out)
             self.assertIn(f"at least this function: `{name}`\n", out)
+
+    def test_names_the_function_if_the_faulty_build_prints_no_note(self):
+        # As with `--no-fallback`: a failed build stops before the notes.
+        script = FAKE.format(functions=FUNCTIONS, faulty="app::sum", rank=6, status=1)
+        note = 'if "--notes" in words:'
+        self.assertIn(note, script)
+        code, out, _ = self.run_script(script.replace(note, 'if "--notes" in words and last_kinds < RANK:'))
+        self.assertEqual(code, 0)
+        self.assertIn("the fault needs at least this function: `app::sum`\n", out)
 
     def test_names_all_the_functions_at_one_hash(self):
         code, out, _ = self.run_on("app::b", 3, functions={"app::a": 5, "app::b": 5})
@@ -151,6 +162,30 @@ count.write_text(str(tries))
         code, _, err = self.run_on(None, 0, status=125)
         self.assertEqual(code, 2)
         self.assertIn("CHECK exited 125", err)
+
+
+@unittest.skipIf(os.name == "nt", "runs the script of README.md with sh")
+class Example(unittest.TestCase):
+    """The first check.sh of README.md, with a stand-in for the compiler."""
+
+    def status(self, program, rattle="exit 0"):
+        readme = Path(__file__).with_name("README.md").read_text(encoding="utf-8")
+        script = re.search(r"^```sh\n(.*?)^```$", readme, re.M | re.S).group(1)
+        with tempfile.TemporaryDirectory() as folder:
+            for name, body in [("rattle", rattle), ("app", program), ("check.sh", script)]:
+                file = Path(folder) / name
+                file.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8", newline="\n")
+                file.chmod(0o755)
+            (Path(folder) / "expected.txt").write_text("42\n", encoding="utf-8", newline="\n")
+            path = folder + os.pathsep + os.environ["PATH"]
+            return subprocess.run(["sh", "./check.sh"], cwd=folder, env=dict(os.environ, PATH=path),
+                                  capture_output=True, timeout=60).returncode
+
+    def test_says_whether_the_fault_shows(self):
+        self.assertEqual(self.status("echo 42"), 1)
+        self.assertEqual(self.status("echo 41"), 0)
+        self.assertEqual(self.status("echo 42; exit 139"), 0, "a crash after the right output")
+        self.assertEqual(self.status("echo 42", rattle="exit 1"), 125)
 
 
 class AgreesWithTheCompiler(unittest.TestCase):

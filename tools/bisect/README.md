@@ -8,10 +8,11 @@ Write a script that builds the program with the options it is given, runs it, an
 #!/bin/sh
 # check.sh
 rattle build --unproved -O3 "$@" --crate-name app --output app app=main.rt,core,alloc,std ... || exit 125
-! timeout 10 ./app | cmp -s - expected.txt
+timeout 10 ./app > out.txt || exit 0    # a crash or a hang shows the fault too
+! cmp -s out.txt expected.txt
 ```
 
-Add your libraries' `NAME=PATH` words as your own build has them. Then:
+It takes a program that ends with status 0 when nothing is wrong. Its status is asked for on its own line, since a pipe into `cmp` would lose it. Add your libraries' `NAME=PATH` words as your own build has them. Then:
 
 ```sh
 python3 tools/bisect/find_fault.py ./check.sh
