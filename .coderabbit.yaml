@@ -209,8 +209,10 @@ knowledge_base:
         applyTo: ".github/**,tools/**"
       - files: rattle/docs/THREAT_MODEL.md
         applyTo: "antt/**,rattle/**,x86-model/**"
-      - skills/rattle/SKILL.md
-      - skills/antt/SKILL.md
+      - files: skills/rattle/SKILL.md
+        applyTo: "**/*.rt"
+      - files: skills/antt/SKILL.md
+        applyTo: "**/*.antt"
   learnings:
     scope: local
 
