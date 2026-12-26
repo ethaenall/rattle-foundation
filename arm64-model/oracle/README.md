@@ -128,6 +128,28 @@ The theorem covers this integer generator under the A64 model.
 Hardware agreement is sampled. The comparison does not establish the
 correctness of Rattle's MIR lowering, the system linker, or the processor.
 
+## Conditional branches across calls
+
+The [ARM64 workflow](../../.github/workflows/arm64-oracle.yml) also runs
+[A64 Crosscheck](https://github.com/ethaenall/a64-crosscheck/tree/f129aa7a1f51e968fbae4ca7dfbbd17ad068f4e6)
+on both processors. In one case the caller compares two registers and the
+callee branches on equality. That tests whether the comparison flags
+survive the call and the callee reads them correctly.
+
+To reproduce the 1,024 cases, run from `arm64-model/` with Lean on PATH.
+
+    model=$PWD
+    cd "$(mktemp -d)"
+    git clone https://github.com/ethaenall/a64-crosscheck.git
+    cd a64-crosscheck
+    git checkout --detach f129aa7a1f51e968fbae4ca7dfbbd17ad068f4e6
+    python3 -ES -m a64check run --model "$model" --profile mixed --seed 23 --functions 32 --inputs 32 --json
+
+The runner compares linked words and observed results with a Python
+reference and executes the words in this checkout's Lean model.
+The corpus digest covers the same cases on both hosts. The 19,644 steps
+come from the model and reference, not a hardware counter.
+
 ## Read back the Mac error table (#459)
 
 Given a Rattle ARM64 Mach-O and the address of its `write` stub, check the

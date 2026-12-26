@@ -84,3 +84,25 @@ jobs:
         run: |
           python3 -I arm64-model/oracle/plant.py
           python3 -I arm64-model/oracle/test_functions.py --plant
+      - name: Fetch the mixed branch and call cases
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ethaenall/a64-crosscheck
+          ref: f129aa7a1f51e968fbae4ca7dfbbd17ad068f4e6 # v0.1.0
+          path: a64-crosscheck
+          sparse-checkout: /a64check/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Compare flags and branches across calls with the processor
+        working-directory: a64-crosscheck
+        shell: bash
+        run: |
+          # Without --model the program checks only the processor against Python.
+          python3 -ES -m a64check run --model "$GITHUB_WORKSPACE/arm64-model" \
+            --profile mixed --seed 23 --functions 32 --inputs 32 --json |
+            jq -es 'if length == 1 and (.[0] |
+              .mode == "native" and .profile == "mixed" and .seed == 23
+              and (.models | length) == 1 and (.models[0].source_sha256 | test("^[0-9a-f]{64}$"))
+              and .functions == 32 and .cases == 1024 and .steps_per_model == 19644
+              and .corpus_sha256 == "ff4ab6792f4056b5db44085df851b0478605989e3b2436beb2b9cbdc5b2e0cfd"
+              ) then .[0] else error("expected the mixed hardware cases against one Lean model") end'
