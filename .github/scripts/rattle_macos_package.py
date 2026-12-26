@@ -227,7 +227,7 @@ def pack(bindir, outdir):
 |---|---|
 | Package | Rattle compiler for macOS on Apple silicon (arm64), with no proofs |
 | Version | {version} |
-| Source | commit `{commit}` of rattle-foundation/rattle, with no patch |
+| Source | commit `{commit}` of rattle-foundation/rattle |
 | Version line | `{os.environ.get("VERSION_LINE", "(not recorded)")}` |
 | Compiler inside | sha256 `{sha(stage_dir / "rattle")}` |
 | Library inside | sha256 `{sha(stage_dir / "libantt_facade.dylib")}` (`libantt_facade.dylib`, built from the shims of this compiler and the Rust crates of `antt/`) |

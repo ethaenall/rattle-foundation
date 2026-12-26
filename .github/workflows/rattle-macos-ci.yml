@@ -7,7 +7,7 @@
 # printed as "known", and anything else is red. Nothing is proved by any of this, nothing is published, and no secret is read.
 #
 # Cost, as measured in run 51696827151: 4 minutes of Linux; 22 minutes of the Mac for the checks, and 30 to 41 minutes for each of the
-# four jobs of tests. The five jobs on a Mac ran at once.
+# four jobs of tests. The five jobs on a Mac ran at once. That measurement predates the download check.
 name: rattle-macos-ci
 
 on:
@@ -18,6 +18,10 @@ on:
     paths:
       - ".github/workflows/rattle-macos-ci.yml"
       - ".github/scripts/rattle_macos_*"
+      - ".github/scripts/test_rattle_macos_*"
+      - ".github/release/rattle-macos/**"
+      - "stack/cargo-rattle/cargo-rattle"
+      - "rattle/library/*/src/**"
       - "rattle/bootstrap/macos/**"
       - "rattle/compiler/backend/arm64/**"
       - "rattle/compiler/backend/build/**"
@@ -53,9 +57,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The tests of the two scripts
+      - name: The tests of the Mac scripts
         working-directory: .github/scripts
-        run: python3 -B -m unittest test_rattle_macos_verdict test_rattle_macos_package
+        run: python3 -B -m unittest test_rattle_macos_verdict test_rattle_macos_package test_rattle_macos_archive
       - name: The test of the exceptions that name a version of macOS
         working-directory: rattle/bootstrap/macos
         run: python3 -B -m unittest test_check_programs
@@ -88,6 +92,8 @@ jobs:
 
   mac:
     name: The checks on a Mac
+    outputs:
+      archive-sha256: ${{ steps.pack.outputs.digest }}
     needs: cross
     runs-on: macos-15
     timeout-minutes: 90
@@ -135,9 +141,37 @@ jobs:
           path: ${{ env.PACKAGE }}/libantt_facade.dylib
           if-no-files-found: error
           retention-days: 3
+      - name: Package the same compiler and facade for a clean Mac
+        id: pack
+        env:
+          VERSION: 0.1.0-ci
+          COMMIT: ${{ github.sha }}
+        run: |
+          SOURCE_DATE_EPOCH=$(git show -s --format=%ct "$COMMIT")
+          VERSION_LINE=$("$PACKAGE/rattle" --version)
+          export SOURCE_DATE_EPOCH VERSION_LINE
+          export NOTES="$RUNNER_TEMP/stage-a/cross.txt"
+          python3 -B .github/scripts/rattle_macos_package.py pack "$PACKAGE" "$RUNNER_TEMP/dist"
+          archive="$RUNNER_TEMP/dist/rattle-aarch64-macos.tar.gz"
+          echo "digest=$(shasum -a 256 "$archive" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          mkdir "$RUNNER_TEMP/verifier"
+          cp .github/scripts/rattle_macos_{archive,cases}.py "$RUNNER_TEMP/verifier/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rattle-aarch64-macos
+          path: ${{ runner.temp }}/dist/*.tar.gz*
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rattle-macos-verifier
+          path: ${{ runner.temp }}/verifier
+          if-no-files-found: error
+          retention-days: 7
       # The checks of the port, syscall_verify among them. Every check runs even after a failure; a failure that is not
       # in the list of the script, or a check that could not run to the end, fails the step.
       - name: check_native.py
+        if: ${{ !cancelled() && env.PACKAGE != '' }}
         run: python3 -B .github/scripts/rattle_macos_verdict.py native "$PACKAGE/rattle" 2>&1 | tee "$RUNNER_TEMP/check-native.log"
       - name: The incremental suite
         if: ${{ !cancelled() }}
@@ -240,4 +274,38 @@ jobs:
           name: rattle-macos-ci-programs-${{ matrix.part }}
           path: ${{ runner.temp }}/programs-*
           if-no-files-found: ignore
+          retention-days: 14
+
+  archive:
+    name: Install the downloaded Mac archive without a checkout
+    needs: mac
+    if: ${{ !cancelled() && (needs.mac.result == 'success' || needs.mac.outputs.archive-sha256 != '') }}
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rattle-macos-verifier
+          path: ${{ runner.temp }}/verifier
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rattle-aarch64-macos
+          path: ${{ runner.temp }}/download
+      - name: Check the download, install, build and measure
+        working-directory: ${{ runner.temp }}/download
+        env:
+          ARCHIVE_SHA256: ${{ needs.mac.outputs.archive-sha256 }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          python3 -E -s -B "$RUNNER_TEMP/verifier/rattle_macos_archive.py" rattle-aarch64-macos.tar.gz \
+            --commit "$COMMIT" --sha256 "$ARCHIVE_SHA256" --report "$RUNNER_TEMP/mac-report.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: rattle-macos-archive-report
+          path: ${{ runner.temp }}/mac-report.json
+          if-no-files-found: error
           retention-days: 14
