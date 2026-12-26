@@ -25,8 +25,9 @@ The choice, which is the same on every run:
   out: the crate never reads one from bytes.
 * Wycheproof: all 100 key generations; of `mlkem_768_test.json` the `strcmp` case, the 8 cases with one byte of the
   ciphertext changed, and the first cases of each comment (5 of the seeds of round 3, 3 of each other comment); of
-  the encapsulation file the 12 keys over the modulus of CCTV, 8 spread over the 100 keys that are not reduced and
-  3 of each kind of valid case; of the decapsulation file the valid case and the two cases against a comparison
+  the encapsulation file the 12 keys over the modulus of CCTV, 8 spread over the 100 keys that are not reduced and,
+  of the valid cases, 3 of each kind whose comment names Rho and 2 of each other kind;
+  of the decapsulation file the valid case and the two cases against a comparison
   that stops early. Cases about a wrong length are left out: the types fix the lengths.
 * FIPS 202: of each ShortMsg file the messages of 0, 1 and 2 bytes and of rate - 2, rate - 1 and rate bytes; of
   each LongMsg file the first three messages; of each VariableOut file the first, the shortest and the longest
