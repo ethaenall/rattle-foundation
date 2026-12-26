@@ -670,7 +670,9 @@ files:
   - {"path": "rattle/examples/zlib/bytes/proofs/Lib.antt", "change": "edited", "why": "Proofs of the match helpers' new `next` and `exact` clauses"}
   - {"path": "rattle/examples/zlib/bytes/proofs/Words.antt", "change": "edited", "why": "Lemmas on little-endian words that the match helpers' new clauses need"}
   - {"path": "rattle/examples/zlib/bytes/src/lib.rt", "change": "edited", "why": "The match helpers also promise that a match shorter than the limit ends at a differing byte"}
-  - {"path": "rattle/library/std/src/panic/hook.rt", "change": "edited", "why": "The default hook's line starts with `thread 'NAME' `, as rustc's does; only on Linux does it guess from the `ThreadId` which thread is the main one (#526)"}
+  - {"path": "rattle/library/std/src/panic/hook.rt", "change": "edited", "why": "The default hook's line starts with `thread 'NAME' `, as rustc's does; only on Linux, and only for a `main` that `enter_main` doesn't mark, does it guess from the `ThreadId` which thread is the main one (#526)"}
+  - {"path": "rattle/library/third_party/rust/std/src/thread/current.rt", "change": "edited", "why": "The thread that `enter_main` marked is named `main`, as in Rust"}
+  - {"path": "rattle/tests/library/threads/BUILD.bazel", "change": "edited", "why": "The test `names`"}
   - {"path": "rattle/library/std/src/rt.rt", "change": "edited", "why": "`enter_main` is in `rt/enter.rt`, which has a twin for Windows (#526)"}
   - {"path": "rattle/compiler/typeck/src/checker/closures/entry.rt", "change": "edited", "why": "What `enter_main` is for on Windows (#526)"}
   - {"path": "rattle/compiler/resolve/src/body.rt", "change": "edited", "why": "`main_may_print` holds for every `main` on Windows (#526)"}

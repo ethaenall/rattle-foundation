@@ -3,9 +3,10 @@
 
 //! Naming a thread, and parking it, on Windows (the twin of `current.rt`, chosen for the Windows target).
 //!
-//! What differs from `current.rt`: the thread that runs the program's `main` has the name `main`, as Rust's has. It is the
+//! The code is that of `current.rt`: the thread that runs the program's `main` has the name `main`, as Rust's has. It is the
 //! one that `enter_main` marked, whichever thread asks for its handle first. A thread that other code started has no name, and
-//! neither has the main thread of a program that isn't Rattle's and calls a Rattle library.
+//! neither has the main thread of a program that isn't Rattle's and calls a Rattle library. What differs is `enter_main`: on
+//! Windows the compiler starts every `main` with it, and on Linux only one whose contract would still hold if it printed.
 
 use core::sync::atomic::Ordering::AcqRel;
 use core::sync::atomic::AtomicUsize;

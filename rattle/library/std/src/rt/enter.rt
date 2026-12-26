@@ -2,12 +2,14 @@
 // Modified by the Open Rattle contributors, 2026.
 // SPDX-License-Identifier: Apache-2.0
 
-//! What runs before `main`.
+//! What runs before `main`: it also marks the main thread, so that it gets its name.
 
 use crate::io::shared_stream::OUTPUT;
+use crate::thread::Thread;
 
 /// The compiler starts a `main` that may print with this, and ends it with `leave_main`.
 #[lang = "enter_main"]
 pub fn enter_main(_: ()) {
+    Thread::mark_as_main();
     OUTPUT.start_buffering();
 }
