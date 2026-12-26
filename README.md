@@ -256,6 +256,7 @@ Projects by other people that we build with, test for, or learn from. Each keeps
 | [Cascabel](https://github.com/jsl/cascabel) | A web framework with proved contracts in its core | Building it with our previews, to see that a real application keeps working |
 | [merm](https://github.com/apenugon/merm) | Turns Mermaid diagrams into SVG, as one program that is proved free of out-of-bounds accesses and integer overflows | Building and proving it with our previews |
 | [sidewinder](https://github.com/BrianBland/sidewinder) | A node and block builder for the Base network, experimental and unaudited | Building it with our previews, and closing the gaps in the compiler that it runs into |
+| [rattlesnake](https://github.com/BastianMIllan/rattlesnake) | An interpreter for Solana programs, proved equal to a written specification and tested against Agave | Building and proving it before each release, with whatever is on its `main` that day |
 | [saadfikri's VS Code extension](https://github.com/saadfikri/rattle-mac) | Rattle in the editor, with its own language server | Bringing it together with [ours](https://github.com/rattle-foundation/vscode-rattle); saadfikri owns the language server |
 
 You build something with Rattle, or for it? [Open an issue](https://github.com/rattle-foundation/rattle/issues/new) or say hello on [Discord](https://discord.gg/AAUDYuWYb2).
