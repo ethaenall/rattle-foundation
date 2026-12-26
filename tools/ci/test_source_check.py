@@ -113,8 +113,12 @@ class Choice(unittest.TestCase):
 
     def test_the_generated_crates_are_crates_of_the_build(self):
         # By the whole label: a target that is renamed in its BUILD file would silently stop matching.
+        steps = (ROOT / "rattle/bootstrap/steps.sh").read_text(encoding="utf-8")
+        generator = steps.split("generate_sources() {")[1].split("\n}")[0]
         for label in C.GENERATED:
             package, target = label.split(":")
+            # The build writes the crate, not only declares it.
+            self.assertIn(f"build/{package}/src/lib.rt", generator, label)
             text = (ROOT / "rattle" / package / "BUILD.bazel").read_text(encoding="utf-8")
             self.assertIn(f'name = "{target}"', text, label)
 
