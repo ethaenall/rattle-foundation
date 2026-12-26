@@ -42,6 +42,36 @@ has its own five-minute timeout. Increasing `--repeats` does not shorten the tim
 The peak RSS is the largest child peak reported by Linux, not the sum across processes. Don't compare
 the time of a single AnTT goal with the time to prove and write a Rattle program as a speedup.
 
+## Which loop facts might be guessed?
+
+Run from a full checkout. Neither experiment uses a model.
+
+    python3 tools/bench/loop_shapes.py
+    python3 tools/bench/loop_shapes.py --rows
+    python3 tools/bench/loop_controls.py /path/to/rattle-x86_64-linux
+
+The count is of **written fields**, not loops in the program or successful proofs. Look under
+`rattle/` and `stack/` in each `proofs/Invariants.antt` and its submodules. The scanner reads
+literal records with `loop` or `loop-*` fields. For other names it looks for a measure in the
+same record or a loop label in the crate's sources. These are text matches: shadowing, macros,
+computed records, aliases or a name shared with a ghost field can fool them. `--rows` gives the
+file, line and classification of each match for inspection.
+
+`unit` is a literal `Unit` or `⊤`, not `loops.Counted … λ i. Unit`, which still says something
+about the iterator. The bounds column looks for `i ≤ length xs` or `lo ≤ hi` with `hi ≤ length xs`.
+`same length` compares a path with its value on entry. In that order, only the first matching
+shape is counted. `plus more` means a bound alone won't reproduce the whole expression.
+A difference between locals as a measure needn't mean two moving indices.
+
+The controls run [four loops](loops.rt) separately with `cargo-rattle prove --offline --no-cache`.
+First they get **no** `Invariants.antt`. Then the same functions get just the interval and its
+width. The written version must prove. Both runs must refuse three bugs, and the written version
+must leave the expected goal open: a stalled left or right endpoint fails strict decrease, and
+starting one past the length fails initialization. A syntax error or a broken kit doesn't count.
+Use `--require-inference` to also fail if any correct loop needs the written facts. These contracts
+check bounds, termination and the witness on an early hit, **not** sortedness or the partition
+property of a binary search.
+
 ## Can a model supply a missing proof?
 
 `proposals.py` is an experiment, not a new `prove` option. Run it on **reviewed** packages and adapters only.

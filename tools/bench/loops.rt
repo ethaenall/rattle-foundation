@@ -1,0 +1,81 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Bounds and termination only. No assumption of sortedness, not even for the two insertion points.
+
+ghost { from native.List use get_elem? as item_at };
+
+#[total]
+pub fn lower_bound(xs: &[u32], key: u32) -> usize
+    ensures inside { result ≤ length xs.now }
+{
+    let mut lo = 0;
+    let mut hi = xs.len();
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if xs[mid] < key {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+#[total]
+pub fn upper_bound(xs: &[u32], key: u32) -> usize
+    ensures inside { result ≤ length xs.now }
+{
+    let mut lo = 0;
+    let mut hi = xs.len();
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if key < xs[mid] {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    hi
+}
+
+#[total]
+pub fn find(xs: &[u32], key: u32) -> Option<usize>
+    ensures inside { (i : ℕ) → result ≡ Some i → i < length xs.now }
+    ensures hit { (i : ℕ) → result ≡ Some i → item_at xs.now i ≡ Some key }
+{
+    let mut lo = 0;
+    let mut hi = xs.len();
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let x = xs[mid];
+        if x == key {
+            return Some(mid);
+        }
+        if x > key {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    None
+}
+
+#[total]
+pub fn inward(xs: &[u32]) -> usize
+    ensures inside { result ≤ length xs.now }
+{
+    // Skip zeros from the left and nonzeros from the right. No midpoint or division.
+    let mut left = 0;
+    let mut right = xs.len();
+    while left < right {
+        if xs[left] == 0 {
+            left += 1;
+        } else if xs[right - 1] != 0 {
+            right -= 1;
+        } else {
+            return left;
+        }
+    }
+    right
+}
