@@ -420,6 +420,7 @@ files:
   - {"path": "rattle/compiler/backend/passes/optimize/apply/src/lib.rt", "change": "edited", "why": "It lists `x86_64-windows` beside `x86_64-linux` (#291)"}
   - {"path": "rattle/compiler/backend/passes/optimize/rewrite/src/lib.rt", "change": "edited", "why": "It lists `x86_64-windows` beside `x86_64-linux` (#291)"}
   - {"path": "rattle/compiler/backend/passes/optimize/src/lib.rt", "change": "edited", "why": "It lists `x86_64-windows` beside `x86_64-linux` (#291)"}
+  - {"path": "rattle/compiler/backend/passes/prune/pass/selected/src/statics.rt", "change": "edited", "why": "Keep the pruning fixture at 2^64 - 8192 bytes without shifting a u64 by 64 in checked builds (#192)"}
   - {"path": "rattle/compiler/backend/passes/prune/pass/src/lib.rt", "change": "edited", "why": "It lists `x86_64-windows` beside `x86_64-linux` (#291)"}
   - {"path": "rattle/compiler/backend/passes/quick-specialize/src/lib.rt", "change": "edited", "why": "It lists `x86_64-windows` beside `x86_64-linux` (#291)"}
   - {"path": "rattle/compiler/backend/passes/statics/pass/src/lib.rt", "change": "edited", "why": "It lists `x86_64-windows` beside `x86_64-linux` (#291)"}
