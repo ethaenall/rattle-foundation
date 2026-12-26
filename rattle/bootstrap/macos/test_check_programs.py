@@ -2,9 +2,63 @@
 # Copyright 2026 Open Rattle contributors
 # SPDX-License-Identifier: Apache-2.0
 """What check_programs.py decides without a compiler."""
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
 import check_programs
+
+
+class GeneratedRoots(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        patcher = patch.object(check_programs, "RATTLE", self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.builder = check_programs.Builder(Path(__file__), self.root, 1)
+
+    def files(self, outputs):
+        folder = self.root / "compiler/source-hash"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "BUILD.bazel").write_text(
+            f'genrule(name="source", outs={outputs!r}, cmd="exit 1")\n'
+            'rattle_library(name="hash", srcs=["source"], root="source")\n')
+        crate = self.builder.graph.crate("//compiler/source-hash:hash")
+        return self.builder.files(crate, False, [])
+
+    def test_a_generated_root_uses_the_output_of_the_rule(self):
+        file = self.root / "build/compiler/source-hash/src/lib.rt"
+        file.parent.mkdir(parents=True)
+        file.write_text("first")
+        found, key = self.files(["src/lib.rt"])
+        self.assertEqual(found, file)
+        file.write_text("second")
+        crate = self.builder.graph.crate("//compiler/source-hash:hash")
+        self.assertNotEqual(self.builder.files(crate, False, [])[1], key)
+
+    def test_the_cache_key_names_the_selected_output(self):
+        folder = self.root / "build/compiler/source-hash/src"
+        folder.mkdir(parents=True)
+        (folder / "lib.rt").write_text("first")
+        (folder / "other.rt").write_text("second")
+        _, key = self.files(["src/lib.rt"])
+        self.builder = check_programs.Builder(Path(__file__), self.root, 1)
+        self.assertNotEqual(self.files(["src/other.rt"])[1], key)
+
+    def test_the_rule_does_not_supply_a_missing_file(self):
+        with self.assertRaises(check_programs.Unsupported):
+            self.files(["src/lib.rt"])
+
+    def test_two_outputs_do_not_pick_a_root(self):
+        file = self.root / "build/compiler/source-hash/src/lib.rt"
+        file.parent.mkdir(parents=True)
+        file.write_text("first")
+        (file.parent.parent / "source").write_text("stale")
+        with self.assertRaises(check_programs.Unsupported):
+            self.files(["src/lib.rt", "src/other.rt"])
 
 
 class Exceptions(unittest.TestCase):
