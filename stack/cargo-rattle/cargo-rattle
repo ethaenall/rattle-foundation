@@ -7451,28 +7451,30 @@ class Build:
         if upto == "interface":
             refuse_on_mac(self.compiler, "`cargo rattle contracts`")
         programs = [name for name in order if self.project.crates[name].kind == "bin"]
+        covered = set(crate_order(self.project, programs))
+        libraries = crate_order(self.project, [name for name in order if name not in covered])
+        # Ordinary builds check each source tree when making the cache key. The temporary
+        # program has no key. Check the same paths, including shared dependencies, before use.
+        for name in libraries:
+            crate = self.project.crates[name]
+            plain_sources(crate.package.folder, crate.folder / "src")
         self.out.mkdir(parents=True, exist_ok=True)
         for name in programs:
             if self.build_program(self.project.crates[name]) is None:
                 return False
-        covered = set(crate_order(self.project, programs))
-        unseen = [name for name in order if name not in covered]
-        if not unseen:
-            return True
-        return self.check_mac_libraries(unseen)
+        return not libraries or self.check_mac_libraries(libraries)
 
-    def check_mac_libraries(self, names):
+    def check_mac_libraries(self, order):
         """Check even unused functions. Never run the result or save a fingerprint for it."""
         root = "rattle_check"
         while root in self.project.crates:
             root += "_"
-        order = crate_order(self.project, names)
         self.announce(order)
         with tempfile.TemporaryDirectory(dir=self.out, prefix=".library-") as folder:
             source, output = Path(folder) / "main.rt", Path(folder) / "program"
             source.write_text("fn main() {}\n", encoding="utf-8")
             command = self.program_command(root, order, output)
-            needs = [lib for lib in _usual_std("bin") if lib in self.libraries()] + names
+            needs = [lib for lib in _usual_std("bin") if lib in self.libraries()] + order
             command.append(compiler_word(root, self.path(source), self.project.folder, needs))
             if not self.compile(command):
                 return False
