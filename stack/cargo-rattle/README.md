@@ -321,11 +321,17 @@ a new package; a warning (no C compiler, little memory) does not stop that. It i
 
 ## Check and watch
 
-`cargo rattle check` reads the package and checks its names, types and borrows, and writes no program.
+`cargo rattle check` reads the package and checks its names, types and borrows without running it.
 It is the quick answer to "is what I just typed right?". Nothing is proved, and its last line says so
 and names the command that proves (`note: nothing was proved: ... `cargo rattle prove` proves them.`).
 The exit status is 0 when the code checks, 101 when the compiler found errors, and 1 when it could not
 run (no compiler, a broken `Rattle.json`).
+
+On a Mac the compiler needs a whole program. `check` builds the selected programs in `target/check`.
+For libraries that none of those programs use, including a package with only libraries, it builds a
+temporary program with an empty `main` and removes it after the check. It never runs that program.
+Use `check --lib` for the libraries alone or `check --bin NAME` for one program and its dependencies.
+The Mac compiler still cannot build a library on its own or prove the result.
 
 When the code checks, it also shows the warnings of `rattle lint` for the crates of the package and of each
 package that it takes from a folder of yours: an unused variable, import, `mut`, item or result
@@ -337,8 +343,9 @@ nothing, and `--warnings deny` fails with status 101 if there is one, for a CI j
 `cargo rattle watch` keeps running and checks again each time that you save a file of the package, of a
 package that it takes from a folder of yours, or `Rattle.json`. It looks at the files ten times a second
 (a few `stat` calls, nothing to install; about 0.3 % of one processor while idle), waits until a save is
-over, and runs the same check in its own process, so no interpreter starts. A crate that your edit does
-not reach is not checked again. One screen shows the answers, and the three are never mixed up:
+over, and runs the same check in its own process, so no interpreter starts. Checks reuse saved results
+for unchanged crates. On a Mac, `watch` rebuilds any temporary program each time it checks. One screen
+shows the answers, and the three are never mixed up:
 
 ```text
 cargo rattle watch  hello v0.1.0    14:02:11    Ctrl+C stops

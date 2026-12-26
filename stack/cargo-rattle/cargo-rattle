@@ -16,7 +16,7 @@ the index, by name (`cargo rattle add http`, rfcs/0000-packages.md, step 5).
                                 (--lib --shared: also a shared object of a library)
   cargo rattle run [-- ARGS]    build the program and run it
   cargo rattle prove            prove the package with the compiler package's proof kit (Linux only)
-  cargo rattle check            check the package and make no program
+  cargo rattle check            check the package without running it
   cargo rattle try [FOLDER]     how much of a Cargo project builds with Rattle, and what stops the rest
   cargo rattle fmt [PATH..]     lay out the source with rattle_format (--check lists, --stdin filters)
   cargo rattle clean            remove target/
@@ -3826,8 +3826,8 @@ def _library_words(std, libs, base):
 def refuse_on_mac(compiler, what):
     """The Mac compiler builds whole programs only: what needs its steps one by one says so, and does not fail late."""
     if compiler.system == "macOS":
-        die("%s is not there on a Mac yet: the compiler for the Mac builds a whole program, so `cargo rattle build`, "
-            "`run`, `check` and `watch` work, each as a build of the programs of the package (nothing is proved there)" % what)
+        die("%s is not there on a Mac yet: the compiler for the Mac builds a whole program. "
+            "Use `cargo rattle check` or `watch` to check a library on its own (nothing is proved there)" % what)
 _DOC_BUILD_SECONDS = 600
 _DOC_RUN_SECONDS = 60
 # A panic aborts a Rattle program with an illegal instruction: the shell says 132 (stack/rattle.sh),
@@ -7316,27 +7316,7 @@ class Build:
             return final
         self.out.mkdir(parents=True, exist_ok=True)
         part = self.out / (".%s.part%s" % (crate.name, suffix))
-        libraries = self.libraries()
-        command = [str(self.compiler.exe), "build", "--unproved"]
-        if self.unchecked:
-            command.append("--unchecked")
-        if self.compiler.windows:
-            command += ["-O3" if self.release else "--baseline"] + self.target_flags()
-        elif self.compiler.foreign:
-            # a Mac: as `build.sh` of its package does, no level for a dev build
-            command += (["-O3", "--whole-program"] if self.release else []) + self.target_flags()
-        elif self.release:
-            command += ["-O3"]
-        if getattr(self.args, "jobs", None):
-            command += ["--threads", str(self.args.jobs)]
-        command += ["--crate-name", crate.name, "--output", self.path(part),
-                    "--library-crates", ",".join(libraries)]
-        command += self.project.feature_flags(order)
-        command += _library_words(self.compiler.std, libraries, self.project.folder)
-        for name in order:
-            member = self.project.crates[name]
-            command.append(compiler_word(name, self.path(member.root), self.project.folder,
-                                         self.visible(member) + self.own_deps(member)))
+        command = self.program_command(crate.name, order, part)
         self.announce(order)
         foreign = self.known_foreign(crate, key)
         try:
@@ -7438,20 +7418,67 @@ class Build:
             self.fail(crate)
         return ok
 
+    def program_command(self, root, order, output):
+        """Build ROOT from the sources in ORDER, with the target and options of this job."""
+        libraries = self.libraries()
+        command = [str(self.compiler.exe), "build", "--unproved"]
+        if self.unchecked:
+            command.append("--unchecked")
+        if self.compiler.windows:
+            command += ["-O3" if self.release else "--baseline"] + self.target_flags()
+        elif self.compiler.foreign:
+            # a Mac: as `build.sh` of its package does, no level for a dev build
+            command += (["-O3", "--whole-program"] if self.release else []) + self.target_flags()
+        elif self.release:
+            command += ["-O3"]
+        if getattr(self.args, "jobs", None):
+            command += ["--threads", str(self.args.jobs)]
+        command += ["--crate-name", root, "--output", self.path(output),
+                    "--library-crates", ",".join(libraries)]
+        command += self.project.feature_flags(order)
+        command += _library_words(self.compiler.std, libraries, self.project.folder)
+        for name in order:
+            member = self.project.crates[name]
+            command.append(compiler_word(name, self.path(member.root), self.project.folder,
+                                         self.visible(member) + self.own_deps(member)))
+        return command
+
     def steps_on_mac(self, order, upto):
-        """The Mac compiler has no step for a crate alone: it reads the sources of a whole program and writes the
-        program. So a check there is a build of each program of the package, into the `check` folder, and says
-        nothing of a library that no program of the package uses. True when every program was built."""
+        """The Mac compiler reads a whole program at once. Build the selected programs, then check
+        any libraries they did not reach by giving them a temporary program that calls nothing."""
         if upto == "object":
             refuse_on_mac(self.compiler, "the build of a library")
         if upto == "interface":
             refuse_on_mac(self.compiler, "`cargo rattle contracts`")
-        programs = [self.project.crates[name] for name in order if self.project.crates[name].kind == "bin"]
-        if not programs:
-            die("on a Mac `cargo rattle check` builds the programs of a package, and this one has none (a crate with "
-                "src/main.rt): the compiler for the Mac checks a library only together with a program that uses it")
+        programs = [name for name in order if self.project.crates[name].kind == "bin"]
         self.out.mkdir(parents=True, exist_ok=True)
-        return all(self.build_program(crate) is not None for crate in programs)
+        for name in programs:
+            if self.build_program(self.project.crates[name]) is None:
+                return False
+        covered = set(crate_order(self.project, programs))
+        unseen = [name for name in order if name not in covered]
+        if not unseen:
+            return True
+        return self.check_mac_libraries(unseen)
+
+    def check_mac_libraries(self, names):
+        """Check even unused functions. Never run the result or save a fingerprint for it."""
+        root = "rattle_check"
+        while root in self.project.crates:
+            root += "_"
+        order = crate_order(self.project, names)
+        self.announce(order)
+        with tempfile.TemporaryDirectory(dir=self.out, prefix=".library-") as folder:
+            source, output = Path(folder) / "main.rt", Path(folder) / "program"
+            source.write_text("fn main() {}\n", encoding="utf-8")
+            command = self.program_command(root, order, output)
+            needs = [lib for lib in _usual_std("bin") if lib in self.libraries()] + names
+            command.append(compiler_word(root, self.path(source), self.project.folder, needs))
+            if not self.compile(command):
+                return False
+            if output.is_symlink() or not output.is_file() or output.stat().st_size == 0:
+                die("the Mac compiler made no program while checking the libraries")
+            return True
 
     def build_shared(self, crate, order):
         """Link a library into a shared object that other code loads, as `rattle_exports` and
@@ -17502,9 +17529,9 @@ def main():
     p.set_defaults(fn=cmd_run)
 
     p = sub.add_parser(
-        "check", help="read the package and check its types, and make no program",
-        description="Check the package and its dependencies as far as the compiler can without "
-                    "making a program, into target/check. Nothing is proved.")
+        "check", help="check the package and its types without running it",
+        description="Check the package and its dependencies in target/check. On a Mac this builds "
+                    "programs and checks any remaining libraries with a temporary program. Nothing is proved.")
     build_flags(p)
     check_flags(p)
     p.set_defaults(fn=cmd_check)
