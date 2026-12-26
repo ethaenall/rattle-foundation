@@ -107,6 +107,75 @@ adapter wall time and request/reply bytes. Bytes aren't token counts or money. K
 diagnostics and terms can contain project details. For the real-package test, set `RATTLE_PROPOSAL_KIT`
 to the unpacked release directory and run `python3 -m unittest discover -s tools/bench -p test_proposals.py`.
 
+## Generating a program and a proof with AlgoVeri
+
+`algoveri.py` uses the [77 reviewed libraries](../../rattle/examples/algoveri/README.md).
+Unlike `proposals.py`, the model must write the **program too**. The reference bodies and proofs are
+not examples. This measures whether the library meets the stated contract, not performance, machine
+code, or whether a sort called `bubble_sort` really uses bubble sort. Review the successful programs
+separately for that. See [the paper](https://arxiv.org/abs/2602.09464) and
+[the upstream evaluator](https://github.com/haoyuzhao123/algoveri/tree/8e313b0e8110a781009d4b67ca93b3771b5dc9db/src/eval).
+
+On Linux x86-64 with Python 3.11+, `bwrap` and `KIT` set to an unpacked preview 3 release,
+run from the repository root. The control needs neither a model nor a second checkout:
+
+```sh
+python3 tools/bench/algoveri.py --kit "$KIT" --grind --out control
+```
+
+This takes the reference source, removes the task's entire `proofs/` including invariants, asks the
+compiler for open goals, and writes explicit `grind` answers. Rattle's `default_tactic` would also try
+`grind_qf`. The reference program can use its original shared dependencies, including `sort_common`
+and tree operations. This control measures how much proof work the reference **task** needs, not
+whether a model can invent a solution. It is never included in a model's score.
+
+For generation get the descriptions at the [licensed revision](../../rattle/examples/algoveri/NOTICE.md):
+
+```sh
+git clone https://github.com/haoyuzhao123/algoveri.git /tmp/algoveri
+git -C /tmp/algoveri checkout 8e313b0e8110a781009d4b67ca93b3771b5dc9db
+python3 tools/bench/algoveri.py --kit "$KIT" --data /tmp/algoveri/algoveri_data \
+  --local "$BUNDLE" --model "$MODEL" --out experiment --rounds 15
+```
+
+The offline bundle is a trusted directory containing weights and an executable `run`. It is mounted
+read-only at `/model` inside a fresh network namespace with `/usr`, `/dev`, `/proc` and an empty
+`/tmp`, **not** the repository. `run` reads a UTF-8 prompt from stdin and prints one JSON object
+with `model` (same name), `answer` (text), `input_tokens` and `output_tokens` (integers).
+The checker runs separately without the network, on a fresh copy with only the kit and package inputs.
+Never run generated programs. Only use trusted kits, model bundles and a reviewed checkout.
+
+For a **hosted** experiment instead of an offline one, replace `--local "$BUNDLE"` with
+`--transport omp` or `--transport codex`. These launch a trusted CLI from an empty directory with
+tool use disabled, using the OpenAI Codex provider at high reasoning effort. This explicitly opts into
+sending the task and conversation to a provider and can consume subscription quota or incur charges.
+The transport needs a connection; this isn't evidence of network isolation at the provider. Don't mix
+hosted and offline results. Neither CLI is needed to build Rattle.
+
+Run `RATTLE_PROPOSAL_KIT="$KIT" python3 -m unittest discover -s tools/bench -p test_algoveri.py`
+to exercise the network and checkout isolation, all 15 turns and real acceptances and refusals.
+The tests never call a hosted provider.
+
+- Append task names for a subset. Omit them to run all 77. `--jobs` defaults to one.
+- The input includes the original Verus description, the fixed Rattle signature, preconditions,
+  postconditions, types and predicate definitions. The Rattle version takes precedence on differences.
+  Reference functions, private helper bodies, task proof files and implementation comments are withheld.
+  The generation arm drops the shared sort and exposes the red-black tree type without its operations.
+- The model gets at most 15 attempts **including the first**. Unlike the original prompts, the first
+  turn asks for the program with the supplied `auto` ruleset. The compiler names the remaining goals
+  and suggests proof headers. Subsequent turns can replace the proof files. Each attempt has the previous responses
+  and checker feedback, limited to 12,000 characters per refusal. The model supplies a function body,
+  optional total helper functions and AnTT proof files, never the contract or a manifest. A format error
+  costs a turn. Only a clean `prove --no-cache` counts, not an unproved build or a plausible answer.
+- Use a new output directory outside the checkout. `run.json` describes the arm. Each task has a JSONL
+  log of attempts, including the model answer and diagnostic text. Treat these as private. `summary.json`
+  gives the denominator, first-turn and final successes, times, tokens and the five most frequent final
+  failure categories, based on the first diagnostic, not inferred root causes. A transport, kit or
+  sandbox failure stops the run without a summary. Do not score incomplete runs.
+- Report the model, effort, transport, revisions, task set and round budget. The translations have
+  [known domain differences](../../rattle/examples/algoveri/README.md). A different model or budget
+  does not provide a head-to-head comparison with the published Dafny, Lean or Verus scores.
+
 ## Each night
 
 On Linux, with the compiler in `rattle/build/rattle`:
