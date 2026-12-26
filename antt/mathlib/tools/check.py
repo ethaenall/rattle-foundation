@@ -45,8 +45,14 @@ EPS = f'axiom "{CHOICE}.eps" {{ℓ}} : "{CHOICE}.Eps" {{ℓ}}\n'
 EPS_EXISTS = f' : "Prim.∥◌∥₁" {{ℓ + 1}} ("{CHOICE}.Eps" {{ℓ}})\n'
 GRH = '"bridge.Riemann.grh" : "bridge.Statement.GeneralizedRiemannHypothesis"\n'
 TOP = Path(__file__).resolve().parent.parent
+def processors():
+    """The processors that this process may use. macOS can't tell, so there it is all of them."""
+    allowed = getattr(os, "sched_getaffinity", None)
+    return len(allowed(0)) if allowed else os.cpu_count() or 1
+
+
 try:
-    JOBS = int(os.environ.get("JOBS") or len(os.sched_getaffinity(0)))
+    JOBS = int(os.environ.get("JOBS") or processors())
     BATCH = int(os.environ.get("BATCH_MB") or 400) * 10**6
 except ValueError:
     print("JOBS and BATCH_MB must be whole numbers", file=sys.stderr)
@@ -139,6 +145,12 @@ def named(path):
     text = path.read_text("utf-8")
     paths = re.findall(rf"(?<![\w.'-]){BASE}\.([^\s(){{}}⦃⦄,;]+)", text)
     return set(paths), re.findall(r"^mod (\S+)$", text, re.M)
+
+
+def use_names(lib, base):
+    """A worker imports this file anew, on some CPythons without the arguments (gh-143706): it is told the names."""
+    global LIB, BASE
+    LIB, BASE = lib, base
 
 
 class Module:
@@ -525,7 +537,7 @@ def main(args):
     held = (work / "held.txt").read_text("utf-8") if OVER and whole else ""
     clear(work / "statements")
     (work / "left-out.tsv").unlink(missing_ok=True)
-    with ProcessPoolExecutor(JOBS) as pool:
+    with ProcessPoolExecutor(JOBS, initializer=use_names, initargs=(LIB, BASE)) as pool:
         run = Run(work, antt, pool)
         run.load([] if ALONE else sorted((work / "out/draft").glob("*.jsonl")))
         if not (run.name or ALONE):
