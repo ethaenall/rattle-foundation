@@ -64,6 +64,7 @@ WARNED = re.compile(r"^WARNING: Remote (Cache|Execution)", re.M)
 # The counts of Bazel's line "N processes: ...". With FRESH_FLAGS there is no such hit.
 CACHED = re.compile(r"\b[1-9][0-9]* (remote|disk) cache hit")
 UNAVAILABLE_CODES = {32, 34, 36, 37}
+NO_TESTS = 4  # Bazel's status when the build passed and no target was a test
 FORBIDDEN_FLAGS = ("--build_event", "--bes_", "--remote_header", "--remote_cache_header", "--remote_exec_header",
                    "--remote_downloader_header", "--experimental_build_event", "--execution_log")
 BAZEL_FLAGS = ["--config=buildbuddy"]
@@ -276,6 +277,11 @@ def run(a, bazel_call=None, now=time.monotonic):
 
     def body():
         status, text = go("test", labels, "tests")
+        if status == NO_TESTS and not any(s.get("labels") for s in shards.get("tests", []) if s.get("ws") == WORKSPACE):
+            # A proof target can be a library or a filegroup, whose proofs run when it is built. The build gives the answer,
+            # and what the first call printed still counts (a warning about the service).
+            status, more = go("build", labels, "build")
+            text += more
         outcome, why = verdict(status, text)
         state.update(outcome=outcome, reason=why)
 

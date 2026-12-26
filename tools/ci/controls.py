@@ -1370,6 +1370,14 @@ CONTROLS = [
     (CI + "remote.py", '            if state["outcome"] == "pass":\n                state["outcome"], state["reason"] = "unavailable"',
      '            if False:\n                state["outcome"], state["reason"] = "unavailable"', "test_remote",
      "test_a_cleanup_that_can_not_be_confirmed_is_not_a_pass"),
+    # status 4 from a selection of proof libraries is a failure, or any status 4 is handed to a build
+    (CI + "remote.py", "        if status == NO_TESTS and not any(", "        if False and not any(", "test_remote",
+     "test_proof_targets_with_no_test_among_them_are_decided_by_a_build"),
+    # what the first call printed is thrown away when a build follows it
+    (CI + "remote.py", "            text += more\n", "            text = more\n", "test_remote",
+     "test_exit_zero_after_a_warning_from_the_service_is_not_a_pass"),
+    (CI + "remote.py", ' and not any(s.get("labels") for s in shards.get("tests", []) if s.get("ws") == WORKSPACE):', ":",
+     "test_remote", "test_status_four_for_a_selection_with_tests_is_not_a_pass"),
     (CI + "remote.py", '    if shards.get("errors"):', "    if False:", "test_remote", "test_a_selection_with_errors_or_in_other_workspaces_is_skipped_never_passed"),
     (CI + "remote.py", "    if others:\n", "    if False:\n", "test_remote", "test_a_selection_with_errors_or_in_other_workspaces_is_skipped_never_passed"),
     (CI + "remote.py", '    if not key:\n        state["outcome"]', '    if False:\n        state["outcome"]', "test_remote", "test_no_key_is_unavailable_and_runs_nothing"),

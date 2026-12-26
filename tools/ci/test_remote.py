@@ -89,6 +89,20 @@ class Answer(Case):
         outcome, out = self.go(Fake(self.dir, {"test": (3, "//a:t FAILED")}))
         self.assertEqual((outcome, out["outcome"], out["checked"]), ("failed", "failed", "none"))
 
+    def test_proof_targets_with_no_test_among_them_are_decided_by_a_build(self):
+        only = dict(tests=[], proofs=[{"ws": "rattle", "labels": ["//c:p"]}], not_run=[])
+        for build, want in (((0, ""), "pass"), ((1, "//c:p did not build"), "failed"), ((None, ""), "timeout")):
+            with self.subTest(build=build):
+                fake = Fake(self.dir, {"test": (4, ""), "build": build})
+                self.assertEqual(self.go(fake, **only)[0], want)
+                verbs = [next(a for a in c[1:] if not a.startswith("--")) for c in fake.commands]
+                self.assertEqual(verbs, ["test", "build", "shutdown"])
+
+    def test_status_four_for_a_selection_with_tests_is_not_a_pass(self):
+        fake = Fake(self.dir, {"test": (4, "")})
+        self.assertEqual(self.go(fake)[0], "failed")
+        self.assertFalse([c for c in fake.commands if "build" in c])
+
     def test_a_refusal_or_a_limit_is_unavailable_not_failed(self):
         for text in ("rpc error: RESOURCE_EXHAUSTED", "Invalid API key", "UNAUTHENTICATED", "exceeding your organization's limit"):
             with self.subTest(text=text):
@@ -101,6 +115,9 @@ class Answer(Case):
         self.assertEqual(self.go(Fake(self.dir, {"test": (0, "INFO: Build completed successfully")}))[0], "pass")
         self.assertEqual(R.classify(0, "WARNING: Remote Execution: x")[0], "unavailable")
         self.assertEqual(R.classify(0, "a test said: WARNING: Remote Cache is a phrase")[0], "pass")
+        # The warning of a `test` that ended with status 4 counts for the `build` that follows it.
+        only = dict(tests=[], proofs=[{"ws": "rattle", "labels": ["//c:p"]}], not_run=[])
+        self.assertEqual(self.go(Fake(self.dir, {"test": (4, text)}), **only)[0], "unavailable")
 
     def test_a_result_from_a_cache_is_not_a_pass(self):
         for text in ("INFO: 3 processes: 2 remote cache hit, 1 internal.", "INFO: 12 processes: 10 disk cache hit, 2 remote."):
