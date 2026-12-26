@@ -57,7 +57,7 @@ def term_of(patch):
 def snapshot(root):
     """Freeze only the package inputs. Never inherit a target, a cache or a dependency outside the copy."""
     files = {}
-    for name in ('Rattle.json', 'src', 'specs', 'proofs'):
+    for name in ('Rattle.json', 'src', 'specs', 'lemmas', 'proofs'):
         top = root / name
         for path in [top, *sorted(top.rglob('*'))]:
             require(not path.is_symlink(), f'linked input: {path}')

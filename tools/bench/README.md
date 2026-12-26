@@ -51,6 +51,7 @@ once to list inputs and stop, then repeat with `--reviewed SHA256` after reading
 
 ```sh
 python3 tools/bench/proposals.py --kit "$KIT" \
+  --model "fixed=printf '%s' '{\"proofs/Lib.antt\":\"grind\"}'" \
   --model "a=$PWD/tools/bench/local_tactic.py /tmp/a.sock" \
   --model "b=$PWD/tools/bench/local_tactic.py /tmp/b.sock" \
   --example rattle/examples/kernel/proofs/Steps.antt \
@@ -60,7 +61,11 @@ python3 tools/bench/proposals.py --kit "$KIT" \
   rattle/benchmarks/rust/proved/sieve > results.jsonl
 ```
 
-For that example, first start one local `llama-server` per socket with a model you have, e.g.
+`fixed` uses the system `printf` as a one-line adapter. It ignores the question and always returns
+`grind`. Leave out the `a` and `b` lines to run just this control, with no model installed.
+Use the `examples: false` rows for its score; the second pass should give the same answers.
+
+For `a` and `b`, first start one local `llama-server` per socket with a model you have, e.g.
 `llama-server --offline --model model.gguf --host /tmp/a.sock -c 4096 -np 1`. The optional adapter
 uses `curl` and constrains decoding to `grind`, `grind_qf`, `omega` or `refl`. This measures **tactic
 selection**, not writing arbitrary proofs. No server or model is needed for ordinary Rattle development.

@@ -60,6 +60,11 @@ class Proposals(unittest.TestCase):
             self.assertEqual(frozen[1]['specs/Lib.antt'], b'price x y = x * y')
             with self.assertRaisesRegex(ValueError, 'changed since review'):
                 p.reviewed([root], pin)
+            spec.write_bytes(frozen[1]['specs/Lib.antt'])
+            (root / 'lemmas').mkdir()
+            (root / 'lemmas/Lib.antt').write_text('axiom free : ⊥', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'changed since review'):
+                p.reviewed([root], pin)
 
     def test_only_a_complete_clean_verdict_counts(self):
         end = {'version': 1, 'reason': 'prove-finished', 'exit_status': 0, 'verdict': 'proved', 'goals': 0, 'errors': 0}
