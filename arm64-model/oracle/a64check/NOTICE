@@ -23,8 +23,6 @@ Rattle
 Copyright 2026 Anthropic PBC
 This product includes software developed at Anthropic PBC.
 
-Open Rattle is a modified version of Rattle, maintained by the contributors
-to https://github.com/openrattleorg/rattle. Rattle Foundation is a modified
-version of Rattle and Open Rattle maintained by the contributors to
-https://github.com/rattle-foundation/rattle. This independent suite has
-no implied endorsement by the projects or Anthropic.
+The root NOTICE (../../../NOTICE) credits the upstream Rattle projects
+and their contributors. No endorsement of A64 Crosscheck by those
+projects or Anthropic is implied.
