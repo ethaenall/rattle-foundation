@@ -9,6 +9,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import signal
 import statistics
 import subprocess
@@ -18,6 +19,7 @@ import tempfile
 import threading
 import time
 import unicodedata
+import uuid
 from pathlib import Path
 
 import rattle_macos_cases
@@ -215,6 +217,39 @@ def measure(package, work, run, report, count):
         report["timings"][name] = {"samples_ms": samples, "median_ms": statistics.median(samples)}
 
 
+def browser_download(archive, root, report, env):
+    """Check a marked copy without launching a quarantined compiler or altering the download."""
+    folder = root / "Browser download"
+    folder.mkdir()
+    copy = folder / (NAME + ".tar.gz")
+    shutil.copyfile(archive, copy)
+    if sha(copy) != report["archive_sha256"]:
+        raise ValueError("download changed before the browser test")
+    key = "com.apple.quarantine"
+    mark = f"0083;{int(time.time()):x};Safari;{str(uuid.uuid4()).upper()}"
+    run = runner(folder, env, report["commands"])
+    run("browser-mark", ["/usr/bin/xattr", "-w", key, mark, copy])
+    if run("browser-read-mark", ["/usr/bin/xattr", "-p", key, copy]).stdout.strip() != mark:
+        raise ValueError("could not mark the test download")
+    run("browser-unpack", ["/usr/bin/tar", "-xzf", copy.name])
+    package = folder / NAME
+    run("browser-checksums", ["/usr/bin/shasum", "-a", "256", "--quiet", "-c", "SHA256SUMS"], cwd=package)
+    inspect_package(package, report["commit"])
+    for name in ("rattle", "libantt_facade.dylib"):
+        if not run("browser-mark-" + name, ["/usr/bin/xattr", "-p", key, package / name]).stdout.strip():
+            raise ValueError(f"quarantine missing on {name}")
+    doctor = runner(folder, dict(env, RATTLE_COMPILER=str(package / "rattle")), report["commands"])
+    answer = doctor("browser-doctor", [sys.executable, "-I", "-B", package / "cargo-rattle", "doctor"],
+                    fail=True, timeout=45)
+    diagnostic = answer.stdout + answer.stderr
+    if (answer.returncode != 101 or str(package / "rattle") not in diagnostic
+            or "macOS has marked the compiler as downloaded from the internet" not in diagnostic
+            or "not tried: macOS holds the compiler back" not in diagnostic):
+        raise ValueError("doctor did not diagnose the browser download and skip the compiler")
+    report["browser"] = {"quarantine": "simulated", "compiler_and_facade_marked": True,
+                         "doctor_refused": True}
+
+
 def verify(args, root, report):
     archive = args.archive
     line = archive.with_name(archive.name + ".sha256").read_text(encoding="ascii")
@@ -230,7 +265,15 @@ def verify(args, root, report):
         raise ValueError("use native Python 3.11 or newer on Apple silicon")
     work = root / "Project Ω"
     work.mkdir()
-    run = runner(work, clean_environment(root), report["commands"])
+    env = clean_environment(root)
+    run = runner(work, env, report["commands"])
+    report["phase"] = "prerequisites"
+    clang = run("developer-tools", ["/usr/bin/xcrun", "--find", "clang"]).stdout.strip()
+    if not clang or not Path(clang).is_file():
+        raise ValueError("install the Xcode Command Line Tools")
+    report["developer_tools"] = "clang found by xcrun"
+    report["phase"] = "browser"
+    browser_download(archive, root, report, env)
     report["phase"] = "binaries"
     cpu = run("cpu", ["/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string"]).stdout.strip()
     report["machine"] = {"cpu": cpu, "arch": platform.machine(), "macos": platform.mac_ver()[0]}

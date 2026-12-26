@@ -23,7 +23,16 @@ recorded tarball digest, as CI does. The adjacent checksum alone can catch a
 damaged download. It cannot authenticate the publisher. The check executes
 the downloaded tools under your account.
 
-The verifier installs into a fresh temporary folder. It gives the programs a
+The verifier checks Python and looks for Clang with `xcrun`. It puts a
+simulated browser quarantine mark on a disposable copy of the checked
+archive, extracts with macOS tar and runs the documented checksum command.
+The compiler and library must both carry the mark. The packaged `doctor`
+must report the download and skip launching the compiler. This checks the
+quarantine diagnostic. It does not automate Safari, Gatekeeper dialogs or
+user approval. No attributes on the original download are changed.
+
+For build and run, the verifier uses a separate, clean extraction of the
+same trusted bytes in a fresh temporary folder. It gives the programs a
 new home, a system-only search path and no inherited compiler overrides.
 It checks every file, the embedded version, arm64 architecture, deployment
 target, ad hoc signatures and how the compiler finds the dynamic library.
@@ -37,8 +46,8 @@ is proved by these tests.
 Exit status zero means the checks passed. CI retains `mac-report.json` in
 `rattle-macos-archive-report`, including on verification failure. Schema 1
 records the last phase, package hashes and identity, machine, command names,
-elapsed milliseconds and exit codes. Two commands are expected to fail:
-running an ill-typed project and asking for a proof. Their diagnostics must
+elapsed milliseconds and exit codes. Three commands are expected to fail,
+diagnosing quarantine, running an ill-typed project and asking for a proof. Their diagnostics must
 match. An unexpected result ends the check with `status` set to `failed`.
 
 Startup measures `rattle --version`. Compilation measures `build.sh` building
@@ -47,7 +56,7 @@ discards one warmup, then takes the median of five samples. Each executable
 must run and produce the expected output. Execution and signature checks
 are timed separately. These are warm filesystem measurements.
 
-CI uses broad ceilings of one second for startup and one minute per build
+CI uses broad median limits of one second for startup and one minute for builds
 to catch stalls on shared runners. For a tighter comparison, repeat on an
 idle Mac using a previous passing report.
 

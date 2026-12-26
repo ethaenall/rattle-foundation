@@ -75,6 +75,39 @@ class Download(unittest.TestCase):
         self.assertEqual(report["status"], "failed")
         self.assertEqual(report["commands"], [])
 
+    def test_browser_download_requires_the_mark_and_the_specific_refusal(self):
+        self.make()
+        digest = a.sha(self.archive)
+        for fault in ("lost mark", "wrong response", "wrong status", None):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as root:
+                report = {"archive_sha256": digest, "commit": COMMIT, "commands": []}
+                mark = None
+
+                def run(name, argv, **kwargs):
+                    nonlocal mark
+                    if name == "browser-mark":
+                        mark = argv[-2]
+                    if name == "browser-unpack":
+                        a.unpack(self.archive, Path(root) / "Browser download", digest)
+                    if name == "browser-doctor":
+                        text = str(Path(root) / "Browser download" / a.NAME / "rattle")
+                        if fault != "wrong response":
+                            text += " macOS has marked the compiler as downloaded from the internet"
+                            text += " not tried: macOS holds the compiler back"
+                        return subprocess.CompletedProcess(argv, 1 if fault == "wrong status" else 101, text, "")
+                    value = "" if name == "browser-mark-rattle" and fault == "lost mark" else mark
+                    return subprocess.CompletedProcess(argv, 0, value, "")
+
+                with mock.patch.object(a, "runner", return_value=run):
+                    if fault:
+                        with self.assertRaisesRegex(ValueError, "quarantine|doctor"):
+                            a.browser_download(self.archive, Path(root), report, {})
+                        self.assertNotIn("browser", report)
+                    else:
+                        a.browser_download(self.archive, Path(root), report, {})
+                        self.assertTrue(report["browser"]["doctor_refused"])
+                self.assertEqual(a.sha(self.archive), digest)
+
     def test_manifest_is_complete_and_exact(self):
         package = self.make()
         extra = package / "unexpected"

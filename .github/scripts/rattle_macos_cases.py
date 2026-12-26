@@ -90,6 +90,8 @@ def project(package, work, run):
     # A failed rebuild may keep the last successful binary. It must never run it.
     source.write_text(TYPE_ERROR, encoding="utf-8")
     refused = command("cargo-run-invalid", "run", "-j", "2", fail=True)
+    if refused.returncode != 101:
+        raise ValueError(f"invalid project exited {refused.returncode}, expected 101")
     output("invalid project", refused, "")
     diagnostic(refused.stderr, "expected `u32`, found `bool`", "src/main.rt:1:26")
     source.write_text(program(31), encoding="utf-8")
@@ -102,7 +104,7 @@ def project(package, work, run):
     native(run, "cargo-release", exe)
     output("cargo release", run("cargo-release-run", [exe]), "合計 44\n")
     proof = command("cargo-prove", "prove", fail=True)
-    if "nothing models macOS" not in proof.stderr:
+    if proof.returncode != 1 or "nothing models macOS" not in proof.stderr:
         raise ValueError(f"unexpected reason for refusing prove: {proof.stderr[-500:]}")
 
 
