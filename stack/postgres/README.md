@@ -40,7 +40,7 @@ db.close()?;
 | `migrate` | Schema migrations: an ordered list of (version, name, SQL) from the caller, a `schema_migrations` table recording each applied one with the SHA-256 of its SQL, one transaction per migration and its record, and an advisory lock so two processes do not migrate at once (see below) |
 | `close` | `Terminate`; a dropped connection sends it too |
 | `Pool` | Connections kept for reuse, with a size limit and a wait limit (see below) |
-| `Error` | `Connect`, `Timeout`, `Io`, `Protocol`, `NoTls`, `Tls`, `TooLarge`, `Unsupported`, `Auth`, `Server` (with the SQLSTATE, message, detail, hint and position), `BadRequest`, `NoColumn`, `BadValue`, `RolledBack`, `Unusable` |
+| `Error` | `Connect`, `Timeout`, `Io`, `Protocol`, `NoTls`, `Tls`, `TooLarge`, `Unsupported`, `Auth`, `Server` (with the SQLSTATE, message, detail, hint and position), `BadRequest`, `Untrusted` (`migrate`, `trusted_table` or `lock_trusted_table` refused a table; see [Schema migrations](#schema-migrations)), `NoColumn`, `BadValue`, `RolledBack`, `Unusable` |
 
 ## TLS
 
