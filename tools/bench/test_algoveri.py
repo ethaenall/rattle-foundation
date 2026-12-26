@@ -2,11 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from argparse import Namespace
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import algoveri as run
@@ -34,6 +36,36 @@ class Tasks(unittest.TestCase):
                 self.assertNotIn('let mut ', text)
                 self.assertIn('ensures', files[f'{name}/src/lib.rt'])
 
+    def test_only_contract_predicates_are_available_to_the_checker(self):
+        for name, needed, hidden in [
+                ('max_matching', ['is_max_matching', 'is_matching', 'has_edge'], ['Holds', 'Free', 'Grows', 'Closed', 'Fresh']),
+                ('scc_tarjan', ['is_partition', 'path_from_to'], ['Reaches', 'Table', 'Mutual', 'Class', 'Grouped']),
+                ('polymul_karatsuba', ['coeff', 'conv', 'coeffs_bounded'], ['bounded', 'shift', 'pr', 'sm']),
+                ('llrbt_flipcolor', ['is_bst', 'is_node', 'black_height'], ['rot_left', 'fixup', 'toggle', 'flip'])]:
+            with self.subTest(task=name):
+                files = package(self.crates, name)
+                self.assertFalse(any('/specs/Lemmas' in key for key in files))
+                for text in ('\n'.join(files.values()), question(files, name, '')):
+                    for key in needed:
+                        self.assertRegex(text, rf'\b{key}\b')
+                    for key in hidden:
+                        self.assertNotRegex(text, rf'\b{key}\b')
+                self.assertNotIn('--', question(files, name, ''))
+
+    def test_proof_timeout_costs_a_turn_not_the_run(self):
+        args = Namespace(kit=None, grind=False, rounds=2)
+        reply = {'input_tokens': 12, 'output_tokens': 4, 'answer': '```body\nself.data.push(value);\n```'}
+        timeout = subprocess.TimeoutExpired('prove', 300)
+        with tempfile.TemporaryFile(mode='w+') as log, patch.object(run, 'completion', return_value=reply) as chat, \
+                patch.object(run, 'prove', side_effect=[timeout, ([], [])]):
+            self.assertEqual(run.trial(args, self.crates, 'stack_push', 'Push.', log), 'proved')
+            log.seek(0)
+            self.assertEqual([json.loads(row)['result'] for row in log], ['proof timeout', 'proved'])
+            self.assertIn('exceeded 300 seconds', chat.call_args.args[1])
+            chat.side_effect = subprocess.TimeoutExpired('model', 600)
+            with self.assertRaises(subprocess.TimeoutExpired):
+                run.trial(args, self.crates, 'stack_pop', 'Pop.', log)
+
     def test_hole_is_inside_a_total_method(self):
         files = package(self.crates, 'stack_push')
         path = 'stack_push/src/lib.rt'
@@ -46,7 +78,8 @@ class Tasks(unittest.TestCase):
 
     def test_reject_escapes_before_prove(self):
         files = package(self.crates, 'bubble_sort')
-        for body in ['}\nfn other() {', '/* } */', '#[unproved] fn bypass() {}', 'unsafe {}', 'extern fn f();']:
+        for body in ['}\nfn other() {', '/* } */', '#[unproved] fn bypass() {}', 'unsafe {}', 'extern fn f();',
+                     '() // comment\runproved']:
             with self.subTest(body=body), self.assertRaises(ValueError):
                 answer(files, 'bubble_sort', f'```body\n{body}\n```')
         for path in ('../src/lib.rt', 'proofs/../../src/lib.rt', 'specs/Lib.antt', '/proofs/Lib.antt', 'body'):
@@ -108,7 +141,7 @@ if turn == 15:
 print(json.dumps(dict(model='control', answer=value, input_tokens=0, output_tokens=0)))
 ''')
             adapter.chmod(0o700)
-            args = Namespace(local=bundle, model='control', rounds=15, grind=False, kit=kit)
+            args = Namespace(local=Path(os.path.relpath(bundle)), model='control', rounds=15, grind=False, kit=kit)
             with tempfile.TemporaryFile(mode='w+', encoding='utf-8') as log:
                 result = run.trial(args, crates, 'stack_push', 'Push an item.', log)
                 log.seek(0)

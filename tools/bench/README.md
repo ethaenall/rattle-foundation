@@ -159,7 +159,9 @@ The tests never call a hosted provider.
 - Append task names for a subset. Omit them to run all 77. `--jobs` defaults to one.
 - The input includes the original Verus description, the fixed Rattle signature, preconditions,
   postconditions, types and predicate definitions. The Rattle version takes precedence on differences.
-  Reference functions, private helper bodies, task proof files and implementation comments are withheld.
+  The harness follows the predicates needed by the contract, including re-exports. Unused predicates,
+  helper-only ghost imports, solution comments and task proofs are removed from the package itself,
+  not just the prompt. Shared recursive types keep their own `Drop` proofs.
   The generation arm drops the shared sort and exposes the red-black tree type without its operations.
 - The model gets at most 15 attempts **including the first**. Unlike the original prompts, the first
   turn asks for the program with the supplied `auto` ruleset. The compiler names the remaining goals
@@ -170,7 +172,9 @@ The tests never call a hosted provider.
 - Use a new output directory outside the checkout. `run.json` describes the arm. Each task has a JSONL
   log of attempts, including the model answer and diagnostic text. Treat these as private. `summary.json`
   gives the denominator, first-turn and final successes, times, tokens and the five most frequent final
-  failure categories, based on the first diagnostic, not inferred root causes. A transport, kit or
+  failure categories, based on the first diagnostic, not inferred root causes. Checking a submitted
+  program and proof has a 300 s limit. Exceeding it costs one turn and the model gets feedback.
+  A timeout on the reference control or a transport, kit or
   sandbox failure stops the run without a summary. Do not score incomplete runs.
 - Report the model, effort, transport, revisions, task set and round budget. The translations have
   [known domain differences](../../rattle/examples/algoveri/README.md). A different model or budget

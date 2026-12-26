@@ -52,7 +52,7 @@ def template(source):
     Drop entire private functions, including their contracts, and comments describing the solution.
     This is deliberately not a parser for arbitrary Rattle projects.
     """
-    source = re.sub(r'(?m)^ *//[^\n]*\n', '', source)
+    source = re.sub(r'//[^\n]*', '', source)
     source = re.sub(r'(?ms)^#\[total\]\nfn .*?^}\n', '', source)
     source = source.replace('use sort_common::sort;\n', '')
     source = re.sub(r'(?m)^use llrbt_common::\{Tree, .*?};$', 'use llrbt_common::Tree;', source)
@@ -62,6 +62,87 @@ def template(source):
             re.search(r'(?m)^ *#\[total\]\n *pub fn ', result) and
             not re.search(r'\b(let|return|loop|while|match)\b', result), 'unexpected task layout')
     return result
+
+
+def contract_only(files, name):
+    """Slice the fixed corpus, not arbitrary AnTT. Keep data and mutually recursive groups intact.
+    Follow the task's re-exports into the shared libraries, including Graph. The only non-task
+    proofs needed by these packages are for dropping the shared data types.
+    """
+    needed = {}
+
+    def roots(crate):
+        return needed.setdefault(crate, set())
+
+    for path, text in files.items():
+        crate = path.split('/')[0]
+        if path.endswith('.rt'):
+            text = re.sub(r'//[^\n]*', '', text)
+            pattern = r'(?m)^ghost \{ from (\S+) use (.+?) \};\n'
+            clauses = re.sub(pattern, '', text)
+
+            words = set(re.findall(r'\w+', clauses))
+            def retain(match, words=words):
+                module, names = match.groups()
+                used = [n for n in names.split(', ') if n.split()[-1] in words]
+                if module.startswith('Rattle.'):
+                    roots(module.split('.')[1]).update(used)
+                return 'ghost { from ' + module + ' use ' + ', '.join(used) + ' };\n' if used else ''
+
+            files[path] = re.sub(pattern, retain, text)
+            roots(crate).update(re.findall(r'\bspecs\.(\w+)', clauses))
+        elif '/proofs/' in path:
+            for names in re.findall(rf'(?m)^from Rattle\.{crate}\.specs use (.*)', text):
+                roots(crate).update(names.split(', '))
+
+    def project(path, required):
+        text = re.sub(r'--[^\n]*', '', files[path])
+        require('{-' not in text, f'unexpected block comment in {path}')
+        header, *blocks = re.split(r'(?m)(?=^(?:abbrev |pub |mutual$))', text)
+        # A task can have a definition before its helper or after it.
+        definitions = {}
+        for block in blocks:
+            if block.startswith(('pub mod ', 'pub from ')):
+                continue
+            names = re.findall(r'(?m)^ *(?:abbrev )?pub (?:data )?(\w+) :', block)
+            require(names, f'unexpected definition in {path}')
+            for key in names:
+                definitions[key] = block
+        pending = list(required)
+        while pending:
+            body = definitions.get(pending.pop(), '')
+            for word in re.findall(r'\w+', body):
+                if word not in required:
+                    required.add(word)
+                    pending.append(word)
+
+        selected = {definitions[n] for n in required if n in definitions}
+        kept = [header]
+        for block in blocks:
+            if block.startswith('pub from '):
+                module, names = block[9:].split(' use', 1)
+                used = [n.strip() for n in names.split(',') if n.strip() in required]
+                if used:
+                    dest = module.removeprefix('Rattle.').replace('.specs', '')
+                    roots(dest).update(used)
+                    kept.append(f"pub from {module} use {', '.join(used)}\n")
+            elif block.startswith('pub mod '):
+                if block.strip() == 'pub mod Graph' and roots('common.Graph'):
+                    kept.append(block)
+            elif block in selected:
+                kept.append(block)
+        files[path] = ''.join(kept).rstrip() + '\n'
+
+    project(f'{name}/specs/Lib.antt', roots(name))
+    for path in list(files):
+        if path.endswith('/specs/Lib.antt') and not path.startswith(name + '/'):
+            project(path, roots(path.split('/')[0]))
+    graph = 'common/specs/Graph.antt'
+    if roots('common.Graph'):
+        project(graph, roots('common.Graph'))
+    else:
+        files.pop(graph, None)
+    require(not roots('common.Lemmas.Lists'), 'task contract now depends on a proof-only module')
 
 
 def package(crates, name, reference=False):
@@ -84,7 +165,12 @@ def package(crates, name, reference=False):
         files[f'{crate}/src/lib.rt'] = source
         for section in (['specs'] if crate == name else ['specs', 'proofs']):
             for path in sorted((folder / section).rglob('*.antt')):
+                if not reference and section == 'specs' and path.relative_to(folder / section).as_posix() not in (
+                        'Lib.antt', 'Graph.antt'):
+                    continue
                 files[path.relative_to(ROOT).as_posix()] = path.read_text(encoding='utf-8')
+    if not reference:
+        contract_only(files, name)
     manifest = {'name': 'algoveri', 'version': '0.1.0', 'crates': entries}
     files['Rattle.json'] = json.dumps(manifest)
     return files
@@ -105,7 +191,7 @@ def guard(code):
 
 def statements(text, helpers=False):
     # No string or block comment can hide a brace. Keep the closing delimiter on a fresh line.
-    require('\\r' not in text, 'carriage return in source')
+    require('\r' not in text, 'carriage return in source')
     code = re.sub(r'//[^\n]*', '', text)
     require(not any(c in code for c in ('/*', '*/', '"', "'", '\\')), 'no literals with quotes or block comments')
     guard(code)

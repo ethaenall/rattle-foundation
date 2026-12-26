@@ -109,7 +109,7 @@ def feedback(name, goals, errors):
 
 def completion(args, prompt):
     if args.local:
-        cmd = [*isolated(), '--ro-bind', args.local, '/model', '--chdir', '/tmp', '/model/run']
+        cmd = [*isolated(), '--ro-bind', args.local.resolve(), '/model', '--chdir', '/tmp', '/model/run']
     else:
         # A trusted transport, NOT model-generated commands. No language tools in the model session.
         cmd = [Path(__file__).with_name('algoveri_chat.py').resolve(), args.transport, args.model]
@@ -142,7 +142,10 @@ def trial(args, crates, name, description, log):
             except ValueError as exc:
                 reason, message = 'response format or edit policy', str(exc)
             else:
-                reason, message = feedback(name, *prove(args.kit, submitted))
+                try:
+                    reason, message = feedback(name, *prove(args.kit, submitted))
+                except subprocess.TimeoutExpired as exc:
+                    reason, message = 'proof timeout', f'Checking this answer exceeded {exc.timeout} seconds.'
             if reason != 'proved':
                 prompt += f"\n\nAttempt {turn}:\n{result['answer']}\n\nChecker:\n{message}\nSend a complete revision."
         entry.update(result=reason, feedback=message, seconds=round(time.monotonic() - start, 3))
