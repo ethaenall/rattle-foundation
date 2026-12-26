@@ -16,7 +16,8 @@ Run from a checkout with Python 3.11 or newer and an unpacked Linux release, inc
 
 The experiment uses the release's programs and library, a temporary home and private caches. It prints
 the versions and individual times. It fails on disagreement, not on a noisy clock. `--antt-only` runs
-just the first experiment. Neither needs `perf`.
+just the first experiment. Neither needs `perf`. Each editor reply, watch cycle and fresh check
+has its own five-minute timeout. Increasing `--repeats` does not shorten the time for any one reply.
 
 - **AnTT.** One `antt lsp` checks that reversing a list twice gives the original list. Time from
   opening, saving or changing the document to its diagnostics. The second row is an unchanged
@@ -33,8 +34,9 @@ just the first experiment. Neither needs `perf`.
   `x` instead of `x + x`, and the repair. Time from `proving` to the command's answer, not
   from the save. The watch stays up; its compiler processes do not. After it stops, check each
   body with `prove --no-cache` in a new target directory, with unfolding suggestions off.
-  Step times are intervals between `-v` lines. Setup includes checking the kit; the last interval
-  includes the verdict, producing the executable and finishing the command, not just writing bytes.
+  Step times are intervals between `-v` lines. Setup includes checking the kit. On success the last
+  interval includes the verdict, producing the executable and finishing the command, not just writing
+  bytes. The wrong body stops at the theorem step, before the verdict. It produces no executable.
   Only the full fresh run gives the final verdict. It still relies on the release's proof kit.
 
 The peak RSS is the largest child peak reported by Linux, not the sum across processes. Don't compare

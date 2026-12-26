@@ -53,19 +53,27 @@ def require(ok, detail):
 
 
 @contextmanager
-def session(command, cwd, env, *, stderr=None):
-    """Bound a missing reply too. Give watch a chance to stop its child on failure."""
+def deadline(what):
+    """Bound one answer. A fresh check between two edits is not time spent waiting for the editor."""
     def expired(*_):
-        raise TimeoutError(f'no answer from {command}')
+        raise TimeoutError(f'no answer from {what}')
 
+    previous = signal.signal(signal.SIGALRM, expired)
+    try:
+        signal.alarm(300)
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+@contextmanager
+def session(command, cwd, env, *, stderr=None):
+    """Give watch a chance to stop its child on failure."""
     with subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr) as p:
-        previous = signal.signal(signal.SIGALRM, expired)
         try:
-            signal.alarm(300)
             yield p
         finally:
-            signal.alarm(0)
-            signal.signal(signal.SIGALRM, previous)
             if p.poll() is None:
                 p.terminate()
                 try:
@@ -80,6 +88,7 @@ def send(p, method, params, **fields):
     p.stdin.flush()
 
 
+@deadline('antt lsp')
 def receive(p):
     length = None
     while True:
@@ -243,12 +252,13 @@ def watch(lines, cycle):
         if event['state'] == 'proving':
             require(checked, ('proof before check', event))
             started = time.perf_counter()
-        elif started is not None:
-            if event['state'] == 'proved' and 'seconds' in event:
-                return 'proved', ms(started)
-            if event['state'] == 'refused':
-                require(event['verdict'] == 'refused' and event['goals'] > 0, event)
-                return 'refused', ms(started)
+        elif event['state'] == 'refused':
+            # A failed launch can finish in the very tick that started it. No later answer will come.
+            require(started is not None and event['verdict'] == 'refused' and event['goals'] > 0, event)
+            return 'refused', ms(started)
+        elif event['state'] == 'proved' and 'seconds' in event:
+            require(started is not None, ('missing proving marker', event))
+            return 'proved', ms(started)
     raise RuntimeError('watch closed without a proof result')
 
 
@@ -258,7 +268,7 @@ def fresh_proof(command, root, env, expected):
     last, stage = start, 'setup'
     stages = []
     end = None
-    with session(command, root, env, stderr=subprocess.STDOUT) as p:
+    with session(command, root, env, stderr=subprocess.STDOUT) as p, deadline('cargo rattle prove'):
         for line in p.stdout:
             if line.lstrip().startswith(b'Running `'):
                 now = time.perf_counter()
@@ -296,7 +306,8 @@ def rattle_attempts(kit, root, env):
         for cycle, (case, body, expected) in enumerate(cases, 1):
             if cycle > 1:
                 file.write_text(PROGRAM % body, encoding='utf-8')
-            result, elapsed = watch(p.stdout, cycle)
+            with deadline(f'cargo rattle watch cycle {cycle}'):
+                result, elapsed = watch(p.stdout, cycle)
             require(result == expected, (case, result, expected))
             live.append(result)
             print(f'watch  {case:12} {elapsed:9.2f} ms  {result}', flush=True)
