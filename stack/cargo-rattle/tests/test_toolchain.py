@@ -295,8 +295,9 @@ class Choose(Case):
         self.assertEqual(self.shown(cwd=inner), "two")
         self.pin('[toolchain]\nchannel = "three"\n', inner.parent)
         self.assertEqual(self.shown(cwd=inner), "three")
-        os.environ["RATTLE_COMPILER"] = str(self.built())
-        self.assertEqual(self.shown(cwd=inner), str(self.base / "built"))
+        built = self.built("built toolchain Ω")
+        os.environ["RATTLE_COMPILER"] = str(built)
+        self.assertEqual(self.tc("show", cwd=inner), "%s ($RATTLE_COMPILER)\n" % built)
         self.assertEqual(self.shown("+two", cwd=inner), "two")
         self.assertEqual(cargo_rattle.find_compiler(None), self.folder("two").resolve())
 
