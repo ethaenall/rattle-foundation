@@ -54,6 +54,7 @@ rust_test(
         "parts",
         "linking",
         "pieces",
+        "refused_threads",
         "terms",
     ]
 ]

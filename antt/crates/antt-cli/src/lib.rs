@@ -3623,14 +3623,17 @@ fn print_json(paths: &[String], jobs: usize) -> ExitCode {
     for some in given.chunks(jobs * 32) {
         let each = some.len().div_ceil(jobs);
         let lines: Vec<_> = std::thread::scope(|threads| {
-            let shares: Vec<_> = (some.chunks(each))
-                .map(|share| threads.spawn(move || share.iter().map(line_of).collect::<Vec<_>>()))
-                .collect();
+            let read = |share: &[Given]| share.iter().map(line_of).collect::<Vec<_>>();
+            let begin = |share| {
+                let begun = std::thread::Builder::new().spawn_scoped(threads, move || read(share));
+                (share, begun)
+            };
+            let shares: Vec<_> = some.chunks(each).map(begin).collect();
             (shares.into_iter())
-                .flat_map(|share| {
-                    share
-                        .join()
-                        .unwrap_or_else(|p| std::panic::resume_unwind(p))
+                .flat_map(|(share, begun)| match begun {
+                    Ok(it) => it.join().unwrap_or_else(|p| std::panic::resume_unwind(p)),
+                    // (this thread reads a share for which the system refuses a thread)
+                    Err(_) => read(share),
                 })
                 .collect()
         });

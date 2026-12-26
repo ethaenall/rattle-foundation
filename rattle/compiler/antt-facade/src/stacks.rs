@@ -34,7 +34,7 @@ const MOST_PARSERS: usize = 4;
 /// A caller holds one while its job runs, so a job mustn't call `on_large_stack` or begin a check.
 static PARSERS: [Mutex<Option<Parser>>; MOST_PARSERS] = [const { Mutex::new(None) }; MOST_PARSERS];
 
-/// Like `antt_terms::with_large_stack`.
+/// Like `antt_terms::with_large_stack`, but if the system refuses the thread, it says so and aborts.
 pub(crate) fn on_large_stack<T: Send + 'static>(
     work: impl FnOnce(StackBudget) -> T + Send + 'static,
 ) -> T {
@@ -44,7 +44,7 @@ pub(crate) fn on_large_stack<T: Send + 'static>(
     }
     let Some(parser) = &*held else {
         drop(held);
-        return antt_terms::with_large_stack(work);
+        return antt_terms::try_with_large_stack(work).unwrap_or_else(|why| say_and_abort(&why));
     };
 
     let reply = Arc::new((Mutex::new(None), Condvar::new()));
@@ -65,6 +65,23 @@ pub(crate) fn on_large_stack<T: Send + 'static>(
     };
     drop(held);
     outcome.unwrap_or_else(|panic| resume_unwind(panic))
+}
+
+/// What to say if the system refuses a thread with a large stack.
+pub(crate) fn refusal(why: &std::io::Error) -> String {
+    let gib = STACK_BYTES >> 30;
+    format!(
+        "can't start a thread for antt, which reserves {gib} GiB of address space for its stack: {why}. \
+         Raise the limit on threads (`ulimit -u`, or a container's limit on processes) or on address space \
+         (`ulimit -v`), or run fewer steps at once. This says nothing about whether the text is correct"
+    )
+}
+
+/// The callers have no way to report an error, and a text that wasn't read mustn't pass for one that doesn't parse.
+/// It aborts rather than exits, since the host's proofs assume that each call returns or aborts. They also assume that
+/// it ends, so a standard error that takes no more mustn't hold up the abort.
+fn say_and_abort(why: &std::io::Error) -> ! {
+    antt_process_sys::say_and_abort(|| format!("error: {}\n", refusal(why)))
 }
 
 /// Waits for running jobs, then ends the threads to give back their address space.
