@@ -50,6 +50,14 @@ class GeneratedRoots(unittest.TestCase):
         self.builder = check_programs.Builder(Path(__file__), self.root, 1)
         self.assertNotEqual(self.files(["src/other.rt"])[1], key)
 
+    def test_the_cache_key_names_the_target(self):
+        file = self.root / "build/compiler/source-hash/src/lib.rt"
+        file.parent.mkdir(parents=True)
+        file.write_text("same")
+        _, key = self.files(["src/lib.rt"])
+        with patch.object(check_programs, "TARGET", "x86_64-linux"):
+            self.assertNotEqual(self.files(["src/lib.rt"])[1], key)
+
     def test_the_rule_does_not_supply_a_missing_file(self):
         with self.assertRaises(check_programs.Unsupported):
             self.files(["src/lib.rt"])
